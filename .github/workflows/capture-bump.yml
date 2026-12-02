@@ -1,19 +1,22 @@
 name: Capture bump
 
-# Opens a version-bump PR when a newer Capture Runtime release is available.
-# resolve-capture-release (capture-workbench) verifies the release's manifest
-# digest and attestation and skips superseded releases; tools/capture-bump.mts
-# decides whether to act and runs the bump:
+# Pushes a version-bump branch and opens an issue with a pull-request link
+# when a newer Capture Runtime release is available. GitHub Actions is not
+# permitted to create pull requests in this repository, so a person opens the
+# pull request from that link. resolve-capture-release (capture-workbench)
+# verifies the release's manifest digest and attestation and skips superseded
+# releases; tools/capture-bump.mts decides whether to act and runs the bump:
 # - same version: nothing happens;
 # - a branch or PR for that version already exists: nothing happens;
 # - otherwise it runs version-apply, re-locks only the Capture packages
 #   (including the minimumReleaseAgeExclude entries version-apply rewrites),
-#   regenerates libs/cert-prep-api, runs version-check and opens a PR on
-#   bot/capture-bump-<version>. breaking or manual-review classifications
-#   open a draft titled "需遷移 / migration required".
+#   regenerates libs/cert-prep-api, runs version-check, pushes
+#   bot/capture-bump-<version> and opens the issue. breaking or manual-review
+#   classifications tell the person to open a draft titled
+#   "需遷移 / migration required".
 #
 # Pull requests do not run CI on GitHub (ci.yml runs weekly and on dispatch),
-# so the PR body carries the merge gate: run `pnpm ci:local` on the branch and
+# so the issue carries the merge gate: run `pnpm ci:local` on the branch and
 # paste its summary. No PAT or extra secret is used on purpose.
 
 on:
@@ -32,7 +35,8 @@ on:
 
 permissions:
   contents: write
-  pull-requests: write
+  issues: write
+  pull-requests: read
   attestations: read
   packages: read
 
@@ -99,7 +103,7 @@ jobs:
           NODE_AUTH_TOKEN: ${{ github.token }}
         run: pnpm install --frozen-lockfile
 
-      - name: Bump Capture and open the PR
+      - name: Bump Capture, push the branch and open the issue
         env:
           GH_TOKEN: ${{ github.token }}
           NODE_AUTH_TOKEN: ${{ github.token }}
@@ -118,3 +122,4 @@ jobs:
           --contract-classification "$CLASSIFICATION"
           --contract-set-sha256 "$CONTRACT_SET_SHA256"
           --changed "$CHANGED"
+          --repository "${{ github.repository }}"
