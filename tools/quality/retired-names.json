@@ -6880,5 +6880,11 @@
     "match": "substring",
     "replacement": "packaged-capture-smoke",
     "allowed": []
+  },
+  {
+    "name": "open-pr",
+    "match": "word",
+    "replacement": "open-issue",
+    "allowed": []
   }
 ]

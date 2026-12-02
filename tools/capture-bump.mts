@@ -1,5 +1,10 @@
 /**
- * Opens Cert Prep's Capture Runtime version-bump pull request.
+ * Pushes Cert Prep's Capture Runtime version-bump branch and opens an issue
+ * with a link a person uses to open the pull request.
+ *
+ * GitHub Actions is not permitted to create pull requests in this repository,
+ * so the workflow keeps the bump and the branch push and does not run
+ * `gh pr create`.
  *
  * `.github/workflows/capture-bump.yml` resolves the next Capture release with
  * gx-capture/capture-workbench's `resolve-capture-release` action (digest,
@@ -9,7 +14,8 @@
  *   node tools/capture-bump.mts current
  *   node tools/capture-bump.mts open --tag v0.8.1 --version 0.8.1 \
  *     --manifest-sha256 <sha> --contract-classification additive \
- *     --contract-set-sha256 <sha> --changed true [--mode route-a] [--dry-run]
+ *     --contract-set-sha256 <sha> --changed true \
+ *     --repository <owner>/<name> [--mode route-a] [--dry-run]
  *
  * `current` prints the pinned version and its contract-set digest in
  * GITHUB_OUTPUT form. `open --dry-run` writes nothing: it prints the decision,
@@ -41,6 +47,12 @@ const MIGRATION_CLASSIFICATIONS: ReadonlySet<ContractClassification> = new Set([
 ]);
 const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/u;
 const SHA256 = /^[0-9a-f]{64}$/u;
+const REPOSITORY_NAME = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/u;
+/** The whole line gh issue create prints; `.../issues/42/comments` is not one. */
+const ISSUE_URL =
+  /^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/issues\/(\d+)$/mu;
+/** Dry-run stand-in for the issue number, which exists only after create. */
+const ISSUE_NUMBER_PLACEHOLDER = '<n>';
 const BASE_BRANCH = 'main';
 const BOT_NAME = 'github-actions[bot]';
 const BOT_EMAIL = '41898282+github-actions[bot]@users.noreply.github.com';
@@ -80,13 +92,18 @@ export type BumpDecision =
   | { readonly action: 'no-op'; readonly reason: string }
   | { readonly action: 'skip'; readonly reason: string }
   | {
-      readonly action: 'open-pr';
+      readonly action: 'open-issue';
       readonly branch: string;
       readonly draft: boolean;
+      /** Pull request title a person puts on the compare page. */
       readonly title: string;
+      /** Pull request body a person puts on the compare page, without `Closes`. */
       readonly body: string;
+      readonly issueTitle: string;
       readonly commitMessage: string;
     };
+
+type OpenIssue = Extract<BumpDecision, { action: 'open-issue' }>;
 
 type ExistingBump = {
   readonly branch: boolean;
@@ -153,9 +170,7 @@ export function bumpSteps(version: string): readonly Command[] {
   ];
 }
 
-function publishSteps(
-  decision: Extract<BumpDecision, { action: 'open-pr' }>,
-): readonly Command[] {
+function branchCommands(decision: OpenIssue): readonly Command[] {
   return [
     { command: 'git', args: ['switch', '--create', decision.branch] },
     { command: 'git', args: ['add', '--all'] },
@@ -175,39 +190,16 @@ function publishSteps(
       command: 'git',
       args: ['push', 'origin', `HEAD:refs/heads/${decision.branch}`],
     },
-    {
-      command: 'gh',
-      args: [
-        'pr',
-        'create',
-        '--base',
-        BASE_BRANCH,
-        '--head',
-        decision.branch,
-        '--title',
-        decision.title,
-        '--body',
-        decision.body,
-        ...(decision.draft ? ['--draft'] : []),
-      ],
-    },
   ];
 }
 
-function prBody(
-  release: ResolvedRelease,
-  from: string,
-  migration: boolean,
-): string {
+function migrationSuffix(migration: boolean): string {
+  return migration ? ' (需遷移 / migration required)' : '';
+}
+
+/** The field table, apply note and merge checklist shared by the issue and the pull request. */
+function fieldsAndMergeChecklist(release: ResolvedRelease): string {
   return [
-    `Automated Capture Runtime bump: \`${from}\` -> \`${release.version}\` (release \`${release.tag}\`, resolved in \`${release.mode}\` mode by \`resolve-capture-release\`).`,
-    '',
-    ...(migration
-      ? [
-          `> **需遷移 / migration required.** The contract classification is \`${release.contractClassification}\`: migrate Cert Prep's Capture consumers on this branch before marking it ready.`,
-          '',
-        ]
-      : []),
     '| Field | Value |',
     '| --- | --- |',
     `| Contract classification | \`${release.contractClassification}\` |`,
@@ -220,9 +212,108 @@ function prBody(
     '',
     '- [ ] Check out this branch and run `pnpm ci:local` (portable quality; packaging, Capture Runtime install and Tauri host on Windows), paste its summary into this PR, and merge only when it passes.',
     '- [ ] Run the real OCR acceptance `pnpm nx run cert-prep-desktop:acceptance-real` on the packaged app.',
-    '',
-    'This PR was opened with `GITHUB_TOKEN`, so it triggers no other workflow; the checks above are the gate.',
   ].join('\n');
+}
+
+function prBody(
+  release: ResolvedRelease,
+  from: string,
+  migration: boolean,
+): string {
+  const lead = `Automated Capture Runtime bump: \`${from}\` -> \`${release.version}\` (release \`${release.tag}\`, resolved in \`${release.mode}\` mode by \`resolve-capture-release\`).`;
+  const migrationNote = migration
+    ? `> **需遷移 / migration required.** The contract classification is \`${release.contractClassification}\`: migrate Cert Prep's Capture consumers on this branch before marking it ready.\n\n`
+    : '';
+  return `${lead}\n\n${migrationNote}${fieldsAndMergeChecklist(release)}`;
+}
+
+function pullRequestBody(body: string, issueNumber: string): string {
+  return `${body}\n\nCloses #${issueNumber}`;
+}
+
+function compareUrl(
+  repository: string,
+  branch: string,
+  title: string,
+  pullBody: string,
+): string {
+  // encodeURIComponent leaves "(" and ")". The title and pull-request body
+  // keep those balanced so the markdown link destination stays one URL.
+  const titleQuery = encodeURIComponent(title);
+  const bodyQuery = encodeURIComponent(pullBody);
+  return `https://github.com/${repository}/compare/${BASE_BRANCH}...${branch}?expand=1&title=${titleQuery}&body=${bodyQuery}`;
+}
+
+/**
+ * The first body has no compare link: the link's pull-request body closes
+ * this issue, so the number has to exist first. `issueNumber` is omitted for
+ * that first body and is `<n>` when a dry run prints the edit command.
+ */
+function issueBody(
+  release: ResolvedRelease,
+  decision: OpenIssue,
+  repository: string,
+  issueNumber: string | undefined,
+): string {
+  const sentence = `The bump was applied on \`${decision.branch}\` and pushed; the repository does not allow GitHub Actions to open pull requests, so a person opens it with the link below.`;
+  const link =
+    issueNumber === undefined
+      ? ''
+      : `\n\n[Open the pull request](${compareUrl(
+          repository,
+          decision.branch,
+          decision.title,
+          pullRequestBody(decision.body, issueNumber),
+        )})`;
+  const draft = decision.draft
+    ? '\n\nOpen the pull request as a draft; a link cannot make a draft.'
+    : '';
+  return `${sentence}${link}${draft}\n\n${fieldsAndMergeChecklist(release)}`;
+}
+
+function issueCreateCommand(
+  release: ResolvedRelease,
+  decision: OpenIssue,
+  repository: string,
+): Command {
+  return {
+    command: 'gh',
+    args: [
+      'issue',
+      'create',
+      '--title',
+      decision.issueTitle,
+      '--body',
+      issueBody(release, decision, repository, undefined),
+    ],
+  };
+}
+
+function issueEditCommand(
+  release: ResolvedRelease,
+  decision: OpenIssue,
+  repository: string,
+  issueNumber: string,
+): Command {
+  return {
+    command: 'gh',
+    args: [
+      'issue',
+      'edit',
+      issueNumber,
+      '--body',
+      issueBody(release, decision, repository, issueNumber),
+    ],
+  };
+}
+
+function issueNumberFromCreateOutput(stdout: string): string {
+  const issueNumber = ISSUE_URL.exec(stdout)?.[1];
+  if (!issueNumber)
+    throw new Error(
+      `gh issue create printed no issue URL (expected https://github.com/<owner>/<repo>/issues/<n>): ${JSON.stringify(stdout)}`,
+    );
+  return issueNumber;
 }
 
 /** Pure decision: what to do for a resolved release and the existing state. */
@@ -248,12 +339,14 @@ export function decideCaptureBump(
   const migration = MIGRATION_CLASSIFICATIONS.has(
     release.contractClassification,
   );
-  const title = `chore(capture): bump Capture Runtime to ${release.version}${migration ? ' (需遷移 / migration required)' : ''}`;
+  const suffix = migrationSuffix(migration);
+  const title = `chore(capture): bump Capture Runtime to ${release.version}${suffix}`;
   return {
-    action: 'open-pr',
+    action: 'open-issue',
     branch,
     draft: migration,
     title,
+    issueTitle: `Capture Runtime ${release.version} is available: open the bump pull request${suffix}`,
     body: prBody(release, from, migration),
     commitMessage: `chore(capture): bump Capture Runtime to ${release.version}\n\nContract classification: ${release.contractClassification}\nContract-set SHA-256: ${release.contractSetSha256}\nManifest SHA-256: ${release.manifestSha256}`,
   };
@@ -306,10 +399,12 @@ function findExistingBump(runner: CommandRunner, branch: string): ExistingBump {
 export type RunOptions = {
   readonly dryRun: boolean;
   readonly from: string;
+  /** `owner/name`, used in the compare link. Validated by `parseOpenArguments`. */
+  readonly repository: string;
   readonly log: (line: string) => void;
 };
 
-/** Decides, then (unless dry-run) bumps, commits, pushes and opens the PR. */
+/** Decides, then (unless dry-run) bumps, pushes the branch and opens an issue. */
 export function runCaptureBump(
   release: ResolvedRelease,
   runner: CommandRunner,
@@ -318,15 +413,26 @@ export function runCaptureBump(
   const decision = decideCaptureBump(release, options.from, (branch) =>
     findExistingBump(runner, branch),
   );
-  if (decision.action !== 'open-pr') {
+  if (decision.action !== 'open-issue') {
     options.log(`${decision.action}: ${decision.reason}`);
     return decision;
   }
   options.log(
-    `open-pr: ${decision.branch} (${decision.draft ? 'draft, migration required' : 'ready for review'})`,
+    `open-issue: ${decision.branch} (${decision.draft ? 'draft, migration required' : 'ready for review'})`,
   );
+  const create = issueCreateCommand(release, decision, options.repository);
   if (options.dryRun) {
-    const steps = [...bumpSteps(release.version), ...publishSteps(decision)];
+    const steps = [
+      ...bumpSteps(release.version),
+      ...branchCommands(decision),
+      create,
+      issueEditCommand(
+        release,
+        decision,
+        options.repository,
+        ISSUE_NUMBER_PLACEHOLDER,
+      ),
+    ];
     const plan = runChecked(runner, {
       command: 'node',
       args: ['tools/version-owner.mts', 'plan', '--version', release.version],
@@ -349,10 +455,21 @@ ${decision.body}`);
   });
   if (!status.stdout.trim())
     throw new Error(`Bumping to ${release.version} changed no file.`);
-  for (const step of publishSteps(decision)) {
+  for (const step of branchCommands(decision)) {
     options.log(`$ ${describe(step).slice(0, 160)}`);
     runChecked(runner, step);
   }
+  options.log(`$ ${describe(create).slice(0, 160)}`);
+  const created = runChecked(runner, create);
+  const issueNumber = issueNumberFromCreateOutput(created.stdout);
+  const edit = issueEditCommand(
+    release,
+    decision,
+    options.repository,
+    issueNumber,
+  );
+  options.log(`$ ${describe(edit).slice(0, 160)}`);
+  runChecked(runner, edit);
   return decision;
 }
 
@@ -426,6 +543,7 @@ export function readPinnedContractSet(
 export function parseOpenArguments(args: readonly string[]): {
   release: ResolvedRelease;
   dryRun: boolean;
+  repository: string;
 } {
   const values = new Map<string, string>();
   let dryRun = false;
@@ -437,6 +555,7 @@ export function parseOpenArguments(args: readonly string[]): {
     '--contract-set-sha256',
     '--changed',
     '--mode',
+    '--repository',
   ];
   for (let index = 0; index < args.length; index += 1) {
     const name = args[index];
@@ -466,8 +585,14 @@ export function parseOpenArguments(args: readonly string[]): {
     throw new Error(`Unknown contract classification: ${classification}.`);
   if (changed !== 'true' && changed !== 'false')
     throw new Error('--changed must be true or false.');
+  const repository = values.get('--repository') ?? '';
+  if (!REPOSITORY_NAME.test(repository))
+    throw new Error(
+      '--repository must match owner/name (^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$).',
+    );
   return {
     dryRun,
+    repository,
     release: {
       tag,
       version,
@@ -528,10 +653,10 @@ export function main(
   }
   if (command !== 'open')
     throw new Error(
-      'Usage: capture-bump.mts current | open <release outputs> [--dry-run]',
+      'Usage: capture-bump.mts current | open <release outputs> --repository <owner>/<name> [--dry-run]',
     );
-  const { release, dryRun } = parseOpenArguments(rest);
-  runCaptureBump(release, runner, { dryRun, from, log });
+  const { release, dryRun, repository } = parseOpenArguments(rest);
+  runCaptureBump(release, runner, { dryRun, from, repository, log });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)

@@ -770,7 +770,7 @@ test('the Capture bump workflow is pinned, least-privilege and secret-free', () 
   );
   assert.match(
     captureBumpWorkflow,
-    /\npermissions:\n {2}contents: write\n {2}pull-requests: write\n {2}attestations: read\n {2}packages: read\n\n/,
+    /\npermissions:\n {2}contents: write\n {2}issues: write\n {2}pull-requests: read\n {2}attestations: read\n {2}packages: read\n\n/,
   );
   assert.match(captureBumpWorkflow, /schedule:/);
   assert.match(captureBumpWorkflow, /workflow_dispatch:/);
