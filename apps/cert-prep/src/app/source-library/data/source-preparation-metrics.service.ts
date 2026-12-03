@@ -11,14 +11,12 @@ export class SourcePreparationMetricsService {
     if (source?.source_kind === 'recording') {
       return this.audioProgressPercent(source);
     }
-    if (source === null || source.page_count <= 0) {
+    const pageCount = source === null ? 0 : this.pageCount(source);
+    if (source === null || pageCount === 0) {
       return 0;
     }
     const completedPages = this.completedPageCount(source);
-    return Math.min(
-      100,
-      Math.round((completedPages / source.page_count) * 100),
-    );
+    return Math.min(100, Math.round((completedPages / pageCount) * 100));
   }
 
   progressLabel(source: SourceRead | null): string {
@@ -28,7 +26,7 @@ export class SourcePreparationMetricsService {
     if (source.source_kind === 'recording') {
       return this.audioProgressLabel(source);
     }
-    return `${this.completedPageCount(source)}/${source.page_count} pages`;
+    return `${this.completedPageCount(source)}/${this.pageCount(source)} pages`;
   }
 
   elapsedTime(source: SourceRead | null, now = Date.now()): string {
@@ -47,20 +45,27 @@ export class SourcePreparationMetricsService {
     return this.formatElapsed(currentTime - startedAt);
   }
 
+  /** Pages processed so far; a recording has no pages, so it has none processed. */
   completedPageCount(source: SourceRead): number {
-    const pageCount = Math.max(0, source.page_count);
+    const pageCount = this.pageCount(source);
     if (pageCount === 0) {
       return 0;
     }
+    const processedPageCount = source.processed_page_count ?? 0;
 
     if (
-      source.processed_page_count >= pageCount ||
+      processedPageCount >= pageCount ||
       (source.status === 'ready' && source.chunks_count >= pageCount)
     ) {
       return pageCount;
     }
 
-    return Math.max(0, Math.min(pageCount, source.processed_page_count));
+    return Math.max(0, Math.min(pageCount, processedPageCount));
+  }
+
+  /** A PDF's or image's page count; a recording has no pages (null), counted as 0. */
+  private pageCount(source: SourceRead): number {
+    return Math.max(0, source.page_count ?? 0);
   }
 
   private audioProgressPercent(source: SourceRead): number {

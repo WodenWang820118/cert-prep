@@ -1013,6 +1013,10 @@ function createAdditionalUploadSource(
   return {
     ...baseSource,
     source_kind: sourceKind,
+    // A recording has no pages, as the backend stores it.
+    ...(sourceKind === 'recording'
+      ? { page_count: null, processed_page_count: null }
+      : {}),
     id,
     filename: filename ?? `${baseSource.filename}-upload-${index}`,
     sha256: `${id}-sha`,

@@ -217,6 +217,8 @@ function audioSource(id: string): SourceRead {
     ...appSource,
     id,
     source_kind: 'recording',
+    page_count: null,
+    processed_page_count: null,
     chunks_count: 1,
     has_text: true,
   };
