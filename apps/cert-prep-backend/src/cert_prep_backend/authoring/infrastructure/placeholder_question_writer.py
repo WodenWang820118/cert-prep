@@ -9,7 +9,10 @@ from cert_prep_backend.authoring.domain.models import (
     QuestionSuggestion,
     SourceChunk,
 )
-from cert_prep_backend.source_library.domain.exam_content import QuestionItemKind
+from cert_prep_backend.source_library.domain.exam_content import (
+    QuestionItemKind,
+    chunk_order_base,
+)
 
 
 class PlaceholderQuestionWriter:
@@ -37,7 +40,7 @@ class PlaceholderQuestionWriter:
                     citation_page=chunk.page_number,
                     source_excerpt=excerpt,
                     confidence=1.0,
-                    source_order=(chunk.page_number * 10_000) + (chunk.chunk_index * 1_000) + 1,
+                    source_order=chunk_order_base(chunk.page_number, chunk.chunk_index) + 1,
                     item_kind=QuestionItemKind.UNKNOWN,
                 )
             )

@@ -266,7 +266,7 @@ def insert_audio_segment(
             line_start, line_end, line_count, source_excerpt, extraction_method,
             content_profile, created_at, locator_kind, start_ms, end_ms,
             source_revision
-        ) VALUES (?, ?, ?, 0, ?, ?, ?, 1, 1, 1, ?, 'transcription',
+        ) VALUES (?, ?, ?, NULL, ?, ?, ?, 1, 1, 1, ?, 'transcription',
             'study_material', ?, 'time', ?, ?, 1)
         """,
         (

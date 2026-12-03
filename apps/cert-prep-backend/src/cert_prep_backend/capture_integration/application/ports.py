@@ -32,7 +32,7 @@ class PreparedCaptureSource(Protocol):
 
     kind: SourceKind
     canonical_suffix: str
-    page_count: int
+    page_count: int | None
 
 
 class CaptureReviewStore(Protocol):
@@ -72,7 +72,7 @@ class CaptureSources(Protocol):
         sha256: str,
         language_hint: str,
         storage_path: str,
-        page_count: int,
+        page_count: int | None,
         source_kind: SourceKind,
     ) -> Source: ...
 

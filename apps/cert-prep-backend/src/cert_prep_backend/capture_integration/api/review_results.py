@@ -181,7 +181,7 @@ def _source_projection(
         RawCaptureSegment(
             segment_id=chunk.id,
             order=index,
-            locator={"kind": "page", "page": max(1, chunk.page_number)},
+            locator={"kind": "page", "page": _reviewed_page(chunk)},
             text=(chunk.raw_text or chunk.text).strip(),
         )
         for index, chunk in enumerate(chunks)
@@ -256,6 +256,15 @@ def _source_projection(
         created_at=source.created_at,
         completed_at=source.updated_at,
     ), provenance
+
+
+def _reviewed_page(chunk: SourceChunk) -> int:
+    """The page of a reviewed chunk. Capture review takes PDFs and images only, whose chunks
+    always have a page (from 1); a time chunk here is a defect, not something to show."""
+
+    if chunk.page_number is None:
+        raise ValueError(f"Capture review chunk {chunk.id} has no page.")
+    return chunk.page_number
 
 
 def _raw_projection(document: CaptureDocument) -> RawCapture:

@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from cert_prep_backend.bootstrap.app import create_app
 from cert_prep_backend.bootstrap.source_library_links import bind_source_question_jobs
 from cert_prep_backend.platform.config import Settings
+from cert_prep_contracts.transcription import TranscriptSegment
 from cert_prep_backend.platform.errors import (
     SourceOperationConflictError,
     SourceOperationStateError,
@@ -316,7 +317,7 @@ def test_audio_recovery_preserves_incremental_transcript_and_sets_specific_state
             """
             UPDATE sources
             SET has_text = 1, extraction_method = 'transcription',
-                processed_page_count = 1, content_profile = 'study_material',
+                content_profile = 'study_material',
                 transcription_status = ?, translation_status = 'pending'
             WHERE id = 'audio-document'
             """,
@@ -331,7 +332,7 @@ def test_audio_recovery_preserves_incremental_transcript_and_sets_specific_state
                 source_revision
             )
             VALUES (
-                'audio-chunk', 'project', 'audio-document', 0, 0,
+                'audio-chunk', 'project', 'audio-document', NULL, 0,
                 '途中までの日本語', '途中までの日本語', '途中までの日本語',
                 'transcription', 'study_material', '2026-07-19', 'time',
                 0, 1000, 1
@@ -361,6 +362,8 @@ def test_audio_recovery_preserves_incremental_transcript_and_sets_specific_state
     assert source["translation_status"] == "failed"
     assert source["has_text"] == 1
     assert source["extraction_method"] == "transcription"
+    # A recording has no pages, so a stopped run counts none either.
+    assert (source["page_count"], source["processed_page_count"]) == (None, None)
     assert chunks_count == 1
 
 
@@ -387,7 +390,7 @@ def test_stopped_audio_keeps_extraction_provenance_only_with_its_completed_trans
             """
             UPDATE sources
             SET has_text = 1, extraction_method = 'transcription',
-                processed_page_count = 1, content_profile = 'study_material',
+                content_profile = 'study_material',
                 transcription_status = ?, translation_status = 'pending',
                 extraction_provenance = ?
             WHERE id = 'audio-document'
@@ -403,7 +406,7 @@ def test_stopped_audio_keeps_extraction_provenance_only_with_its_completed_trans
                 source_revision
             )
             VALUES (
-                'audio-chunk', 'project', 'audio-document', 0, 0,
+                'audio-chunk', 'project', 'audio-document', NULL, 0,
                 'Transcript so far', 'Transcript so far', 'Transcript so far',
                 'transcription', 'study_material', '2026-07-19', 'time',
                 0, 1000, 1
@@ -431,6 +434,7 @@ def test_stopped_audio_keeps_extraction_provenance_only_with_its_completed_trans
     # The time chunks stay either way; only a completed transcript keeps its provenance.
     assert source["extraction_method"] == "transcription"
     assert source["extraction_provenance"] == (provenance if keeps_provenance else None)
+    assert (source["page_count"], source["processed_page_count"]) == (None, None)
 
 
 def test_publication_is_atomic_and_terminal_finalizers_are_read_only(
@@ -647,6 +651,57 @@ def test_concurrent_retry_has_one_owner_and_recovery_is_idempotent(
         ).fetchone()[0] == 0
 
 
+def test_a_recording_counts_no_pages_when_published_and_when_retried(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    _insert_project(db, "project")
+    _attach_audio(db, operation_id="audio-upload", source_id="audio-document")
+    page_columns = "SELECT page_count, processed_page_count FROM sources WHERE id = ?"
+    with db.connect() as connection:
+        assert tuple(connection.execute(page_columns, ("audio-document",)).fetchone()) == (
+            None, None,
+        )
+
+    operations.publish_capture_audio_success(
+        db,
+        project_id="project",
+        operation_id="audio-upload",
+        source_id="audio-document",
+        segments=[
+            (TranscriptSegment(start_ms=0, end_ms=1000, text="一つ目"), "first"),
+            (TranscriptSegment(start_ms=1000, end_ms=2500, text="二つ目"), "second"),
+        ],
+        model="fixture-model",
+        device="cpu",
+        warning=None,
+    )
+    with db.connect() as connection:
+        # Two time chunks: no page, but their time spans.
+        assert [
+            tuple(row)
+            for row in connection.execute(
+                """SELECT locator_kind, page_number, start_ms, end_ms FROM source_chunks
+                   WHERE source_id = 'audio-document' ORDER BY chunk_index"""
+            )
+        ] == [("time", None, 0, 1000), ("time", None, 1000, 2500)]
+        assert tuple(connection.execute(page_columns, ("audio-document",)).fetchone()) == (
+            None, None,
+        )
+        connection.execute(
+            "UPDATE sources SET status = 'transcription_failed' WHERE id = 'audio-document'"
+        )
+
+    operations.start_retry_operation(
+        db,
+        question_jobs=bind_source_question_jobs(db),
+        project_id="project",
+        source_id="audio-document",
+    )
+    with db.connect() as connection:
+        assert tuple(connection.execute(page_columns, ("audio-document",)).fetchone()) == (
+            None, None,
+        )
+
+
 def test_cancel_names_an_unexpected_running_phase(tmp_path: Path) -> None:
     db = _database(tmp_path)
     _insert_project(db, "project")
@@ -717,7 +772,7 @@ def _attach_audio(db: Database, *, operation_id: str, source_id: str) -> None:
         sha256="audio-sha",
         language_hint="ja",
         storage_path="C:/data/source.wav",
-        page_count=0,
+        page_count=None,
         source_kind="recording",
         duration_ms=1000,
     )

@@ -20,8 +20,8 @@ def render_pdf_markdown(
 
     pages: dict[int, list[str]] = defaultdict(list)
     for chunk in chunks:
-        page_number = int(chunk.page_number)
-        if page_number < 1:
+        page_number = chunk.page_number
+        if page_number is None or page_number < 1:
             raise ValueError("PDF Markdown chunks must have a positive page number")
         pages[page_number].append(str(chunk.text or "").rstrip())
 

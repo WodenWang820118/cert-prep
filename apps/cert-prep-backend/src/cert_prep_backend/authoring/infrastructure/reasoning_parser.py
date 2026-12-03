@@ -25,7 +25,8 @@ QUESTION_ITEMS_SCHEMA: dict[str, Any] = {
                 "type": "object",
                 "properties": {
                     "chunk_id": {"type": "string"},
-                    "citation_page": {"type": "integer"},
+                    # Null for a time chunk, which has no page.
+                    "citation_page": {"type": ["integer", "null"]},
                     "question": {"type": "string"},
                     "choices": {"type": "array", "items": {"type": "string"}},
                     "answer": {"type": "string"},
@@ -165,7 +166,12 @@ def _chunk_for_item(
         chunk = chunks_by_id.get(chunk_id)
         if chunk is None:
             return None
-        if page_number is not None and page_number != chunk.page_number:
+        # A time chunk has no page, so a page given for it claims nothing to check.
+        if (
+            page_number is not None
+            and chunk.page_number is not None
+            and page_number != chunk.page_number
+        ):
             return None
         return chunk
     if page_number is None:

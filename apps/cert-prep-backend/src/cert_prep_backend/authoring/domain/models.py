@@ -35,7 +35,9 @@ DEFAULT_GENERATED_ANSWER_KEY_SOURCE = AnswerKeySource.AI_INFERRED
 @dataclass(frozen=True, slots=True)
 class SourceChunk:
     id: str
-    page_number: int
+    # A page chunk's page; None for a time chunk (a recording's), which start_ms and end_ms
+    # locate instead.
+    page_number: int | None
     text: str
     source_excerpt: str = ""
     chunk_index: int = 0
@@ -45,12 +47,23 @@ class SourceChunk:
     line_count: int = 0
     content_profile: ContentProfileValue = "unknown"
     source_id: str | None = None
+    locator_kind: str = "page"
+    start_ms: int | None = None
+    end_ms: int | None = None
 
     def excerpt_or_text_prefix(self, max_chars: int = 500) -> str:
         return self.source_excerpt or self.text[:max_chars]
 
     def raw_or_text(self) -> str:
         return self.raw_text or self.text
+
+    def locator_label(self) -> str:
+        """Where the chunk is in its source, as a prompt shows it: its page, or the time span
+        of a time chunk in milliseconds."""
+
+        if self.page_number is None:
+            return f"time:{self.start_ms}-{self.end_ms}ms"
+        return f"page:{self.page_number}"
 
 
 def to_source_chunk(chunk: source.SourceChunk) -> SourceChunk:
@@ -68,6 +81,9 @@ def to_source_chunk(chunk: source.SourceChunk) -> SourceChunk:
         line_count=chunk.line_count,
         content_profile=chunk.content_profile,
         source_id=chunk.source_id,
+        locator_kind=chunk.locator_kind,
+        start_ms=chunk.start_ms,
+        end_ms=chunk.end_ms,
     )
 
 
@@ -79,7 +95,8 @@ class QuestionSuggestion:
     answer: str
     answer_key_source: AnswerKeySource | str
     rationale: str
-    citation_page: int
+    # The cited chunk's page; None when the chunk is a time chunk, which has no page.
+    citation_page: int | None
     source_excerpt: str
     confidence: float | None = None
     source_order: int | None = None
@@ -126,7 +143,7 @@ class UnavailableQuestionBlock:
     """A parsed source block that was retained but could not become playable."""
 
     chunk_id: str
-    citation_page: int
+    citation_page: int | None
     source_excerpt: str
     source_order: int | None
     source_question_number: str | None

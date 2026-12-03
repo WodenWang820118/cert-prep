@@ -6,6 +6,7 @@ import re
 
 from cert_prep_backend.source_library.domain.exam_content import (
     ParsedQuestionBlock,
+    chunk_order_base,
     parse_jlpt_question_blocks,
     without_page_footer,
 )
@@ -40,7 +41,7 @@ def source_text_and_chunks_for_prompt(
         text = chunk.raw_or_text().strip()
         if not text:
             continue
-        section = f"[[chunk_id:{chunk.id} page:{chunk.page_number}]]\n{text}"
+        section = f"[[chunk_id:{chunk.id} {chunk.locator_label()}]]\n{text}"
         remaining = MAX_PROMPT_SOURCE_CHARS - used_chars
         if remaining <= 0:
             break
@@ -99,8 +100,11 @@ def _page_question_text(chunk: SourceChunk) -> str:
 
 
 def _continued_question(left: SourceChunk, right: SourceChunk) -> ParsedQuestionBlock | None:
+    # A question continues only from one page onto the next; time chunks have no pages.
     if (
-        not left.source_id
+        left.page_number is None
+        or right.page_number is None
+        or not left.source_id
         or left.source_id != right.source_id
         or right.page_number != left.page_number + 1
         or right.chunk_index != left.chunk_index + 1
@@ -181,8 +185,7 @@ def extract_jlpt_question_blocks(
                 blocks.append(
                     replace(
                         continued,
-                        source_order=chunk.page_number * 10_000
-                        + chunk.chunk_index * 1_000
+                        source_order=chunk_order_base(chunk.page_number, chunk.chunk_index)
                         + len(blocks)
                         + 1,
                     )

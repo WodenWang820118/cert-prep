@@ -96,7 +96,8 @@ class QuestionGenerationJob:
     project_id: str
     source_id: str
     chunk_id: str
-    page_number: int
+    # The chunk's page; None for a time chunk, which has no page.
+    page_number: int | None
     strategy: str
     status: QuestionGenerationJobStatus
     provider: str

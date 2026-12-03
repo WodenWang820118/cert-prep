@@ -85,14 +85,16 @@ class Source:
     filename: str
     sha256: str
     language_hint: str
-    page_count: int
+    # Only a PDF or image has pages: a recording's page_count and processed_page_count are
+    # None, as the database's CHECK on source_kind requires.
+    page_count: int | None
     has_text: bool
     status: SourceStatusValue
     extraction_method: ExtractionMethodValue
     ocr_device: str | None
     extraction_warnings: str | None
     failure_message: str | None
-    processed_page_count: int
+    processed_page_count: int | None
     question_count: int
     content_profile: ContentProfileValue
     classification_detail: str
@@ -150,7 +152,8 @@ class Source:
 class SourceChunk:
     id: str
     source_id: str
-    page_number: int
+    # A page chunk's page (from 1); None for a time chunk, which start_ms and end_ms locate.
+    page_number: int | None
     chunk_index: int
     text: str
     raw_text: str

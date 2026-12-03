@@ -87,7 +87,8 @@ class QuestionGenerationJobRead(BaseModel):
     project_id: str
     source_id: str
     chunk_id: str
-    page_number: int
+    # The chunk's page; null for a time chunk (a recording's), which has no page.
+    page_number: int | None
     strategy: QuestionGenerationStrategy
     status: QuestionGenerationJobStatus
     phase: str
@@ -111,7 +112,8 @@ class QuestionGenerationJobList(BaseModel):
 class UnavailableQuestionBlockRead(BaseModel):
     status: str = "needs_review"
     chunk_id: str
-    citation_page: int
+    # The block's page; null when it comes from a time chunk, which has no page.
+    citation_page: int | None
     source_excerpt: str
     source_order: int | None = None
     source_question_number: str | None = None
