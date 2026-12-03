@@ -87,7 +87,8 @@ classDiagram
 - 只有處理完成的 PDF 能匯出 Markdown，而且至少要有一個段落（`ensure_markdown_exportable`、`MarkdownProjection`）。
 - 只有錄音能播放；播放前確認原始檔仍在專案的上傳資料夾、大小在上限內、SHA-256 與匯入時相同；原始檔不見或被改過時是 `SourceUnavailable`（`ensure_playable`、`open_audio_source`）。
 - 修正轉錄段落時去掉前後空白，不能是空字串；修正後段落的版本加一，它的翻譯變成過期（`edited_transcript_text`、`SourceChunk.translation_stale`）。
-- 狀態是可用、有文字、已處理的頁數大於 0 的教材才能產生題目；匯入產生題目後的教材狀態由 `Source.status_after_import_questions` 決定。
+- 只有 PDF 與圖片有頁。錄音的頁數（`page_count`）與已處理頁數（`processed_page_count`）是空值；時間段落沒有頁碼（`page_number` 是空值），以時間區間（`start_ms`、`end_ms`）定位；頁面段落的頁碼從 1 起算。資料庫以 CHECK 約束保證這些規則，錄音的出題工作也沒有頁碼。
+- 至少有一個段落的教材才能產生題目：匯入完成時有段落才開始產生，沒有段落的教材手動產生題目是驗證錯誤；匯入產生題目後的教材狀態由 `Source.status_after_import_questions` 決定。
 
 匯入作業（`SourceOperation`）：
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 from contextlib import closing
@@ -409,7 +410,7 @@ def test_audio_migrations_preserve_pdf_defaults_and_install_time_citation_trigge
             )
             VALUES (
                 'audio-document', 'project', 'source.wav', 'audio-sha',
-                'source.wav', 0, 1, 'ready', '2026-07-19', '2026-07-19',
+                'source.wav', NULL, 1, 'ready', '2026-07-19', '2026-07-19',
                 'recording', 1000, 'succeeded', 'succeeded'
             )
             """
@@ -423,7 +424,7 @@ def test_audio_migrations_preserve_pdf_defaults_and_install_time_citation_trigge
                 source_revision, translated_text, translation_source_revision
             )
             VALUES (
-                'audio-chunk', 'project', 'audio-document', 0, 0,
+                'audio-chunk', 'project', 'audio-document', NULL, 0,
                 '日本語', '日本語', '日本語', 'transcription',
                 'study_material', '2026-07-19', 'time', 100, 900, 1,
                 '繁體中文', 1
@@ -1631,7 +1632,7 @@ def test_fresh_database_persists_new_source_kinds(tmp_path: Path) -> None:
                 sha256="digest",
                 storage_path="path",
                 language_hint="auto",
-                page_count=0 if kind == "recording" else 1,
+                page_count=None if kind == "recording" else 1,
                 now="2026-01-01",
                 source_kind=kind,
             )
@@ -1640,6 +1641,13 @@ def test_fresh_database_persists_new_source_kinds(tmp_path: Path) -> None:
         assert {row[0] for row in connection.execute("SELECT source_kind FROM sources")} == {
             "pdf", "image", "recording",
         }
+        # Only a page source counts pages; a recording has none to count.
+        assert {
+            row[0]: (row[1], row[2])
+            for row in connection.execute(
+                "SELECT source_kind, page_count, processed_page_count FROM sources"
+            )
+        } == {"pdf": (1, 0), "image": (1, 0), "recording": (None, None)}
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
 
 
@@ -2054,7 +2062,11 @@ def _checks(table_sql: str) -> list[str]:
 
 
 def _schema_meaning(
-    connection: sqlite3.Connection, names: dict[str, str], dropped: set[tuple[str, str]]
+    connection: sqlite3.Connection,
+    names: dict[str, str],
+    dropped: set[tuple[str, str]],
+    *,
+    positions: bool = False,
 ) -> dict[str, Any]:
     """What the schema enforces, independent of column order and of ALTER-added columns.
 
@@ -2062,6 +2074,8 @@ def _schema_meaning(
     every index (UNIQUE constraints and keys included) with its columns, order, uniqueness and
     partial predicate; trigger statements. Old names are mapped to new ones and the dropped
     columns are removed, so a database before migration 33 and after it must compare equal.
+    With `positions`, each column also carries its position, for a migration that keeps the
+    column order.
     """
 
     def name(value: str) -> str:
@@ -2075,7 +2089,7 @@ def _schema_meaning(
         table = name(table_name)
         if kind == "table":
             columns = {
-                (row[1], row[2], row[3], row[4], row[5], row[6])
+                (*row[1:7], row[0]) if positions else tuple(row[1:7])
                 for row in connection.execute(f'PRAGMA table_xinfo("{object_name}")')
                 if (table, name(row[1])) not in dropped
             }
@@ -2539,6 +2553,7 @@ def test_migration_34_renames_the_source_tables_and_keeps_every_row(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     settings = _version_33_settings(tmp_path, monkeypatch, _populate_version_33_sources)
+    _stop_at(monkeypatch, 34)
     with closing(sqlite3.connect(settings.database_path)) as connection:
         before_counts = _row_counts(connection)
         before = _source_rows(connection, migrated=False)
@@ -2591,6 +2606,7 @@ def test_migration_34_keeps_every_constraint_index_and_trigger_of_the_tables_it_
     # the version-33 schema with the old names mapped to the new ones must be what the
     # schema after migration 34 enforces, apart from the one difference allowed here.
     settings = _version_33_settings(tmp_path, monkeypatch, _populate_version_33_sources)
+    _stop_at(monkeypatch, 34)
     with closing(sqlite3.connect(settings.database_path)) as connection:
         before = _schema_meaning(connection, _MIGRATION_34_NAMES, set())
     with Database(settings).connect() as connection:
@@ -2656,6 +2672,7 @@ def test_migration_34_keeps_the_one_active_rules_triggers_and_cascades_working(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     settings = _version_33_settings(tmp_path, monkeypatch, _populate_version_33_sources)
+    _stop_at(monkeypatch, 34)
 
     def operation(
         connection: sqlite3.Connection, operation_id: str, source_id: str | None, status: str
@@ -2768,6 +2785,7 @@ def test_migration_34_runs_once_and_a_fresh_database_has_the_same_schema(
     settings = _version_33_settings(
         tmp_path / "upgraded", monkeypatch, _populate_version_33_sources
     )
+    _stop_at(monkeypatch, 34)
     with Database(settings).connect() as connection:
         schema = _normalised_schema(connection)
         rows = _source_rows(connection, migrated=True)
@@ -2780,6 +2798,637 @@ def test_migration_34_runs_once_and_a_fresh_database_has_the_same_schema(
         ).fetchone()[0] == "kept"
         assert _normalised_schema(connection) == schema
         assert _source_rows(connection, migrated=True) == rows
+
+    fresh = Settings(data_dir=tmp_path / "fresh", api_token="test-token")
+    with Database(fresh).connect() as connection:
+        assert _normalised_schema(connection) == schema
+
+
+def _version_34_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, populate: Any
+) -> Settings:
+    """A database migrated to version 34 by the real migrations, then filled by `populate`."""
+
+    settings = Settings(data_dir=tmp_path, api_token="test-token")
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            database_module,
+            "MIGRATIONS",
+            tuple(migration for migration in MIGRATIONS if migration[0] <= 34),
+        )
+        with Database(settings).connect() as connection:
+            assert "sources" in _row_counts(connection)
+            populate(connection)
+    return settings
+
+
+# The unavailable blocks a version-34 question generation recorded, by generation, and the
+# source it ran on. Version 34 stores any text there, so besides the blocks its writers made
+# it holds elements that are not objects, an empty array, an object and text that is not JSON.
+_VERSION_34_BLOCKS: dict[str, tuple[str, Any]] = {
+    "manual-pages": ("pages", [
+        {"chunk_id": "page-2", "citation_page": 2, "source_excerpt": "page", "reason": "r"},
+    ]),
+    "manual-talk": ("talk", [
+        {"chunk_id": "talk-1", "citation_page": 0, "source_excerpt": "first", "reason": "r"},
+        {"chunk_id": "talk-2", "citation_page": 0, "source_excerpt": "second", "reason": "r"},
+    ]),
+    "manual-talk-none": ("talk-failed", []),
+    "manual-talk-mixed": ("talk", [
+        {"chunk_id": "talk-2", "citation_page": 0, "reason": "r"},
+        "legacy", 7, 1.5, None, True, False, ["nested", {"citation_page": 0}],
+    ]),
+    "manual-talk-object": ("talk", {"citation_page": 0}),
+    "manual-talk-text": ("talk", "not json"),
+}
+
+
+def _stored_blocks(blocks: Any) -> str:
+    return blocks if isinstance(blocks, str) else json.dumps(blocks)
+
+
+def _populate_version_34_sources(connection: sqlite3.Connection) -> None:
+    """Rows of every kind the page columns hold at version 34: a PDF, an image and two
+    recordings (one transcribed into time chunks, one that failed before any), their chunks,
+    question jobs on page and time chunks and on chunks deleted since, questions, and the
+    question generations with their unavailable blocks. Also rows version 34 accepts that no
+    current writer makes: a page chunk numbered 0, a chunk of a kind other than page and
+    time, a page chunk of a recording, and jobs on those chunks and on such chunks deleted
+    since."""
+
+    connection.execute(
+        """INSERT INTO projects(id, name, description, created_at, updated_at)
+           VALUES ('p', 'Project', '', '2026-01-01', '2026-01-01')"""
+    )
+    for source_id, kind, pages, processed, status in (
+        ("pages", "pdf", 3, 3, "ready"),
+        ("photo", "image", 1, 0, "extraction_failed"),
+        ("talk", "recording", 0, 3, "ready"),
+        ("talk-failed", "recording", 0, 0, "transcription_failed"),
+    ):
+        connection.execute(
+            """INSERT INTO sources(
+                   id, project_id, filename, sha256, storage_path, page_count, has_text,
+                   status, created_at, extraction_method, question_count,
+                   processed_page_count, updated_at, source_kind, duration_ms
+               ) VALUES (?, 'p', ?, 'digest', ?, ?, 1, ?, '2026-01-01', 'text_layer', 1,
+                         ?, '2026-01-02', ?, ?)""",
+            (source_id, f"{source_id}.src", f"{source_id}.src", pages, status, processed,
+             kind, 9000 if kind == "recording" else None),
+        )
+    for chunk_id, source_id, page, index, locator, start_ms, end_ms in (
+        ("page-1", "pages", 1, 0, "page", None, None),
+        ("page-2", "pages", 2, 1, "page", None, None),
+        ("page-3", "pages", 3, 2, "page", None, None),
+        ("photo-1", "photo", 1, 0, "page", None, None),
+        ("talk-1", "talk", 0, 0, "time", 0, 3000),
+        ("talk-2", "talk", 0, 1, "time", 3000, 6000),
+        ("talk-3", "talk", 0, 2, "time", 6000, 9000),
+        ("page-zero", "pages", 0, 3, "page", None, None),
+        ("page-zero-gone", "pages", 0, 4, "page", None, None),
+        ("page-segment", "pages", 4, 5, "segment", None, None),
+        ("talk-slide", "talk", 2, 3, "page", None, None),
+        ("talk-slide-gone", "talk", 5, 4, "page", None, None),
+    ):
+        connection.execute(
+            """INSERT INTO source_chunks(
+                   id, project_id, source_id, page_number, chunk_index, text, raw_text,
+                   source_excerpt, created_at, locator_kind, start_ms, end_ms
+               ) VALUES (?, 'p', ?, ?, ?, 'text', 'raw', 'excerpt', '2026-01-01', ?, ?, ?)""",
+            (chunk_id, source_id, page, index, locator, start_ms, end_ms),
+        )
+    for job_id, source_id, chunk_id, page in (
+        ("job-page", "pages", "page-1", 1),
+        ("job-page-gone", "pages", "page-3", 3),
+        ("job-photo", "photo", "photo-1", 1),
+        ("job-talk", "talk", "talk-1", 0),
+        ("job-talk-gone", "talk", "talk-3", 0),
+        ("job-page-zero", "pages", "page-zero", 0),
+        ("job-page-zero-gone", "pages", "page-zero-gone", 0),
+        ("job-segment", "pages", "page-segment", 4),
+        ("job-talk-slide", "talk", "talk-slide", 2),
+        ("job-talk-slide-gone", "talk", "talk-slide-gone", 5),
+    ):
+        connection.execute(
+            """INSERT INTO question_generation_jobs(
+                   id, project_id, source_id, chunk_id, source_chunk_id, page_number,
+                   strategy, status, created_at, updated_at
+               ) VALUES (?, 'p', ?, ?, ?, ?, 'deterministic_only', 'succeeded', '2026-01-02',
+                         '2026-01-03')""",
+            (job_id, source_id, chunk_id, chunk_id, page),
+        )
+    for question_id, source_id, chunk_id, page in (
+        ("q-page", "pages", "page-1", 1),
+        ("q-talk", "talk", "talk-1", 0),
+    ):
+        connection.execute(
+            """INSERT INTO questions(
+                   id, project_id, source_id, chunk_id, question, choices_json, answer,
+                   citation_page, created_at, updated_at
+               ) VALUES (?, 'p', ?, ?, 'Question?', '["A", "B"]', 'A', ?, '2026-01-02',
+                         '2026-01-03')""",
+            (question_id, source_id, chunk_id, page),
+        )
+    for generation_id, (source_id, blocks) in _VERSION_34_BLOCKS.items():
+        connection.execute(
+            """INSERT INTO manual_question_generations(
+                   id, project_id, source_id, limit_count, strategy, status, phase,
+                   cancellable, provider, model, unavailable_blocks_json, created_at,
+                   updated_at
+               ) VALUES (?, 'p', ?, 5, 'hybrid_reasoning', 'succeeded', 'completed', 0,
+                         'ollama', 'model', ?, '2026-01-02', '2026-01-03')""",
+            (generation_id, source_id, _stored_blocks(blocks)),
+        )
+    # The jobs keep their source but lose their chunk, as a retry's reset leaves them.
+    connection.execute(
+        """DELETE FROM source_chunks
+           WHERE id IN ('page-3', 'talk-3', 'page-zero-gone', 'talk-slide-gone')"""
+    )
+
+
+# The two triggers that hold a question job to its chunk, at version 34 and after migration
+# 35, which adds the page rule.
+_VERSION_34_JOB_TRIGGERS = {
+    "trg_question_generation_jobs_validate_chunk_insert": """
+        CREATE TRIGGER trg_question_generation_jobs_validate_chunk_insert
+        BEFORE INSERT ON question_generation_jobs
+        WHEN NEW.chunk_id IS NULL
+            OR NOT EXISTS (
+                SELECT 1
+                FROM source_chunks
+                WHERE id = NEW.chunk_id
+                    AND project_id = NEW.project_id
+                    AND source_id = NEW.source_id
+            )
+        BEGIN
+            SELECT RAISE(ABORT, 'question job chunk must belong to its document');
+        END""",
+    "trg_question_generation_jobs_validate_chunk_update": """
+        CREATE TRIGGER trg_question_generation_jobs_validate_chunk_update
+        BEFORE UPDATE OF chunk_id ON question_generation_jobs
+        WHEN NEW.chunk_id IS NOT NULL
+            AND NOT EXISTS (
+                SELECT 1
+                FROM source_chunks
+                WHERE id = NEW.chunk_id
+                    AND project_id = NEW.project_id
+                    AND source_id = NEW.source_id
+            )
+        BEGIN
+            SELECT RAISE(ABORT, 'question job chunk must belong to its document');
+        END""",
+}
+_MIGRATION_35_JOB_TRIGGERS = {
+    "trg_question_generation_jobs_validate_chunk_insert": """
+        CREATE TRIGGER trg_question_generation_jobs_validate_chunk_insert
+        BEFORE INSERT ON question_generation_jobs
+        BEGIN
+            SELECT RAISE(ABORT, 'question job chunk must belong to its document')
+            WHERE NEW.chunk_id IS NULL
+                OR NOT EXISTS (
+                    SELECT 1
+                    FROM source_chunks
+                    WHERE id = NEW.chunk_id
+                        AND project_id = NEW.project_id
+                        AND source_id = NEW.source_id
+                );
+            SELECT RAISE(ABORT, 'question job page number must match its chunk')
+            WHERE EXISTS (
+                SELECT 1
+                FROM source_chunks
+                WHERE id = NEW.chunk_id
+                    AND CASE
+                        WHEN locator_kind = 'time' THEN NEW.page_number IS NOT NULL
+                        ELSE NEW.page_number IS NULL OR NEW.page_number < 1
+                    END
+            );
+        END""",
+    "trg_question_generation_jobs_validate_chunk_update": """
+        CREATE TRIGGER trg_question_generation_jobs_validate_chunk_update
+        BEFORE UPDATE OF chunk_id, page_number ON question_generation_jobs
+        BEGIN
+            SELECT RAISE(ABORT, 'question job chunk must belong to its document')
+            WHERE NEW.chunk_id IS NOT NULL
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM source_chunks
+                    WHERE id = NEW.chunk_id
+                        AND project_id = NEW.project_id
+                        AND source_id = NEW.source_id
+                );
+            SELECT RAISE(
+                ABORT, 'question job page number must match its chunk, or its source without one'
+            )
+            WHERE EXISTS (
+                SELECT 1
+                FROM source_chunks
+                WHERE id = NEW.chunk_id
+                    AND CASE
+                        WHEN locator_kind = 'time' THEN NEW.page_number IS NOT NULL
+                        ELSE NEW.page_number IS NULL OR NEW.page_number < 1
+                    END
+            )
+                OR (NEW.chunk_id IS NULL
+                    AND NEW.page_number IS NOT OLD.page_number AND EXISTS (
+                    SELECT 1
+                    FROM sources
+                    WHERE id = NEW.source_id
+                        AND (source_kind = 'recording') != (NEW.page_number IS NULL)
+                ));
+        END""",
+}
+
+# The tables migration 35 rebuilds, and the table whose stored blocks it rewrites.
+_MIGRATION_35_TABLES = (
+    "sources", "source_chunks", "question_generation_jobs", "manual_question_generations",
+    "questions",
+)
+
+
+def test_migration_35_stores_null_page_columns_for_recordings_and_keeps_every_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = _version_34_settings(tmp_path, monkeypatch, _populate_version_34_sources)
+    _stop_at(monkeypatch, 35)
+    with closing(sqlite3.connect(settings.database_path)) as connection:
+        before_counts = _row_counts(connection)
+        before = {table: _rows(connection, table) for table in _MIGRATION_35_TABLES}
+    # Version 34 stored the recordings' placeholder 0 and their count of time chunks.
+    assert before["sources"]["talk"]["page_count"] == 0
+    assert before["sources"]["talk"]["processed_page_count"] == 3
+    assert before["question_generation_jobs"]["job-talk-gone"]["chunk_id"] is None
+
+    with Database(settings).connect() as connection:
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+        after_counts = _row_counts(connection)
+        after = {table: _rows(connection, table) for table in _MIGRATION_35_TABLES}
+
+    counts = dict(before_counts)
+    counts["schema_migrations"] += 1
+    assert after_counts == counts
+
+    # Only the page columns of recordings, time chunks and their jobs change, to NULL, and
+    # a page chunk numbered below 1 and its job, to 1.
+    expected = {table: {key: dict(row) for key, row in rows.items()} for table, rows in before.items()}
+    for source_id in ("talk", "talk-failed"):
+        expected["sources"][source_id].update(page_count=None, processed_page_count=None)
+    for chunk_id in ("talk-1", "talk-2"):
+        expected["source_chunks"][chunk_id]["page_number"] = None
+    expected["source_chunks"]["page-zero"]["page_number"] = 1
+    # A job follows its chunk; only a job whose chunk is gone follows its source.
+    for job_id in ("job-talk", "job-talk-gone", "job-talk-slide-gone"):
+        expected["question_generation_jobs"][job_id]["page_number"] = None
+    expected["question_generation_jobs"]["job-page-zero"]["page_number"] = 1
+    # A recording's unavailable blocks that are objects cite no page; every other field and
+    # element stays, and a value that is no JSON array is left as it is.
+    for generation_id in ("manual-talk", "manual-talk-mixed"):
+        expected["manual_question_generations"][generation_id]["unavailable_blocks_json"] = (
+            json.dumps(
+                [
+                    {**block, "citation_page": None} if isinstance(block, dict) else block
+                    for block in _VERSION_34_BLOCKS[generation_id][1]
+                ],
+                separators=(",", ":"),
+            )
+        )
+    assert after == expected
+
+    # A PDF and an image keep their pages, their chunks and jobs theirs, also with the
+    # chunk gone; questions were never stored with a recording's page.
+    assert after["sources"]["pages"]["page_count"] == 3
+    assert after["sources"]["photo"]["processed_page_count"] == 0
+    assert after["question_generation_jobs"]["job-page-gone"]["page_number"] == 3
+    assert after["questions"]["q-talk"]["citation_page"] is None
+    assert json.loads(after["manual_question_generations"]["manual-pages"][
+        "unavailable_blocks_json"
+    ]) == _VERSION_34_BLOCKS["manual-pages"][1]
+    # The rows no current writer makes: a chunk of another kind keeps its page, as does a
+    # recording's page chunk and its job; a page source's job whose chunk is gone keeps
+    # even a page 0.
+    assert after["source_chunks"]["page-segment"]["page_number"] == 4
+    assert after["question_generation_jobs"]["job-segment"]["page_number"] == 4
+    assert after["source_chunks"]["talk-slide"]["page_number"] == 2
+    assert after["question_generation_jobs"]["job-talk-slide"]["page_number"] == 2
+    assert after["question_generation_jobs"]["job-page-zero-gone"]["page_number"] == 0
+    assert json.loads(after["manual_question_generations"]["manual-talk-mixed"][
+        "unavailable_blocks_json"
+    ])[1:] == ["legacy", 7, 1.5, None, True, False, ["nested", {"citation_page": 0}]]
+    for generation_id in ("manual-talk-none", "manual-talk-object", "manual-talk-text"):
+        assert after["manual_question_generations"][generation_id][
+            "unavailable_blocks_json"
+        ] == _stored_blocks(_VERSION_34_BLOCKS[generation_id][1])
+
+
+def test_migration_35_keeps_every_constraint_index_and_trigger_of_the_tables_it_rebuilds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Independent of the fresh-database comparison, which goes through migration 35 twice:
+    # the version-34 schema must be what the schema after migration 35 enforces, apart from
+    # the page rules this migration adds.
+    settings = _version_34_settings(tmp_path, monkeypatch, _populate_version_34_sources)
+    _stop_at(monkeypatch, 35)
+    with closing(sqlite3.connect(settings.database_path)) as connection:
+        before = _schema_meaning(connection, {}, set(), positions=True)
+    with Database(settings).connect() as connection:
+        after = _schema_meaning(connection, {}, set(), positions=True)
+
+    def changed(table: str, old: tuple[Any, ...], new: tuple[Any, ...]) -> None:
+        assert old in before[f"table {table}"]["columns"], old
+        assert new in after[f"table {table}"]["columns"], new
+        before[f"table {table}"]["columns"] = (
+            before[f"table {table}"]["columns"] - {old}
+        ) | {new}
+
+    # The page columns may be NULL now, and processed_page_count has no default; each
+    # column keeps its position.
+    changed("sources", ("page_count", "INTEGER", 1, None, 0, 0, 5),
+            ("page_count", "INTEGER", 0, None, 0, 0, 5))
+    changed("sources", ("processed_page_count", "INTEGER", 1, "0", 0, 0, 12),
+            ("processed_page_count", "INTEGER", 0, None, 0, 0, 12))
+    changed("source_chunks", ("page_number", "INTEGER", 1, None, 0, 0, 3),
+            ("page_number", "INTEGER", 0, None, 0, 0, 3))
+    changed("question_generation_jobs", ("page_number", "INTEGER", 1, None, 0, 0, 5),
+            ("page_number", "INTEGER", 0, None, 0, 0, 5))
+    # The CHECKs that hold them to the kind of source and chunk.
+    assert before["table sources"]["checks"] == []
+    assert after["table sources"]["checks"] == [
+        "( (source_kind = 'recording' AND page_count IS NULL AND processed_page_count IS NULL)"
+        " OR (source_kind != 'recording' AND page_count IS NOT NULL"
+        " AND processed_page_count IS NOT NULL) )"
+    ]
+    assert before["table source_chunks"]["checks"] == []
+    assert after["table source_chunks"]["checks"] == [
+        "( (locator_kind = 'time' AND page_number IS NULL AND start_ms IS NOT NULL"
+        " AND end_ms IS NOT NULL) OR (locator_kind != 'time' AND page_number IS NOT NULL"
+        " AND page_number >= 1) )"
+    ]
+    before["table sources"]["checks"] = after["table sources"]["checks"]
+    before["table source_chunks"]["checks"] = after["table source_chunks"]["checks"]
+    # The jobs' chunk triggers keep their document rule and add the page rule, word for word;
+    # the update one also runs when the page changes. The other two triggers are unchanged.
+    for trigger, expected_sql in _MIGRATION_35_JOB_TRIGGERS.items():
+        assert before[f"trigger {trigger}"][1] == _sql_text(_VERSION_34_JOB_TRIGGERS[trigger], {})
+        before[f"trigger {trigger}"] = ("question_generation_jobs", _sql_text(expected_sql, {}))
+
+    # What the queue, the cascades and the chunk order depend on, spelled out.
+    assert (
+        "idx_chunks_source", 0, "c", 0,
+        (("source_id", 0, "BINARY", 1), ("page_number", 0, "BINARY", 1)), None,
+    ) in after["table source_chunks"]["indexes"]
+    assert ("sources", "source_id", "id", "NO ACTION", "CASCADE", "NONE") in after[
+        "table source_chunks"
+    ]["foreign_keys"]
+    jobs = after["table question_generation_jobs"]
+    assert ("source_chunks", "chunk_id", "id", "NO ACTION", "SET NULL", "NONE") in jobs[
+        "foreign_keys"
+    ]
+    assert jobs["checks"] == ["(chunk_id IS NULL OR chunk_id = source_chunk_id)"]
+    assert sorted(key for key in after if key.startswith("trigger ")) == [
+        "trigger trg_question_generation_jobs_immutable_attribution",
+        "trigger trg_question_generation_jobs_validate_chunk_insert",
+        "trigger trg_question_generation_jobs_validate_chunk_update",
+        "trigger trg_questions_audio_locator_insert",
+    ]
+    assert after == before
+
+
+def test_migration_35_page_rules_triggers_and_cascades_hold(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = _version_34_settings(tmp_path, monkeypatch, _populate_version_34_sources)
+    _stop_at(monkeypatch, 35)
+
+    def source(
+        connection: sqlite3.Connection, source_id: str, kind: str, pages: int | None,
+        processed: int | None,
+    ) -> None:
+        connection.execute(
+            """INSERT INTO sources(
+                   id, project_id, filename, sha256, storage_path, page_count, has_text,
+                   status, created_at, processed_page_count, source_kind
+               ) VALUES (?, 'p', 'f', 'd', 'f', ?, 0, 'processing', '2026-02-01', ?, ?)""",
+            (source_id, pages, processed, kind),
+        )
+
+    def chunk(
+        connection: sqlite3.Connection, chunk_id: str, source_id: str, page: int | None,
+        locator: str, start_ms: int | None, end_ms: int | None,
+    ) -> None:
+        connection.execute(
+            """INSERT INTO source_chunks(
+                   id, project_id, source_id, page_number, chunk_index, text,
+                   source_excerpt, created_at, locator_kind, start_ms, end_ms
+               ) VALUES (?, 'p', ?, ?, 9, 'text', 'excerpt', '2026-02-01', ?, ?, ?)""",
+            (chunk_id, source_id, page, locator, start_ms, end_ms),
+        )
+
+    def job(
+        connection: sqlite3.Connection, job_id: str, source_id: str, chunk_id: str,
+        page: int | None,
+    ) -> None:
+        connection.execute(
+            """INSERT INTO question_generation_jobs(
+                   id, project_id, source_id, chunk_id, source_chunk_id, page_number,
+                   strategy, status, created_at, updated_at
+               ) VALUES (?, 'p', ?, ?, ?, ?, 'hybrid_reasoning', 'pending', '2026-02-01',
+                         '2026-02-01')""",
+            (job_id, source_id, chunk_id, chunk_id, page),
+        )
+
+    with Database(settings).connect() as connection:
+        # A source has pages exactly when it is not a recording; processed_page_count has
+        # no default to fall back on.
+        source(connection, "new-pdf", "pdf", 2, 0)
+        source(connection, "new-talk", "recording", None, None)
+        for source_id, kind, pages, processed in (
+            ("bad-1", "recording", 0, None),
+            ("bad-2", "recording", None, 0),
+            ("bad-3", "pdf", None, 0),
+            ("bad-4", "image", 1, None),
+        ):
+            with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+                source(connection, source_id, kind, pages, processed)
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+            connection.execute(
+                """INSERT INTO sources(
+                       id, project_id, filename, sha256, storage_path, page_count, has_text,
+                       status, created_at, source_kind
+                   ) VALUES ('no-count', 'p', 'f', 'd', 'f', 1, 0, 'processing',
+                             '2026-02-01', 'pdf')"""
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+            connection.execute(
+                "UPDATE sources SET processed_page_count = 0 WHERE id = 'talk'"
+            )
+        # A page chunk has a page from 1; a time chunk has none, but its time span.
+        chunk(connection, "new-page", "new-pdf", 1, "page", None, None)
+        chunk(connection, "new-time", "new-talk", None, "time", 0, 500)
+        for chunk_id, source_id, page, locator, start_ms, end_ms in (
+            ("bad-page-0", "new-pdf", 0, "page", None, None),
+            ("bad-page-null", "new-pdf", None, "page", None, None),
+            ("bad-time-page", "new-talk", 1, "time", 0, 500),
+            ("bad-time-start", "new-talk", None, "time", None, 500),
+            ("bad-time-end", "new-talk", None, "time", 0, None),
+            ("bad-kind", "new-talk", None, "segment", 0, 500),
+        ):
+            with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+                chunk(connection, chunk_id, source_id, page, locator, start_ms, end_ms)
+        # A job takes its chunk's page from 1, and none for a time chunk, on insert and
+        # update; a job without a chunk follows its source when its page changes.
+        job(connection, "new-page-job", "new-pdf", "new-page", 1)
+        job(connection, "new-time-job", "new-talk", "new-time", None)
+        insert_page_rule = "^question job page number must match its chunk$"
+        page_rule = "question job page number must match its chunk, or its source without one"
+        for job_id, source_id, chunk_id, page in (
+            ("bad-time-job", "talk", "talk-2", 0),
+            ("bad-page-job", "pages", "page-2", None),
+            ("bad-page-zero-job", "pages", "page-2", 0),
+            ("bad-segment-job", "pages", "page-segment", None),
+        ):
+            with pytest.raises(sqlite3.IntegrityError, match=insert_page_rule):
+                job(connection, job_id, source_id, chunk_id, page)
+        # A job is never inserted without a chunk, whatever its source and page.
+        for job_id, source_id, page in (
+            ("unlinked-talk", "talk", None),
+            ("unlinked-talk-page", "talk", 1),
+            ("unlinked-pages", "pages", 1),
+            ("unlinked-pages-none", "pages", None),
+        ):
+            with pytest.raises(sqlite3.IntegrityError, match="must belong to its document"):
+                connection.execute(
+                    """INSERT INTO question_generation_jobs(
+                           id, project_id, source_id, chunk_id, source_chunk_id, page_number,
+                           strategy, status, created_at, updated_at
+                       ) VALUES (?, 'p', ?, NULL, 'gone', ?, 'hybrid_reasoning', 'pending',
+                                 '2026-02-01', '2026-02-01')""",
+                    (job_id, source_id, page),
+                )
+        for job_id, page in (
+            ("job-talk", 0),
+            ("job-page", None),
+            ("job-page", 0),
+            ("job-talk-gone", 3),
+            ("job-page-gone", None),
+        ):
+            with pytest.raises(sqlite3.IntegrityError, match=page_rule):
+                connection.execute(
+                    "UPDATE question_generation_jobs SET page_number = ? WHERE id = ?",
+                    (page, job_id),
+                )
+        connection.execute(
+            "UPDATE question_generation_jobs SET page_number = 2 WHERE id = 'job-page-gone'"
+        )
+        # The rules the rebuilt triggers had before still hold, also across projects.
+        connection.execute(
+            """INSERT INTO projects(id, name, description, created_at, updated_at)
+               VALUES ('other', 'Other', '', '2026-02-01', '2026-02-01')"""
+        )
+        connection.execute(
+            """INSERT INTO source_chunks(
+                   id, project_id, source_id, page_number, chunk_index, text,
+                   source_excerpt, created_at, locator_kind
+               ) VALUES ('other-page', 'other', 'pages', 1, 9, 'text', 'excerpt',
+                         '2026-02-01', 'page')"""
+        )
+        connection.execute(
+            """INSERT INTO question_generation_jobs(
+                   id, project_id, source_id, chunk_id, source_chunk_id, page_number,
+                   strategy, status, created_at, updated_at
+               ) VALUES ('other-job', 'other', 'pages', 'other-page', 'other-page', 1,
+                         'hybrid_reasoning', 'pending', '2026-02-01', '2026-02-01')"""
+        )
+        with pytest.raises(sqlite3.IntegrityError, match="must belong to its document"):
+            job(connection, "stray", "pages", "talk-1", None)
+        with pytest.raises(sqlite3.IntegrityError, match="must belong to its document"):
+            connection.execute(
+                """INSERT INTO question_generation_jobs(
+                       id, project_id, source_id, chunk_id, source_chunk_id, page_number,
+                       strategy, status, created_at, updated_at
+                   ) VALUES ('other-stray', 'other', 'pages', 'page-2', 'page-2', 2,
+                             'hybrid_reasoning', 'pending', '2026-02-01', '2026-02-01')"""
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="must belong to its document"):
+            connection.execute(
+                "UPDATE question_generation_jobs SET chunk_id = 'talk-1' WHERE id = 'job-page'"
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="must belong to its document"):
+            connection.execute(
+                "UPDATE question_generation_jobs SET chunk_id = 'page-2' WHERE id = 'other-job'"
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="attribution is immutable"):
+            connection.execute(
+                "UPDATE question_generation_jobs SET source_id = 'talk' WHERE id = 'job-page'"
+            )
+        # A question from a time chunk cites its time span and no page.
+        connection.execute(
+            """INSERT INTO questions(
+                   id, project_id, source_id, chunk_id, question, choices_json,
+                   citation_page, created_at, updated_at
+               ) VALUES ('spoken', 'p', 'talk', 'talk-2', 'Spoken?', '["A", "B"]', NULL,
+                         '2026-02-01', '2026-02-01')"""
+        )
+        assert tuple(connection.execute(
+            """SELECT citation_locator_kind, citation_start_ms, citation_end_ms, citation_page
+               FROM questions WHERE id = 'spoken'"""
+        ).fetchone()) == ("time", 3000, 6000, None)
+        # Deleting a chunk of any kind unlinks its job, which keeps its page, whatever its
+        # source: also a recording's job from a page chunk, and a page source's job from a
+        # time chunk. Unlinking is never refused.
+        chunk(connection, "new-pdf-time", "new-pdf", None, "time", 0, 500)
+        job(connection, "new-pdf-time-job", "new-pdf", "new-pdf-time", None)
+        unlinked = {
+            "new-page": ("new-page-job", 1),
+            "new-time": ("new-time-job", None),
+            "page-segment": ("job-segment", 4),
+            "talk-slide": ("job-talk-slide", 2),
+            "new-pdf-time": ("new-pdf-time-job", None),
+        }
+        for chunk_id in unlinked:
+            connection.execute("DELETE FROM source_chunks WHERE id = ?", (chunk_id,))
+        assert {
+            row[0]: (row[1], row[2])
+            for row in connection.execute(
+                f"""SELECT id, chunk_id, page_number FROM question_generation_jobs
+                    WHERE id IN ({", ".join("?" for _ in unlinked)})""",
+                [job_id for job_id, _page in unlinked.values()],
+            )
+        } == {job_id: (None, page) for job_id, page in unlinked.values()}
+
+    with Database(settings).connect() as connection:
+        # Deleting a source deletes its chunks and jobs and unlinks its questions.
+        connection.execute("DELETE FROM sources WHERE id = 'talk'")
+        for table in ("source_chunks", "question_generation_jobs", "manual_question_generations"):
+            assert connection.execute(
+                f"SELECT COUNT(*) FROM {table} WHERE source_id = 'talk'"
+            ).fetchone()[0] == 0, table
+        assert tuple(connection.execute(
+            "SELECT source_id, chunk_id FROM questions WHERE id = 'q-talk'"
+        ).fetchone()) == (None, None)
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+        connection.execute("DELETE FROM projects WHERE id = 'p'")
+        for table in ("sources", "source_chunks", "question_generation_jobs", "questions"):
+            assert connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0, table
+
+
+def test_migration_35_runs_once_and_a_fresh_database_has_the_same_schema(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = _version_34_settings(
+        tmp_path / "upgraded", monkeypatch, _populate_version_34_sources
+    )
+    _stop_at(monkeypatch, 35)
+    with Database(settings).connect() as connection:
+        schema = _normalised_schema(connection)
+        rows = {table: _rows(connection, table) for table in _MIGRATION_35_TABLES}
+        connection.execute("UPDATE schema_migrations SET applied_at = 'kept' WHERE version = 35")
+
+    # A second open is a no-op: migration 35 does not run again and nothing changes.
+    with Database(settings).connect() as connection:
+        assert connection.execute(
+            "SELECT applied_at FROM schema_migrations WHERE version = 35"
+        ).fetchone()[0] == "kept"
+        assert _normalised_schema(connection) == schema
+        assert {table: _rows(connection, table) for table in rows} == rows
 
     fresh = Settings(data_dir=tmp_path / "fresh", api_token="test-token")
     with Database(fresh).connect() as connection:

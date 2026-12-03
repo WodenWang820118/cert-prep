@@ -33,7 +33,13 @@ from __future__ import annotations
 from collections.abc import Iterator, Sequence
 import re
 
-from .exam_content import ParsedQuestionBlock, QuestionItemKind, without_page_footer
+from .exam_content import (
+    ParsedQuestionBlock,
+    QuestionItemKind,
+    chunk_order_base,
+    question_group_key,
+    without_page_footer,
+)
 
 
 # A numbered OCR line is a structural boundary. Missing markers must not make
@@ -116,7 +122,7 @@ def _complete_block_count(blocks: Sequence[ParsedQuestionBlock]) -> int:
     return sum(_complete_block(block) for block in blocks)
 
 
-def _validated_question_start_count(text: str, page_number: int) -> int:
+def _validated_question_start_count(text: str, page_number: int | None) -> int:
     working = _matching_exam_text(without_page_footer(text, page_number))
     count = 0
     for match in _question_matches(working):
@@ -140,7 +146,7 @@ def _select_ocr_question_blocks(
     *,
     primary: list[ParsedQuestionBlock],
     text: str,
-    page_number: int,
+    page_number: int | None,
     chunk_index: int = 0,
 ) -> list[ParsedQuestionBlock]:
     """Keep primary output unless conservative whole-chunk recovery completes more items."""
@@ -216,7 +222,7 @@ def _recover_ocr_classification(
         and all(_clean_exam_text(match.group(f"c{i}")) for i in range(1, 5))
         for match in question_matches
     )
-    selected = parse_jlpt_question_blocks(text=text, page_number=0)
+    selected = parse_jlpt_question_blocks(text=text, page_number=None)
     if len(selected) > complete:
         return selected, _group_prompts(text)
     return question_matches, group_prompts
@@ -225,7 +231,7 @@ def _recover_ocr_classification(
 def _parse_ocr_jlpt_question_blocks(
     *,
     text: str,
-    page_number: int,
+    page_number: int | None,
     chunk_index: int = 0,
 ) -> list[ParsedQuestionBlock]:
     chunk_text = without_page_footer(text, page_number)
@@ -242,8 +248,7 @@ def _parse_ocr_jlpt_question_blocks(
     )
     group_key = None
     if is_grouped_set and group_prompt is not None:
-        group_number = group_prompt[0]
-        group_key = f"page-{page_number}:group-{group_number}"
+        group_key = question_group_key(page_number, chunk_index, group_prompt[0])
 
     blocks: list[ParsedQuestionBlock] = []
     for index, match in enumerate(_question_matches(source_text), start=1):
@@ -272,7 +277,7 @@ def _parse_ocr_jlpt_question_blocks(
         source_excerpt = chunk_text[
             source_offset + match.start() : source_offset + match.end()
         ].strip()
-        source_order = (page_number * 10_000) + (chunk_index * 1_000) + index
+        source_order = chunk_order_base(page_number, chunk_index) + index
         blocks.append(
             ParsedQuestionBlock(
                 source_order=source_order,

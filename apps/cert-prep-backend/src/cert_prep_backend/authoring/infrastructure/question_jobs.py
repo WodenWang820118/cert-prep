@@ -583,6 +583,9 @@ def _compact_reasoning_chunk(source_chunk: SourceChunk) -> SourceChunk:
         line_end=source_chunk.line_end,
         line_count=source_chunk.line_count,
         content_profile=source_chunk.content_profile,
+        locator_kind=source_chunk.locator_kind,
+        start_ms=source_chunk.start_ms,
+        end_ms=source_chunk.end_ms,
     )
 
 

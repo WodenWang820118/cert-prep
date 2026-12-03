@@ -173,7 +173,7 @@ def create_and_attach_source(
     sha256: str,
     language_hint: str,
     storage_path: str,
-    page_count: int,
+    page_count: int | None,
     source_id: str | None = None,
     source_kind: SourceKind,
     duration_ms: int | None = None,
@@ -380,7 +380,7 @@ def publish_capture_audio_success(
             """
             UPDATE sources
             SET duration_ms = ?, has_text = 1, status = 'ready',
-                extraction_method = 'transcription', processed_page_count = ?,
+                extraction_method = 'transcription', processed_page_count = NULL,
                 failure_message = NULL,
                 transcription_status = 'succeeded', translation_status = 'succeeded',
                 configured_transcription_model = ?, effective_transcription_model = ?,
@@ -392,7 +392,6 @@ def publish_capture_audio_success(
             """,
             (
                 duration_ms,
-                len(segments),
                 model,
                 model,
                 device,
@@ -515,6 +514,8 @@ def start_retry_operation(
             status="processing",
             extraction_method="none",
             failure_message=None,
+            # A recording has no pages to count.
+            processed_page_count=None if source["source_kind"] == "recording" else 0,
             now=now,
         )
         connection.execute(
@@ -724,7 +725,7 @@ def _record_stopped_source(
         stopped,
         source_status=source_status,
         extraction_method=extraction_method,
-        page_count=int(source["page_count"] or 0),
+        page_count=int(source["page_count"]),
     )
     _reset_source_derived_state(
         connection,
@@ -771,7 +772,7 @@ def _reset_source_derived_state(
     status: str,
     extraction_method: str,
     failure_message: str | None,
-    processed_page_count: int = 0,
+    processed_page_count: int | None,
     now: str,
 ) -> None:
     question_jobs.discard_unfinished(project_id, source_id)
@@ -850,7 +851,7 @@ def _preserve_canceled_audio_state(
         + _KEEP_PROVENANCE_OF_COMPLETED_TRANSCRIPT
         + """,
             failure_message = NULL,
-            processed_page_count = ?,
+            processed_page_count = NULL,
             content_profile = ?, classification_detail = '',
             transcription_status = CASE
                 WHEN transcription_status = 'succeeded' THEN 'succeeded'
@@ -867,7 +868,6 @@ def _preserve_canceled_audio_state(
             "canceled",
             int(chunks_count > 0),
             "transcription" if chunks_count > 0 else "none",
-            chunks_count,
             chunks_count,
             "study_material" if chunks_count > 0 else "unknown",
             now,
@@ -912,7 +912,7 @@ def _preserve_failed_audio_state(
         + _KEEP_PROVENANCE_OF_COMPLETED_TRANSCRIPT
         + """,
             failure_message = CASE WHEN transcription_status != 'succeeded' THEN ? END,
-            processed_page_count = ?,
+            processed_page_count = NULL,
             content_profile = ?, classification_detail = '',
             transcription_status = CASE
                 WHEN transcription_status = 'succeeded' THEN 'succeeded'
@@ -926,7 +926,6 @@ def _preserve_failed_audio_state(
             "transcription" if chunks_count > 0 else "none",
             chunks_count,
             error,
-            chunks_count,
             "study_material" if chunks_count > 0 else "unknown",
             now,
             project_id,

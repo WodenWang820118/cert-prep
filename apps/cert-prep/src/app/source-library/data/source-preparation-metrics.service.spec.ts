@@ -11,8 +11,8 @@ describe('SourcePreparationMetricsService', () => {
   ])('reports transcription progress for a %s language hint', (language_hint, label) => {
     const source = sourceRead({
       source_kind: 'recording',
-      page_count: 0,
-      processed_page_count: 0,
+      page_count: null,
+      processed_page_count: null,
       status: 'processing',
       language_hint,
       transcription_status: 'pending',
@@ -26,7 +26,8 @@ describe('SourcePreparationMetricsService', () => {
   it('reports translation progress after the English transcript is saved', () => {
     const source = sourceRead({
       source_kind: 'recording',
-      page_count: 0,
+      page_count: null,
+      processed_page_count: null,
       status: 'processing',
       language_hint: 'en',
       transcription_status: 'succeeded',
@@ -48,7 +49,8 @@ describe('SourcePreparationMetricsService', () => {
     (language_hint, label) => {
       const source = sourceRead({
         source_kind: 'recording',
-        page_count: 0,
+        page_count: null,
+        processed_page_count: null,
         status: 'ready',
         language_hint,
         transcription_status: 'succeeded',
@@ -69,6 +71,18 @@ describe('SourcePreparationMetricsService', () => {
 
     expect(metrics.progressPercent(source)).toBe(50);
     expect(metrics.progressLabel(source)).toBe('4/8 pages');
+  });
+
+  it('counts no processed pages for a recording, which has none', () => {
+    const source = sourceRead({
+      source_kind: 'recording',
+      page_count: null,
+      processed_page_count: null,
+      status: 'ready',
+      chunks_count: 12,
+    });
+
+    expect(metrics.completedPageCount(source)).toBe(0);
   });
 });
 

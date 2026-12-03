@@ -6,6 +6,7 @@ import pytest
 from cert_prep_backend.authoring.domain.deterministic_parser import (
     extract_jlpt_question_blocks,
     is_exam_source_chunk,
+    source_text_and_chunks_for_prompt,
 )
 from cert_prep_backend.authoring.domain.models import (
     SourceChunk,
@@ -187,9 +188,10 @@ def test_formal_extractor_reads_actual_persisted_page_indices(tmp_path: Path) ->
         )
         connection.execute(
             "INSERT INTO sources(id, project_id, filename, sha256, storage_path, "
-            "page_count, has_text, status, created_at, updated_at, source_kind) "
+            "page_count, processed_page_count, has_text, status, created_at, updated_at, "
+            "source_kind) "
             "VALUES ('document', 'project', 'test.pdf', 'hash', 'test.pdf', "
-            "16, 1, 'ready', '2026-01-01', '2026-01-01', 'pdf')"
+            "16, 16, 1, 'ready', '2026-01-01', '2026-01-01', 'pdf')"
         )
         sync_source_chunks(
             connection,
@@ -217,3 +219,46 @@ def test_formal_extractor_preserves_numbered_problem_references_in_choice() -> N
     suggestions = extract_jlpt_question_blocks([left, right], limit=10)
     assert len(suggestions) == 1
     assert suggestions[0].choices[-1] == "4 最初の 問題1を解く"
+
+
+def _time_chunk(chunk_id: str, index: int, text: str) -> SourceChunk:
+    return to_source_chunk(
+        StoredSourceChunk(
+            id=chunk_id,
+            source_id="recording",
+            page_number=None,
+            chunk_index=index,
+            text=text,
+            raw_text=text,
+            line_start=1,
+            line_end=1,
+            line_count=1,
+            source_excerpt="",
+            extraction_method="transcription",
+            content_profile="study_material",
+            created_at="2026-01-01",
+            locator_kind="time",
+            start_ms=index * 3000,
+            end_ms=(index + 1) * 3000,
+        )
+    )
+
+
+def test_formal_extractor_cites_no_page_for_time_chunks_and_never_joins_them() -> None:
+    # Adjacent time chunks that would join as a continued question on pages: a recording has
+    # no pages to continue across, and its questions cite none.
+    left = _time_chunk("talk-1", 0, "55.前の問い。\n1 甲\n2 乙\n3 丙\n4 丁\n56.続く問い。\n1 甲\n2 乙\n3 丙")
+    right = _time_chunk("talk-2", 1, "4 丁")
+
+    suggestions = extract_jlpt_question_blocks([left, right], limit=10)
+
+    assert [s.source_question_number for s in suggestions] == ["55"]
+    assert suggestions[0].citation_page is None
+    assert suggestions[0].source_order == 1
+    # A prompt shows a time chunk by its time span.
+    source, prompted = source_text_and_chunks_for_prompt([left], limit=2)
+    assert source.startswith("[[chunk_id:talk-1 time:0-3000ms]]\n")
+    assert "page:" not in source
+    assert [(chunk.locator_kind, chunk.start_ms, chunk.end_ms) for chunk in prompted] == [
+        ("time", 0, 3000),
+    ]

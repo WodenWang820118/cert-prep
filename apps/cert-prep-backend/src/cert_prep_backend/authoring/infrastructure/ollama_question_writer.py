@@ -53,8 +53,9 @@ _REASONING_ITEM_SHAPE = (
     "Use these exact keys for each item: chunk_id, citation_page, question, choices, "
     "answer, answer_key_source, rationale, source_excerpt, and confidence. "
     "Set question to the question stem and chunk_id to its source chunk ID. "
-    "Use an integer for citation_page. Example object shape (replace the example values "
-    "with source-grounded content): "
+    "Use the integer page of the source section for citation_page, or null when the "
+    "section is marked with a time span instead of a page. Example object shape "
+    "(replace the example values with source-grounded content): "
     '{"items": [{"chunk_id": "<source chunk ID>", "citation_page": 1, '
     '"question": "<visible question stem>", '
     '"choices": ["<first visible choice>", "<second visible choice>"], '
@@ -134,7 +135,7 @@ class OllamaQuestionWriter:
             keep_alive=keep_alive,
         )
 
-        chunks_by_page = {chunk.page_number: chunk for chunk in prompt_chunks}
+        chunks_by_page = _page_chunks_by_page(prompt_chunks)
         chunks_by_id = {chunk.id: chunk for chunk in prompt_chunks}
         suggestions = _suggestions_from_reasoning_payload(
             payload,
@@ -172,7 +173,7 @@ class OllamaQuestionWriter:
         )
         supplemental = _suggestions_from_reasoning_payload(
             supplemental_payload,
-            chunks_by_page={chunk.page_number: chunk for chunk in supplemental_prompt_chunks},
+            chunks_by_page=_page_chunks_by_page(supplemental_prompt_chunks),
             chunks_by_id={chunk.id: chunk for chunk in supplemental_prompt_chunks},
             limit=limit,
         )
@@ -316,6 +317,12 @@ def _request_reasoning_payload(
     raise AssertionError("unreachable")
 
 
+def _page_chunks_by_page(chunks: Sequence[SourceChunk]) -> dict[int, SourceChunk]:
+    """The prompted chunks that have a page, by page; a time chunk is found by its id only."""
+
+    return {chunk.page_number: chunk for chunk in chunks if chunk.page_number is not None}
+
+
 def _suggestions_from_reasoning_payload(
     payload: dict[str, Any],
     *,
@@ -396,8 +403,8 @@ def _reasoning_user_prompt(
         "question stem and at least two visible choices, with each choice in a separate choices "
         "array element. For every item, set answer to the exact choice text, include a concise "
         "user-facing rationale. Include confidence as a number from 0 to 1, keep "
-        "citation_page from the source page, and include a source_excerpt copied exactly "
-        "from the source text. If the source only contains title, note, version, or "
+        "citation_page from the source page (null for a time span), and include a "
+        "source_excerpt copied exactly from the source text. If the source only contains title, note, version, or "
         "instruction text, return an empty items array for that text. "
         f"{_REASONING_ITEM_SHAPE}\n\n{source}\n"
         f"{RATIONALE_LANGUAGE_INSTRUCTION}"
@@ -431,7 +438,8 @@ def _supplemental_reasoning_user_prompt(
         "item must have a complete question stem and at least two visible choices, with every "
         "choice in a separate choices array element. Set answer to the exact choice text, include "
         "a concise user-facing rationale. Include confidence from 0 to 1, keep citation_page from "
-        "the source page, and copy source_excerpt exactly from the source text. "
+        "the source page (null for a time span), and copy source_excerpt exactly from the "
+        "source text. "
         f"{_REASONING_ITEM_SHAPE}{accepted_context}{source}\n"
         f"{RATIONALE_LANGUAGE_INSTRUCTION}"
     )

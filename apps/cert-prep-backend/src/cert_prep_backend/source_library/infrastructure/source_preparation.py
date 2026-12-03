@@ -23,7 +23,8 @@ class PreparedSource:
     raw_bytes: bytes
     kind: SourceKind
     canonical_suffix: str
-    page_count: int
+    # At least 1 for a PDF or image; None for a recording, which has no pages.
+    page_count: int | None
     duration_ms: int | None = None
 
 
@@ -114,7 +115,7 @@ def _prepare_audio(content: bytes, *, canonical_suffix: str) -> PreparedSource:
         raise InvalidSourceError("Uploaded audio does not contain decodable audio.")
     if duration_ms > MAX_AUDIO_DURATION_MS:
         raise InvalidSourceError("Audio duration exceeds the 90 minute limit.")
-    return PreparedSource(content, SourceKind.RECORDING, canonical_suffix, 0, duration_ms)
+    return PreparedSource(content, SourceKind.RECORDING, canonical_suffix, None, duration_ms)
 
 
 def _declared_audio_duration_ms(container, audio_stream) -> int | None:

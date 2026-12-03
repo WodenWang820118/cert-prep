@@ -52,7 +52,7 @@ class SourceRepository(Protocol):
         sha256: str,
         language_hint: str,
         storage_path: str,
-        page_count: int,
+        page_count: int | None,
         source_kind: SourceKind,
         duration_ms: int | None = None,
     ) -> Source:
@@ -139,7 +139,7 @@ class PreparedUpload(Protocol):
     raw_bytes: bytes
     kind: SourceKind
     canonical_suffix: str
-    page_count: int
+    page_count: int | None
     duration_ms: int | None
 
 

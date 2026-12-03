@@ -24,7 +24,7 @@ def enqueue_chunk_job(
     project_id: str,
     source_id: str,
     chunk_id: str,
-    page_number: int,
+    page_number: int | None,
     strategy: str,
     provider: str,
     model: str,

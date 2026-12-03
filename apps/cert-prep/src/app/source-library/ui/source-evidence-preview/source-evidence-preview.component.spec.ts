@@ -1,11 +1,19 @@
 import { TestBed } from '@angular/core/testing';
-import type { ChunkRead } from '../../../core/domain';
+import type { ChunkRead, SourceRead } from '../../../core/domain';
 import { appSource } from '../../../core/testing';
 import type {
   SourceEvidenceViewModel,
   SourceImportAction,
 } from '../../domain';
 import { SourceEvidencePreviewComponent } from './source-evidence-preview.component';
+
+// A recording has no pages; its chunks are located by time.
+const recording: SourceRead = {
+  ...appSource,
+  source_kind: 'recording',
+  page_count: null,
+  processed_page_count: null,
+};
 
 describe('SourceEvidencePreviewComponent', () => {
   beforeEach(() => {
@@ -39,10 +47,11 @@ describe('SourceEvidencePreviewComponent', () => {
 
   it('emits transcript actions from typed inputs and one action output', () => {
     const fixture = createFixture({
-      source: { ...appSource, source_kind: 'recording' },
+      source: recording,
       chunks: [
         chunkRead({
           locator_kind: 'time',
+          page_number: null,
           start_ms: 1_000,
           end_ms: 2_000,
           translated_text: 'Translated excerpt',
@@ -76,8 +85,10 @@ describe('SourceEvidencePreviewComponent', () => {
 
   it('offers an audio retry when the authenticated preview fails', () => {
     const fixture = createFixture({
-      source: { ...appSource, source_kind: 'recording' },
-      chunks: [chunkRead({ locator_kind: 'time', start_ms: 0, end_ms: 1_000 })],
+      source: recording,
+      chunks: [
+        chunkRead({ locator_kind: 'time', page_number: null, start_ms: 0, end_ms: 1_000 }),
+      ],
       audio: {
         url: null,
         loading: false,

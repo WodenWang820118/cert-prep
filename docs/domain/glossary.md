@@ -16,7 +16,10 @@
 | 教材             | `Source`                              | 匯入的一份 PDF、圖片或錄音                                     |
 | 教材類型         | `SourceKind`                                   | `pdf`（PDF）、`image`（圖片）、`recording`（錄音）             |
 | 原始檔           | `SourceFile`                                  | 匯入的檔案、它的 SHA-256 與存放位置                            |
-| 段落             | `SourceChunk`                               | 教材切成的一段文字，題目由段落產生；錄音的段落有時間區間與翻譯 |
+| 段落             | `SourceChunk`                               | 教材切成的一段文字，題目由段落產生；錄音的段落有時間區間與翻譯，沒有頁碼 |
+| 頁數             | `page_count`                                  | PDF 或圖片的頁數；錄音沒有頁，是空值                           |
+| 已處理頁數       | `processed_page_count`                        | 已擷取完成的頁數；錄音沒有頁，是空值                           |
+| 頁碼             | `page_number`                                 | 頁面段落所在的頁，從 1 起算；時間段落沒有頁碼，是空值          |
 | 教材狀態         | `SourceStatus`                        | 處理中、取消中、已取消、可用，或處理失敗的原因                 |
 | 擷取結果         | `PageExtraction` | 一次擷取得到的頁面、狀態                           |
 | 擷取頁面         | `ExtractedPage`                               | 擷取出的一頁文字與擷取方式                                     |

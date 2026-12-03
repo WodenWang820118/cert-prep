@@ -184,3 +184,18 @@ def test_parser_preserves_untyped_kana_paragraphs_in_stem_and_choices() -> None:
         assert blocks[0].choices[0] == "1 " + " ".join(parts["c1"].split())
         assert blocks[0].choices[-1] == "4 " + " ".join(parts["c4"].split())
         assert '"question_block_count": 1' in classify_exam_text(text).detail
+
+
+def test_time_chunk_questions_follow_their_chunk_and_group_by_chunk() -> None:
+    # A recording's chunk has no page: its questions order by chunk (as page 0) and a
+    # question group is keyed by the chunk, never by a page it does not have.
+    text = (
+        "Mondai 3 Choose the best word for each blank. "
+        "12 Sentence with a blank? 1 alpha 2 beta 3 gamma 4 delta "
+        "13 Another blank? 1 ichi 2 ni 3 san 4 yon"
+    )
+
+    blocks = parse_jlpt_question_blocks(text=text, page_number=None, chunk_index=4)
+
+    assert [block.source_order for block in blocks] == [4_001, 4_002]
+    assert {block.group_key for block in blocks} == {"chunk-4:group-3"}

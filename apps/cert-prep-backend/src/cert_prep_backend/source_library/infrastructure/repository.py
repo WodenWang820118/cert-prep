@@ -117,7 +117,7 @@ class SqliteSourceRepository:
         sha256: str,
         language_hint: str,
         storage_path: str,
-        page_count: int,
+        page_count: int | None,
         source_kind: SourceKind,
         duration_ms: int | None = None,
     ) -> Source:

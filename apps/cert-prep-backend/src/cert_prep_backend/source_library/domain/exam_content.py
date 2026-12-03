@@ -150,10 +150,26 @@ def classification_summary(profiles: Sequence[ContentProfileValue]) -> str:
     )
 
 
+def chunk_order_base(page_number: int | None, chunk_index: int) -> int:
+    """Where the questions of a chunk start in its source's question order: by page, then by
+    chunk. A time chunk has no page and counts as page 0, so a recording's questions follow
+    its chunks; a question adds its position within the chunk (below 1 000)."""
+
+    return (page_number or 0) * 10_000 + chunk_index * 1_000
+
+
+def question_group_key(page_number: int | None, chunk_index: int, group_number: str) -> str:
+    """The key that holds the questions of one group together: the group on its page, or, in
+    a time chunk, which has no page, the group in that chunk."""
+
+    scope = f"chunk-{chunk_index}" if page_number is None else f"page-{page_number}"
+    return f"{scope}:group-{group_number}"
+
+
 def parse_jlpt_question_blocks(
     *,
     text: str,
-    page_number: int,
+    page_number: int | None,
     chunk_index: int = 0,
 ) -> list[ParsedQuestionBlock]:
     chunk_text = without_page_footer(text, page_number)
@@ -169,8 +185,7 @@ def parse_jlpt_question_blocks(
     )
     group_key = None
     if is_grouped_set and group_prompt is not None:
-        group_number = group_prompt[0]
-        group_key = f"page-{page_number}:group-{group_number}"
+        group_key = question_group_key(page_number, chunk_index, group_prompt[0])
 
     blocks: list[ParsedQuestionBlock] = []
     for index, match in enumerate(QUESTION_BLOCK_PATTERN.finditer(source_text), start=1):
@@ -192,7 +207,7 @@ def parse_jlpt_question_blocks(
         if not stem or len(choices) < 4:
             continue
         source_excerpt = match.group(0).strip()
-        source_order = (page_number * 10_000) + (chunk_index * 1_000) + index
+        source_order = chunk_order_base(page_number, chunk_index) + index
         blocks.append(
             ParsedQuestionBlock(
                 source_order=source_order,
@@ -285,9 +300,10 @@ def _clean_exam_text(text: str) -> str:
     return " ".join((text or "").split()).strip(" -")
 
 
-def without_page_footer(text: str, page_number: int) -> str:
+def without_page_footer(text: str, page_number: int | None) -> str:
     lines = (text or "").rstrip().splitlines(keepends=True)
-    if len(lines) < 2:
+    # A time chunk has no page, so it has no page footer either.
+    if page_number is None or len(lines) < 2:
         return text or ""
     footer = re.fullmatch(
         r"(?P<rule>[-\u2014\u2015])\s*(?P<page>\d+)\s*(?P=rule)", lines[-1].strip()

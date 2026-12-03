@@ -184,9 +184,9 @@ def _seed_source_chunk(
             """
             INSERT INTO sources(
                 id, project_id, filename, sha256, storage_path, page_count,
-                has_text, status, created_at, updated_at, source_kind
+                processed_page_count, has_text, status, created_at, updated_at, source_kind
             )
-            VALUES (?, 'project', ?, ?, ?, 1, 1, 'ready', '2026-07-14', '2026-07-14', 'pdf')
+            VALUES (?, 'project', ?, ?, ?, 1, 1, 1, 'ready', '2026-07-14', '2026-07-14', 'pdf')
             """,
             (source_id, f"{source_id}.pdf", source_id, f"C:/{source_id}.pdf"),
         )

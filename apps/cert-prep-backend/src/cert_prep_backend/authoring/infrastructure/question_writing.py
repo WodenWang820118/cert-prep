@@ -34,6 +34,7 @@ from cert_prep_backend.authoring.domain.ports import (
 from cert_prep_backend.authoring.infrastructure.ollama_question_writer import OllamaQuestionWriter
 from cert_prep_backend.authoring.infrastructure.placeholder_question_writer import PlaceholderQuestionWriter
 from cert_prep_backend.platform.errors import LanguageModelUnavailable
+from cert_prep_backend.source_library.domain.exam_content import chunk_order_base
 from cert_prep_contracts.llm import LLMProviderName
 
 __all__ = [
@@ -214,7 +215,7 @@ def _with_chunk_source_order(
     suggestions: Sequence[QuestionSuggestion], chunk: SourceChunk
 ) -> list[QuestionSuggestion]:
     # Match the deterministic parser's page/chunk order without overriding model metadata.
-    base_order = chunk.page_number * 10_000 + chunk.chunk_index * 1_000
+    base_order = chunk_order_base(chunk.page_number, chunk.chunk_index)
     return [
         replace(suggestion, source_order=base_order + index)
         if suggestion.source_order is None

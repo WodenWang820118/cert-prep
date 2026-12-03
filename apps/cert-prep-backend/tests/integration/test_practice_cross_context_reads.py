@@ -339,9 +339,10 @@ def _source(connection: Connection, project_id: str, source_id: str) -> None:
         """
         INSERT INTO sources(
             id, project_id, filename, sha256, storage_path,
-            page_count, has_text, status, created_at, updated_at, source_kind
+            page_count, processed_page_count, has_text, status, created_at, updated_at,
+            source_kind
         )
-        VALUES (?, ?, 'notes.pdf', 'hash', 'notes.pdf', 1, 1, 'ready', 't0', 't0', 'pdf')
+        VALUES (?, ?, 'notes.pdf', 'hash', 'notes.pdf', 1, 1, 1, 'ready', 't0', 't0', 'pdf')
         """,
         (source_id, project_id),
     )

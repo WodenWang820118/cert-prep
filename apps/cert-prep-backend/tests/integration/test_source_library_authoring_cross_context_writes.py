@@ -668,7 +668,7 @@ def _attach_audio(db: Database, *, operation_id: str) -> str:
         sha256="audio-sha",
         language_hint="ja",
         storage_path="C:/data/source.wav",
-        page_count=0,
+        page_count=None,
         source_kind="recording",
         duration_ms=1000,
     )
@@ -683,9 +683,10 @@ def _ready_source(
             """
             INSERT INTO sources(
                 id, project_id, filename, sha256, storage_path,
-                page_count, has_text, status, created_at, updated_at, source_kind
+                page_count, processed_page_count, has_text, status, created_at, updated_at,
+                source_kind
             )
-            VALUES (?, 'proj', 'notes.pdf', 'hash', 'notes.pdf', 1, ?, ?, 't0', 't0', 'pdf')
+            VALUES (?, 'proj', 'notes.pdf', 'hash', 'notes.pdf', 1, 1, ?, ?, 't0', 't0', 'pdf')
             """,
             (source_id, has_text, status),
         )
@@ -717,7 +718,7 @@ def _seed_text_and_jobs(
                     page_number, strategy, status, provider, model,
                     created_at, updated_at
                 )
-                VALUES (?, 'proj', ?, ?, ?, 1, ?, ?, 'future-provider', 'qwen3.5:4b',
+                VALUES (?, 'proj', ?, ?, ?, ?, ?, ?, 'future-provider', 'qwen3.5:4b',
                     't0', 't0')
                 """,
                 (
@@ -725,6 +726,7 @@ def _seed_text_and_jobs(
                     source_id,
                     f"{source_id}-chunk",
                     f"{source_id}-chunk",
+                    None if locator_kind == "time" else 1,
                     f"strategy-{status}",
                     status,
                 ),
@@ -732,15 +734,24 @@ def _seed_text_and_jobs(
 
 
 def _chunk(connection: Connection, source_id: str, *, locator_kind: str = "page") -> None:
+    # A page chunk is on page 1; a time chunk has no page but a time span.
+    is_time = locator_kind == "time"
     connection.execute(
         """
         INSERT INTO source_chunks(
             id, project_id, source_id, page_number, chunk_index,
-            text, source_excerpt, created_at, locator_kind
+            text, source_excerpt, created_at, locator_kind, start_ms, end_ms
         )
-        VALUES (?, 'proj', ?, 1, 0, 'source text', 'source text', 't0', ?)
+        VALUES (?, 'proj', ?, ?, 0, 'source text', 'source text', 't0', ?, ?, ?)
         """,
-        (f"{source_id}-chunk", source_id, locator_kind),
+        (
+            f"{source_id}-chunk",
+            source_id,
+            None if is_time else 1,
+            locator_kind,
+            0 if is_time else None,
+            1000 if is_time else None,
+        ),
     )
 
 

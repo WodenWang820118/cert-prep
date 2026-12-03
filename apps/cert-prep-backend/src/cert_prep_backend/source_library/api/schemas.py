@@ -17,14 +17,15 @@ class SourceRead(BaseModel):
     filename: str
     sha256: str
     language_hint: str
-    page_count: int
+    # Pages exist only for PDFs and images; a recording has none (null).
+    page_count: int | None
     has_text: bool
     status: SourceStatus
     extraction_method: ExtractionMethodValue
     ocr_device: str | None
     extraction_warnings: str | None
     failure_message: str | None
-    processed_page_count: int
+    processed_page_count: int | None
     question_count: int
     content_profile: ContentProfileValue
     classification_detail: str
@@ -48,7 +49,9 @@ class SourceList(BaseModel):
 class ChunkRead(BaseModel):
     id: str
     source_id: str
-    page_number: int
+    # A page chunk's page; a time chunk (a recording's) has none and is located by start_ms
+    # and end_ms instead.
+    page_number: int | None
     chunk_index: int
     text: str
     raw_text: str

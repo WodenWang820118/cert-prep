@@ -28,7 +28,7 @@ def test_audio_question_source_uses_edited_text_while_pdf_keeps_raw_text() -> No
     chunk = StoredSourceChunk(
         id="chunk",
         source_id="document",
-        page_number=0,
+        page_number=None,
         chunk_index=0,
         text="編集後の日本語",
         raw_text="Whisper の最初の日本語",
@@ -43,7 +43,7 @@ def test_audio_question_source_uses_edited_text_while_pdf_keeps_raw_text() -> No
     )
 
     assert to_source_chunk(chunk).raw_or_text() == "編集後の日本語"
-    page_chunk = replace(chunk, locator_kind="page")
+    page_chunk = replace(chunk, locator_kind="page", page_number=1)
     assert to_source_chunk(page_chunk).raw_or_text() == "Whisper の最初の日本語"
 
 
@@ -507,3 +507,38 @@ def _assert_rejected_as_non_question_item(rejected_text: str) -> None:
     )
 
     assert suggestion is None
+
+
+@pytest.mark.parametrize("claimed_page", [None, 0, 4])
+def test_question_parser_finds_a_time_chunk_by_id_and_cites_no_page(
+    claimed_page: int | None,
+) -> None:
+    # A time chunk has no page: whatever page the model writes for it claims nothing, and
+    # the question cites none. Without a chunk id a page cannot find a time chunk.
+    chunk = SourceChunk(
+        id="talk-1",
+        page_number=None,
+        text="Mondai 1 Choose the correct reading. 1 seikai 2 gotou 3 betsu 4 hoka",
+        source_excerpt="Mondai 1 Choose the correct reading.",
+        locator_kind="time",
+        start_ms=0,
+        end_ms=3000,
+    )
+    item = {
+        "chunk_id": "talk-1",
+        "citation_page": claimed_page,
+        "question": "Mondai 1 Choose the correct reading.",
+        "choices": ["1 seikai", "2 gotou", "3 betsu", "4 hoka"],
+        "answer": "1",
+        "answer_key_source": "ai_inferred",
+        "rationale": "Choice 1 matches the inferred reading.",
+        "source_excerpt": "Mondai 1 Choose the correct reading.",
+        "confidence": 0.82,
+    }
+
+    suggestion = question_suggestion_from_item(item, {}, {"talk-1": chunk})
+
+    assert suggestion is not None
+    assert suggestion.chunk_id == "talk-1"
+    assert suggestion.citation_page is None
+    assert question_suggestion_from_item(item | {"chunk_id": ""}, {}, {"talk-1": chunk}) is None

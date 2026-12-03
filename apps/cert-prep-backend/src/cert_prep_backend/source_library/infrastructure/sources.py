@@ -27,23 +27,28 @@ def insert_processing_source(
     sha256: str,
     language_hint: str,
     storage_path: str,
-    page_count: int,
+    page_count: int | None,
     now: str,
     source_kind: SourceKind,
     duration_ms: int | None = None,
 ) -> Source:
-    """Insert processing metadata using the caller's transaction."""
+    """Insert processing metadata using the caller's transaction.
 
+    A recording has no pages: its page_count is None and so is its processed_page_count; a
+    PDF or image starts with none of its pages processed."""
+
+    is_recording = source_kind == "recording"
     connection.execute(
         """
         INSERT INTO sources(
             id, project_id, filename, sha256, storage_path, page_count,
+            processed_page_count,
             has_text, status, extraction_method, language_hint,
             content_profile, classification_detail, created_at, updated_at, source_kind,
             duration_ms,
             transcription_status, translation_status
         )
-        VALUES (?, ?, ?, ?, ?, ?, 0, ?, 'none', ?,
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 'none', ?,
             'unknown', '', ?, ?, ?, ?,
             CASE WHEN ? = 'recording' THEN 'pending' ELSE 'not_applicable' END,
             CASE WHEN ? = 'recording' THEN 'pending' ELSE 'not_applicable' END)
@@ -55,6 +60,7 @@ def insert_processing_source(
             sha256,
             storage_path,
             page_count,
+            None if is_recording else 0,
             SourceStatus.PROCESSING,
             language_hint,
             now,
