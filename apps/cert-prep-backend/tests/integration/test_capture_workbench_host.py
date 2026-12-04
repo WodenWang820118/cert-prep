@@ -1430,7 +1430,7 @@ def test_capture_coordinator_reports_host_failure_without_deleting_raw() -> None
         structurer=StaticStructurer(RuntimeError("provider exploded")),
     )
 
-    with pytest.raises(RuntimeError, match="provider exploded"):
+    with pytest.raises(CaptureRuntimeJobError, match="provider exploded") as caught:
         coordinator.capture(
             operation_id="cert-operation-2",
             file_name="sample.pdf",
@@ -1442,6 +1442,7 @@ def test_capture_coordinator_reports_host_failure_without_deleting_raw() -> None
         )
 
     assert runtime.failures[0][1] == "host_provider_failed"
+    assert caught.value.retryable is False
     assert runtime.deleted == []
 
 

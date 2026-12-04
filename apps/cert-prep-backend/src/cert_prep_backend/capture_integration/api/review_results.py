@@ -234,11 +234,14 @@ def _source_projection(
             digest=digest,
             device=source.ocr_device,
         )
-    structuring = CaptureEngine(
-        engine="cert-prep-host-structuring",
-        model="cert-prep-backend",
-        digest=digest,
-        device=None,
+    structuring = (
+        CaptureEngine(
+            engine="cert-prep-host-structuring",
+            model="cert-prep-backend",
+            digest=digest,
+            device=None,
+        )
+        if blocks else None
     )
     return CaptureDocument(
         source=capture_source,

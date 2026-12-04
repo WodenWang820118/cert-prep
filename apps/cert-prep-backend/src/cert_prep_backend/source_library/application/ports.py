@@ -97,8 +97,7 @@ class SourceOperationRepository(Protocol):
         operation_id: str,
         *,
         error: str,
-        source_status: str | None = None,
-        extraction_method: str | None = None,
+        retryable: bool | None = None,
     ) -> SourceOperation: ...
 
     def cancel(self, project_id: str, operation_id: str) -> SourceOperation:
@@ -237,8 +236,7 @@ class SourceExtraction(Protocol):
 
     Errors: SourceProcessingCanceledError when should_cancel stopped it,
     CaptureRequirementUnavailable for a missing requirement, CaptureRuntimeUnavailable
-    for an unreachable runtime, SourceTextNotDetected and
-    SourceExtractionFailed when it ran and failed."""
+    for an unreachable runtime, and SourceExtractionFailed when it ran and failed."""
 
     def extract(
         self,

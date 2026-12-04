@@ -213,9 +213,10 @@ class CertPrepCaptureStructuringAdapter:
         result = self._runtime_client.get_result(capture_id)
         if result.operation.status.value != "completed":
             raise ValueError("Capture Runtime did not attach a completed structuring result")
+        result_engine = result.result.structuring_engine
         if (
-            result.result.structuring_engine.model_dump(mode="json", by_alias=True)
-            != engine_payload
+            result_engine is None
+            or result_engine.model_dump(mode="json", by_alias=True) != engine_payload
         ):
             raise ValueError("Capture Runtime changed the session provider identity")
         return result.result

@@ -312,7 +312,7 @@ describe('CaptureWorkbenchPage', () => {
       document: {
         source: { fileName: 'scan.pdf', bytes: 4 },
         schemaVersion: '2',
-        blocks: [],
+        blocks: [{}],
         structuringEngine: { device: null, deviceName: null },
       },
     } as unknown as CaptureCompletedEvent);
@@ -349,7 +349,7 @@ describe('CaptureWorkbenchPage', () => {
       lastCompleted: { set(value: CaptureCompletedEvent): void };
     };
     page.lastCompleted.set({ taskId: 'task-device', document: {
-      source: { fileName: 'scan.pdf', bytes: 4 }, schemaVersion: '2', blocks: [],
+      source: { fileName: 'scan.pdf', bytes: 4 }, schemaVersion: '2', blocks: [{}],
       structuringEngine: { device, deviceName },
     } } as unknown as CaptureCompletedEvent);
     fixture.detectChanges();
@@ -370,7 +370,7 @@ describe('CaptureWorkbenchPage', () => {
         source: { fileName: 'source.pdf', bytes: 4, sha256: 'fixture-digest' },
         schemaVersion: '2',
         blocks: [],
-        structuringEngine: { device: null },
+        structuringEngine: null,
       },
     } as unknown as CaptureCompletedEvent);
     fixture.detectChanges();
@@ -397,6 +397,7 @@ describe('CaptureWorkbenchPage', () => {
               sha256: 'a'.repeat(64),
               fileName: 'scan.pdf',
             },
+            blocks: [{}],
           },
         },
       }),
@@ -407,6 +408,39 @@ describe('CaptureWorkbenchPage', () => {
       'source-1',
     );
     expect(loadLatestSource).toHaveBeenCalledWith('project-1');
+  });
+
+  it('shows the localized completed status for blank pages with no retry or download', () => {
+    activeSource.set({
+      id: 'source-blank',
+      project_id: 'project-1',
+      filename: 'blank.pdf',
+      status: 'ready',
+      source_kind: 'pdf',
+      chunks_count: 1,
+    } as SourceRead);
+    const fixture = TestBed.createComponent(CaptureWorkbenchPage);
+    fixture.detectChanges();
+    const page = fixture.componentInstance as unknown as { onCompleted(event: Event): void };
+    page.onCompleted(new CustomEvent('capture-completed', {
+      detail: {
+        taskId: 'blank-pdf',
+        document: {
+          source: { sha256: 'a'.repeat(64), fileName: 'blank.pdf', bytes: 4 },
+          schemaVersion: '2',
+          blocks: [],
+          structuringEngine: null,
+        },
+      },
+    }));
+    fixture.detectChanges();
+
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('[role="status"]')?.textContent).toContain('沒有辨識到文字。');
+    expect(root.querySelector('[data-testid="structuring-device"]')).toBeNull();
+    expect(root.textContent).toContain('Cert Prep status');
+    expect(root.textContent).not.toContain('Waiting for saved source refresh');
+    expect(root.textContent).not.toMatch(/Retry|Download Markdown/);
   });
 });
 

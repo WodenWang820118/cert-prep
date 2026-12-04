@@ -193,12 +193,18 @@ def test_a_retry_never_reuses_an_operation_id() -> None:
 
 
 def test_a_retry_needs_a_retryable_outcome_and_no_running_work() -> None:
-    for status in ("canceled", "extraction_failed", "no_text_detected", "transcription_failed"):
+    for status in ("canceled", "extraction_failed", "transcription_failed"):
         ensure_retry_allowed(has_active_operation=False, source_status=status)
     with pytest.raises(SourceOperationConflictError, match="active processing operation"):
         ensure_retry_allowed(has_active_operation=True, source_status="extraction_failed")
     with pytest.raises(SourceOperationStateError, match="not eligible"):
         ensure_retry_allowed(has_active_operation=False, source_status="ready")
+    with pytest.raises(SourceOperationStateError, match="not eligible"):
+        ensure_retry_allowed(has_active_operation=False, source_status="no_text_detected")
+    with pytest.raises(SourceOperationStateError, match="not eligible"):
+        ensure_retry_allowed(
+            has_active_operation=False, source_status="extraction_failed", retryable=False
+        )
 
 
 def test_a_retry_starts_processing_at_once() -> None:
@@ -211,27 +217,19 @@ def test_a_retry_starts_processing_at_once() -> None:
 
 
 def test_a_failed_page_source_keeps_its_reason_and_a_canceled_one_resets() -> None:
-    failed = _processing().fail("No text found.", NOW)
+    failed = _processing().fail("Recognition failed.", NOW)
     canceled = _processing().cancel(NOW).fail("ignored", NOW)
 
-    no_text = failure_state(
-        failed, source_status="no_text_detected", extraction_method="ocr", page_count=3
-    )
-    default = failure_state(failed, source_status=None, extraction_method=None, page_count=3)
+    state = failure_state(failed)
 
-    assert (no_text.status, no_text.failure_message, no_text.processed_page_count) == (
-        "no_text_detected",
-        "No text found.",
-        3,
-    )
-    assert (default.status, default.extraction_method, default.processed_page_count) == (
+    assert (state.status, state.extraction_method, state.processed_page_count) == (
         "extraction_failed",
         "none",
         0,
     )
-    assert failure_state(
-        canceled, source_status="extraction_failed", extraction_method="ocr", page_count=3
-    ) == failure_state(canceled, source_status=None, extraction_method=None, page_count=0)
+    assert state.failure_message == "Recognition failed."
+    assert failure_state(canceled).status == "canceled"
+    assert failure_state(canceled).failure_message is None
 
 
 def test_canceling_a_source_finds_its_running_or_last_canceled_operation() -> None:

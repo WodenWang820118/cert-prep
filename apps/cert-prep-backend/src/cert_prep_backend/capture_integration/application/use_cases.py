@@ -143,7 +143,7 @@ _OCR_OPEN_STATUSES = frozenset(
     }
 )
 _OCR_EARLY_STATUSES = frozenset({"waiting_input", "extracting"})
-_OCR_PUBLISHED_STATUSES = frozenset({"awaiting_structuring", "failed"})
+_OCR_PUBLISHED_STATUSES = frozenset({"awaiting_structuring", "completed", "failed"})
 
 
 def claim_capture_upload(
@@ -311,7 +311,7 @@ def extract_capture_for_review(
     suffix = PurePath(source_file.storage_path).suffix
     source_kind = source.source_kind
     try:
-        workflow.begin_review(
+        status = workflow.begin_review(
             project_id=project_id,
             source_id=source_id,
             operation_id=operation_id,
@@ -361,7 +361,7 @@ def extract_capture_for_review(
                 if error.code is None
                 else extraction_failure_message(source_kind, error.code)
             ),
-            terminal_sequence=error.terminal_sequence,
+            runtime_failure=error,
         )
     except Exception:
         _fail_capture_begin(
@@ -374,7 +374,10 @@ def extract_capture_for_review(
             error=EXTRACTION_FAILED_MESSAGE,
         )
     else:
-        events.publish_review_ready(project_id, session_id)
+        if status == CaptureReviewStatus.COMPLETED:
+            events.publish_terminal(project_id, session_id, status)
+        else:
+            events.publish_review_ready(project_id, session_id)
 
 
 def _finish_canceled_capture(
@@ -576,7 +579,10 @@ def report_structuring_failure(
             code=code,
             message=message,
         )
-        operations.fail(project_id, session.operation_id, error=_STRUCTURING_FAILED)
+        operations.fail(
+            project_id, session.operation_id, error=_STRUCTURING_FAILED,
+            retryable=notice.retryable,
+        )
         sessions.finish(
             project_id=project_id,
             session_id=session_id,
@@ -1023,14 +1029,17 @@ def _fail_capture_begin(
     operation_id: str,
     session_id: str,
     error: str,
-    terminal_sequence: int | None = None,
+    runtime_failure: CaptureExtractionFailed | None = None,
 ) -> None:
-    operations.fail(project_id, operation_id, error=error)
+    operations.fail(
+        project_id, operation_id, error=error,
+        retryable=runtime_failure.retryable if runtime_failure is not None else None,
+    )
     sessions.finish(
         project_id=project_id,
         session_id=session_id,
         status=CaptureReviewStatus.FAILED,
-        terminal_sequence=terminal_sequence,
+        terminal_sequence=runtime_failure.terminal_sequence if runtime_failure is not None else None,
     )
     events.publish_terminal(project_id, session_id, CaptureReviewStatus.FAILED)
 

@@ -18,10 +18,13 @@ class CaptureExtractionCanceled(Exception):
 class CaptureExtractionFailed(Exception):
     """Extraction failed. A runtime job supplies its code and terminal sequence."""
 
-    def __init__(self, code: str | None, terminal_sequence: int | None) -> None:
+    def __init__(
+        self, code: str | None, terminal_sequence: int | None, *, retryable: bool | None = None
+    ) -> None:
         super().__init__("Capture Runtime extraction failed.")
         self.code = code
         self.terminal_sequence = terminal_sequence
+        self.retryable = retryable
 
 
 class CaptureRuntimeCallFailed(Exception):

@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import type { SourceRead } from '../../core/domain';
-import { namedSourceLanguage } from '../domain';
+import { namedSourceLanguage, NO_RECOGNIZED_TEXT_MESSAGE } from '../domain';
 
 /**
  * Owns source preparation progress and elapsed time for source cards.
@@ -69,7 +69,7 @@ export class SourcePreparationMetricsService {
   }
 
   private audioProgressPercent(source: SourceRead): number {
-    if (source.status === 'ready') {
+    if (source.status === 'ready' || source.status === 'no_text_detected') {
       return 100;
     }
     if (source.transcription_status === 'succeeded') {
@@ -85,6 +85,9 @@ export class SourcePreparationMetricsService {
   }
 
   private audioProgressLabel(source: SourceRead): string {
+    if (source.status === 'no_text_detected') {
+      return NO_RECOGNIZED_TEXT_MESSAGE;
+    }
     const language = namedSourceLanguage(source.language_hint);
     const transcript = language ? `${language} transcript` : 'Transcript';
     if (source.status === 'ready') {

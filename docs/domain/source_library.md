@@ -98,7 +98,7 @@ classDiagram
 - 開始寫入結果之後不能取消；取消與寫入同時發生時只有一個成功。
 - 等待使用者檢閱時仍可取消；確認後回到處理，同一次檢閱只能確認一次。
 - 已要求取消的作業失敗時記為已取消，不記錯誤。失敗或取消的頁面教材回到可以重試的狀態（`failure_state`）；錄音保留已經轉錄的段落。
-- 重試要用新的作業 id；教材必須是可重試的結果（已取消、OCR 失敗、沒有文字、轉錄失敗），而且沒有進行中的作業（`ensure_retry_allowed`）。
+- 重試要用新的作業 id。教材必須已取消或擷取失敗，且沒有進行中的作業。Capture 回報失敗時，重試資格依 `error.retryable` 決定（`ensure_retry_allowed`）。
 - 每一次轉換由 `SourceOperation` 決定；存回時以「仍是決定時的狀態」為條件，狀態已被別的請求改變就失敗，不會覆蓋。
 
 ```mermaid
@@ -159,7 +159,7 @@ stateDiagram-v2
 - 驗證與保存之後各確認一次作業仍在等待上傳（`SourceOperation.ensure_awaiting_upload`）；這時被取消的上傳停止，不附上教材。
 - 認領之後，檔案太大、格式不符、擷取無法使用或其他失敗都讓作業失敗；取消、衝突、專案或教材不存在不改變作業。
 - 處理在背景（`SourceWork`，即 source worker pool）或在請求內執行。排隊中被取消的工作直接確認取消；開始處理後，作業不再是「處理這份教材、可以取消」（`SourceOperation.is_processing`）或 app 正在關閉時，擷取停止並確認取消。
-- 擷取經 port `SourceExtraction`（擷取整合的 `CaptureSourceExtraction`）寫入段落；沒有文字時作業失敗、教材記為 `no_text_detected`（`SourceTextNotDetected`），其他擷取失敗記下擷取的訊息（`SourceExtractionFailed`）。
+- 擷取經 port `SourceExtraction`（擷取整合的 `CaptureSourceExtraction`）寫入段落。擷取完成但沒有文字時，作業成功，教材記為 `no_text_detected` 且沒有段落。畫面顯示「沒有辨識到文字。」，不產生題目或提供重試。之後記錄題目數時不寫入失敗訊息。擷取失敗則記下 Cert 的訊息及 Capture 回報的重試資格（`SourceExtractionFailed`）。
 - 有段落時經 port `ImportedQuestionGeneration`（題目編寫的 `generate_imported_questions`）開始產生題目。
 
 ## 主要流程

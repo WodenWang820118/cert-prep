@@ -330,8 +330,6 @@ def publish_capture_audio_success(
 ) -> Source:
     """Atomically publish validated Capture Runtime transcript and translations."""
 
-    if not segments:
-        raise ValueError("A completed audio capture must contain at least one segment")
     now = utc_now()
     with db.connect() as connection:
         connection.execute("BEGIN IMMEDIATE")
@@ -375,28 +373,31 @@ def publish_capture_audio_success(
                     "Capture audio translation could not be persisted."
                 )
 
-        duration_ms = max(segment.end_ms for segment, _target in segments)
+        duration_ms = max((segment.end_ms for segment, _target in segments), default=None)
         updated = connection.execute(
             """
             UPDATE sources
-            SET duration_ms = ?, has_text = 1, status = 'ready',
+            SET duration_ms = COALESCE(?, duration_ms), has_text = ?, status = ?,
                 extraction_method = 'transcription', processed_page_count = NULL,
                 failure_message = NULL,
                 transcription_status = 'succeeded', translation_status = 'succeeded',
                 configured_transcription_model = ?, effective_transcription_model = ?,
                 transcription_device = ?, transcription_warning = ?,
                 extraction_provenance = ?,
-                content_profile = 'study_material', classification_detail = '',
+                content_profile = ?, classification_detail = '',
                 updated_at = ?
             WHERE project_id = ? AND id = ? AND status = 'processing'
             """,
             (
                 duration_ms,
+                bool(segments),
+                "ready" if segments else "no_text_detected",
                 model,
                 model,
                 device,
                 warning,
                 extraction_provenance,
+                "study_material" if segments else "unknown",
                 now,
                 project_id,
                 source_id,
@@ -449,23 +450,20 @@ def finish_failed(
     operation_id: str,
     error: str,
     question_jobs: BindQuestionJobs,
-    source_status: str | None = None,
-    extraction_method: str | None = None,
+    retryable: bool | None = None,
 ) -> SourceOperation:
     now = utc_now()
     with db.connect() as connection:
         connection.execute("BEGIN IMMEDIATE")
         operation = _required_operation(_operation_query_by_id(connection, operation_id))
         operation.ensure_belongs_to(project_id)
-        stopped = operation.fail(error, now)
+        stopped = operation.fail(error, now, retryable=retryable)
         if stopped is operation:
             return operation
         _record_stopped_source(
             connection,
             stopped,
             question_jobs=question_jobs(connection),
-            source_status=source_status,
-            extraction_method=extraction_method,
             now=now,
         )
         _apply(connection, operation, stopped, "Document operation could not be stopped.")
@@ -505,6 +503,7 @@ def start_retry_operation(
         ensure_retry_allowed(
             has_active_operation=active is not None,
             source_status=source["status"],
+            retryable=source_from_row(source).failure_retryable,
         )
         _reset_source_derived_state(
             connection,
@@ -629,7 +628,8 @@ def _apply(
     updated = connection.execute(
         """
         UPDATE source_operations
-        SET source_id = ?, status = ?, phase = ?, cancellable = ?, error = ?, updated_at = ?
+        SET source_id = ?, status = ?, phase = ?, cancellable = ?, error = ?, updated_at = ?,
+            failure_retryable = ?
         WHERE id = ? AND project_id = ? AND status = ? AND phase = ? AND cancellable = ?
             AND source_id IS ?
         """,
@@ -640,6 +640,7 @@ def _apply(
             int(after.cancellable),
             after.error,
             after.updated_at,
+            after.failure_retryable,
             before.id,
             before.project_id,
             before.status.value,
@@ -689,8 +690,6 @@ def _record_stopped_source(
     stopped: SourceOperation,
     *,
     question_jobs: SourceQuestionJobs,
-    source_status: str | None = None,
-    extraction_method: str | None = None,
     now: str,
 ) -> None:
     """Leave the stopped run's source retryable; audio keeps the transcript it already has."""
@@ -721,12 +720,7 @@ def _record_stopped_source(
                 now=now,
             )
         return
-    state = failure_state(
-        stopped,
-        source_status=source_status,
-        extraction_method=extraction_method,
-        page_count=int(source["page_count"]),
-    )
+    state = failure_state(stopped)
     _reset_source_derived_state(
         connection,
         question_jobs=question_jobs,
@@ -955,6 +949,9 @@ def _operation_from_row(row: Row) -> SourceOperation:
         error=row["error"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        failure_retryable=(
+            None if row["failure_retryable"] is None else bool(row["failure_retryable"])
+        ),
     )
 
 

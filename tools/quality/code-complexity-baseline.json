@@ -829,13 +829,6 @@
     "tool": "ruff",
     "rule": "PLR0913",
     "file": "apps/cert-prep-backend/src/cert_prep_backend/source_library/infrastructure/operations.py",
-    "symbol": "_record_stopped_source",
-    "value": 6
-  },
-  {
-    "tool": "ruff",
-    "rule": "PLR0913",
-    "file": "apps/cert-prep-backend/src/cert_prep_backend/source_library/infrastructure/operations.py",
     "symbol": "_reset_source_derived_state",
     "value": 9
   },
@@ -851,7 +844,7 @@
     "rule": "PLR0913",
     "file": "apps/cert-prep-backend/src/cert_prep_backend/source_library/infrastructure/operations.py",
     "symbol": "finish_failed",
-    "value": 7
+    "value": 6
   },
   {
     "tool": "ruff",

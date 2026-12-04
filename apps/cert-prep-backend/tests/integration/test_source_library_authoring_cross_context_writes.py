@@ -40,7 +40,6 @@ from cert_prep_backend.capture_integration.infrastructure.review_workflow import
 from cert_prep_backend.platform.config import Settings
 from cert_prep_backend.platform.database import Database
 from cert_prep_backend.platform.errors import NotFoundError
-from cert_prep_backend.source_library.domain.source import NO_TEXT_DETECTED_MESSAGE
 from cert_prep_backend.source_library.infrastructure.repository import (
     SqliteSourceOperationRepository,
     SqliteSourceRepository,
@@ -158,7 +157,7 @@ def test_the_question_count_clears_the_failure_message_when_ready_and_keeps_it_o
     assert source["failure_message"] == expected_failure
 
 
-def test_a_source_that_ends_without_text_gets_the_no_text_reason_and_keeps_its_warnings(
+def test_a_source_that_ends_without_text_keeps_an_empty_failure_message_and_its_warnings(
     tmp_path: Path,
 ) -> None:
     db = _database(tmp_path)
@@ -174,7 +173,7 @@ def test_a_source_that_ends_without_text_gets_the_no_text_reason_and_keeps_its_w
     warned = _source_row(db, "warned")
     assert warned["status"] == "no_text_detected"
     assert warned["extraction_warnings"] == "page 2 is blank"
-    assert warned["failure_message"] == NO_TEXT_DETECTED_MESSAGE
+    assert warned["failure_message"] is None
 
 
 def test_an_authored_question_count_needs_the_transaction_of_its_question(

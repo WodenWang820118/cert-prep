@@ -5,6 +5,10 @@ import {
   input,
   output,
 } from '@angular/core';
+import {
+  canRetrySourceProcessing,
+  NO_RECOGNIZED_TEXT_MESSAGE,
+} from '../../domain';
 import type {
   SourceStatusViewModel,
   SourceImportAction,
@@ -12,11 +16,10 @@ import type {
 import { AppIconComponent } from '../../../core/ui';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 
-// Only a failed source explains its failure; a source that became ready again may still
-// carry the message of an earlier run.
+// Only extraction and transcription failures explain themselves. A source that completed
+// without text, and a source that became ready again, may still carry an earlier message.
 const FAILURE_STATUSES: ReadonlySet<string> = new Set([
   'extraction_failed',
-  'no_text_detected',
   'transcription_failed',
 ]);
 
@@ -56,7 +59,7 @@ export class SourceStatusComponent {
       case 'canceled':
         return 'Source preparation canceled';
       case 'no_text_detected':
-        return 'No reviewable text found';
+        return NO_RECOGNIZED_TEXT_MESSAGE;
       case 'extraction_failed':
         return 'Source could not be read';
       case 'transcription_failed':
@@ -71,7 +74,7 @@ export class SourceStatusComponent {
     if (this.readyForReview()) {
       return 'success';
     }
-    if (source?.status === 'processing') {
+    if (source?.status === 'processing' || source?.status === 'no_text_detected') {
       return 'info';
     }
     if (
@@ -95,7 +98,10 @@ export class SourceStatusComponent {
       return 'Some source evidence is available below while preparation continues.';
     }
     if (source.status === 'no_text_detected') {
-      return 'The source was accepted, but no reviewable text was found.';
+      return 'No questions were generated from this source.';
+    }
+    if (source.failure_retryable === false) {
+      return 'This source could not be prepared for review.';
     }
     return 'Resolve the source issue or retry processing before reviewing evidence.';
   }
@@ -144,11 +150,6 @@ export class SourceStatusComponent {
   }
 
   protected canRetryProcessing(): boolean {
-    return [
-      'canceled',
-      'extraction_failed',
-      'transcription_failed',
-      'no_text_detected',
-    ].includes(this.model().source?.status ?? '');
+    return canRetrySourceProcessing(this.model().source);
   }
 }

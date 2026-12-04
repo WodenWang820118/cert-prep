@@ -77,7 +77,8 @@ export function requireExpectedTerminalImageSource(
     processed_page_count: 1,
     has_text: false,
     chunks_count: 0,
-    extraction_method: 'none',
+    extraction_method: 'text_recognition',
+    failure_message: null,
   };
   for (const [field, value] of Object.entries(expected)) {
     if (payload[field] !== value) {
@@ -105,9 +106,6 @@ export function requireExpectedTerminalImageSource(
     typeof payload.extraction_warnings !== 'string'
   ) {
     throw new Error('Packaged image source extraction_warnings was invalid.');
-  }
-  if (payload.failure_message !== null && typeof payload.failure_message !== 'string') {
-    throw new Error('Packaged image source failure_message was invalid.');
   }
   return payload as unknown as PackagedImageSourceEvidence;
 }
@@ -150,7 +148,7 @@ export function requireExpectedOcrImageSource(
       `Packaged OCR image source_kind expected image but received ${String(payload.source_kind)}.`,
     );
   }
-  // Capture 0.11.0 reports text recognition on DirectML or CPU.
+  // Capture Runtime reports text recognition on DirectML or CPU.
   if (payload.ocr_device !== 'directml' && payload.ocr_device !== 'cpu') {
     throw new Error(
       `Packaged OCR image source OCR device expected directml or cpu but received ${String(payload.ocr_device)}.`,

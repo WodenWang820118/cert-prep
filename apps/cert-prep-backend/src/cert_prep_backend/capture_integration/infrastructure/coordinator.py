@@ -66,23 +66,17 @@ _TERMINAL_EVENTS = {
 class CaptureRuntimeJobError(RuntimeError):
     """The sidecar reached a terminal non-success state."""
 
-    def __init__(self, operation: CaptureOperation, *, unexpected_status: bool = False) -> None:
-        message = (
+    def __init__(self, operation: CaptureOperation, *, message: str | None = None) -> None:
+        runtime_message = (
             operation.error.message
             if operation.error is not None
             else "Capture Runtime operation failed."
         )
-        super().__init__(message)
+        super().__init__(message if message is not None else runtime_message)
         self.capture_id = operation.capture_id
         self.last_event_sequence = operation.last_event_sequence
-        # None when Capture gave no failure code, or when the status itself was unexpected
-        # (any error it carries does not describe this run's failure); no code is invented,
-        # so nothing downstream reads a diagnosis into it.
-        self.code: str | None = (
-            operation.error.code
-            if operation.error is not None and not unexpected_status
-            else None
-        )
+        self.code = operation.error.code if operation.error is not None else None
+        self.retryable = operation.error is not None and operation.error.retryable is True
         self.stage = (
             operation.error.stage
             if operation.error is not None and operation.error.stage is not None
@@ -185,6 +179,8 @@ class CertPrepCaptureCoordinator:
             should_cancel=should_cancel,
             spoken_language=spoken_language,
         )
+        if operation.status is CaptureStatus.COMPLETED:
+            return self.read_completed_capture(operation.capture_id)
         return self.confirm_capture(
             operation_id=operation_id,
             capture_id=operation.capture_id,
@@ -217,7 +213,7 @@ class CertPrepCaptureCoordinator:
         try:
             self._assert_ocr_compute_preflight(kind, ready)
         except CaptureRuntimeCompatibilityError as preflight_error:
-            # Capture 0.11.0 reports no OCR compute preflight until its OCR
+            # Capture Runtime reports no OCR compute preflight until its OCR
             # worker is installed. Name the missing requirement when that is
             # the cause; a ready requirement leaves the compatibility error,
             # and so does a requirements read that fails.
@@ -247,7 +243,7 @@ class CertPrepCaptureCoordinator:
         if on_started is not None:
             on_started(operation)
         deadline = self._clock() + self._timeout_seconds
-        return self._wait_for_structuring(
+        return self._wait_for_extraction(
             operation,
             deadline=deadline,
             should_cancel=should_cancel,
@@ -331,6 +327,19 @@ class CertPrepCaptureCoordinator:
         if should_cancel():
             self._cancel(capture_id)
             raise CaptureRuntimeCanceledError("Document processing was cancelled.")
+        return self._read_completed_capture(capture_id, candidate=document)
+
+    def read_completed_capture(self, capture_id: str) -> CaptureRunResult:
+        capture = self._read_completed_capture(capture_id)
+        if capture.document.blocks or capture.raw.segments or capture.raw.source_text:
+            raise CaptureRuntimeProtocolError(
+                "Capture Runtime completed host extraction before structuring non-empty content."
+            )
+        return capture
+
+    def _read_completed_capture(
+        self, capture_id: str, *, candidate: CaptureDocument | None = None
+    ) -> CaptureRunResult:
         result = self._client.get_result(capture_id)
         if result.operation.status is not CaptureStatus.COMPLETED:
             raise CaptureRuntimeProtocolError(
@@ -355,12 +364,13 @@ class CertPrepCaptureCoordinator:
         # reconstruct, and complete the base document.  A Cert Prep review may
         # then change only targetText for local persistence; never bypass the
         # runtime's raw/provenance boundary when accepting that overlay.
-        _assert_review_overlay(document, result.result)
+        if candidate is not None:
+            _assert_review_overlay(candidate, result.result)
         return CaptureRunResult(
             capture_id=capture_id,
             last_event_sequence=result.operation.last_event_sequence,
             raw=result.raw,
-            document=document,
+            document=candidate if candidate is not None else result.result,
             runtime_version=runtime_version,
             ocr_projection=ocr_projection,
         )
@@ -384,8 +394,10 @@ class CertPrepCaptureCoordinator:
             )
         except (CaptureRuntimeCanceledError, CaptureRuntimeTimeoutError):
             raise
-        except Exception:
-            self._report_structuring_failure(capture_id, operation_id=operation_id)
+        except Exception as error:
+            reported = self._report_structuring_failure(capture_id, operation_id=operation_id)
+            if reported.status is CaptureStatus.FAILED:
+                raise CaptureRuntimeJobError(reported, message=str(error)) from error
             raise
         return self.commit_capture(
             operation_id=operation_id,
@@ -528,7 +540,7 @@ class CertPrepCaptureCoordinator:
         ]
         return matches[0] if len(matches) == 1 else None
 
-    def _wait_for_structuring(
+    def _wait_for_extraction(
         self,
         operation: CaptureOperation,
         *,
@@ -544,9 +556,6 @@ class CertPrepCaptureCoordinator:
             deadline=deadline,
             should_cancel=should_cancel,
         )
-        if operation.status is CaptureStatus.COMPLETED:
-            # Completed before structuring is not a failure Capture reported.
-            raise CaptureRuntimeJobError(operation, unexpected_status=True)
         self._raise_for_terminal(operation)
         return operation
 

@@ -5,7 +5,6 @@
  */
 import { CAPTURE_RUNTIME_VERSION } from '@cert-prep/capture-runtime-version';
 import type {
-  CaptureDocument as ApiCaptureDocument,
   CaptureExtractionProvenanceRead,
   RuntimeInstallation as ApiRuntimeInstallation,
   RuntimeReady as ApiRuntimeReady,
@@ -237,23 +236,34 @@ class CaptureClientProtocolError extends Error {
 
 export function mapCaptureDocument(value: unknown): CaptureDocument {
   const document = record(value, 'capture document');
+  const blocks = array(document['blocks'], 'blocks').map(mapBlock);
+  const rawSegments = array(document['rawSegments'], 'rawSegments').map(mapRawSegment);
+  const isEmpty = blocks.length === 0;
+  const structuringEngine = document['structuringEngine'] === null
+    ? null
+    : mapEngine(document['structuringEngine'], 'structuringEngine');
+  if (isEmpty !== (structuringEngine === null)) {
+    fail('structuringEngine must be null exactly when blocks is empty');
+  }
+  if (isEmpty !== (rawSegments.length === 0)) {
+    fail('blocks must be empty exactly when rawSegments is empty');
+  }
   return {
     schemaVersion: literal(document, 'schemaVersion', '2'),
     source: mapSource(document['source']),
-    rawSegments: nonEmptyArray(document['rawSegments'], 'rawSegments').map(
-      mapRawSegment,
-    ),
-    blocks: nonEmptyArray(document['blocks'], 'blocks').map(mapBlock),
-    sourceText: text(document['sourceText'], 'sourceText'),
-    targetText: text(document['targetText'], 'targetText'),
+    rawSegments,
+    blocks,
+    sourceText: isEmpty
+      ? literal(document, 'sourceText', '')
+      : text(document['sourceText'], 'sourceText'),
+    targetText: isEmpty
+      ? literal(document, 'targetText', '')
+      : text(document['targetText'], 'targetText'),
     extractionEngine: mapEngine(
       document['extractionEngine'],
       'extractionEngine',
     ),
-    structuringEngine: mapEngine(
-      document['structuringEngine'],
-      'structuringEngine',
-    ),
+    structuringEngine,
     warnings: warnings(document['warnings']),
     createdAt: timestamp(document['createdAt'], 'createdAt'),
     completedAt: timestamp(document['completedAt'], 'completedAt'),
@@ -461,7 +471,7 @@ function mapExtractionProvenance(
 
 export function mapRawCapture(value: unknown): RawCapture {
   const raw = record(value, 'raw capture');
-  const segments = nonEmptyArray(raw['segments'], 'segments').map(
+  const segments = array(raw['segments'], 'segments').map(
     mapRawSegment,
   );
   segments.forEach((segment, index) => {
@@ -744,50 +754,6 @@ export function exactCaptureOperation(
     createdAt: operation.createdAt,
     updatedAt: operation.updatedAt,
     completedAt: operation.completedAt,
-  };
-}
-
-export function toApiCaptureDocument(
-  document: CaptureDocument,
-): ApiCaptureDocument {
-  return {
-    schemaVersion: document.schemaVersion,
-    source: { ...document.source },
-    rawSegments: document.rawSegments.map((segment: RawCaptureSegment) => ({
-      ...segment,
-      locator: toApiLocator(segment.locator),
-    })),
-    blocks: document.blocks.map((block: CaptureBlock) => ({
-      ...block,
-      locator: toApiLocator(block.locator),
-    })),
-    sourceText: document.sourceText,
-    targetText: document.targetText,
-    extractionEngine: { ...document.extractionEngine },
-    structuringEngine: { ...document.structuringEngine },
-    warnings: [...(document.warnings ?? [])],
-    createdAt: document.createdAt,
-    completedAt: document.completedAt,
-  };
-}
-
-function toApiLocator(
-  locator: RawCaptureSegment['locator'],
-): ApiCaptureDocument['rawSegments'][number]['locator'] {
-  if (locator.kind === 'time') {
-    return {
-      kind: 'time',
-      startMs: locator.startMs,
-      endMs: locator.endMs,
-    };
-  }
-  return {
-    kind: 'page',
-    page: locator.page,
-    boundingBox:
-      locator.boundingBox === undefined || locator.boundingBox === null
-        ? locator.boundingBox
-        : [...locator.boundingBox],
   };
 }
 

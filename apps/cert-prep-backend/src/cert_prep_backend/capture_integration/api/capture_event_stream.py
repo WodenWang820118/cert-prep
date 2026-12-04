@@ -278,7 +278,7 @@ def capture_review_failure(
             else "Cert Prep capture processing failed."
         ),
         stage=operation.phase.value if operation is not None else "host",
-        retryable=False,
+        retryable=operation is not None and operation.failure_retryable is True,
     )
 
 
