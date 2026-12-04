@@ -25,7 +25,7 @@
 | 擷取頁面         | `ExtractedPage`                               | 擷取出的一頁文字與擷取方式                                     |
 | 擷取方式         | `ExtractionMethod`                         | `text_recognition`、`transcription`、`none`，或歷史資料的 `text_layer`                            |
 | 擷取警告         | `extraction_warnings`                        | 擷取完成後需要試讀或檢查的提示                         |
-| 失敗訊息         | `failure_message`                             | 擷取失敗或沒有可用文字的原因：Cert 自己的說明，不含 Capture Runtime 的原文 |
+| 失敗訊息         | `failure_message`                             | 擷取或轉錄失敗的原因：Cert 自己的說明，不含 Capture Runtime 的原文。記錄沒有文字的教材時不寫入失敗訊息 |
 | 教材匯入後狀態 | `Source.status_after_import_questions` | 匯入產生題目後記錄的教材狀態                       |
 | 內容類型         | `ContentProfile`                              | 教材的題型慣例，例如 `jlpt_vocabulary`、`jlpt_grouped`         |
 | 文字分類         | `TextClassification`                          | 一段文字判斷出的內容類型與判斷依據                             |

@@ -19,7 +19,6 @@ from cert_prep_backend.platform.errors import (
 from cert_prep_backend.source_library.application import use_cases
 from cert_prep_backend.source_library.application.errors import (
     SourceExtractionFailed,
-    SourceTextNotDetected,
     SourceTooLarge,
 )
 from cert_prep_backend.source_library.domain.source import (
@@ -164,7 +163,10 @@ class FakeExtraction:
         if self._error is not None:
             raise self._error
         self._sources.stored = replace(
-            self._sources.stored, status=SourceStatus.READY, chunks_count=self._chunks
+            self._sources.stored,
+            status=SourceStatus.READY if self._chunks else SourceStatus.NO_TEXT_DETECTED,
+            has_text=bool(self._chunks),
+            chunks_count=self._chunks,
         )
         return self._sources.stored
 
@@ -312,37 +314,23 @@ def test_an_import_with_chunks_starts_its_questions() -> None:
 def test_an_import_without_chunks_starts_no_questions() -> None:
     operations, sources, question_generation = _parts()
 
-    _import(operations, sources, FakeExtraction(sources, chunks=0), question_generation)
+    result = _import(operations, sources, FakeExtraction(sources, chunks=0), question_generation)
 
-    assert question_generation.sources == []
-
-
-def test_extraction_without_text_fails_the_operation_and_marks_the_source() -> None:
-    operations, sources, question_generation = _parts()
-    extraction = FakeExtraction(sources, error=SourceTextNotDetected("No text was detected."))
-
-    result = _import(operations, sources, extraction, question_generation)
-
-    # The upload answers with its source, which the failed operation left without text.
-    assert isinstance(result, Source)
-    assert operations.failures == [
-        {
-            "error": "No text was detected.",
-            "source_status": "no_text_detected",
-            "extraction_method": "none",
-        }
-    ]
+    assert result.status == SourceStatus.NO_TEXT_DETECTED
+    assert operations.failures == []
     assert question_generation.sources == []
 
 
 def test_a_failed_extraction_records_its_message_and_propagates() -> None:
     operations, sources, question_generation = _parts()
-    extraction = FakeExtraction(sources, error=SourceExtractionFailed("Source extraction failed."))
+    extraction = FakeExtraction(
+        sources, error=SourceExtractionFailed("Source extraction failed.", retryable=False)
+    )
 
     with pytest.raises(SourceExtractionFailed):
         _import(operations, sources, extraction, question_generation)
 
-    assert operations.failures[0] == {"error": "Source extraction failed."}
+    assert operations.failures[0] == {"error": "Source extraction failed.", "retryable": False}
 
 
 def test_a_canceled_extraction_is_acknowledged() -> None:

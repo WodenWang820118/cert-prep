@@ -11,12 +11,21 @@ from cert_prep_backend.source_library.domain.source import Source
 from cert_prep_backend.source_library.domain.statuses import SourceStatus
 
 
+LATEST_FAILURE_RETRYABLE = """(
+    SELECT operation.failure_retryable
+    FROM source_operations AS operation
+    WHERE operation.project_id = sources.project_id AND operation.source_id = sources.id
+    ORDER BY operation.created_at DESC, operation.rowid DESC
+    LIMIT 1
+) AS failure_retryable"""
+
+
 def source_query(connection, project_id: str, source_id: str) -> Row | None:
     """Load a source row with its current chunk count."""
 
     return connection.execute(
-        """
-        SELECT sources.*,
+        f"""
+        SELECT sources.*, {LATEST_FAILURE_RETRYABLE},
             COUNT(source_chunks.id) AS chunks_count
         FROM sources
         LEFT JOIN source_chunks ON source_chunks.source_id = sources.id
@@ -30,6 +39,7 @@ def source_query(connection, project_id: str, source_id: str) -> Row | None:
 def source_from_row(row: Row) -> Source:
     """Map a persisted source row with its chunk count into a Source."""
 
+    retryable = row["failure_retryable"]
     return Source(
         id=row["id"],
         project_id=row["project_id"],
@@ -44,6 +54,7 @@ def source_from_row(row: Row) -> Source:
         extraction_provenance=row["extraction_provenance"],
         extraction_warnings=row["extraction_warnings"],
         failure_message=row["failure_message"],
+        failure_retryable=None if retryable is None else bool(retryable),
         processed_page_count=row["processed_page_count"],
         question_count=row["question_count"],
         content_profile=row["content_profile"],

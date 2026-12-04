@@ -23,6 +23,10 @@ class LanguageModelUnavailable(BackendError):
 class CaptureRequirementUnavailable(BackendError):
     """The running Capture Runtime lacks the source's required capability."""
 
+    def __init__(self, message: str, *, retryable: bool | None = None) -> None:
+        super().__init__(message)
+        self.retryable = retryable
+
 
 class CaptureRuntimeUnavailable(BackendError):
     """The Capture Runtime cannot be reached."""

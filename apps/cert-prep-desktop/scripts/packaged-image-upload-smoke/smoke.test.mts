@@ -214,7 +214,7 @@ function terminalSource(): Record<string, unknown> {
     processed_page_count: 1,
     has_text: false,
     chunks_count: 0,
-    extraction_method: 'none',
+    extraction_method: 'text_recognition',
     ocr_device: 'cpu',
     extraction_warnings: null,
     failure_message: null,

@@ -80,7 +80,9 @@ class CaptureSources(Protocol):
 class CaptureOperations(Protocol):
     def claim_upload(self, project_id: str, operation_id: str) -> bool: ...
 
-    def fail(self, project_id: str, operation_id: str, *, error: str) -> SourceOperation: ...
+    def fail(
+        self, project_id: str, operation_id: str, *, error: str, retryable: bool | None = None
+    ) -> SourceOperation: ...
 
     def cancel(self, project_id: str, operation_id: str) -> SourceOperation: ...
 
@@ -185,7 +187,7 @@ class CaptureReviewWorkflow(Protocol):
         source_kind: SourceKind,
         should_cancel: Callable[[], bool],
         on_runtime_started: Callable[[str], None],
-    ) -> None: ...
+    ) -> CaptureReviewStatus: ...
 
     def commit_review(
         self,

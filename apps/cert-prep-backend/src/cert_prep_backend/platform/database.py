@@ -2042,6 +2042,13 @@ MIGRATIONS: Final[tuple[tuple[int, str], ...]] = (
         END;
         """,
     ),
+    (
+        36,
+        """
+        ALTER TABLE source_operations ADD COLUMN failure_retryable INTEGER
+            CHECK (failure_retryable IN (0, 1));
+        """,
+    ),
 )
 
 

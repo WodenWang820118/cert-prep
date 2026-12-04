@@ -57,9 +57,6 @@ def capture_document_to_page_extraction(
             raise ValueError("Document capture contains a non-page locator")
         reviewed = overrides.get(block.source_segment_id, block.target_text)
         pages.setdefault(block.locator.page, []).append((block.source_text, reviewed))
-    if not pages:
-        raise ValueError("Document capture contains no page blocks")
-
     projection_pages = {
         getattr(page, "page"): page
         for page in (
@@ -118,12 +115,12 @@ def capture_document_to_page_extraction(
     page_count = (
         int(getattr(ocr_projection, "processed_page_count"))
         if ocr_projection is not None
-        else max(pages)
+        else max(pages, default=0)
     )
     return PageExtraction(
         page_count=page_count,
         pages=tuple(extracted_pages),
-        status="ready",
+        status="ready" if extracted_pages else "no_text_detected",
         extraction_method=extraction_method,
         ocr_device=ocr_device,
         extraction_warnings=warnings,
@@ -148,8 +145,6 @@ def capture_document_to_audio_segments(
                 target_text=block.target_text,
             )
         )
-    if not segments:
-        raise ValueError("Audio capture contains no transcript blocks")
     return tuple(segments)
 
 

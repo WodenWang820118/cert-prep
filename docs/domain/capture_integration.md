@@ -111,6 +111,7 @@ classDiagram
 stateDiagram-v2
   [*] --> pending : 建立
   pending --> confirming : 佔用確認
+  pending --> completed : 無辨識文字
   confirming --> completed : 寫入成功
   pending --> canceled : 取消或逾期
   pending --> failed : 擷取或確認失敗
@@ -131,7 +132,9 @@ stateDiagram-v2
 - 工作台建立只接受 PDF 與圖片。
 - PDF 區塊必須是頁面定位，音訊區塊必須是時間定位。空的投影不寫入。擷取引擎必須是 `text-recognition`，存成 `text_recognition`。
 - 檢閱疊加只能改區塊與文件的 targetText。
-- 公布 OCR 需要投影、已解析的來源證明，而且頁面證明要一致。
+- 公布 OCR 需要投影、已解析的來源證明，而且頁面證明要一致。作業 `completed` 且投影 `completed`、每頁皆 `empty` 時同樣公布，不要求有 `recognized` 頁。
+- Capture Runtime 0.12.0 在每頁皆為 `empty`、擷取沒有文字或錄音無可辨識語音時直接回傳 `completed`。結果是文字與區塊皆空、`structuringEngine: null` 的結構化文件。工作台遇到這個結果便寫入教材並結束檢閱，跳過 `awaiting_structuring`、確認和宿主結構化。畫面顯示「沒有辨識到文字。」，教材保留零段落，且不產生題目或提供重試。
+- Runtime 回報失敗時，Cert 記下 `error.retryable`，並在檢閱狀態、事件和教材重試判斷中使用這個值。
 
 ## 用例
 
@@ -233,6 +236,6 @@ Capture Runtime 的就緒、來源證明、需求與安裝屬於擷取整合（�
 
 `cert-prep-capture-protocol` 以 Cert Prep 的採用版本（`@cert-prep/capture-runtime-version`，`tools/capture-runtime-version.mts`）檢查 runtime 的 minor 版本。Sheriff 把 `tools` 標成 `layer:capture-runtime-version`，只有 `type:data` 與 `context:capture` 可以引用。`tools/capture-runtime-consumer-source.mts` 與 `tools/capture-runtime-version-check.mts` 用 `capture/data/cert-prep-capture-client.ts` 的路徑檢查採用的 SDK。
 
-Capture 0.11.0 acceptance: `acceptance-real` covers JPEG and scanned PDF text recognition.
+The `acceptance-real` target covers JPEG and scanned PDF text recognition.
 `acceptance-real-recorded` records that same OCR journey; it does not add speech recognition.
 Speech recognition and Cert-owned Ollama require separate installed-app journeys and device evidence.

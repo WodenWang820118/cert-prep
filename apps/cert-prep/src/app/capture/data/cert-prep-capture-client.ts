@@ -46,12 +46,12 @@ import {
   opaqueCaptureId,
   record,
   text,
-  toApiCaptureDocument,
 } from './cert-prep-capture-protocol';
+import { toApiCaptureDocument } from './cert-prep-capture-document-request';
 import type { CaptureRecord, CaptureRuntimeReady } from '../domain';
 
 /**
- * Adapts Cert Prep's durable source pipeline to the Capture 0.11.0 v2
+ * Adapts Cert Prep's durable source pipeline to the Capture Runtime v2
  * client contract. Browser requests only reach the authenticated Cert Prep
  * backend; the Capture Runtime address and sidecar credential remain private
  * to the backend coordinator.

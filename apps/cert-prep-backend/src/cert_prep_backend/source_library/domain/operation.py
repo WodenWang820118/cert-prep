@@ -31,7 +31,7 @@ CANCELLABLE_PROCESSING_PHASES: Final = frozenset(
     {Phase.PROCESSING, Phase.AWAITING_REVIEW, Phase.TRANSCRIBING, Phase.TRANSLATING}
 )
 RETRYABLE_SOURCE_STATUSES: Final = frozenset(
-    {"canceled", "extraction_failed", "no_text_detected", "transcription_failed"}
+    {"canceled", "extraction_failed", "transcription_failed"}
 )
 _CANCELING_OR_CANCELED: Final = frozenset({Status.CANCEL_REQUESTED, Status.CANCELED})
 
@@ -60,6 +60,7 @@ class SourceOperation:
     error: str | None
     created_at: str
     updated_at: str
+    failure_retryable: bool | None = None
 
     @classmethod
     def claim_upload(cls, *, operation_id: str, project_id: str, now: str) -> SourceOperation:
@@ -239,7 +240,9 @@ class SourceOperation:
             raise SourceOperationStateError("Only a requested cancellation can be acknowledged.")
         return self._move(Status.CANCELED, Phase.CANCELED, cancellable=False, error=None, now=now)
 
-    def fail(self, error: str, now: str) -> SourceOperation:
+    def fail(
+        self, error: str, now: str, *, retryable: bool | None = None
+    ) -> SourceOperation:
         """Stop the run: canceled when cancellation was requested, failed otherwise."""
 
         if self.is_terminal:
@@ -248,7 +251,8 @@ class SourceOperation:
             return self._move(
                 Status.CANCELED, Phase.CANCELED, cancellable=False, error=None, now=now
             )
-        return self._move(Status.FAILED, Phase.FAILED, cancellable=False, error=error, now=now)
+        failed = self._move(Status.FAILED, Phase.FAILED, cancellable=False, error=error, now=now)
+        return replace(failed, failure_retryable=retryable)
 
     def refuse_reuse_for_retry(self, project_id: str) -> NoReturn:
         """A retry needs a fresh id; a canceled id means the retry was canceled before it ran."""
@@ -280,31 +284,27 @@ class SourceOperation:
         )
 
 
-def ensure_retry_allowed(*, has_active_operation: bool, source_status: str) -> None:
+def ensure_retry_allowed(
+    *, has_active_operation: bool, source_status: str, retryable: bool | None = None
+) -> None:
     """A source may be extracted again only after a retryable outcome and with no work running."""
 
     if has_active_operation:
         raise SourceOperationConflictError("Document already has an active processing operation.")
-    if source_status not in RETRYABLE_SOURCE_STATUSES:
+    if retryable is False or source_status not in RETRYABLE_SOURCE_STATUSES:
         raise SourceOperationStateError("Document is not eligible for extraction retry.")
 
 
-def failure_state(
-    stopped: SourceOperation,
-    *,
-    source_status: str | None,
-    extraction_method: str | None,
-    page_count: int,
-) -> SourceFailureState:
+def failure_state(stopped: SourceOperation) -> SourceFailureState:
     """What a page source shows once its run has stopped as failed or canceled."""
 
     if stopped.status is Status.CANCELED:
         return SourceFailureState("canceled", "none", None, 0)
     return SourceFailureState(
-        status=source_status or "extraction_failed",
-        extraction_method=extraction_method or "none",
+        status="extraction_failed",
+        extraction_method="none",
         failure_message=stopped.error,
-        processed_page_count=page_count if source_status == "no_text_detected" else 0,
+        processed_page_count=0,
     )
 
 

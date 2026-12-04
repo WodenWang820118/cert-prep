@@ -14,6 +14,7 @@ import {
 import {
   CAPTURE_WORKBENCH_CUSTOM_EVENTS,
   defineCaptureWorkbenchElement,
+  resolveCaptureWorkbenchMessages,
   type CaptureCompletedEvent,
   type CaptureWorkbenchElement,
 } from '@gx-capture/capture-workbench-ui';
@@ -214,7 +215,9 @@ export class CaptureWorkbenchPage implements AfterViewInit, OnDestroy {
       this.sourceImport.loadLatestSource(projectId);
     }
     this.status.set(
-      `Completed ${completed.detail.document.source.fileName}. Saved to your project.`,
+      completed.detail.document.blocks.length === 0
+        ? resolveCaptureWorkbenchMessages(undefined, undefined).noRecognizedText
+        : `Completed ${completed.detail.document.source.fileName}. Saved to your project.`,
     );
   };
 
@@ -223,6 +226,7 @@ export class CaptureWorkbenchPage implements AfterViewInit, OnDestroy {
     const source = this.sourceImport.activeSource();
     if (
       completed === null ||
+      completed.document.blocks.length === 0 ||
       source === null ||
       source.status !== 'ready' ||
       source.chunks_count < 1

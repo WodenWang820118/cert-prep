@@ -26,6 +26,7 @@ import { OperationStore } from '../../core/data';
 import { ProjectStore } from '../../projects/data';
 import { SourceUploadLifecycle } from './source-upload-lifecycle';
 import {
+  canRetrySourceProcessing,
   DEFAULT_UPLOAD_BATCH_SIZE,
   FINAL_SOURCE_STATUSES,
   MAX_UPLOAD_BATCH_SIZE,
@@ -703,12 +704,7 @@ export class SourceImportStore {
     if (
       projectId === undefined ||
       source === null ||
-      ![
-        'canceled',
-        'extraction_failed',
-        'transcription_failed',
-        'no_text_detected',
-      ].includes(source.status)
+      !canRetrySourceProcessing(source)
     ) {
       return;
     }

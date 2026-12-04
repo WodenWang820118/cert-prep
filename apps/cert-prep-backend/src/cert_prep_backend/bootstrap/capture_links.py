@@ -115,9 +115,9 @@ class SourceLibraryCaptureOperations:
         return self._operations.claim(project_id, operation_id)[1]
 
     def fail(
-        self, project_id: str, operation_id: str, *, error: str
+        self, project_id: str, operation_id: str, *, error: str, retryable: bool | None = None
     ) -> SourceOperation:
-        return self._operations.fail(project_id, operation_id, error=error)
+        return self._operations.fail(project_id, operation_id, error=error, retryable=retryable)
 
     def cancel(self, project_id: str, operation_id: str) -> SourceOperation:
         return self._operations.cancel(project_id, operation_id)

@@ -30,7 +30,6 @@ from cert_prep_backend.projects.application.ports import ProjectRepository
 from cert_prep_backend.projects.application.use_cases import require_project
 from cert_prep_backend.source_library.application.errors import (
     SourceExtractionFailed,
-    SourceTextNotDetected,
     SourceTooLarge,
 )
 from cert_prep_backend.source_library.application.ports import (
@@ -346,7 +345,7 @@ async def import_source(
     """Import a PDF, image or recording without a capture review: claim the operation id,
     validate and store the file, attach its source, then extract its text and start its
     questions, in the background or within the request. Returns the source; one whose
-    extraction found no text has the no_text_detected status and its failed operation.
+    extraction completed without text has the no_text_detected status.
 
     Once the id is claimed, a rejected or failed upload fails the operation; a cancellation,
     a conflict, or a missing project or source leaves it as it is.
@@ -425,7 +424,7 @@ async def import_source(
                 source=stored,
             )
             return sources.source(project_id, source.id)
-        processed = process(
+        return process(
             source=_SourceToExtract(
                 kind=prepared.kind,
                 canonical_suffix=prepared.canonical_suffix,
@@ -433,10 +432,6 @@ async def import_source(
                 content=prepared.raw_bytes,
             )
         )
-        if isinstance(processed, Source):
-            return processed
-        # Extraction found no text: the operation failed and the source records it.
-        return sources.source(project_id, source.id)
     except SourceTooLarge:
         if claimed:
             operations.fail(project_id, operation_id, error=_UPLOAD_REJECTED)
@@ -615,12 +610,11 @@ def _process_source(
     operation_id: str,
     source: _SourceToExtract,
     shutdown_requested: Callable[[], bool] = lambda: False,
-) -> Source | SourceOperation:
+) -> Source:
     """Extract a source's text and start its questions; settle the operation when it stops.
 
-    A canceled run is acknowledged. When extraction finds no text, the failed operation is
-    returned and the source keeps the no_text_detected status. Other failures fail the
-    operation and propagate."""
+    A canceled run is acknowledged. Empty extraction succeeds with no questions.
+    Extraction failures fail the operation and propagate."""
 
     try:
         return _extract_and_generate_questions(
@@ -644,7 +638,7 @@ def _process_source(
             operations.fail(project_id, operation_id, error=_CANCEL_CLEANUP_FAILED)
         return sources.source(project_id, source_id)
     except CaptureRequirementUnavailable as exc:
-        operations.fail(project_id, operation_id, error=str(exc))
+        operations.fail(project_id, operation_id, error=str(exc), retryable=exc.retryable)
         raise
     except CaptureRuntimeUnavailable:
         # An expected outage, not a defect: no traceback. The operation keeps the generic
@@ -656,16 +650,8 @@ def _process_source(
         )
         operations.fail(project_id, operation_id, error=_PROCESSING_FAILED)
         raise
-    except SourceTextNotDetected as exc:
-        return operations.fail(
-            project_id,
-            operation_id,
-            error=str(exc),
-            source_status="no_text_detected",
-            extraction_method="none",
-        )
     except SourceExtractionFailed as exc:
-        operations.fail(project_id, operation_id, error=str(exc))
+        operations.fail(project_id, operation_id, error=str(exc), retryable=exc.retryable)
         raise
     except Exception:
         logger.exception(

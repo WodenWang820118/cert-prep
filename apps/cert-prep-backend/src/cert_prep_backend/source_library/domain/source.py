@@ -23,8 +23,6 @@ AUDIO_MEDIA_TYPES: Final = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "
 MARKDOWN_UNAVAILABLE: Final = "markdown_unavailable"
 AUDIO_SOURCE_UNAVAILABLE: Final = "audio_source_unavailable"
 LANGUAGE_HINTS: Final = frozenset({"auto", "ja", "zh-Hant", "zh-Hans", "en", "mixed"})
-# The failure reason a source keeps when its extraction found no reviewable text.
-NO_TEXT_DETECTED_MESSAGE: Final = "No reviewable text was found in this source."
 
 
 def language_hint_or_auto(language_hint: str) -> str:
@@ -110,6 +108,7 @@ class Source:
     transcription_device: str | None = None
     transcription_warning: str | None = None
     extraction_provenance: str | None = None
+    failure_retryable: bool | None = None
 
     def ensure_markdown_exportable(self) -> None:
         """Only a PDF whose processing has completed has a Markdown projection."""

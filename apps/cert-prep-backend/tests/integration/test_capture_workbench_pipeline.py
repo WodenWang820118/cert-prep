@@ -7,6 +7,7 @@ import hashlib
 import json
 from threading import Event
 import time
+from types import SimpleNamespace
 from pathlib import Path
 import weakref
 from uuid import uuid4
@@ -44,11 +45,7 @@ from cert_prep_backend.capture_integration.application.messages import (
     TEXT_RECOGNITION_FAILED_MESSAGE,
     TEXT_RECOGNITION_UNAVAILABLE_MESSAGE,
 )
-from cert_prep_backend.source_library.domain.source import (
-    NO_TEXT_DETECTED_MESSAGE,
-    ExtractedPage,
-    PageExtraction,
-)
+from cert_prep_backend.source_library.domain.source import ExtractedPage, PageExtraction
 from capture_runtime_client import (
     CAPTURE_RUNTIME_VERSION,
     CaptureDocument,
@@ -668,7 +665,7 @@ class DeterministicCaptureRuntime(TypedPullSessionRuntimeMixin):
                 "code": "extraction_failed",
                 "message": "Source extraction failed.",
                 "stage": "extraction",
-                "retryable": True,
+                "retryable": False,
             }
             if status == "failed"
             else None
@@ -886,7 +883,7 @@ class CoreOnlyCaptureRuntime(DeterministicCaptureRuntime):
         self.requirement_reads = 0
 
     def handshake(self) -> RuntimeReady:
-        # Like Capture 0.11.0 without an installed OCR worker: readiness carries
+        # Without an installed OCR worker, readiness carries
         # no OCR compute preflight.
         return super().handshake().model_copy(update={"ocr_compute": None})
 
@@ -1434,9 +1431,10 @@ _RUNTIME_ONLY_TEXT = "runtime-only detail 7f3a: worker trace at C:/runtime/cache
 class FailingCaptureRuntime(DeterministicCaptureRuntime):
     """A capture the runtime fails at once, with its own failure code and message."""
 
-    def __init__(self, code: str) -> None:
+    def __init__(self, code: str, *, retryable: bool = False) -> None:
         super().__init__()
         self.code = code
+        self.retryable = retryable
 
     def start_capture(self, upload, *, source_kind, client_request_id, target_language=None):
         super().start_capture(
@@ -1445,6 +1443,9 @@ class FailingCaptureRuntime(DeterministicCaptureRuntime):
             client_request_id=client_request_id,
             target_language=target_language,
         )
+        return self.get_capture("capture-pipeline-1")
+
+    def get_capture(self, _capture_id: str) -> CaptureOperation:
         operation = self._operation(status="failed")
         return CaptureOperation.model_validate(
             {
@@ -1453,17 +1454,32 @@ class FailingCaptureRuntime(DeterministicCaptureRuntime):
                     "code": self.code,
                     "message": _RUNTIME_ONLY_TEXT,
                     "stage": "extraction",
-                    "retryable": False,
+                    "retryable": self.retryable,
                 },
             }
         )
+
+
+    def capture_events(self, capture_id, *, last_event_id=None, on_activity=None):
+        operation = self.get_capture(capture_id)
+        if last_event_id is None or int(last_event_id) < operation.last_event_sequence:
+            yield CaptureEvent(
+                event_id=f"{capture_id}/{operation.last_event_sequence}",
+                sequence=operation.last_event_sequence,
+                capture_id=capture_id,
+                kind=operation.kind,
+                event_type="failed",
+                stage="extraction",
+                progress=1,
+                error=operation.error,
+                created_at=NOW,
+            )
 
 
 @pytest.mark.parametrize(
     ("code", "expected_source_status", "expected_message"),
     [
         ("ocr_page_failed", "extraction_failed", TEXT_RECOGNITION_FAILED_MESSAGE),
-        ("no_text_detected", "no_text_detected", NO_TEXT_DETECTED_MESSAGE),
     ],
 )
 def test_a_failed_capture_stores_and_shows_cert_text_and_logs_the_runtime_text(
@@ -1512,6 +1528,7 @@ def test_a_failed_capture_stores_and_shows_cert_text_and_logs_the_runtime_text(
             time.sleep(0.01)
         assert operation is not None
         sources = client.get(f"/projects/{project_id}/sources", headers=auth)
+        retry = client.post(f"/projects/{project_id}/sources/{accepted['id']}/retry", headers=auth)
         with client.app.state.database.connect() as connection:
             stored = [
                 str(value)
@@ -1529,6 +1546,8 @@ def test_a_failed_capture_stores_and_shows_cert_text_and_logs_the_runtime_text(
     assert source["id"] == accepted["id"]
     assert source["status"] == expected_source_status
     assert source["failure_message"] == expected_message
+    assert source["failure_retryable"] is False
+    assert retry.status_code == 409
     for body in (response.text, operation.text, sources.text, *stored):
         assert _RUNTIME_ONLY_TEXT not in body
     # The runtime's text is a diagnostic: one warning names it with the Capture code, and no
@@ -1544,40 +1563,93 @@ def test_a_failed_capture_stores_and_shows_cert_text_and_logs_the_runtime_text(
 
 
 
-class CompletedBeforeStructuringRuntime(DeterministicCaptureRuntime):
-    """Capture reports completed before structuring, optionally with an error attached; neither
-    is a failure Capture reported for this run."""
+def _complete_empty_capture(runtime: DeterministicCaptureRuntime) -> CaptureOperation:
+    raw = runtime.raw
+    assert raw is not None
+    runtime.raw = raw.model_copy(update={"segments": [], "source_text": ""})
+    runtime.result = CaptureDocument(
+        source=raw.source,
+        raw_segments=[],
+        blocks=[],
+        source_text="",
+        target_text="",
+        extraction_engine=raw.extraction_engine,
+        structuring_engine=None,
+        created_at=NOW,
+        completed_at=NOW,
+    )
+    return runtime._operation(status="completed")
 
-    def __init__(self, *, error: dict[str, object] | None = None) -> None:
-        super().__init__()
-        self.error = error
 
-    def start_capture(self, upload, *, source_kind, client_request_id, target_language=None):
-        super().start_capture(
-            upload,
-            source_kind=source_kind,
-            client_request_id=client_request_id,
-            target_language=target_language,
+class EmptyOcrCaptureRuntime(DurableTerminalReplayCaptureRuntime):
+    def start_capture(self, *args, **kwargs) -> CaptureOperation:
+        initial = super().start_capture(*args, **kwargs)
+        self.ocr = super().get_ocr(initial.capture_id)
+        self.ocr.pages = [
+            SimpleNamespace(page=page, status="empty", text="", provenance=self.ocr.provenance)
+            for page in (1, 2)
+        ]
+        self.ocr.processed_page_count = len(self.ocr.pages)
+        _complete_empty_capture(self)
+        return self._operation(status="extracting")
+
+    def get_ocr(self, _capture_id: str) -> object:
+        return self.ocr
+
+    def open_structuring_session(self, *args, **kwargs):
+        pytest.fail("An empty OCR capture must skip host structuring.")
+
+
+class EmptyRecordingCaptureRuntime(DeterministicAudioCaptureRuntime):
+    def start_capture(self, *args, **kwargs) -> CaptureOperation:
+        super().start_capture(*args, **kwargs)
+        return _complete_empty_capture(self)
+
+    def open_structuring_session(self, *args, **kwargs):
+        pytest.fail("An empty recording capture must skip host structuring.")
+
+
+def test_review_completes_when_every_ocr_page_is_empty(tmp_path: Path) -> None:
+    runtime = EmptyOcrCaptureRuntime()
+    app = create_app(
+        settings=Settings(data_dir=tmp_path, api_token=AUTH_TOKEN, llm_provider="fake"),
+        llm_provider=EchoCaptureProvider(),
+        capture_runtime_client=runtime,
+        background_question_jobs=False,
+    )
+    with TestClient(app) as client:
+        auth = {"Authorization": f"Bearer {AUTH_TOKEN}"}
+        project_id = _create_project(client, auth)
+        base = f"/projects/{project_id}"
+        upload = client.post(
+            f"{base}/capture-reviews",
+            headers={**auth, "X-Cert-Prep-Operation-Id": "empty-review"},
+            files={"file": ("blank.pdf", minimal_pdf("", ""), "application/pdf")},
         )
-        operation = self._operation(status="completed")
-        return CaptureOperation.model_validate(
-            {
-                **operation.model_dump(mode="json", by_alias=True),
-                "lastEventSequence": 7,
-                "error": self.error,
-            }
-        )
+        assert upload.status_code == 202, upload.text
+        capture = f"{base}/capture-reviews/{upload.json()['captureId']}"
+        events = client.get(f"{capture}/events", headers=auth)
+        assert "event: completed" in events.text
+        assert "awaiting_structuring" not in events.text
+        assert client.get(capture, headers=auth).json()["status"] == "completed"
+        first = client.get(f"{capture}/result", headers=auth)
+        replay = client.get(f"{capture}/result", headers=auth)
+        for response in (first, replay):
+            assert response.status_code == 200, response.text
+            payload = response.json()
+            assert payload["raw"]["segments"] == []
+            assert payload["result"]["sourceText"] == payload["result"]["targetText"] == ""
+            assert payload["result"]["blocks"] == []
+            assert payload["result"]["structuringEngine"] is None
+        [source] = client.get(f"{base}/sources", headers=auth).json()["items"]
+        assert source["status"] == "no_text_detected"
+        assert source["processed_page_count"] == 2
+        assert source["failure_message"] is None
+        assert source["chunks_count"] == source["question_count"] == 0
+        assert client.post(f"{base}/sources/{source['id']}/retry", headers=auth).status_code == 409
 
 
-_ATTACHED_ERROR = {
-    "code": "ocr_page_failed",
-    "message": "runtime-only note on a completed capture",
-    "stage": "extraction",
-    "retryable": False,
-}
-
-
-def _start_review_capture_until_failed(app, operation_id: str) -> tuple[str, int]:
+def _start_review_capture_until_failed(app, operation_id: str, *, retryable: bool) -> str:
     with TestClient(app) as client:
         auth = {"Authorization": f"Bearer {AUTH_TOKEN}"}
         project_id = _create_project(client, auth)
@@ -1604,82 +1676,32 @@ def _start_review_capture_until_failed(app, operation_id: str) -> tuple[str, int
             if row is not None and row[0] == "failed" and row[3] == "failed":
                 break
             time.sleep(0.01)
-    assert row is not None and row[0] == "failed" and row[3] == "failed"
-    return str(row[1]), int(row[2])
-
-
-@pytest.mark.parametrize("attached_error", [None, _ATTACHED_ERROR])
-def test_a_review_start_without_a_capture_code_keeps_the_generic_message(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture, attached_error: dict[str, object] | None
-) -> None:
-    caplog.set_level("WARNING")
-    app = create_app(
-        settings=Settings(data_dir=tmp_path, api_token=AUTH_TOKEN, llm_provider="fake"),
-        llm_provider=EchoCaptureProvider(),
-        capture_runtime_client=CompletedBeforeStructuringRuntime(error=attached_error),
-        source_processing_async_jobs=False,
-        background_question_jobs=False,
-    )
-
-    error, last_event_sequence = _start_review_capture_until_failed(app, "review-no-code")
-
-    assert error == "Capture Runtime extraction failed."
-    assert last_event_sequence == 7
-    [warning] = [
-        record.getMessage()
-        for record in caplog.records
-        if record.getMessage().startswith("Capture Runtime extraction failed for operation")
-    ]
-    assert "code None" in warning
-
-
-
-def test_a_direct_upload_completed_before_structuring_keeps_the_source_kind_message(
-    tmp_path: Path,
-) -> None:
-    # The generic message belongs to the review path; a direct upload still says which
-    # recognition could not read its source.
-    with TestClient(
-        create_app(
-            settings=Settings(data_dir=tmp_path, api_token=AUTH_TOKEN, llm_provider="fake"),
-            llm_provider=EchoCaptureProvider(),
-            capture_runtime_client=CompletedBeforeStructuringRuntime(),
-            source_processing_async_jobs=False,
-            background_question_jobs=False,
-        ),
-        raise_server_exceptions=False,
-    ) as client:
-        auth = {"Authorization": f"Bearer {AUTH_TOKEN}"}
-        project_id = _create_project(client, auth)
-        client.post(
-            f"/projects/{project_id}/sources",
-            headers={**auth, "X-Cert-Prep-Operation-Id": "direct-completed"},
-            files={"file": ("scan.pdf", minimal_pdf("Scanned page."), "application/pdf")},
-        )
-        operation = client.get(
-            f"/projects/{project_id}/source-operations/direct-completed", headers=auth
-        ).json()
-        [source] = client.get(f"/projects/{project_id}/sources", headers=auth).json()[
-            "items"
+        assert row is not None and row[0] == "failed" and row[3] == "failed"
+        capture = f"/projects/{project_id}/capture-reviews/{response.json()['captureId']}"
+        assert client.get(capture, headers=auth).json()["error"]["retryable"] is retryable
+        events = client.get(f"{capture}/events", headers=auth)
+        [event] = [
+            json.loads(line.removeprefix("data: "))
+            for line in events.text.splitlines() if line.startswith("data: ")
         ]
+        assert event["error"]["retryable"] is retryable
+        return str(row[1])
 
-    assert operation["status"] == "failed"
-    assert operation["error"] == TEXT_RECOGNITION_FAILED_MESSAGE
-    assert source["failure_message"] == TEXT_RECOGNITION_FAILED_MESSAGE
 
+@pytest.mark.parametrize(("code", "retryable"), [("ocr_page_failed", False), ("ocr_worker_timeout", True)])
 def test_a_failed_review_start_stores_cert_text_and_logs_the_runtime_text_once(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, code: str, retryable: bool,
 ) -> None:
     caplog.set_level("WARNING")
     app = create_app(
         settings=Settings(data_dir=tmp_path, api_token=AUTH_TOKEN, llm_provider="fake"),
         llm_provider=EchoCaptureProvider(),
-        capture_runtime_client=FailingCaptureRuntime("ocr_page_failed"),
+        capture_runtime_client=FailingCaptureRuntime(code, retryable=retryable),
         source_processing_async_jobs=False,
         background_question_jobs=False,
     )
 
-    error, _sequence = _start_review_capture_until_failed(app, "review-runtime-text")
+    error = _start_review_capture_until_failed(app, "review-runtime-text", retryable=retryable)
 
     assert error == TEXT_RECOGNITION_FAILED_MESSAGE
     [warning] = [
@@ -1687,16 +1709,16 @@ def test_a_failed_review_start_stores_cert_text_and_logs_the_runtime_text_once(
         for record in caplog.records
         if record.levelname == "WARNING" and _RUNTIME_ONLY_TEXT in record.getMessage()
     ]
-    assert "code ocr_page_failed" in warning
+    assert f"code {code}" in warning
     assert caplog.text.count(_RUNTIME_ONLY_TEXT) == 1
 
-def test_a_synchronous_upload_without_text_returns_its_source(tmp_path: Path) -> None:
+def test_a_synchronous_recording_without_text_completes(tmp_path: Path) -> None:
     settings = Settings(data_dir=tmp_path, api_token=AUTH_TOKEN, llm_provider="fake")
     with TestClient(
         create_app(
             settings=settings,
             llm_provider=EchoCaptureProvider(),
-            capture_runtime_client=FailingCaptureRuntime("no_text_detected"),
+            capture_runtime_client=EmptyRecordingCaptureRuntime(),
             source_processing_async_jobs=False,
             background_question_jobs=False,
         )
@@ -1706,7 +1728,7 @@ def test_a_synchronous_upload_without_text_returns_its_source(tmp_path: Path) ->
         response = client.post(
             f"/projects/{project_id}/sources",
             headers={**auth, "X-Cert-Prep-Operation-Id": "sync-no-text"},
-            files={"file": ("scan.pdf", minimal_pdf("Scanned page."), "application/pdf")},
+            files={"file": ("silent.wav", minimal_audio(".wav"), "audio/wav")},
         )
         operation = client.get(
             f"/projects/{project_id}/source-operations/sync-no-text", headers=auth
@@ -1715,8 +1737,10 @@ def test_a_synchronous_upload_without_text_returns_its_source(tmp_path: Path) ->
     assert response.status_code == 201
     source = response.json()
     assert source["status"] == "no_text_detected"
-    assert source["failure_message"] == NO_TEXT_DETECTED_MESSAGE
-    assert operation["status"] == "failed"
+    assert source["failure_message"] is None
+    assert source["chunks_count"] == source["question_count"] == 0
+    assert source["transcription_status"] == "succeeded"
+    assert operation["status"] == "succeeded"
     assert operation["source_id"] == source["id"]
 
 

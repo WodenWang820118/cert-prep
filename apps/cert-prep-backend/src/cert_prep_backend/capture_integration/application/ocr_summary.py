@@ -120,6 +120,7 @@ def build_ocr_summary(
     projection_status = _enum_string(_required_field(projection, "status"))
     if (operation_status, projection_status) not in {
         ("awaiting_structuring", "completed"),
+        ("completed", "completed"),
         ("failed", "failed"),
     }:
         raise OcrSummaryValidationError("Runtime OCR terminal evidence is inconsistent.")
@@ -171,8 +172,6 @@ def build_ocr_summary(
             raise OcrSummaryValidationError("Completed OCR provenance is unresolved.")
         if any(page.status == "failed" for page in pages):
             raise OcrSummaryValidationError("Completed OCR evidence contains a failed page.")
-        if not any(page.status == "recognized" for page in pages):
-            raise OcrSummaryValidationError("Completed OCR evidence has no recognized page.")
     elif failure is None:
         raise OcrSummaryValidationError("Failed OCR evidence has no typed failure.")
 

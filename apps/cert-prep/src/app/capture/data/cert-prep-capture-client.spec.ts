@@ -12,6 +12,7 @@ import { CERT_PREP_API } from '../../core/data';
 import { CertPrepRuntimeConfig } from '../../core/data';
 import { ProjectStore } from '../../projects/data';
 import { CertPrepCaptureClient } from './cert-prep-capture-client';
+import { mapCaptureDocument } from './cert-prep-capture-protocol';
 
 const TEST_PROJECT_ID = 'project-1';
 const TEST_BACKEND_TOKEN = 'backend-token';
@@ -194,7 +195,7 @@ describe('CertPrepCaptureClient streaming v2 seam', () => {
     });
   });
 
-  it('accepts events as the 0.11.0 runtime serializes them, progress and speaker fields included', async () => {
+  it('accepts events as the 0.12.0 runtime serializes them, progress and speaker fields included', async () => {
     await seedCapture();
     const segment = {
       segmentId: 'segment-1',
@@ -371,6 +372,70 @@ describe('CertPrepCaptureClient streaming v2 seam', () => {
 
     expect(error).toBeInstanceOf(Error);
     expect(String(error)).toContain('event stream is invalid');
+  });
+
+  it('reads a capture that completed with empty extraction and no structuring engine', async () => {
+    await seedCapture();
+    const completed = makeCompositeResult();
+    api.getResult.mockReturnValueOnce(of({
+      ...completed,
+      raw: { ...completed.raw, segments: [], sourceText: '' },
+      result: {
+        ...completed.result,
+        rawSegments: [],
+        blocks: [],
+        sourceText: '',
+        targetText: '',
+        structuringEngine: null,
+      },
+    }));
+
+    const result = await firstValueFrom(client.getResult('capture-1'));
+    expect(result.operation.status).toBe('completed');
+    expect(result.raw.segments).toEqual([]);
+    expect(result.result).toMatchObject({
+      rawSegments: [],
+      blocks: [],
+      sourceText: '',
+      targetText: '',
+      structuringEngine: null,
+    });
+    expect(client.extractionProvenanceForSourceSha256('a'.repeat(64))).toEqual(
+      completed.extractionProvenance,
+    );
+  });
+
+  it('accepts one raw segment structured into two blocks', () => {
+    const document = makeDocument();
+    const paragraph = document.blocks[0];
+    const mapped = mapCaptureDocument({
+      ...document,
+      blocks: [
+        {
+          ...paragraph,
+          blockId: 'block-heading',
+          order: 0,
+          type: 'heading',
+          targetText: 'Harbor heading',
+        },
+        {
+          ...paragraph,
+          blockId: 'block-body',
+          order: 1,
+          type: 'paragraph',
+          targetText: 'Harbor body',
+        },
+      ],
+    });
+
+    expect(mapped.rawSegments.map((segment) => segment.segmentId)).toEqual(['segment-1']);
+    expect(
+      mapped.blocks.map((block) => [block.blockId, block.type, block.sourceSegmentId]),
+    ).toEqual([
+      ['block-heading', 'heading', 'segment-1'],
+      ['block-body', 'paragraph', 'segment-1'],
+    ]);
+    expect(mapped.structuringEngine).toEqual(document.structuringEngine);
   });
 
   it('delegates reviewed host structuring to the backend as an Observable', async () => {
@@ -672,7 +737,7 @@ describe('CertPrepCaptureClient streaming v2 seam', () => {
       .rejects.toThrow('capture status is unsupported');
   });
 
-  it.each(['recording', 'audio'])('decodes SSE kind %s against 0.11.0', async (kind) => {
+  it.each(['recording', 'audio'])('decodes SSE kind %s against 0.12.0', async (kind) => {
     await seedCapture();
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
       sseFrame(4, 'checkpoint', { kind }),
@@ -868,7 +933,7 @@ describe('CertPrepCaptureClient streaming v2 seam', () => {
           structuringMode: 'host',
         }),
       ),
-    ).rejects.toThrow(/incompatible with client runtime minor \d+/);
+    ).rejects.toThrow(/incompatible with client runtime minor 12/);
     expect(api.createCapture).not.toHaveBeenCalled();
   });
 

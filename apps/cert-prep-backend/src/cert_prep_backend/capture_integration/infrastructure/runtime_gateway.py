@@ -74,6 +74,7 @@ class CoordinatorCaptureRuntime:
         return StructuringFailureNotice(
             terminal_sequence=operation.last_event_sequence,
             runtime_operation=operation,
+            retryable=operation.error is not None and operation.error.retryable is True,
         )
 
     def cancel(self, runtime_capture_id: str) -> RuntimeCancellation:

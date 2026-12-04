@@ -50,6 +50,7 @@ class StructuringFailureNotice:
 
     terminal_sequence: int
     runtime_operation: object
+    retryable: bool = False
 
 
 @dataclass(frozen=True, slots=True)

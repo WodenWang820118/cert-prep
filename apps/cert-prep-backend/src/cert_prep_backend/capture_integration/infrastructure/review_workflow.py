@@ -12,6 +12,7 @@ from typing import cast
 from capture_runtime_client import (
     CaptureDocument,
     CaptureSourceKind,
+    CaptureStatus,
 )
 from cert_prep_contracts.sources import SourceKind
 
@@ -49,7 +50,10 @@ from cert_prep_backend.source_library.application.ports import (
 )
 from cert_prep_backend.source_library.domain.source import Source
 from cert_prep_backend.platform.database import Database
-from cert_prep_backend.platform.errors import CaptureRequirementUnavailable
+from cert_prep_backend.platform.errors import (
+    CaptureRequirementUnavailable,
+    SourceProcessingCanceledError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -107,7 +111,7 @@ def begin_review_capture(
     *,
     coordinator: CertPrepCaptureCoordinator,
     project_id: str,
-    source_id: str,
+    source: Source,
     operation_id: str,
     session_id: str,
     file_name: str,
@@ -116,9 +120,9 @@ def begin_review_capture(
     source_kind: CaptureSourceKind,
     should_cancel: Callable[[], bool],
     operations: CaptureOperations,
-    sources: SourceRepository,
+    publication: CapturePublication,
     on_runtime_started: Callable[[str], None] | None = None,
-) -> Source:
+) -> CaptureReviewStatus:
     def persist_runtime_id(operation) -> None:
         review_sessions.set_runtime_capture_id(
             db,
@@ -140,6 +144,27 @@ def begin_review_capture(
         should_cancel=should_cancel,
         on_started=persist_runtime_id,
     )
+    if operation.status is CaptureStatus.COMPLETED:
+        capture = coordinator.read_completed_capture(operation.capture_id)
+        publish_capture_document(
+            project_id=project_id,
+            source_id=source.id,
+            operation_id=operation_id,
+            source_kind=source.source_kind,
+            expected_sha256=source.sha256,
+            document=capture.document,
+            runtime_version=capture.runtime_version,
+            ocr_projection=capture.ocr_projection,
+            publication=publication,
+        )
+        review_sessions.finish(
+            db,
+            project_id=project_id,
+            session_id=session_id,
+            status=CaptureReviewStatus.COMPLETED,
+            terminal_sequence=capture.last_event_sequence,
+        )
+        return CaptureReviewStatus.COMPLETED
     try:
         review_sessions.observe_event_sequence(
             db,
@@ -149,13 +174,13 @@ def begin_review_capture(
         )
         operations.mark_review_pending(
             project_id=project_id,
-            source_id=source_id,
+            source_id=source.id,
             operation_id=operation_id,
         )
     except Exception:
         coordinator.cancel(operation.capture_id)
         raise
-    return source_library.view_source(sources, project_id, source_id)
+    return CaptureReviewStatus.PENDING
 
 
 def commit_review_capture(
@@ -347,13 +372,13 @@ class CaptureReviewWorkflowAdapter:
         source_kind: SourceKind,
         should_cancel: Callable[[], bool],
         on_runtime_started: Callable[[str], None],
-    ) -> None:
+    ) -> CaptureReviewStatus:
         try:
-            begin_review_capture(
+            return begin_review_capture(
                 self._db,
                 coordinator=self._coordinator,
                 project_id=project_id,
-                source_id=source_id,
+                source=source_library.view_source(self._sources, project_id, source_id),
                 operation_id=operation_id,
                 session_id=session_id,
                 file_name=file_name,
@@ -363,9 +388,9 @@ class CaptureReviewWorkflowAdapter:
                 should_cancel=should_cancel,
                 on_runtime_started=on_runtime_started,
                 operations=self._operations,
-                sources=self._sources,
+                publication=self._publication,
             )
-        except CaptureRuntimeCanceledError as error:
+        except (CaptureRuntimeCanceledError, SourceProcessingCanceledError) as error:
             raise CaptureExtractionCanceled() from error
         except CaptureRuntimeRequirementUnavailableError as error:
             # The runtime's requirement detail and failure message are diagnostics: they are
@@ -390,7 +415,9 @@ class CaptureReviewWorkflowAdapter:
                 error.stage,
                 error,
             )
-            raise CaptureExtractionFailed(error.code, error.last_event_sequence) from None
+            raise CaptureExtractionFailed(
+                error.code, error.last_event_sequence, retryable=error.retryable
+            ) from None
         except Exception as error:
             raise CaptureExtractionFailed(None, None) from error
 

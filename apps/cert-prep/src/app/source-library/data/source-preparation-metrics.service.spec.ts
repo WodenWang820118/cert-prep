@@ -73,6 +73,18 @@ describe('SourcePreparationMetricsService', () => {
     expect(metrics.progressLabel(source)).toBe('4/8 pages');
   });
 
+  it('shows a silent recording as complete', () => {
+    const source = sourceRead({
+      source_kind: 'recording',
+      status: 'no_text_detected',
+      transcription_status: 'succeeded',
+      translation_status: 'succeeded',
+    });
+
+    expect(metrics.progressPercent(source)).toBe(100);
+    expect(metrics.progressLabel(source)).toBe('沒有辨識到文字。');
+  });
+
   it('counts no processed pages for a recording, which has none', () => {
     const source = sourceRead({
       source_kind: 'recording',

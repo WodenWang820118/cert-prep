@@ -189,8 +189,7 @@ class SqliteSourceOperationRepository:
         operation_id: str,
         *,
         error: str,
-        source_status: str | None = None,
-        extraction_method: str | None = None,
+        retryable: bool | None = None,
     ) -> SourceOperation:
         return operations.finish_failed(
             self._db,
@@ -198,8 +197,7 @@ class SqliteSourceOperationRepository:
             operation_id=operation_id,
             error=error,
             question_jobs=self._question_jobs,
-            source_status=source_status,
-            extraction_method=extraction_method,
+            retryable=retryable,
         )
 
     def cancel(self, project_id: str, operation_id: str) -> SourceOperation:

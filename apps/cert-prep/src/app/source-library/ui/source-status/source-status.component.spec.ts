@@ -67,24 +67,57 @@ describe('SourceStatusComponent', () => {
     expect(failedFixture.nativeElement.textContent).not.toContain('Check the extracted text');
   });
 
-  it('explains a failure only while the source has a failure status', () => {
-    const failed = createFixture({
+  it('hides a stored failure message when the source completed without text', () => {
+    const empty = createFixture({
       source: sourceRead({
         status: 'no_text_detected',
         has_text: false,
-        failure_message: 'No reviewable text.',
+        failure_message: 'No reviewable text was found in this source.',
       }),
     });
     const readyAgain = createFixture({
-      source: sourceRead({ status: 'ready', failure_message: 'No reviewable text.' }),
+      source: sourceRead({
+        status: 'ready',
+        failure_message: 'No reviewable text was found in this source.',
+      }),
     });
 
-    expect(failed.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
-      'Why it failed: No reviewable text.',
-    );
+    expect(empty.nativeElement.querySelector('[role="alert"]')).toBeNull();
+    expect(empty.nativeElement.textContent).toContain('沒有辨識到文字。');
+    expect(empty.nativeElement.textContent).not.toContain('Why it failed');
+    expect(empty.nativeElement.textContent).not.toContain('No reviewable text');
     expect(readyAgain.nativeElement.textContent).toContain('Ready to review');
-    expect(readyAgain.nativeElement.textContent).not.toContain('No reviewable text.');
+    expect(readyAgain.nativeElement.textContent).not.toContain('No reviewable text');
     expect(readyAgain.nativeElement.textContent).not.toContain('Why it failed');
+  });
+
+  it('shows a completed empty source without a retry action or a failure alert', () => {
+    const fixture = createFixture({
+      source: sourceRead({
+        status: 'no_text_detected',
+        has_text: false,
+        chunks_count: 0,
+        failure_message: null,
+      }),
+    });
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.textContent).toContain('沒有辨識到文字。');
+    expect(root.textContent).toContain('No questions were generated');
+    expect(root.textContent).not.toContain('Retry source processing');
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('omits the retry action for a non-retryable capture failure', () => {
+    const fixture = createFixture({
+      source: sourceRead({
+        status: 'extraction_failed',
+        failure_message: 'Text recognition could not read this source.',
+        failure_retryable: false,
+      }),
+    });
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Text recognition could not read this source.');
+    expect(root.textContent).not.toContain('Retry');
   });
 
   it('keeps internal stream and fallback details out of the human-facing status', () => {

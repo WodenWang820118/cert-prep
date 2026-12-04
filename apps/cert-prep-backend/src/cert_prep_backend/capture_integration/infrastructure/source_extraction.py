@@ -32,12 +32,8 @@ from cert_prep_backend.platform.errors import (
 )
 from cert_prep_backend.source_library.application.errors import (
     SourceExtractionFailed,
-    SourceTextNotDetected,
 )
-from cert_prep_backend.source_library.domain.source import (
-    NO_TEXT_DETECTED_MESSAGE,
-    Source,
-)
+from cert_prep_backend.source_library.domain.source import Source
 
 logger = logging.getLogger(__name__)
 _MEDIA_TYPES = {
@@ -128,12 +124,10 @@ class CaptureSourceExtraction:
             )
             if error.code == REQUIREMENT_UNAVAILABLE_CODE:
                 raise CaptureRequirementUnavailable(
-                    requirement_unavailable_message(source_kind)
+                    requirement_unavailable_message(source_kind), retryable=error.retryable
                 ) from None
-            if error.code == "no_text_detected":
-                raise SourceTextNotDetected(NO_TEXT_DETECTED_MESSAGE) from None
             raise SourceExtractionFailed(
-                extraction_failure_message(source_kind, error.code)
+                extraction_failure_message(source_kind, error.code), retryable=error.retryable
             ) from None
 
         source = publish_capture_document(

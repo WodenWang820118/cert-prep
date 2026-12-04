@@ -40,6 +40,7 @@ class SourceRead(BaseModel):
     effective_transcription_model: str | None = None
     transcription_device: str | None = None
     transcription_warning: str | None = None
+    failure_retryable: bool | None = None
 
 
 class SourceList(BaseModel):

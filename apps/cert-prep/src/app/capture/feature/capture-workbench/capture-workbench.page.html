@@ -119,15 +119,17 @@
         <dt>Blocks</dt>
         <dd>{{ completed.document.blocks.length }}</dd>
       </div>
+      @if (completed.document.structuringEngine; as engine) {
       <div>
         <dt>Structuring device</dt>
         <dd data-testid="structuring-device">
-          {{ completed.document.structuringEngine.device ?? 'Unknown' }}
-          @if (completed.document.structuringEngine.deviceName; as deviceName) {
+          {{ engine.device ?? 'Unknown' }}
+          @if (engine.deviceName; as deviceName) {
           <span>({{ deviceName }})</span>
           }
         </dd>
       </div>
+      }
       @if (client.extractionProvenanceForSourceSha256(completed.document.source.sha256); as provenance) {
       <div>
         <dt>Extraction provenance</dt>
@@ -147,7 +149,7 @@
         <dt>Extraction</dt>
         <dd>{{ savedSource.extraction_method }}</dd>
       </div>
-      @if (savedSource.status === 'ready' && savedSource.chunks_count > 0) {
+      @if (completed.document.blocks.length > 0 && savedSource.status === 'ready' && savedSource.chunks_count > 0) {
       <div class="capture-download">
         <dt>Export</dt>
         <dd>

@@ -249,11 +249,15 @@ class FakeOperations:
             raise self.claim_error
         return self.acquired
 
-    def fail(self, project_id: str, operation_id: str, *, error: str) -> SourceOperation:
+    def fail(
+        self, project_id: str, operation_id: str, *, error: str, retryable: bool | None = None
+    ) -> SourceOperation:
         self.trace.append(("fail", project_id, operation_id, error))
         if self.fail_error is not None:
             raise self.fail_error
-        return running_operation(SourceOperationStatus.FAILED)
+        return replace(
+            running_operation(SourceOperationStatus.FAILED), failure_retryable=retryable
+        )
 
     def cancel(self, project_id: str, operation_id: str) -> SourceOperation:
         self.trace.append(("cancel", project_id, operation_id))
@@ -398,7 +402,7 @@ class FakeWorkflow:
         self.commit_error: BaseException | None = None
         self.published = make_source()
 
-    def begin_review(self, **kwargs) -> None:
+    def begin_review(self, **kwargs) -> CaptureReviewStatus:
         self.should_cancel = kwargs["should_cancel"]
         self.on_runtime_started = kwargs["on_runtime_started"]
         self.trace.append(
@@ -416,6 +420,7 @@ class FakeWorkflow:
         )
         if self.error is not None:
             raise self.error
+        return CaptureReviewStatus.PENDING
 
     def digest(self, candidate: object) -> str:
         self.trace.append(("digest", candidate))
@@ -2484,24 +2489,27 @@ def _ocr_operation(status: str) -> SimpleNamespace:
     )
 
 
-def _ocr_projection() -> SimpleNamespace:
-    page = SimpleNamespace(
-        page=1,
-        status=_enum_value("recognized"),
-        text="recognized",
-        boxes=[object()],
-        confidence=0.75,
-        provenance=_ocr_provenance(),
-        failure=None,
-    )
+def _ocr_projection(pages: list[SimpleNamespace] | None = None) -> SimpleNamespace:
+    if pages is None:
+        pages = [
+            SimpleNamespace(
+                page=1,
+                status=_enum_value("recognized"),
+                text="recognized",
+                boxes=[object()],
+                confidence=0.75,
+                provenance=_ocr_provenance(),
+                failure=None,
+            )
+        ]
     return SimpleNamespace(
         api_version="2.0",
         schema_version="3",
         capture_id=RUNTIME,
         status=_enum_value("completed"),
         source=_ocr_source(),
-        pages=[page],
-        processed_page_count=1,
+        pages=pages,
+        processed_page_count=len(pages),
         runtime_version=CAPTURE_RUNTIME_VERSION,
         contract_set_sha256="d" * 64,
         provenance=_ocr_provenance(),
@@ -2570,6 +2578,42 @@ def test_ocr_summary_does_not_expire_and_returns_the_host_id() -> None:
     assert world.trace[1] == ("read_operation_for_ocr", RUNTIME)
     assert world.trace[2] == ("read_ocr_projection", RUNTIME)
     assert "expire" not in calls(world)
+
+
+def test_a_pending_review_publishes_ocr_for_a_completed_capture_of_empty_pages() -> None:
+    world = World()
+    with_runtime(world)
+    world.runtime.ocr_operation = _ocr_operation("completed")
+    world.runtime.ocr_projection = _ocr_projection(
+        [
+            SimpleNamespace(
+                page=1,
+                status=_enum_value("empty"),
+                text="",
+                boxes=[],
+                confidence=None,
+                provenance=_ocr_provenance(),
+                failure=None,
+            )
+        ]
+    )
+
+    summary = view_ocr(world)
+
+    assert world.sessions.session.status == CaptureReviewStatus.PENDING
+    assert summary.capture_id == "session"
+    assert summary.status == "completed"
+    assert summary.failure is None
+    assert [
+        (page.page, page.status, page.normalized_char_count, page.box_count)
+        for page in summary.pages
+    ] == [(1, "empty", 0, 0)]
+    assert calls(world) == [
+        "get",
+        "read_operation_for_ocr",
+        "read_ocr_projection",
+        "get",
+    ]
 
 
 def test_a_missing_ocr_session_is_not_the_session_not_found_error() -> None:
@@ -2652,7 +2696,7 @@ def test_an_early_runtime_status_is_not_ready_and_does_not_read_ocr(status: str)
     assert calls(world) == ["get", "read_operation_for_ocr"]
 
 
-@pytest.mark.parametrize("status", ["structuring", "completed", "cancelled"])
+@pytest.mark.parametrize("status", ["structuring", "cancelled"])
 def test_an_unpublished_runtime_status_is_unavailable(status: str) -> None:
     world = World()
     with_runtime(world)

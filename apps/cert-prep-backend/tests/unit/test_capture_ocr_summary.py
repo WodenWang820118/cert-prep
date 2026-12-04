@@ -73,6 +73,28 @@ def test_completed_projection_maps_only_privacy_safe_page_evidence() -> None:
     }
 
 
+def test_completed_capture_of_only_empty_pages_publishes_a_summary() -> None:
+    source = _source()
+    summary = build_ocr_summary(
+        host_capture_id="host-capture-id",
+        runtime_capture_id="runtime-capture-id",
+        operation=_operation(status="completed", source=source),
+        projection=_projection(
+            status="completed",
+            source=source,
+            pages=[_page(status="empty")],
+        ),
+    )
+
+    assert summary.status == "completed"
+    assert summary.failure is None
+    assert summary.page_count == 1
+    assert [
+        (page.page, page.status, page.normalized_char_count, page.box_count, page.confidence)
+        for page in summary.pages
+    ] == [(1, "empty", 0, 0, None)]
+
+
 def test_failed_projection_redacts_free_form_failure_and_unavailable_provenance() -> None:
     failure = SimpleNamespace(
         code="worker_timeout",

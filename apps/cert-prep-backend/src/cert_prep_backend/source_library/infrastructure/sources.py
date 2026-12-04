@@ -5,12 +5,9 @@ from sqlite3 import Connection
 from cert_prep_contracts.sources import SourceKind
 
 from cert_prep_backend.platform.database import Database, utc_now
-from cert_prep_backend.source_library.domain.source import (
-    NO_TEXT_DETECTED_MESSAGE,
-    Source,
-    SourceFile,
-)
+from cert_prep_backend.source_library.domain.source import Source, SourceFile
 from cert_prep_backend.source_library.infrastructure.records import (
+    LATEST_FAILURE_RETRYABLE,
     source_from_row,
     source_query,
 )
@@ -82,8 +79,8 @@ def list_sources(db: Database, project_id: str) -> list[Source]:
 
     with db.connect() as connection:
         rows = connection.execute(
-            """
-            SELECT sources.*,
+            f"""
+            SELECT sources.*, {LATEST_FAILURE_RETRYABLE},
                 COUNT(source_chunks.id) AS chunks_count
             FROM sources
             LEFT JOIN source_chunks ON source_chunks.source_id = sources.id
@@ -137,9 +134,9 @@ def set_question_count(
 ) -> None:
     """Store the source's status and question count using the caller's transaction.
 
-    A ready source has no failure message. A source that becomes no_text_detected gets
-    Source Library's no-text reason; one that already was keeps the reason it has. Extraction
-    warnings stay as they are."""
+    A ready source has no failure message. Recording no_text_detected leaves the failure
+    message unchanged, including when it is empty. Extraction warnings stay as they are.
+    """
 
     connection.execute(
         """
@@ -147,9 +144,6 @@ def set_question_count(
         SET status = :status, question_count = :question_count,
             failure_message = CASE
                 WHEN :status = 'ready' THEN NULL
-                WHEN :status = 'no_text_detected' AND status = 'no_text_detected'
-                    THEN COALESCE(failure_message, :no_text_reason)
-                WHEN :status = 'no_text_detected' THEN :no_text_reason
                 ELSE failure_message
             END,
             updated_at = :updated_at
@@ -158,7 +152,6 @@ def set_question_count(
         {
             "status": status,
             "question_count": question_count,
-            "no_text_reason": NO_TEXT_DETECTED_MESSAGE,
             "updated_at": utc_now(),
             "project_id": project_id,
             "source_id": source_id,
