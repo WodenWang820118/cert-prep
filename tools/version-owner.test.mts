@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import {
   cpSync,
   mkdirSync,
@@ -10,6 +11,17 @@ import {
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
+import {
+  CAPTURE_DOCUMENT_SCHEMA_DIGEST_PINS,
+  CAPTURE_DOCUMENT_SCHEMA_TEST_COPY,
+  readCaptureDocumentSchemaPins,
+} from './capture-document-schema-pins.mts';
+import {
+  CAPTURE_DOCUMENT_SCHEMA_VERSION_FLOOR,
+  CAPTURE_OCR_PROJECTION_SCHEMA_VERSION,
+  CAPTURE_RUNTIME_API_VERSION_FLOOR,
+  CAPTURE_RUNTIME_CONTRACT_SET_VERSION,
+} from './capture-runtime-version-check.mts';
 import {
   CAPTURE_RUNTIME_VERSION,
   CAPTURE_SIDECAR_LAUNCHER_VERSION,
@@ -516,4 +528,115 @@ test('installed SDK verification follows the UI dependency and ignores an obsole
       () => readInstalledCaptureContract(root, CAPTURE_RUNTIME_VERSION),
       /Installed capture-runtime-client 0.0.2/,
     );
+  }));
+
+test('check compares the schema pins and the test schema copy with the installed SDK contract set', () =>
+  fixture(async (root) => {
+    // An isolated SDK for the adopted version whose contract set records the
+    // checked-in schema digest; the installed SDK (a candidate in the Capture
+    // candidate gate) plays no part.
+    const pinned = readCaptureDocumentSchemaPins(process.cwd())[0].sha256;
+    const uiRoot = join(root, 'node_modules/@gx-capture/capture-workbench-ui');
+    const clientRoot = join(
+      uiRoot,
+      'node_modules/@gx-capture/capture-runtime-client',
+    );
+    const identity = (properties: Record<string, string>) => ({
+      schema: {
+        properties: Object.fromEntries(
+          Object.entries(properties).map(([key, value]) => [
+            key,
+            { const: value },
+          ]),
+        ),
+      },
+    });
+    const contractSet = Buffer.from(
+      JSON.stringify({
+        contractSetVersion: CAPTURE_RUNTIME_CONTRACT_SET_VERSION,
+        schemas: [
+          {
+            name: 'RuntimeReady',
+            ...identity({
+              apiVersion: CAPTURE_RUNTIME_API_VERSION_FLOOR,
+              captureDocumentSchemaVersion:
+                CAPTURE_DOCUMENT_SCHEMA_VERSION_FLOOR,
+              contractSetVersion: CAPTURE_RUNTIME_CONTRACT_SET_VERSION,
+            }),
+          },
+          {
+            name: 'OcrComputePreflight',
+            ...identity({
+              schemaVersion: '1',
+              apiVersion: CAPTURE_RUNTIME_API_VERSION_FLOOR,
+              contractSetVersion: CAPTURE_RUNTIME_CONTRACT_SET_VERSION,
+            }),
+          },
+          {
+            name: 'CaptureOcrProjection',
+            ...identity({
+              schemaVersion: CAPTURE_OCR_PROJECTION_SCHEMA_VERSION,
+              apiVersion: CAPTURE_RUNTIME_API_VERSION_FLOOR,
+            }),
+          },
+          { name: 'CaptureDocument', schemaSha256: pinned },
+        ],
+      }),
+    );
+    mkdirSync(join(clientRoot, 'private/assets'), { recursive: true });
+    writeFileSync(
+      join(uiRoot, 'package.json'),
+      JSON.stringify({ version: CAPTURE_RUNTIME_VERSION }),
+    );
+    writeFileSync(
+      join(clientRoot, 'package.json'),
+      JSON.stringify({
+        version: CAPTURE_RUNTIME_VERSION,
+        contractSetSha256: createHash('sha256')
+          .update(contractSet)
+          .digest('hex'),
+      }),
+    );
+    writeFileSync(
+      join(clientRoot, 'private/assets/contract-set.json'),
+      contractSet,
+    );
+    for (const path of [
+      ...CAPTURE_DOCUMENT_SCHEMA_DIGEST_PINS.map((pin) => pin.path),
+      CAPTURE_DOCUMENT_SCHEMA_TEST_COPY,
+    ]) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      cpSync(join(process.cwd(), path), join(root, path));
+    }
+    const output: string[] = [];
+    const log = console.log;
+    console.log = (value: unknown) => {
+      output.push(String(value));
+    };
+    try {
+      assert.equal(await runVersionCommand(['check'], root), 0, output.at(-1));
+      const pin = CAPTURE_DOCUMENT_SCHEMA_DIGEST_PINS[1].path;
+      const pinText = readFileSync(join(root, pin), 'utf8');
+      writeFileSync(
+        join(root, pin),
+        pinText.replace(/"[0-9a-f]{64}"/u, `"${'0'.repeat(64)}"`),
+      );
+      assert.equal(await runVersionCommand(['check'], root), 1);
+      assert.match(
+        output.at(-1) ?? '',
+        /Capture document schema pins do not match the installed Capture/u,
+      );
+      assert.ok((output.at(-1) ?? '').includes(pin));
+      writeFileSync(join(root, pin), pinText);
+      writeFileSync(
+        join(root, CAPTURE_DOCUMENT_SCHEMA_TEST_COPY),
+        '{"title":"stale copy"}\r\n',
+      );
+      assert.equal(await runVersionCommand(['check'], root), 1);
+      assert.ok(
+        (output.at(-1) ?? '').includes(CAPTURE_DOCUMENT_SCHEMA_TEST_COPY),
+      );
+    } finally {
+      console.log = log;
+    }
   }));

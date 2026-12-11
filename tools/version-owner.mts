@@ -1,5 +1,5 @@
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 
@@ -8,6 +8,10 @@ import {
   parseVersionJson,
   readCaptureVersion,
 } from './capture-version-source.mts';
+import {
+  workspaceFile,
+  writeFilesWithRollback,
+} from './workspace-file-writes.mts';
 export {
   assertVersion,
   parseVersionJson,
@@ -108,20 +112,6 @@ const PRODUCT_FIELDS: readonly Field[] = [
     pattern: /(^__version__\s*=\s*")([^"]+)(")/gmu,
   },
 ];
-
-function workspaceFile(root: string, path: string): string {
-  const file = realpathSync(join(root, path));
-  const rel = relative(realpathSync(root), file);
-  if (
-    isAbsolute(rel) ||
-    rel === '..' ||
-    rel.startsWith(`..\\`) ||
-    rel.startsWith('../')
-  ) {
-    throw new Error(`Version owner escapes workspace: ${path}`);
-  }
-  return file;
-}
 
 export function planVersions(
   root: string,
@@ -310,6 +300,7 @@ export function planVersions(
           'Resolve pnpm-lock.yaml using the selected published/candidate npm packages.',
           'Resolve apps/cert-prep-backend/uv.lock and desktop Cargo.lock using their package managers.',
           'Run cert-prep-backend:generate-openapi-client with the adopted Python SDK.',
+          'Write the Capture document schema pins and the test schema copy from the adopted release with node tools/capture-bump.mts update-schema-pins.',
           'Run Capture consumer inventory, candidate/contract identity gates and installed acceptance.',
         ]
       : [
@@ -331,33 +322,7 @@ export function applyVersionPlan(
       'Version source changed after planning or plan contains undeclared edits.',
     );
   }
-  const written: (typeof plan.files)[number][] = [];
-  try {
-    for (const file of plan.files) {
-      if (file.before === file.after) continue;
-      written.push(file);
-      write(workspaceFile(root, file.path), file.after);
-    }
-  } catch (error) {
-    const restoreErrors: Error[] = [];
-    for (const file of written.reverse()) {
-      try {
-        write(workspaceFile(root, file.path), file.before);
-      } catch (restoreError) {
-        restoreErrors.push(
-          new Error(`Rollback failed for ${file.path}`, {
-            cause: restoreError,
-          }),
-        );
-      }
-    }
-    if (restoreErrors.length)
-      throw new AggregateError(
-        [error, ...restoreErrors],
-        'Version apply failed; rollback is incomplete. Inspect the listed files.',
-      );
-    throw error;
-  }
+  writeFilesWithRollback(root, plan.files, write);
 }
 
 /** Resolve the client from the declared UI package, as its loader does under pnpm. */
@@ -428,12 +393,21 @@ export async function runVersionCommand(
           assertCaptureRuntimeConsumerInventory,
           readCaptureRuntimeConsumerInventory,
         } = await import('./capture-runtime-version-check.mts');
+        const {
+          assertCaptureDocumentSchemaPins,
+          contractSetCaptureDocumentSchemaSha256,
+        } = await import('./capture-document-schema-pins.mts');
         assertCaptureRuntimeConsumerVersions(root);
+        const contract = readInstalledCaptureContract(root, plan.version);
         assertCaptureRuntimeConsumerInventory(
-          readCaptureRuntimeConsumerInventory(
-            root,
-            readInstalledCaptureContract(root, plan.version),
-          ),
+          readCaptureRuntimeConsumerInventory(root, contract),
+        );
+        // The inventory proved the contract bytes; the schema pins and the
+        // test schema copy must be the schema that contract set records.
+        assertCaptureDocumentSchemaPins(
+          root,
+          contractSetCaptureDocumentSchemaSha256(contract.bytes),
+          `the installed Capture ${plan.version} SDK contract set`,
         );
       } else {
         const { assertWorkspaceVersions } =
