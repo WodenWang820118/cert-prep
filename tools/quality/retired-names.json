@@ -6886,5 +6886,11 @@
     "match": "word",
     "replacement": "open-issue",
     "allowed": []
+  },
+  {
+    "name": "page-chip",
+    "match": "word",
+    "replacement": "citation-chip",
+    "allowed": []
   }
 ]

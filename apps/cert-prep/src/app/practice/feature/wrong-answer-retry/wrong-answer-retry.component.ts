@@ -60,6 +60,10 @@ export class WrongAnswerRetryComponent {
     return this.display.sourceLabel(this.sourceImport.sources(), sourceId);
   }
 
+  protected citationLabel(wrong: WrongAnswerRead): string {
+    return this.display.citationLabel(wrong);
+  }
+
   protected lastWrongDateLabel(value: string | null): string {
     return this.display.reviewDateLabel(value);
   }

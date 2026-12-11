@@ -105,7 +105,7 @@ export class WrongAnswerSummaryComponent {
           this.sourceImport.sources(),
           miss.source_id,
         ),
-        pageLabel: this.display.pageLabel(miss.citation_page),
+        citationLabel: this.display.citationLabel(miss),
         sourceExcerpt: miss.source_excerpt,
         missCount: miss.miss_count,
         lastWrongLabel: this.display.reviewDateLabel(miss.last_wrong_at),

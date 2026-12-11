@@ -2,6 +2,15 @@
 
 ## 0.1.0-alpha.1 - Unreleased
 
+- Practice session questions, wrong answers, and repeated misses in the
+  wrong-answer summary return a recording question's time range as
+  `citation_start_ms` and `citation_end_ms`; wrong-answer retry and the
+  repeated misses show it (`3:12 – 3:40`) in place of `Page n/a`. Weak areas
+  stay grouped by source and page. Migration 37 adds the two columns to
+  `practice_session_questions` and fills them for an earlier session's copy
+  only when its question still exists and stores a time range; other copies
+  keep no range.
+
 - Rename imported study material to **source**. Under `/projects/{project_id}`,
   `/documents` becomes `/sources`, `{document_id}` becomes `{source_id}`,
   and `/document-operations` becomes `/source-operations`. The nested

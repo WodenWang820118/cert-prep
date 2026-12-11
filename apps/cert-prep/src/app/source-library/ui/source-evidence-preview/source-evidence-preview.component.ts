@@ -6,7 +6,11 @@ import {
   output,
   viewChild,
 } from '@angular/core';
-import type { ChunkRead } from '../../../core/domain';
+import {
+  recordingTimeRange,
+  recordingTimestamp,
+  type ChunkRead,
+} from '../../../core/domain';
 import type { SourceEvidenceViewModel, SourceImportAction } from '../../domain';
 import { AppIconComponent } from '../../../core/ui';
 
@@ -23,15 +27,10 @@ export class SourceEvidencePreviewComponent {
   private readonly audioPlayer =
     viewChild<ElementRef<HTMLAudioElement>>('audioPlayer');
 
-  protected formatTimestamp(value: number | null | undefined): string {
-    const totalSeconds = Math.max(0, Math.floor((value ?? 0) / 1000));
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
-    return `${minutes}:${seconds.toString().padStart(2, '0')}`;
-  }
+  protected readonly timeRange = recordingTimeRange;
 
   protected segmentPlaybackLabel(chunk: ChunkRead): string {
-    return `Play recording from ${this.formatTimestamp(chunk.start_ms)}`;
+    return `Play recording from ${recordingTimestamp(chunk.start_ms)}`;
   }
 
   protected playTranscriptChunk(chunk: ChunkRead): void {

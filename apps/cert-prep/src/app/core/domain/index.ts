@@ -7,3 +7,4 @@ export * from './operation.contracts';
 export * from './runtime.constants';
 export * from './sse.constants';
 export * from './request-error-message';
+export * from './recording-time';

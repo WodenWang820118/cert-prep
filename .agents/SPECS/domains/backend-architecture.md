@@ -63,11 +63,13 @@ and practice.
   project, while a provided list narrows retry to those current wrong-answer
   attempts.
 - `PracticeSessionRead` includes `questions`, a session snapshot DTO with
-  question text, choices, answer, rationale, citation page, source excerpt, and
-  nullable `source_id`. `question_ids` remains for compatibility.
-- `WrongAnswerRead` includes nullable `source_id`, and the project-scoped
-  wrong-answer summary endpoint is
-  `GET /projects/{project_id}/wrong-answers/summary`.
+  question text, choices, answer, rationale, citation page, a recording
+  question's time range (`citation_start_ms`, `citation_end_ms`), source excerpt,
+  and nullable `source_id`. `question_ids` remains for compatibility.
+- `WrongAnswerRead` includes nullable `source_id` and the time range, and the
+  project-scoped wrong-answer summary endpoint is
+  `GET /projects/{project_id}/wrong-answers/summary`; its repeated misses carry
+  the time range, and its clusters group by source and page.
 - Mixed PDF/static-image upload remains a client-side batch workflow over the
   existing single-source boundary. Backend v1 keeps
   `POST /projects/{project_id}/sources` as the only upload endpoint; its

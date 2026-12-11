@@ -45,6 +45,9 @@ class PracticeQuestion:
     source_excerpt: str | None = None
     source_id: str | None = None
     answer_key_source: str | None = None
+    # The time range a recording question cites; a page question has none.
+    citation_start_ms: int | None = None
+    citation_end_ms: int | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "choices", tuple(self.choices))

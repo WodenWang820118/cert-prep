@@ -20,6 +20,38 @@ describe('ReviewDisplayService', () => {
     );
   });
 
+  it('cites a page question by its page', () => {
+    expect(service.citationLabel({ citation_page: 3 })).toBe('Page 3');
+    expect(
+      service.citationLabel({
+        citation_page: 3,
+        citation_start_ms: null,
+        citation_end_ms: null,
+      }),
+    ).toBe('Page 3');
+  });
+
+  it('cites a recording question by its time range, as the evidence preview shows it', () => {
+    expect(
+      service.citationLabel({
+        citation_page: null,
+        citation_start_ms: 192_000,
+        citation_end_ms: 220_500,
+      }),
+    ).toBe('3:12 – 3:40');
+  });
+
+  it('keeps the existing label for a question with neither page nor time range', () => {
+    expect(service.citationLabel({ citation_page: null })).toBe('Page n/a');
+    expect(
+      service.citationLabel({
+        citation_page: null,
+        citation_start_ms: null,
+        citation_end_ms: null,
+      }),
+    ).toBe('Page n/a');
+  });
+
   it('formats page and review date labels', () => {
     expect(service.pageLabel(3)).toBe('Page 3');
     expect(service.pageLabel(null)).toBe('Page n/a');

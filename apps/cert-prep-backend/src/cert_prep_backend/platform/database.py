@@ -2049,6 +2049,32 @@ MIGRATIONS: Final[tuple[tuple[int, str], ...]] = (
             CHECK (failure_retryable IN (0, 1));
         """,
     ),
+    (
+        37,
+        # A session's copy of a recording question keeps the time range the question cites.
+        # Earlier copies get it from their question when that question still exists and cites
+        # a time chunk: the range comes from the chunk when the question is stored, and editing
+        # a question does not change it (an edit can set a page, so the copy's page is no guide).
+        """
+        ALTER TABLE practice_session_questions ADD COLUMN citation_start_ms INTEGER;
+        ALTER TABLE practice_session_questions ADD COLUMN citation_end_ms INTEGER;
+        UPDATE practice_session_questions
+        SET citation_start_ms = (
+                SELECT citation_start_ms FROM questions
+                WHERE questions.id = practice_session_questions.question_id
+                    AND questions.project_id = practice_session_questions.project_id),
+            citation_end_ms = (
+                SELECT citation_end_ms FROM questions
+                WHERE questions.id = practice_session_questions.question_id
+                    AND questions.project_id = practice_session_questions.project_id)
+        WHERE EXISTS (
+                SELECT 1 FROM questions
+                WHERE questions.id = practice_session_questions.question_id
+                    AND questions.project_id = practice_session_questions.project_id
+                    AND questions.citation_locator_kind = 'time'
+            );
+        """,
+    ),
 )
 
 

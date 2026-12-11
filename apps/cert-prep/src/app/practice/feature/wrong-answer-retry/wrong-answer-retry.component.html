@@ -65,7 +65,7 @@
         @let explanation = review.explanationFor(wrong.attempt_id);
 
         <div class="review-card-meta">
-          <span class="page-chip">Page {{ wrong.citation_page ?? 'n/a' }}</span>
+          <span class="citation-chip">{{ citationLabel(wrong) }}</span>
           @if (sourceLabel(wrong.source_id); as label) {
             <span class="source-chip">{{ label }}</span>
           }

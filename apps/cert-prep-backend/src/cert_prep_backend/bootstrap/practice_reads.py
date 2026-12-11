@@ -96,4 +96,6 @@ def _practice_source_question(authored_question: Question) -> PracticeSourceQues
         source_excerpt=authored_question.source_excerpt,
         source_id=authored_question.source_id,
         answer_key_source=answer_key_source,
+        citation_start_ms=authored_question.citation_start_ms,
+        citation_end_ms=authored_question.citation_end_ms,
     )

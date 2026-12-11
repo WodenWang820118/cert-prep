@@ -237,6 +237,84 @@ describe('WrongAnswerSummaryComponent', () => {
     expect(navigateByUrl).toHaveBeenCalledWith('/random-draw');
   });
 
+  it('cites a repeated recording miss by its time range and keeps the weak areas by page', () => {
+    const recording: SourceRead = {
+      ...source,
+      id: 'recording-1',
+      filename: 'lecture.m4a',
+      source_kind: 'recording',
+    };
+    const timeRange = { citation_start_ms: 192_000, citation_end_ms: 220_000 };
+    const recorded: WrongAnswerRead = {
+      ...wrongAnswer,
+      attempt_id: 'attempt-recorded',
+      question_id: 'question-recorded',
+      source_id: recording.id,
+      citation_page: null,
+      ...timeRange,
+    };
+    // Another segment of the same recording: still the same weak area.
+    const laterRecorded: WrongAnswerRead = {
+      ...recorded,
+      attempt_id: 'attempt-later',
+      question_id: 'question-later',
+      citation_start_ms: 300_000,
+      citation_end_ms: 330_000,
+    };
+    seedSummaryState();
+    TestBed.inject(SourceImportStore).sources.set([source, recording]);
+    const review = TestBed.inject(WrongAnswerRetryStore);
+    review.wrongAnswers.set([recorded, laterRecorded]);
+    review.summary.set({
+      ...summary,
+      repeated_misses: [
+        {
+          question_id: recorded.question_id,
+          question: recorded.question,
+          source_id: recording.id,
+          citation_page: null,
+          source_excerpt: recorded.source_excerpt,
+          miss_count: 2,
+          last_wrong_at: recorded.created_at,
+          ...timeRange,
+        },
+      ],
+      clusters: [
+        {
+          source_id: recording.id,
+          citation_page: null,
+          current_wrong_count: 2,
+          cleared_count: 0,
+          last_wrong_at: recorded.created_at,
+        },
+      ],
+    });
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(WrongAnswerSummaryComponent);
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(rowByText(element, '.repeated-row', recorded.question)?.textContent).toContain(
+      'lecture.m4a - 3:12 – 3:40 -',
+    );
+    const area = rowByText(element, '.weak-area-row', 'lecture.m4a');
+    expect(area?.querySelector('strong')?.textContent?.trim()).toBe('Page n/a');
+
+    buttonByText(area, 'Retry 2 questions')?.click();
+    TestBed.tick();
+
+    expect(apiClient.createPracticeSession).toHaveBeenCalledWith(
+      project.id,
+      {
+        mode: 'review_retry',
+        wrong_attempt_ids: [recorded.attempt_id, laterRecorded.attempt_id],
+        question_count: 2,
+      },
+      { signal: expect.any(AbortSignal) },
+    );
+  });
+
   it('does not offer retry for cleared-only repeated misses', () => {
     seedSummaryState();
     const fixture = TestBed.createComponent(WrongAnswerSummaryComponent);
