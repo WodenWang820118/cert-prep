@@ -16,16 +16,30 @@
  *     --manifest-sha256 <sha> --contract-classification additive \
  *     --contract-set-sha256 <sha> --changed true \
  *     --repository <owner>/<name> [--mode route-a] [--dry-run]
+ *   node tools/capture-bump.mts update-schema-pins \
+ *     [--mode route-a|stable] [--manifest-sha256 <sha>]
  *
  * `current` prints the pinned version and its contract-set digest in
  * GITHUB_OUTPUT form. `open --dry-run` writes nothing: it prints the decision,
  * the read-only source plan and the commands a real run would execute.
+ * `update-schema-pins` is a bump step: for the adopted version in
+ * `tools/capture-runtime-version.json`, it writes the Capture document schema
+ * pins and the test schema copy from the release manifest the resolver
+ * verified (`--manifest-sha256`; required in stable mode).
  */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+
+import {
+  applyCaptureDocumentSchemaPins,
+  CAPTURE_DOCUMENT_SCHEMA_ARTIFACT,
+  CAPTURE_DOCUMENT_SCHEMA_ASSET,
+  planCaptureDocumentSchemaPins,
+  sha256,
+} from './capture-document-schema-pins.mts';
 
 const CAPTURE_REPOSITORY = 'gx-capture/capture-workbench';
 const RUNTIME_MANIFEST_ASSET = 'capture-runtime-candidate-manifest.json';
@@ -123,15 +137,30 @@ export function bumpBranch(version: string): string {
  * - `uv lock --upgrade-package` upgrades only capture-runtime-client.
  * - `cargo metadata` only satisfies the changed capture-sidecar-launcher
  *   requirement; `cargo update -p` also rewrites unrelated windows-sys edges.
- * The frozen install puts the adopted SDK in node_modules, the API client is
- * regenerated with the adopted Python SDK, and `version-owner.mts check`
- * then proves the declarations, installed packages and contract bytes agree.
+ * The schema pins and the test schema copy are written from the release
+ * manifest the resolver verified. The frozen install puts the adopted SDK in
+ * node_modules, the API client is regenerated with the adopted Python SDK, and
+ * `version-owner.mts check` then proves the declarations, installed packages,
+ * contract bytes and schema pins agree.
  */
-export function bumpSteps(version: string): readonly Command[] {
+export function bumpSteps(release: ResolvedRelease): readonly Command[] {
+  const version = release.version;
   return [
     {
       command: 'node',
       args: ['tools/version-owner.mts', 'apply', '--version', version],
+      stream: true,
+    },
+    {
+      command: 'node',
+      args: [
+        'tools/capture-bump.mts',
+        'update-schema-pins',
+        '--mode',
+        release.mode,
+        '--manifest-sha256',
+        release.manifestSha256,
+      ],
       stream: true,
     },
     { command: 'pnpm', args: ['install', '--lockfile-only'], stream: true },
@@ -206,7 +235,7 @@ function fieldsAndMergeChecklist(release: ResolvedRelease): string {
     `| Contract-set SHA-256 | \`${release.contractSetSha256}\` |`,
     `| Manifest SHA-256 | \`${release.manifestSha256}\` |`,
     '',
-    'Applied with `cert-prep-desktop:version-apply` (`tools/version-owner.mts`); only the Capture packages were re-locked (pnpm, uv, Cargo), `libs/cert-prep-api` was regenerated with the adopted SDK and `version-check` passed.',
+    'Applied with `cert-prep-desktop:version-apply` (`tools/version-owner.mts`); the Capture document schema pins and the test schema copy were written from the published schema file that the resolver-verified release manifest records, so a schema change shows in this diff; only the Capture packages were re-locked (pnpm, uv, Cargo), `libs/cert-prep-api` was regenerated with the adopted SDK and `version-check` passed.',
     '',
     '## Before merging',
     '',
@@ -423,7 +452,7 @@ export function runCaptureBump(
   const create = issueCreateCommand(release, decision, options.repository);
   if (options.dryRun) {
     const steps = [
-      ...bumpSteps(release.version),
+      ...bumpSteps(release),
       ...branchCommands(decision),
       create,
       issueEditCommand(
@@ -445,7 +474,7 @@ export function runCaptureBump(
 ${decision.body}`);
     return decision;
   }
-  for (const step of bumpSteps(release.version)) {
+  for (const step of bumpSteps(release)) {
     options.log(`$ ${describe(step)}`);
     runChecked(runner, step);
   }
@@ -473,6 +502,258 @@ ${decision.body}`);
   return decision;
 }
 
+type RuntimeManifest = {
+  readonly releaseVersion?: unknown;
+  readonly candidateId?: unknown;
+  readonly contractSetSha256?: unknown;
+  readonly artifacts?: unknown;
+};
+
+/** The full release manifest a stable release carries (v1 or v2). */
+const FULL_RELEASE_MANIFEST = /^capture-release-manifest-v\d+\.json$/u;
+const FULL_RELEASE_MANIFEST_PATTERN = 'capture-release-manifest-v*.json';
+/** The candidate manifest a full release manifest records by digest. */
+const CANDIDATE_MANIFEST_ASSET = 'candidate-manifest.json';
+
+/** Where the schema step finds the release manifest the resolver verified. */
+export type SchemaReleaseSource = {
+  readonly mode: 'route-a' | 'stable';
+  /** The resolver's `manifest_sha256`; required in stable mode. */
+  readonly manifestSha256?: string;
+};
+
+function downloadReleaseAssets(
+  runner: CommandRunner,
+  version: string,
+  directory: string,
+  patterns: readonly string[],
+): void {
+  runChecked(runner, {
+    command: 'gh',
+    args: [
+      'release',
+      'download',
+      `v${version}`,
+      '--repo',
+      CAPTURE_REPOSITORY,
+      ...patterns.flatMap((pattern) => ['--pattern', pattern]),
+      '--dir',
+      directory,
+    ],
+  });
+}
+
+/**
+ * Downloads the release's runtime candidate manifest, and `assets` beside it,
+ * into `directory`, and returns the manifest and its SHA-256 once its
+ * attestation (either signer) and release version are verified.
+ */
+function downloadAttestedRuntimeManifest(
+  runner: CommandRunner,
+  version: string,
+  directory: string,
+  assets: readonly string[] = [],
+): { readonly manifest: RuntimeManifest; readonly sha256: string } {
+  downloadReleaseAssets(runner, version, directory, [
+    RUNTIME_MANIFEST_ASSET,
+    ...assets,
+  ]);
+  const path = join(directory, RUNTIME_MANIFEST_ASSET);
+  const attested = SIGNER_WORKFLOWS.some(
+    (signer) =>
+      runner({
+        command: 'gh',
+        args: [
+          'attestation',
+          'verify',
+          path,
+          '--repo',
+          CAPTURE_REPOSITORY,
+          '--signer-workflow',
+          signer,
+        ],
+      }).status === 0,
+  );
+  if (!attested) throw new Error(`${RUNTIME_MANIFEST_ASSET} is not attested.`);
+  const bytes = readFileSync(path);
+  const manifest = JSON.parse(bytes.toString('utf8')) as RuntimeManifest;
+  if (manifest.releaseVersion !== version)
+    throw new Error(`${RUNTIME_MANIFEST_ASSET} does not describe ${version}.`);
+  return { manifest, sha256: sha256(bytes) };
+}
+
+/**
+ * Stable mode: the full release manifest whose digest the resolver verified,
+ * then the candidate manifest that full manifest records by digest.
+ */
+function downloadStableCandidateManifest(
+  runner: CommandRunner,
+  version: string,
+  directory: string,
+  manifestSha256: string | undefined,
+): RuntimeManifest {
+  if (!manifestSha256 || !SHA256.test(manifestSha256))
+    throw new Error(
+      'Stable mode needs the resolver-verified --manifest-sha256.',
+    );
+  downloadReleaseAssets(runner, version, directory, [
+    FULL_RELEASE_MANIFEST_PATTERN,
+    CANDIDATE_MANIFEST_ASSET,
+    CAPTURE_DOCUMENT_SCHEMA_ASSET,
+  ]);
+  const full = readdirSync(directory)
+    .filter((name) => FULL_RELEASE_MANIFEST.test(name))
+    .map((name) => readFileSync(join(directory, name)))
+    .find((bytes) => sha256(bytes) === manifestSha256);
+  if (!full)
+    throw new Error(
+      `No release manifest of ${version} has the resolver-verified digest ${manifestSha256}.`,
+    );
+  const release = JSON.parse(full.toString('utf8')) as {
+    releaseVersion?: unknown;
+    candidateId?: unknown;
+    components?: { candidateManifestSha256?: unknown };
+  };
+  const candidateBytes = readFileSync(
+    join(directory, CANDIDATE_MANIFEST_ASSET),
+  );
+  const candidate = JSON.parse(
+    candidateBytes.toString('utf8'),
+  ) as RuntimeManifest;
+  if (
+    release.releaseVersion !== version ||
+    release.components?.candidateManifestSha256 !== sha256(candidateBytes) ||
+    candidate.candidateId !== release.candidateId
+  )
+    throw new Error(
+      `${CANDIDATE_MANIFEST_ASSET} of ${version} is not the candidate manifest its verified release manifest records.`,
+    );
+  return candidate;
+}
+
+/**
+ * Route A: the attested runtime candidate manifest; when the resolver's digest
+ * is given (the bump always gives it), the manifest must have that digest.
+ */
+function downloadRouteACandidateManifest(
+  runner: CommandRunner,
+  version: string,
+  directory: string,
+  manifestSha256: string | undefined,
+): RuntimeManifest {
+  const { manifest, sha256: digest } = downloadAttestedRuntimeManifest(
+    runner,
+    version,
+    directory,
+    [CAPTURE_DOCUMENT_SCHEMA_ASSET],
+  );
+  if (manifestSha256 !== undefined && digest !== manifestSha256)
+    throw new Error(
+      `${RUNTIME_MANIFEST_ASSET} of ${version} is not the manifest the resolver verified (${manifestSha256}).`,
+    );
+  return manifest;
+}
+
+/**
+ * The release's published Capture document schema, accepted only when its
+ * SHA-256 and byte count are the ones the verified candidate manifest records
+ * for the schema artifact.
+ */
+export function readReleasedCaptureDocumentSchema(
+  runner: CommandRunner,
+  version: string,
+  source: SchemaReleaseSource,
+): Buffer {
+  const directory = mkdtempSync(join(tmpdir(), 'capture-bump-'));
+  try {
+    const manifest =
+      source.mode === 'stable'
+        ? downloadStableCandidateManifest(
+            runner,
+            version,
+            directory,
+            source.manifestSha256,
+          )
+        : downloadRouteACandidateManifest(
+            runner,
+            version,
+            directory,
+            source.manifestSha256,
+          );
+    const artifacts = Array.isArray(manifest.artifacts)
+      ? (manifest.artifacts as {
+          path?: unknown;
+          sha256?: unknown;
+          bytes?: unknown;
+        }[])
+      : [];
+    const recorded = artifacts.filter(
+      (artifact) => artifact?.path === CAPTURE_DOCUMENT_SCHEMA_ARTIFACT,
+    );
+    const digest = recorded.length === 1 ? recorded[0].sha256 : undefined;
+    if (typeof digest !== 'string' || !SHA256.test(digest))
+      throw new Error(
+        `The candidate manifest records no single ${CAPTURE_DOCUMENT_SCHEMA_ARTIFACT} digest for ${version}.`,
+      );
+    const schema = readFileSync(join(directory, CAPTURE_DOCUMENT_SCHEMA_ASSET));
+    if (sha256(schema) !== digest || schema.byteLength !== recorded[0].bytes)
+      throw new Error(
+        `${CAPTURE_DOCUMENT_SCHEMA_ASSET} of ${version} is not the schema its verified manifest records.`,
+      );
+    return schema;
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Writes the Capture document schema pins and the test schema copy for the
+ * adopted version from the release's verified schema. An unchanged schema
+ * writes nothing; a failed write restores the files written before it.
+ */
+export function updateSchemaPins(
+  runner: CommandRunner,
+  root: string,
+  source: SchemaReleaseSource,
+  log: (line: string) => void,
+  write?: (path: string, content: string) => void,
+): readonly string[] {
+  const version = readPinnedVersion(root);
+  const schema = readReleasedCaptureDocumentSchema(runner, version, source);
+  const plan = planCaptureDocumentSchemaPins(root, schema);
+  const changed = applyCaptureDocumentSchemaPins(root, schema, plan, write);
+  log(
+    changed.length
+      ? `Capture ${version} document schema ${sha256(schema)}: updated ${changed.join(', ')}.`
+      : `Capture ${version} document schema ${sha256(schema)} is already pinned.`,
+  );
+  return changed;
+}
+
+/** `update-schema-pins [--mode route-a|stable] [--manifest-sha256 <sha>]`. */
+export function parseSchemaPinArguments(
+  args: readonly string[],
+): SchemaReleaseSource {
+  const values = new Map<string, string>();
+  for (let index = 0; index < args.length; index += 2) {
+    const [name, value] = [args[index], args[index + 1]];
+    if (
+      !['--mode', '--manifest-sha256'].includes(name) ||
+      !value ||
+      values.has(name)
+    )
+      throw new Error(`Invalid update-schema-pins argument: ${String(name)}.`);
+    values.set(name, value);
+  }
+  const mode = values.get('--mode') ?? 'route-a';
+  const manifestSha256 = values.get('--manifest-sha256');
+  if (mode !== 'route-a' && mode !== 'stable')
+    throw new Error('--mode must be route-a or stable.');
+  if (manifestSha256 !== undefined && !SHA256.test(manifestSha256))
+    throw new Error('--manifest-sha256 must be a SHA-256.');
+  return { mode, manifestSha256 };
+}
+
 /**
  * The contract-set digest of the pinned release, read from its attested
  * runtime manifest. Empty when it cannot be proven; the resolver then
@@ -485,44 +766,12 @@ export function readPinnedContractSet(
 ): string {
   const directory = mkdtempSync(join(tmpdir(), 'capture-bump-'));
   try {
-    runChecked(runner, {
-      command: 'gh',
-      args: [
-        'release',
-        'download',
-        `v${version}`,
-        '--repo',
-        CAPTURE_REPOSITORY,
-        '--pattern',
-        RUNTIME_MANIFEST_ASSET,
-        '--dir',
-        directory,
-      ],
-    });
-    const path = join(directory, RUNTIME_MANIFEST_ASSET);
-    const attested = SIGNER_WORKFLOWS.some(
-      (signer) =>
-        runner({
-          command: 'gh',
-          args: [
-            'attestation',
-            'verify',
-            path,
-            '--repo',
-            CAPTURE_REPOSITORY,
-            '--signer-workflow',
-            signer,
-          ],
-        }).status === 0,
+    const { manifest } = downloadAttestedRuntimeManifest(
+      runner,
+      version,
+      directory,
     );
-    if (!attested)
-      throw new Error(`${RUNTIME_MANIFEST_ASSET} is not attested.`);
-    const manifest = JSON.parse(readFileSync(path, 'utf8')) as {
-      releaseVersion?: unknown;
-      contractSetSha256?: unknown;
-    };
     if (
-      manifest.releaseVersion !== version ||
       typeof manifest.contractSetSha256 !== 'string' ||
       !SHA256.test(manifest.contractSetSha256)
     )
@@ -651,9 +900,13 @@ export function main(
     process.stdout.write(`version=${from}\ncontract_set_sha256=${digest}\n`);
     return;
   }
+  if (command === 'update-schema-pins') {
+    updateSchemaPins(runner, root, parseSchemaPinArguments(rest), log);
+    return;
+  }
   if (command !== 'open')
     throw new Error(
-      'Usage: capture-bump.mts current | open <release outputs> --repository <owner>/<name> [--dry-run]',
+      'Usage: capture-bump.mts current | update-schema-pins [--mode route-a|stable] [--manifest-sha256 <sha>] | open <release outputs> --repository <owner>/<name> [--dry-run]',
     );
   const { release, dryRun, repository } = parseOpenArguments(rest);
   runCaptureBump(release, runner, { dryRun, from, repository, log });

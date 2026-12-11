@@ -8,7 +8,9 @@ name: Capture bump
 # releases; tools/capture-bump.mts decides whether to act and runs the bump:
 # - same version: nothing happens;
 # - a branch or PR for that version already exists: nothing happens;
-# - otherwise it runs version-apply, re-locks only the Capture packages
+# - otherwise it runs version-apply, writes the Capture document schema pins
+#   and the test schema copy from the published schema file that the
+#   resolver-verified release manifest records, re-locks only the Capture packages
 #   (including the minimumReleaseAgeExclude entries version-apply rewrites),
 #   regenerates libs/cert-prep-api, runs version-check, pushes
 #   bot/capture-bump-<version> and opens the issue. breaking or manual-review

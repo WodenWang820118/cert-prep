@@ -170,6 +170,7 @@ for (const classification of ['additive', 'no-impact'] as const) {
     const commands = words(calls);
     const order = [
       'node tools/version-owner.mts apply --version 0.8.1',
+      `node tools/capture-bump.mts update-schema-pins --mode route-a --manifest-sha256 ${SHA_A}`,
       'pnpm install --lockfile-only',
       'uv lock --upgrade-package capture-runtime-client',
       'cargo metadata --format-version 1 --manifest-path apps/cert-prep-desktop/src-tauri/Cargo.toml',

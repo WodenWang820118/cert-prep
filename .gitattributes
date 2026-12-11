@@ -26,6 +26,7 @@
 
 libs/cert-prep-api/src/lib/cert-prep-api.generated.ts text eol=lf
 apps/cert-prep-desktop/test-fixtures/capture-document-v1.schema.json text eol=crlf
-# Published Capture schema bytes (CRLF upstream); install-capture-runtime pins their sha256.
-apps/cert-prep-desktop/test-fixtures/capture-document-v2.schema.json text eol=crlf
+# Published Capture schema bytes, stored exactly as released (no line-ending
+# conversion); the Capture bump writes them and their sha256 is pinned.
+apps/cert-prep-desktop/test-fixtures/capture-document-v2.schema.json -text
 pnpm-lock.yaml text eol=lf
