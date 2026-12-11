@@ -23,6 +23,8 @@ class PracticeSessionQuestionRead(BaseModel):
     source_excerpt: str | None
     source_id: str | None
     answer_key_source: str | None
+    citation_start_ms: int | None = None
+    citation_end_ms: int | None = None
 
 
 class PracticeAttemptRead(BaseModel):
@@ -82,6 +84,8 @@ class WrongAnswerRead(BaseModel):
     source_id: str | None
     created_at: str
     answer_key_source: str | None
+    citation_start_ms: int | None = None
+    citation_end_ms: int | None = None
 
 
 class WrongAnswerList(BaseModel):
@@ -96,6 +100,8 @@ class WrongAnswerRepeatedMissRead(BaseModel):
     source_excerpt: str | None
     miss_count: int
     last_wrong_at: str
+    citation_start_ms: int | None = None
+    citation_end_ms: int | None = None
 
 
 class WrongAnswerClusterRead(BaseModel):

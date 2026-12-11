@@ -25,6 +25,8 @@ class PracticeSourceQuestion:
     source_excerpt: str | None
     source_id: str | None
     answer_key_source: str | None
+    citation_start_ms: int | None = None
+    citation_end_ms: int | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "choices", tuple(self.choices))
@@ -40,6 +42,8 @@ class PracticeSourceQuestion:
             source_excerpt=self.source_excerpt,
             source_id=self.source_id,
             answer_key_source=self.answer_key_source,
+            citation_start_ms=self.citation_start_ms,
+            citation_end_ms=self.citation_end_ms,
         )
 
 

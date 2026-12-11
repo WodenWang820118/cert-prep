@@ -44,7 +44,7 @@
           <article class="workbench-preview-chunk">
             <strong>
               @if (chunk.locator_kind === 'time') {
-                {{ formatTimestamp(chunk.start_ms) }} – {{ formatTimestamp(chunk.end_ms) }}
+                {{ timeRange(chunk.start_ms, chunk.end_ms) }}
               } @else {
                 Page {{ chunk.page_number }} · Evidence {{ chunk.chunk_index + 1 }}
               }

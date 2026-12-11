@@ -217,6 +217,32 @@ describe('WrongAnswerRetryComponent', () => {
     expect(refreshButton?.disabled).toBe(true);
   });
 
+  it('cites a recording question by its time range and an unplaced question as before', () => {
+    TestBed.inject(WrongAnswerRetryStore).wrongAnswers.set([
+      {
+        ...wrongAnswer,
+        citation_page: null,
+        citation_start_ms: 192_000,
+        citation_end_ms: 220_000,
+      },
+      {
+        ...wrongAnswer,
+        attempt_id: 'attempt-unplaced',
+        question_id: 'question-unplaced',
+        citation_page: null,
+      },
+    ]);
+    const fixture = TestBed.createComponent(WrongAnswerRetryComponent);
+
+    fixture.detectChanges();
+
+    const chips = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.citation-chip'),
+      (chip) => chip.textContent?.trim(),
+    );
+    expect(chips).toEqual(['3:12 – 3:40', 'Page n/a']);
+  });
+
   it.each([
     [['1. First', '2. Second'], 'Second', 'First'],
     [['1. First', 'Second'], 'Second', '1. First'],

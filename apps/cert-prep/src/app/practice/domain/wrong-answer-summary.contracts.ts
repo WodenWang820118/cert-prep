@@ -24,7 +24,7 @@ export interface RepeatedMissView {
   readonly questionId: string;
   readonly question: string;
   readonly sourceLabel: string;
-  readonly pageLabel: string;
+  readonly citationLabel: string;
   readonly sourceExcerpt: string | null;
   readonly missCount: number;
   readonly lastWrongLabel: string;

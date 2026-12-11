@@ -271,6 +271,8 @@ def _question_read(question: PracticeQuestion) -> PracticeSessionQuestionRead:
         source_excerpt=question.source_excerpt,
         source_id=question.source_id,
         answer_key_source=question.answer_key_source,
+        citation_start_ms=question.citation_start_ms,
+        citation_end_ms=question.citation_end_ms,
     )
 
 
@@ -300,6 +302,8 @@ def _wrong_answer_read(wrong_answer: WrongAnswer) -> WrongAnswerRead:
         source_id=wrong_answer.source_id,
         created_at=wrong_answer.created_at,
         answer_key_source=wrong_answer.answer_key_source,
+        citation_start_ms=wrong_answer.citation_start_ms,
+        citation_end_ms=wrong_answer.citation_end_ms,
     )
 
 
@@ -317,6 +321,8 @@ def _summary_of_wrong_answers(summary: WrongAnswerSummary) -> WrongAnswerSummary
                 source_excerpt=miss.source_excerpt,
                 miss_count=miss.miss_count,
                 last_wrong_at=miss.last_wrong_at,
+                citation_start_ms=miss.citation_start_ms,
+                citation_end_ms=miss.citation_end_ms,
             )
             for miss in summary.repeated_misses
         ],

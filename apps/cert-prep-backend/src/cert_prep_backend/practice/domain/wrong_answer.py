@@ -27,6 +27,8 @@ class WrongAnswer:
     source_id: str | None
     created_at: str
     answer_key_source: str | None = None
+    citation_start_ms: int | None = None
+    citation_end_ms: int | None = None
 
     @classmethod
     def from_attempt_and_question(
@@ -46,6 +48,8 @@ class WrongAnswer:
             source_id=question.source_id,
             created_at=attempt.created_at,
             answer_key_source=question.answer_key_source,
+            citation_start_ms=question.citation_start_ms,
+            citation_end_ms=question.citation_end_ms,
         )
 
     def as_question(self) -> PracticeQuestion:
@@ -61,6 +65,8 @@ class WrongAnswer:
             source_excerpt=self.source_excerpt,
             source_id=self.source_id,
             answer_key_source=self.answer_key_source,
+            citation_start_ms=self.citation_start_ms,
+            citation_end_ms=self.citation_end_ms,
         )
 
 
@@ -109,6 +115,8 @@ class RepeatedMiss:
     source_excerpt: str | None
     miss_count: int
     last_wrong_at: str
+    citation_start_ms: int | None = None
+    citation_end_ms: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -176,6 +184,8 @@ def _repeated_misses(
             source_excerpt=questions[question_id].source_excerpt,
             miss_count=miss_count,
             last_wrong_at=last_wrong_by_question[question_id],
+            citation_start_ms=questions[question_id].citation_start_ms,
+            citation_end_ms=questions[question_id].citation_end_ms,
         )
         for question_id, miss_count in wrong_count_by_question.items()
         if miss_count > 1 and question_id in questions

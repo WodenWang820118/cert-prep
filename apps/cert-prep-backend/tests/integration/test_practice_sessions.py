@@ -40,6 +40,8 @@ def test_practice_session_attempts_and_wrong_answer_review(client: TestClient, a
             "source_excerpt": question["source_excerpt"],
             "source_id": source_id,
             "answer_key_source": "ai_inferred",
+            "citation_start_ms": None,
+            "citation_end_ms": None,
         }
     ]
 
@@ -116,6 +118,8 @@ def test_review_retry_session_uses_current_wrong_answer_snapshots(
             "source_excerpt": "Least privilege keeps cloud permissions scoped.",
             "source_id": source_id,
             "answer_key_source": "manual",
+            "citation_start_ms": None,
+            "citation_end_ms": None,
         }
     ]
 

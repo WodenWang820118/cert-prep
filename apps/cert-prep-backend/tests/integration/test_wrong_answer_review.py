@@ -131,6 +131,8 @@ def test_wrong_answer_summary_groups_same_timestamp_attempts_by_insert_sequence(
             "source_excerpt": repeated_question["source_excerpt"],
             "miss_count": 2,
             "last_wrong_at": summary["repeated_misses"][0]["last_wrong_at"],
+            "citation_start_ms": None,
+            "citation_end_ms": None,
         }
     ]
     assert summary["clusters"] == [
