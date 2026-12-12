@@ -933,7 +933,9 @@ describe('CertPrepCaptureClient streaming v2 seam', () => {
           structuringMode: 'host',
         }),
       ),
-    ).rejects.toThrow(/incompatible with client runtime minor 12/);
+    ).rejects.toThrow(
+      `incompatible with client runtime minor ${CAPTURE_RUNTIME_VERSION.split('.')[1]}`,
+    );
     expect(api.createCapture).not.toHaveBeenCalled();
   });
 

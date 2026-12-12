@@ -15,4 +15,4 @@ pub(crate) const CAPTURE_RUNTIME_API_VERSION: &str = "2.0";
 pub(crate) const CAPTURE_DOCUMENT_SCHEMA_VERSION: &str = "2";
 pub(crate) const CAPTURE_DOCUMENT_SCHEMA_FILE: &str = "capture-document-v2.schema.json";
 pub(crate) const CAPTURE_DOCUMENT_SCHEMA_SHA256: &str =
-    "4fe300bdcf7a70dc8dd77b3a74a634b07cbd26251b2947b39b02883cb76a662a";
+    "86ce56148ed6d1461595c8fbea7b5d131d1a2037f75579e4d874ee5bad3279b2";

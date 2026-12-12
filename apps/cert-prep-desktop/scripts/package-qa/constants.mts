@@ -17,7 +17,7 @@ export const CAPTURE_RUNTIME_MANIFEST_VERSION = '1';
 export const CAPTURE_RUNTIME_FILE =
   'capture-runtime-x86_64-pc-windows-msvc.exe';
 export const CAPTURE_DOCUMENT_SCHEMA_SHA256 =
-  '4fe300bdcf7a70dc8dd77b3a74a634b07cbd26251b2947b39b02883cb76a662a';
+  '86ce56148ed6d1461595c8fbea7b5d131d1a2037f75579e4d874ee5bad3279b2';
 export const CAPTURE_RUNTIME_MAX_BYTES = 512 * 1024 * 1024;
 export const DEFAULT_OUTPUT =
   'tmp/cert-prep-desktop/package-qa/package-qa.json';
