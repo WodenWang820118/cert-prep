@@ -541,7 +541,7 @@ class EchoCaptureProvider(FakeQuestionWriter):
             {
                 "type": "transcript" if segment["locator"]["kind"] == "time" else "paragraph",
                 "sourceSegmentId": segment["segmentId"],
-                "targetText": segment["text"],
+                "targetText": "录音译文" if segment["locator"]["kind"] == "time" else segment["text"],
             }
             for segment in prompt["rawSegments"]
         ]
@@ -1241,7 +1241,7 @@ def test_audio_upload_uses_capture_time_provenance_without_cert_whisper(
         assert chunks[0]["start_ms"] == 50
         assert chunks[0]["end_ms"] == 900
         assert chunks[0]["text"] == "Audio source text"
-        assert chunks[0]["translated_text"] == "Audio source text"
+        assert chunks[0]["translated_text"] == "錄音譯文"
         # Cert stores the source as "recording" and Capture receives and answers a
         # "recording" capture: the kind maps one to one at the boundary.
         assert runtime.started_source_kinds == [CaptureSourceKind.RECORDING]

@@ -22,7 +22,7 @@ scanned-PDF flow. This order passed on an installed app on 2026-11-25
 (NSIS build installed for the current user, published Capture Runtime 0.11.0,
 text recognition on DirectML). `--out-dir` must lie under
 `tmp/cert-prep-desktop` of the workspace, and `--app-data-dir` must be a
-direct child of it; keep both names short for Windows MAX_PATH. Open work is
+direct child of it; keep both names short for Windows MAX_PATH. Results are
 in [packaged-capture-smoke.md](../TODOS/packaged-capture-smoke.md).
 The Capture Workbench page offers PDF and image only; a successful packaged transcription
 belongs to the Questions page's source-library import path, not to this smoke.

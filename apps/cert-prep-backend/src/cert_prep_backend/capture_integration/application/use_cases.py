@@ -359,7 +359,7 @@ def extract_capture_for_review(
             error=(
                 EXTRACTION_FAILED_MESSAGE
                 if error.code is None
-                else extraction_failure_message(source_kind, error.code)
+                else extraction_failure_message(source_kind, error.code, error.stage)
             ),
             runtime_failure=error,
         )

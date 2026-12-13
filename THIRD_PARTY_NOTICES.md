@@ -6,6 +6,20 @@ SBOMs and the license texts required by their bundled dependencies. A release
 remains blocked while a redistributed component has unknown or unapproved
 terms.
 
+## OpenCC
+
+The backend bundles opencc-python-reimplemented 0.1.7 and its dictionaries
+under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+https://pypi.org/project/opencc-python-reimplemented/0.1.7/
+
+From the bundled package's `opencc/NOTICE.txt`:
+
+> OpenCC-Python
+> Copyright 2016
+>
+> This product includes dictionary data and configurations developed by
+> [OpenCC](https://github.com/BYVoid/OpenCC).
+
 ## Qwen 3.5
 
 Qwen 3.5 models are downloaded by the selected local runtime and are not

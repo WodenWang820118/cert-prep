@@ -34,7 +34,9 @@ COLLECT_BINARY_PACKAGES: list[str] = ["sudachipy"]
 # ``importlib.resources`` at import time. PyInstaller collects the Python
 # modules automatically, but package data must be declared explicitly or the
 # packaged backend exits before it can expose its readiness endpoint.
-COLLECT_DATA_PACKAGES: list[str] = ["capture_runtime_client", "sudachipy", "sudachidict_core"]
+COLLECT_DATA_PACKAGES: list[str] = [
+    "capture_runtime_client", "opencc", "sudachipy", "sudachidict_core"
+]
 
 
 def main() -> None:

@@ -6,6 +6,7 @@ from typing import Any
 
 from ollama import Client
 
+from cert_prep_backend.ai_providers.application.traditional_chinese import to_traditional
 from cert_prep_backend.platform.config import Settings
 
 
@@ -68,7 +69,7 @@ class OllamaTraditionalChineseTranslator:
                 stream=False,
                 keep_alive=self._keep_alive,
             )
-        return str(response.message.content or '').strip()
+        return to_traditional(str(response.message.content or '').strip())
 
     def release_resources(self) -> None:
         if self._released or self._keep_alive == 0:

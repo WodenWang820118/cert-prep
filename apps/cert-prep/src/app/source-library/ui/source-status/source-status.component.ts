@@ -16,7 +16,7 @@ import type {
 import { AppIconComponent } from '../../../core/ui';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 
-// Only extraction and transcription failures explain themselves. A source that completed
+// Only extraction and recording failures explain themselves. A source that completed
 // without text, and a source that became ready again, may still carry an earlier message.
 const FAILURE_STATUSES: ReadonlySet<string> = new Set([
   'extraction_failed',
@@ -63,7 +63,7 @@ export class SourceStatusComponent {
       case 'extraction_failed':
         return 'Source could not be read';
       case 'transcription_failed':
-        return 'Recording transcription failed';
+        return 'Recording could not be processed';
       default:
         return 'Source needs attention';
     }

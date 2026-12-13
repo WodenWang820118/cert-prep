@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 import hashlib
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -15,6 +16,11 @@ from capture_runtime_client import (
 )
 
 from cert_prep_contracts.sources import SourceKind
+from cert_prep_backend.capture_integration.infrastructure.coordinator import CaptureRuntimeJobError
+from cert_prep_backend.capture_integration.infrastructure.source_extraction import (
+    CaptureSourceExtraction,
+)
+from cert_prep_backend.source_library.application.errors import SourceExtractionFailed
 
 from cert_prep_backend.capture_integration.application import use_cases
 from cert_prep_backend.capture_integration.application.errors import (
@@ -1017,16 +1023,57 @@ def test_a_pdf_requirement_job_keeps_the_pdf_message_and_the_sequence() -> None:
     ]
 
 
-def test_any_other_job_code_stores_the_text_recognition_failure_and_the_sequence() -> None:
+@pytest.mark.parametrize(
+    ("kind", "stage", "expected"),
+    [
+        ("pdf", "extraction", TEXT_RECOGNITION_FAILED_MESSAGE),
+        ("recording", "extraction", "Speech recognition could not transcribe this recording."),
+        ("pdf", "structuring", "Text was extracted, but Capture Runtime could not structure it."),
+        (
+            "recording",
+            "structuring",
+            "This recording was transcribed, but the language model could not structure it.",
+        ),
+    ],
+)
+def test_import_and_review_report_the_failed_stage(
+    kind: SourceKind, stage: str, expected: str
+) -> None:
+    suffix = ".wav" if kind == "recording" else ".pdf"
+    filename = "sample" + suffix
+    failure = SimpleNamespace(
+        code="host_provider_failed", stage=stage, message="Provider detail", retryable=True
+    )
+    coordinator = Mock()
+    coordinator.capture.side_effect = CaptureRuntimeJobError(
+        Mock(error=failure, capture_id="capture", last_event_sequence=3)
+    )
+    with pytest.raises(SourceExtractionFailed) as caught:
+        CaptureSourceExtraction(coordinator, publication=Mock()).extract(
+            project_id=PROJECT,
+            source_id="document",
+            operation_id=OPERATION,
+            file_name=filename,
+            content=CONTENT,
+            canonical_suffix=suffix,
+            source_kind=kind,
+            sha256=DIGEST,
+            language_hint="auto",
+            should_cancel=lambda: False,
+        )
+    assert str(caught.value) == expected
+    assert caught.value.retryable is True
+
     world = World()
-    world.source = SourceFile("notes.pdf", DIGEST, "uploads/notes.pdf")
-    world.sources.stored_file = world.source
-    world.workflow.error = CaptureExtractionFailed("capture_failed", 3)
+    world.sources.source_filename = filename
+    world.sources.source_kind = kind
+    world.sources.stored_file = SourceFile(filename, DIGEST, "uploads/" + filename)
+    world.workflow.error = CaptureExtractionFailed(failure.code, 3, stage=stage)
 
     extract(world)
 
     assert world.trace[-3:] == [
-        ("fail", PROJECT, OPERATION, TEXT_RECOGNITION_FAILED_MESSAGE),
+        ("fail", PROJECT, OPERATION, expected),
         ("finish", PROJECT, "session", CaptureReviewStatus.FAILED, 3),
         ("publish_terminal", PROJECT, "session", CaptureReviewStatus.FAILED),
     ]

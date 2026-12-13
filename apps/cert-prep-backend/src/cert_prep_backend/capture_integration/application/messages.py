@@ -1,6 +1,6 @@
 """The messages Cert stores and shows when Capture Runtime cannot extract a source.
 
-A failed run stores one of these, chosen by the source kind and Capture's failure code. The
+A failed run stores one of these, chosen by source kind, stage and failure code. The
 runtime's own error text and requirement detail are logged, never stored or shown.
 """
 
@@ -35,10 +35,11 @@ def requirement_unavailable_message(source_kind: SourceKind) -> str:
     return TEXT_RECOGNITION_UNAVAILABLE_MESSAGE
 
 
-def extraction_failure_message(source_kind: SourceKind, code: str | None) -> str:
-    """What Cert says when a capture of this source kind failed with Capture's failure code,
-    or with none."""
-
+def extraction_failure_message(source_kind: SourceKind, code: str | None, stage: str | None) -> str:
+    if stage == "structuring":
+        if source_kind == "recording":
+            return "This recording was transcribed, but the language model could not structure it."
+        return "Text was extracted, but Capture Runtime could not structure it."
     if code == REQUIREMENT_UNAVAILABLE_CODE:
         return requirement_unavailable_message(source_kind)
     if source_kind == "recording":
