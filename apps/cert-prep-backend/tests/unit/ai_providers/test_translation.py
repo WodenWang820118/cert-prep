@@ -20,7 +20,27 @@ from cert_prep_ollama.server_coordinator import OllamaServerCoordinator
 
 
 @pytest.mark.parametrize('keep_alive', [0, '5m'])
-@pytest.mark.parametrize('content, expected', [('  譯文  ', '譯文'), (None, '')])
+@pytest.mark.parametrize(
+    'content, expected',
+    [
+        ('  譯文  ', '譯文'),
+        ('这里有学校和图书馆。', '這裡有學校和圖書館。'),
+        ('台北的鄰里活動', '台北的鄰里活動'),
+        ('台北的鄰里活動與学校', '台北的鄰里活動與學校'),
+        ('这是「学校です」', '這是「学校です」'),
+        ('这「図書館で勉強します」', '這「図書館で勉強します」'),
+        ('這「学校学校学校です」和「学校」', '這「学校学校学校です」和「学校」'),
+        (
+            '老师说「学校です」，请大家记住这个句子。\n明天继续练习。',
+            '老師說「学校です」，請大家記住這個句子。\n明天繼續練習。',
+        ),
+        ('老師說「学校です」，請記住「学校」。', '老師說「学校です」，請記住「学校」。'),
+        ('台北有很多学校。', '台北有很多學校。'),
+        ('后来，三公里，理发，发生。', '後來，三公里，理髮，發生。'),
+        ('', ''),
+        (None, ''),
+    ],
+)
 @pytest.mark.parametrize(
     ('source_language', 'source_text', 'source_instruction'),
     [

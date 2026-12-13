@@ -1194,7 +1194,7 @@
     },
     {
       "id": "source-library.source-status.transcription-failed",
-      "label": "轉錄失敗",
+      "label": "無法處理錄音",
       "codeName": "SourceStatus.TRANSCRIPTION_FAILED",
       "enum": {
         "enumId": "SourceStatus",

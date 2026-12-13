@@ -67,6 +67,22 @@ describe('SourceStatusComponent', () => {
     expect(failedFixture.nativeElement.textContent).not.toContain('Check the extracted text');
   });
 
+  it.each([
+    'Speech recognition could not transcribe this recording.',
+    'This recording was transcribed, but the language model could not structure it.',
+  ])('shows the recording failure under a shared heading for %s', (message) => {
+    const fixture = createFixture({
+      source: sourceRead({
+        source_kind: 'recording',
+        status: 'transcription_failed',
+        failure_message: message,
+      }),
+    });
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('h3')?.textContent?.trim()).toBe('Recording could not be processed');
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain(message);
+  });
+
   it('hides a stored failure message when the source completed without text', () => {
     const empty = createFixture({
       source: sourceRead({

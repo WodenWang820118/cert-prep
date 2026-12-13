@@ -19,7 +19,7 @@ def test_pyinstaller_command_collects_capture_contract_package_data() -> None:
     assert command[collect_data_index + 1] == "capture_runtime_client"
 
 
-def test_pyinstaller_command_includes_sudachi_native_module_and_dictionary() -> None:
+def test_pyinstaller_command_includes_sudachi_native_module_and_dictionaries() -> None:
     command = _pyinstaller_command()
     pairs = set(zip(command, command[1:]))
     assert {
@@ -27,5 +27,6 @@ def test_pyinstaller_command_includes_sudachi_native_module_and_dictionary() -> 
         ("--hidden-import", "sudachidict_core"),
         ("--collect-binaries", "sudachipy"),
         ("--collect-data", "sudachipy"),
+        ("--collect-data", "opencc"),
         ("--collect-data", "sudachidict_core"),
     } <= pairs

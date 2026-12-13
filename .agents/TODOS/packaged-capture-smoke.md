@@ -9,6 +9,10 @@ The smoke's order (native Start success, dependency-negative cases before the
 OCR install, preflight refresh before the picker) passed on an installed app
 on 2026-11-25.
 
-Open work: cover a successful packaged transcription through the Questions
-page's source-library import, since the Capture Workbench page offers PDF and
-image only: https://github.com/WodenWang820118/cert-prep/issues/153
+A packaged transcription through the Questions page's source-library import
+passed on an installed app on 2026-12-13 (Capture Runtime 0.13.0): a synthetic
+dialogue reached `ready` with its transcript, player and translation, recognized
+by `tea-asr-1.1` on `cuda`. The speech engine's files were already in place, so
+that run did not download or install it.
+
+Open work: none.

@@ -416,7 +416,7 @@ class CaptureReviewWorkflowAdapter:
                 error,
             )
             raise CaptureExtractionFailed(
-                error.code, error.last_event_sequence, retryable=error.retryable
+                error.code, error.last_event_sequence, stage=error.stage, retryable=error.retryable
             ) from None
         except Exception as error:
             raise CaptureExtractionFailed(None, None) from error

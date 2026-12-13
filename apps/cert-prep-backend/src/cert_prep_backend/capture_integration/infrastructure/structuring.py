@@ -33,6 +33,7 @@ from cert_prep_backend.capture_integration.infrastructure.client import (
     CaptureRuntimeClient,
     CaptureRuntimeProtocolError,
 )
+from cert_prep_backend.ai_providers.application.traditional_chinese import to_traditional
 from cert_prep_backend.ai_providers.domain.provider import (
     StructuredJsonGenerationProvider,
     provider_capability,
@@ -270,6 +271,10 @@ class CertPrepCaptureStructuringAdapter:
             # the typed translated surface accepts targetText.
             if target_language is not None and segment_id in review_overrides:
                 payload["targetText"] = review_overrides[segment_id]
+            elif target_language in ("zh-Hant", "zh-TW") and isinstance(
+                target := payload.get("targetText"), str
+            ):
+                payload["targetText"] = to_traditional(target)
             semantic_blocks.append(StructuringSemanticBlock.model_validate(payload, strict=True))
 
         try:

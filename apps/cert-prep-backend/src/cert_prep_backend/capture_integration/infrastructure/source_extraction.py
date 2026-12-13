@@ -122,13 +122,10 @@ class CaptureSourceExtraction:
                 error.stage,
                 error,
             )
+            message = extraction_failure_message(source_kind, error.code, error.stage)
             if error.code == REQUIREMENT_UNAVAILABLE_CODE:
-                raise CaptureRequirementUnavailable(
-                    requirement_unavailable_message(source_kind), retryable=error.retryable
-                ) from None
-            raise SourceExtractionFailed(
-                extraction_failure_message(source_kind, error.code), retryable=error.retryable
-            ) from None
+                raise CaptureRequirementUnavailable(message, retryable=error.retryable) from None
+            raise SourceExtractionFailed(message, retryable=error.retryable) from None
 
         source = publish_capture_document(
             project_id=project_id,

@@ -478,6 +478,25 @@ def _valid_batch_candidate(call: dict[str, object]) -> str:
     return json.dumps({"blocks": blocks}, ensure_ascii=False)
 
 
+def test_structuring_preserves_the_readers_translation() -> None:
+    raw = RawCapture.model_validate(_raw_payload())
+    adapter = CertPrepCaptureStructuringAdapter(
+        RecordingStructuredProvider(_valid_batch_candidate),
+        PullSessionRuntime(raw),
+        clock=lambda: NOW,
+    )
+    corrected = "这是我改过的译文。"
+    candidate = adapter.structure(
+        raw,
+        capture_id="capture-1",
+        operation_id="operation-1",
+        target_language="zh-Hant",
+        review_overrides={raw.segments[0].segment_id: corrected},
+    )
+    assert candidate.blocks[0].target_text == corrected
+    assert candidate.target_text == corrected
+
+
 def test_capture_adapter_strictly_validates_batches_and_assembles_full_document() -> None:
     provider = RecordingStructuredProvider(_valid_batch_candidate)
     raw = RawCapture.model_validate(_raw_payload())
