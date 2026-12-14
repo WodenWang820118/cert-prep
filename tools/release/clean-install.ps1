@@ -260,7 +260,9 @@ function Assert-InstalledRuntimeContract([string]$InstallRoot, [pscustomobject]$
     }
     foreach ($manifestPath in @($backendManifestPath, $captureManifestPath)) {
         $content = (Get-Content -LiteralPath $manifestPath -Raw).ToLowerInvariant()
-        if ($content.Contains('file://') -or $content.Contains('c:\software-dev')) {
+        # A release manifest holds no absolute path: refuse a drive path (JSON writes
+        # its backslash twice, which the same pattern matches) and any file URL.
+        if ($content.Contains('file://') -or $content -match '(?<![a-z0-9])[a-z]:[\\/]') {
             throw "Installed manifest contains a development reference: $manifestPath"
         }
     }

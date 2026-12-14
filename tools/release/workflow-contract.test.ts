@@ -464,6 +464,13 @@ test(
         captureDocumentSchemaVersion: '2',
       }).replaceAll("'", "''");
 
+      // Text that a release manifest must never hold: a drive path in either slash
+      // form (JSON writes a backslash twice) and a file URL.
+      const drivePathCases = [
+        ['forwardPath', 'D:/example/checkout/apps'],
+        ['backwardPath', 'd:\\\\example\\\\checkout'],
+        ['fileUrl', 'file:///D:/example'],
+      ] as const;
       const script = [
         "$ErrorActionPreference = 'Stop'",
         'Set-StrictMode -Version Latest',
@@ -486,11 +493,23 @@ test(
         '} catch {',
         '  $mismatchError = $_.Exception.Message',
         '}',
+        ...drivePathCases.flatMap(([name, text]) => [
+          `$note = '${text.replaceAll("'", "''")}'`,
+          `$setNote = '{"runtimeVersion":"' + $captureAdoptionVersion + '","apiVersion":"2.0","captureDocumentSchemaVersion":"2","note":"' + $note + '"}'`,
+          `Set-Content -LiteralPath '${escapedCaptureManifest}' -Encoding utf8 -Value $setNote`,
+          `$${name}Error = ''`,
+          'try {',
+          `  [void](Assert-InstalledRuntimeContract '${escapedRoot}' $plan)`,
+          '} catch {',
+          `  $${name}Error = $_.Exception.Message`,
+          '}',
+        ]),
         '[pscustomobject]@{',
         '  runtimeVersion = $valid.capture.runtimeVersion',
         '  captureManifestPath = $valid.captureManifestPath',
         '  missingError = $missingError',
         '  mismatchError = $mismatchError',
+        ...drivePathCases.map(([name]) => `  ${name}Error = $${name}Error`),
         '} | ConvertTo-Json -Compress',
       ].join('\n');
 
@@ -507,6 +526,9 @@ test(
         result.mismatchError,
         /Installed Capture Runtime manifest does not describe the pinned contract/,
       );
+      for (const [name] of drivePathCases) {
+        assert.match(result[`${name}Error`], /development reference/);
+      }
     } finally {
       rmSync(installRoot, { recursive: true, force: true });
     }

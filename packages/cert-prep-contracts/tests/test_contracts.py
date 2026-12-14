@@ -95,7 +95,7 @@ def test_machine_inventory_and_ollama_profiles_are_pure_value_types() -> None:
         cpu=MachineCpuSnapshot(architecture="AMD64", logical_cores=12),
         ram=MachineRamSnapshot(total_bytes=16 * 1024 * 1024 * 1024),
         storage=MachineStorageSnapshot(
-            path="C:/Users/User/AppData/Local/cert-prep-backend",
+            path="C:/Users/Example/AppData/Local/cert-prep-backend",
             free_bytes=128 * 1024 * 1024 * 1024,
         ),
     )

@@ -14,7 +14,10 @@ import { fileURLToPath } from 'node:url';
 
 import { CAPTURE_RUNTIME_VERSION } from '../../../../tools/capture-runtime-version.mts';
 import { validateCaptureArtifactBytes } from '../capture-runtime-contract.mts';
-import { CAPTURE_DOCUMENT_SCHEMA_SHA256 } from './constants.mts';
+import {
+  CAPTURE_DOCUMENT_SCHEMA_SHA256,
+  defaultWorkspaceRoot,
+} from './constants.mts';
 import { bytesToMb, collectBundleArtifacts } from './files.mts';
 import { validatePackagedResourceContract } from './resource-contract.mts';
 import { createPackageQaReport, validateBundleArtifacts } from './report.mts';
@@ -121,6 +124,56 @@ test('packaged resource contract contains only backend and Capture Runtime asset
     tauriConfig: fixture.tauriConfig,
   });
   assert.equal(report.package.resource_contract.capture_runtime_bundled, true);
+});
+
+test('packaged resources reject this checkout in both slash forms and file URLs', () => {
+  const checkout = defaultWorkspaceRoot.toLowerCase();
+  const forward = `${checkout.replaceAll('\\', '/').toUpperCase()}/apps/example`;
+  const backward = `${checkout.replaceAll('/', '\\').toUpperCase()}\\apps\\example`;
+  for (const leak of [
+    forward,
+    'see file://C:/workspace/cert-prep/local',
+  ]) {
+    const fixture = createResourceFixture();
+    const metadataPath = join(fixture.resourceRoot, 'release-metadata.json');
+    const metadata = JSON.parse(readFileSync(metadataPath, 'utf8')) as {
+      warnings: { smartscreen: string };
+    };
+    metadata.warnings.smartscreen = leak;
+    writeJson(metadataPath, metadata);
+    assert.throws(
+      () => validatePackagedResourceContract(fixture),
+      /development path or file URL: release-metadata.json/,
+    );
+  }
+
+  const fixture = createResourceFixture();
+  const manifestPath = join(
+    fixture.resourceRoot,
+    'backend-runtime-manifest.json',
+  );
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+    artifact: { file_name: string; sha256: string; bytes: number };
+  };
+  const zipBody = Buffer.from(backward, 'latin1');
+  writeFileSync(
+    join(fixture.resourceRoot, manifest.artifact.file_name),
+    zipBody,
+  );
+  manifest.artifact.sha256 = createHash('sha256').update(zipBody).digest('hex');
+  manifest.artifact.bytes = zipBody.length;
+  writeJson(manifestPath, manifest);
+  const metadataPath = join(fixture.resourceRoot, 'release-metadata.json');
+  const metadata = JSON.parse(readFileSync(metadataPath, 'utf8')) as {
+    runtime_assets: { backend: { sha256: string; bytes: number } };
+  };
+  metadata.runtime_assets.backend.sha256 = manifest.artifact.sha256;
+  metadata.runtime_assets.backend.bytes = manifest.artifact.bytes;
+  writeJson(metadataPath, metadata);
+  assert.throws(
+    () => validatePackagedResourceContract(fixture),
+    /development path or file URL: /,
+  );
 });
 
 function createResourceFixture(): {
