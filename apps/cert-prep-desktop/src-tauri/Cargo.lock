@@ -244,9 +244,9 @@ dependencies = [
 
 [[package]]
 name = "capture-sidecar-launcher"
-version = "0.13.0"
+version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1fbdd0e80218f010b3b2e321b4d73773d0908c28ab32735d6bb4ffad5124192f"
+checksum = "d1e919107f45c68e5e5374c0c2154ab6e5791cbf36af6c32fbfaee18d1bfc828"
 dependencies = [
  "rand",
  "serde",
