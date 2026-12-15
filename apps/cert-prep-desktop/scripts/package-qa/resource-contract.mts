@@ -24,6 +24,7 @@ import {
   CAPTURE_RUNTIME_VERSION,
   DEFAULT_TARGET_TRIPLE,
   PYTHON_RUNTIME_VERSION,
+  defaultWorkspaceRoot,
 } from './constants.mts';
 
 interface ValidateResourceContractOptions {
@@ -445,12 +446,18 @@ function rejectDevelopmentReferences(
   files: readonly string[],
   workspaceRoot: string,
 ): void {
+  // The checkout that contains this script, not one machine's folder name.
+  // Both slash forms; JSON writes a backslash as two. Text is compared lowercased.
+  const checkoutRoot = defaultWorkspaceRoot.toLowerCase();
+  const checkoutForward = `${checkoutRoot.replaceAll('\\', '/')}/`;
+  const checkoutBackward = `${checkoutRoot.replaceAll('/', '\\')}\\`;
   const forbiddenText = [
     'file://',
     resolve(workspaceRoot).replaceAll('\\', '/').toLowerCase(),
     resolve(workspaceRoot).replaceAll('/', '\\').toLowerCase(),
-    'c:/software-dev/',
-    'c:\\software-dev\\',
+    checkoutForward,
+    checkoutBackward,
+    checkoutBackward.replaceAll('\\', '\\\\'),
   ];
   for (const path of files) {
     const content = readFileSync(path).toString('latin1').toLowerCase();

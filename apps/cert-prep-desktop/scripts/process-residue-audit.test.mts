@@ -6,7 +6,7 @@ import type { ProcessRecord } from './process-lifecycle/processes.mts';
 
 test('process residue audit returns an explicit unsupported report off Windows', () => {
   const report = buildProcessResidueAuditReport({
-    workspaceRoot: 'C:\\software-dev\\cert-prep',
+    workspaceRoot: 'C:\\workspace\\cert-prep',
     platform: 'linux',
     generatedAt: '2026-06-24T00:00:00.000Z',
     processes: [processRecord(1, 0, 'node', 'node helper')],
@@ -16,7 +16,7 @@ test('process residue audit returns an explicit unsupported report off Windows',
     schemaVersion: 1,
     generatedAt: '2026-06-24T00:00:00.000Z',
     platform: 'linux',
-    workspaceRoot: 'C:\\software-dev\\cert-prep',
+    workspaceRoot: 'C:\\workspace\\cert-prep',
     unsupportedReason:
       'Process residue audit is currently implemented for Windows only.',
     processes: [],
@@ -24,7 +24,7 @@ test('process residue audit returns an explicit unsupported report off Windows',
 });
 
 test('process residue audit reports classification, actions, and working set', () => {
-  const workspaceRoot = 'C:\\software-dev\\cert-prep';
+  const workspaceRoot = 'C:\\workspace\\cert-prep';
   const report = buildProcessResidueAuditReport({
     workspaceRoot,
     platform: 'win32',
@@ -34,14 +34,14 @@ test('process residue audit reports classification, actions, and working set', (
         100,
         1,
         'python.exe',
-        'python C:\\Users\\User\\.mcp\\agy-codex\\server.py',
+        'python C:\\Users\\Example\\.mcp\\agy-codex\\server.py',
         64_000,
       ),
       processRecord(
         101,
         1,
         'node.exe',
-        'node C:\\software-dev\\cert-prep\\node_modules\\playwright\\test-server.js',
+        'node C:\\workspace\\cert-prep\\node_modules\\playwright\\test-server.js',
         128_000,
       ),
       processRecord(

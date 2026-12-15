@@ -108,14 +108,14 @@ test('waitForLoopbackPortClosed succeeds after a closed-port probe', async () =>
 });
 
 test('new node helper cleanup excludes baseline and protected service processes', () => {
-  const workspaceRoot = 'C:\\software-dev\\cert-prep';
+  const workspaceRoot = 'C:\\workspace\\cert-prep';
   const ownerPid = 9000;
   const after = [
     processRecord(100, 1, 'node.exe', 'node C:\\tools\\nx-mcp\\server.js'),
-    processRecord(200, ownerPid, 'node.exe', 'node C:\\software-dev\\cert-prep\\apps\\cert-prep-desktop\\scripts\\helper.mts'),
-    processRecord(201, 200, 'node.exe', 'node C:\\software-dev\\cert-prep\\node_modules\\playwright\\driver.js'),
-    processRecord(202, ownerPid, 'node.exe', 'node C:\\Users\\User\\AppData\\Local\\Programs\\Microsoft VS Code\\resources\\app\\out\\bootstrap-fork.js'),
-    processRecord(203, 1, 'node.exe', 'node C:\\software-dev\\cert-prep\\other-worker.mts'),
+    processRecord(200, ownerPid, 'node.exe', 'node C:\\workspace\\cert-prep\\apps\\cert-prep-desktop\\scripts\\helper.mts'),
+    processRecord(201, 200, 'node.exe', 'node C:\\workspace\\cert-prep\\node_modules\\playwright\\driver.js'),
+    processRecord(202, ownerPid, 'node.exe', 'node C:\\Users\\Example\\AppData\\Local\\Programs\\Microsoft VS Code\\resources\\app\\out\\bootstrap-fork.js'),
+    processRecord(203, 1, 'node.exe', 'node C:\\workspace\\cert-prep\\other-worker.mts'),
     processRecord(204, 1, 'node.exe', `node ${join(workspaceRoot, 'tmp', 'cert-prep-desktop', 'packaged-flow-smoke', 'run', 'marker.js')}`),
   ];
 
@@ -134,20 +134,20 @@ test('new node helper cleanup excludes baseline and protected service processes'
 });
 
 test('audit classification protects Python and Node resident tooling', () => {
-  const workspaceRoot = 'C:\\software-dev\\cert-prep';
+  const workspaceRoot = 'C:\\workspace\\cert-prep';
   const protectedRecords = [
     processRecord(
       100,
       1,
       'python.exe',
-      'python C:\\Users\\User\\.mcp\\agy-codex\\server.py',
+      'python C:\\Users\\Example\\.mcp\\agy-codex\\server.py',
     ),
     processRecord(101, 1, 'node.exe', 'node C:\\tools\\nx-mcp\\server.js'),
     processRecord(
       102,
       1,
       'node.exe',
-      'node C:\\Users\\User\\.claude\\profiles\\deepseek\\server.js',
+      'node C:\\Users\\Example\\.claude\\profiles\\example-profile\\server.js',
     ),
   ];
 
@@ -161,14 +161,14 @@ test('audit classification protects Python and Node resident tooling', () => {
 });
 
 test('audit classification maps workspace runtimes and unknowns to safe actions', () => {
-  const workspaceRoot = 'C:\\software-dev\\cert-prep';
+  const workspaceRoot = 'C:\\workspace\\cert-prep';
   const cases = [
     {
       record: processRecord(
         200,
         1,
         'node.exe',
-        'node C:\\software-dev\\cert-prep\\node_modules\\playwright\\test-server.js',
+        'node C:\\workspace\\cert-prep\\node_modules\\playwright\\test-server.js',
       ),
       classification: 'workspace_tooling_review',
       recommendedAction: 'review_only',
@@ -179,7 +179,7 @@ test('audit classification maps workspace runtimes and unknowns to safe actions'
         205,
         1,
         'node.exe',
-        'node "C:\\software-dev\\cert-prep\\node_modules\\.bin\\\\..\\nx\\dist\\bin\\nx.js" "run" "cert-prep-desktop:package-qa-test"',
+        'node "C:\\workspace\\cert-prep\\node_modules\\.bin\\\\..\\nx\\dist\\bin\\nx.js" "run" "cert-prep-desktop:package-qa-test"',
       ),
       classification: 'workspace_tooling_review',
       recommendedAction: 'review_only',
@@ -190,7 +190,7 @@ test('audit classification maps workspace runtimes and unknowns to safe actions'
         201,
         1,
         'node.exe',
-        'node C:\\software-dev\\cert-prep\\tools\\helper.mts',
+        'node C:\\workspace\\cert-prep\\tools\\helper.mts',
       ),
       classification: 'workspace_node_helper',
       recommendedAction: 'investigate_owner',
@@ -201,7 +201,7 @@ test('audit classification maps workspace runtimes and unknowns to safe actions'
         202,
         1,
         'python.exe',
-        'python C:\\software-dev\\cert-prep\\apps\\cert-prep-backend\\src\\cert_prep_backend\\entrypoints\\server.py',
+        'python C:\\workspace\\cert-prep\\apps\\cert-prep-backend\\src\\cert_prep_backend\\entrypoints\\server.py',
       ),
       classification: 'workspace_python_runtime',
       recommendedAction: 'investigate_owner',

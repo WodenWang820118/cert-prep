@@ -89,7 +89,7 @@ def test_ollama_runtime_install_uses_winget_and_starts_api(monkeypatch) -> None:
     monkeypatch.setattr(
         installer_module,
         "resolve_ollama_executable",
-        lambda: Path("C:/Users/User/AppData/Local/Programs/Ollama/ollama.exe"),
+        lambda: Path("C:/Users/Example/AppData/Local/Programs/Ollama/ollama.exe"),
     )
     monkeypatch.setattr(
         installer_module,
@@ -117,7 +117,7 @@ def test_ollama_runtime_install_uses_winget_and_starts_api(monkeypatch) -> None:
     assert started == [
         (
             "http://127.0.0.1:11434",
-            Path("C:/Users/User/AppData/Local/Programs/Ollama/ollama.exe"),
+            Path("C:/Users/Example/AppData/Local/Programs/Ollama/ollama.exe"),
         )
     ]
 
@@ -137,7 +137,7 @@ def test_ollama_runtime_install_falls_back_to_official_script_without_winget(
     monkeypatch.setattr(
         installer_module,
         "resolve_ollama_executable",
-        lambda: Path("C:/Users/User/AppData/Local/Programs/Ollama/ollama.exe"),
+        lambda: Path("C:/Users/Example/AppData/Local/Programs/Ollama/ollama.exe"),
     )
     monkeypatch.setattr(
         installer_module,
