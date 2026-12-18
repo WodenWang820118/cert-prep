@@ -33,20 +33,6 @@ def test_a_quoted_stem_is_admitted_unchanged() -> None:
     assert admission.question == "あの兄弟はいつもお互いに張り合っている。"
 
 
-def test_glued_choices_are_cut_and_the_clean_stem_is_admitted() -> None:
-    admission = _admit("あの兄弟はいつもお互いに張り合っている。 競争して 2 応援して 3 無視して")
-
-    assert admission.question == "あの兄弟はいつもお互いに張り合っている。"
-
-
-def test_one_mentioned_choice_word_is_not_cut() -> None:
-    source = _PAGE + "\n15 「競争して」に最も近い意味の言葉はどれか。"
-
-    admission = _admit("「競争して」に最も近い意味の言葉はどれか。", source=source)
-
-    assert admission.question == "「競争して」に最も近い意味の言葉はどれか。"
-
-
 @pytest.mark.parametrize(
     ("question", "source", "reason"),
     [

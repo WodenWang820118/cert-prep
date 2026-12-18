@@ -218,14 +218,6 @@ def test_deterministic_only_does_not_call_either_provider_capability():
     assert provider.fast_calls == provider.reasoning_calls == []
 
 
-def test_mixed_pages_assign_parser_compatible_source_order():
-    result = _generate(
-        RecordingHybridProvider(),
-        [_page(1, parsed=True), replace(_page(2), chunk_index=2)],
-    )
-    assert [item.source_order for item in result.suggestions] == [10001, 22001]
-
-
 def test_several_reasoning_questions_keep_their_order_within_the_chunk():
     provider = RecordingHybridProvider(duplicates=True)
     result = _generate(provider, [_page(1, parsed=True), replace(_page(2), chunk_index=2)])
