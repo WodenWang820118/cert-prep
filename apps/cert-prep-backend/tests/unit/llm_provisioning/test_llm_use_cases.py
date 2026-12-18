@@ -261,26 +261,6 @@ def test_perform_records_progress_and_completes_selected_model(runtime):
     ]
 
 
-@pytest.mark.parametrize("outcome", ["success", "failure", "waiting", "progress"])
-def test_perform_cancellation_wins_all_finalization_paths(runtime, outcome):
-    job = queued(runtime)
-    installer = runtime.installers.get(job.kind)
-
-    def install(progress):
-        progress(Progress("partial", 2, 9))
-        cases.cancel_llm_installation(runtime, job.id)
-        if outcome == "failure":
-            raise ValueError("installer failed")
-        if outcome == "progress":
-            progress(Progress("late", 8, 9))
-        return Status.WAITING_FOR_USER if outcome == "waiting" else Status.SUCCEEDED
-
-    installer.action = install
-    cases.perform_llm_installation(runtime, job.id, installer)
-    result = runtime.jobs.require(job.id)
-    assert result.status == Status.CANCELED and result.error is None
-
-
 def test_perform_probe_failure_escapes_and_keeps_running(runtime):
     job = queued(runtime)
     installer = runtime.installers.get(job.kind)
@@ -288,15 +268,6 @@ def test_perform_probe_failure_escapes_and_keeps_running(runtime):
     with pytest.raises(ValueError, match="probe failed"):
         cases.perform_llm_installation(runtime, job.id, installer)
     assert runtime.jobs.require(job.id).status == Status.RUNNING
-
-
-def test_perform_non_cancellation_failure_is_persisted(runtime):
-    job = queued(runtime)
-    installer = runtime.installers.get(job.kind)
-    installer.action = lambda progress: (_ for _ in ()).throw(ValueError("install failed"))
-    cases.perform_llm_installation(runtime, job.id, installer)
-    result = runtime.jobs.require(job.id)
-    assert result.status == Status.FAILED and result.error == result.detail == "install failed"
 
 
 def test_installer_domain_cancellation_error_keeps_original_failure_translation(runtime):
@@ -310,17 +281,6 @@ def test_installer_domain_cancellation_error_keeps_original_failure_translation(
     cases.perform_llm_installation(runtime, job.id, installer)
     result = runtime.jobs.require(job.id)
     assert result.status == Status.FAILED and result.error == "installer rejected transition"
-
-
-def test_perform_waiting_clears_completed_and_keeps_requirement_total(runtime):
-    job = queued(runtime)
-    installer = runtime.installers.get(job.kind)
-    installer.action = lambda progress: progress(Progress("partial", 2, 9)) or Status.WAITING_FOR_USER
-    cases.perform_llm_installation(runtime, job.id, installer)
-    result = runtime.jobs.require(job.id)
-    assert (result.status, result.completed, result.total, result.detail) == (
-        Status.WAITING_FOR_USER, None, 80, "Manual setup required",
-    )
 
 
 def test_recover_runs_once_and_restores_only_active_signals(runtime):

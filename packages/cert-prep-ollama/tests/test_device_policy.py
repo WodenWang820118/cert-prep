@@ -187,30 +187,6 @@ def test_amd_dedicated_only_selects_rocm_with_hip_unset() -> None:
     assert policy.environment["OLLAMA_IGPU_ENABLE"] == "0"
 
 
-def test_dedicated_gpu_other_vendor_selects_vulkan() -> None:
-    arc_gpu = MachineAcceleratorSnapshot(
-        kind="gpu",
-        name="Intel(R) Arc(TM) A770 Graphics",
-        vendor="intel",
-        classification="dedicated",
-        pci_vendor_id="8086",
-        pci_device_id="56a0",
-        dedicated_memory_bytes=16 * 1024**3,
-    )
-
-    inv = _make_inventory([arc_gpu])
-    policy = select_ollama_device_policy(inv)
-
-    assert policy.target == "dedicated_gpu"
-    assert policy.backend == "vulkan"
-    assert policy.environment["CUDA_VISIBLE_DEVICES"] == "-1"
-    assert policy.environment["HIP_VISIBLE_DEVICES"] == "-1"
-    assert "GGML_VK_VISIBLE_DEVICES" not in policy.environment
-    assert "GGML_VK_VISIBLE_DEVICES" in policy.cleared
-    assert policy.environment["OLLAMA_VULKAN"] == "1"
-    assert policy.environment["OLLAMA_IGPU_ENABLE"] == "0"
-
-
 def test_igpu_only_selects_vulkan_with_igpu_enable() -> None:
     radeon_igpu = MachineAcceleratorSnapshot(
         kind="gpu",

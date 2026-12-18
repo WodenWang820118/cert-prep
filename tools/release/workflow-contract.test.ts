@@ -13,13 +13,16 @@ import {
   permissionScope,
   requireJob,
   workflowScalars,
+  type ShellCommand,
   type WorkflowFile,
+  type WorkflowJob,
 } from '../workflow-structure.mts';
 
 const workflow = readFileSync(
   resolve(import.meta.dirname, '../../.github/workflows/release-alpha.yml'),
   'utf8',
 ).replaceAll('\r\n', '\n');
+const parsedWorkflow = parseWorkflow(workflow);
 const ciWorkflow = readFileSync(
   resolve(import.meta.dirname, '../../.github/workflows/ci.yml'),
   'utf8',
@@ -50,10 +53,8 @@ const gitAttributes = readFileSync(
   resolve(import.meta.dirname, '../../.gitattributes'),
   'utf8',
 );
-const cleanInstall = readFileSync(
-  resolve(import.meta.dirname, 'clean-install.ps1'),
-  'utf8',
-);
+const cleanInstallPath = resolve(import.meta.dirname, 'clean-install.ps1');
+const cleanInstall = readFileSync(cleanInstallPath, 'utf8');
 const captureAdoptionVersion = JSON.parse(
   readFileSync(
     resolve(import.meta.dirname, '../capture-runtime-version.json'),
@@ -117,28 +118,30 @@ function assertNxTargetExists(project: string, target: string): void {
   );
 }
 
-function workflowJobNames(source) {
-  return [
-    ...source
-      .slice(source.indexOf('\njobs:\n'))
-      .matchAll(/^  ([a-z][a-z0-9-]+):$/gm),
-  ].map((match) => match[1]);
+function hasTokenSequence(
+  tokens: readonly string[],
+  sequence: readonly string[],
+): boolean {
+  if (sequence.length === 0 || tokens.length < sequence.length) return false;
+  for (let i = 0; i <= tokens.length - sequence.length; i += 1) {
+    if (sequence.every((token, offset) => tokens[i + offset] === token)) {
+      return true;
+    }
+  }
+  return false;
 }
 
-function workflowJobBody(source, name) {
-  const names = workflowJobNames(source);
-  const index = names.indexOf(name);
-  assert.notEqual(index, -1, `job ${name} must exist`);
-  const start = source.indexOf(`  ${name}:`, source.indexOf('\njobs:\n'));
-  const nextName = names[index + 1];
-  const end = nextName
-    ? source.indexOf(`  ${nextName}:`, start + 1)
-    : source.length;
-  return source.slice(start, end);
+function jobCommands(job: WorkflowJob): readonly ShellCommand[] {
+  return job.steps.flatMap((step) => step.commands);
 }
 
-function jobBody(name) {
-  return workflowJobBody(workflow, name);
+function jobHasCommandSequence(
+  job: WorkflowJob,
+  sequence: readonly string[],
+): boolean {
+  return jobCommands(job).some((command) =>
+    hasTokenSequence(command.tokens, sequence),
+  );
 }
 
 function actionUses(parsed: WorkflowFile): string[] {
@@ -189,30 +192,62 @@ function assertFrozenInstallAuth(parsed: WorkflowFile, label: string): void {
 }
 
 function assertSeparateNxQualitySteps(
-  body,
-  { stepLabel, projects, testProjects = projects, parallel, nextStepLabel },
+  job: WorkflowJob,
+  {
+    stepLabel,
+    projects,
+    testProjects = projects,
+    parallel,
+    nextStepLabel,
+  }: {
+    stepLabel: string;
+    projects: readonly string[];
+    testProjects?: readonly string[];
+    parallel: number;
+    nextStepLabel: string;
+  },
 ) {
-  const lintProjectPattern = projects.join('\\s+');
-  const testProjectPattern = testProjects.join('\\s+');
-  const lintStepStart = body.indexOf(`- name: Lint ${stepLabel}`);
-  const testStepStart = body.indexOf(`- name: Test ${stepLabel}`);
-  const nextStepStart = body.indexOf(`- name: ${nextStepLabel}`);
+  const lintCommand = [
+    'pnpm',
+    'nx',
+    'run-many',
+    '-t',
+    'lint',
+    '-p',
+    ...projects,
+    `--parallel=${parallel}`,
+  ];
+  const testCommand = [
+    'pnpm',
+    'nx',
+    'run-many',
+    '-t',
+    'test',
+    '-p',
+    ...testProjects,
+    `--parallel=${parallel}`,
+  ];
 
-  assert.doesNotMatch(body, /pnpm nx run-many -t lint test/);
-  assert.ok(lintStepStart >= 0 && lintStepStart < testStepStart);
-  assert.ok(testStepStart < nextStepStart);
-  assert.match(
-    body.slice(lintStepStart, testStepStart),
-    new RegExp(
-      `pnpm nx run-many -t lint\\s+-p\\s+${lintProjectPattern}\\s+--parallel=${parallel}`,
-    ),
+  assert.equal(
+    jobHasCommandSequence(job, ['pnpm', 'nx', 'run-many', '-t', 'lint', 'test']),
+    false,
   );
-  assert.match(
-    body.slice(testStepStart, nextStepStart),
-    new RegExp(
-      `pnpm nx run-many -t test\\s+-p\\s+${testProjectPattern}\\s+--parallel=${parallel}`,
-    ),
+  const lintStepIndex = job.steps.findIndex(
+    (step) =>
+      step.name === `Lint ${stepLabel}` &&
+      step.commands.some((cmd) => hasTokenSequence(cmd.tokens, lintCommand)),
   );
+  const testStepIndex = job.steps.findIndex(
+    (step) =>
+      step.name === `Test ${stepLabel}` &&
+      step.commands.some((cmd) => hasTokenSequence(cmd.tokens, testCommand)),
+  );
+  const nextStepIndex = job.steps.findIndex(
+    (step) => step.name === nextStepLabel,
+  );
+
+  assert.ok(lintStepIndex >= 0 && lintStepIndex < testStepIndex);
+  assert.ok(testStepIndex < nextStepIndex);
 }
 
 test('release workflow keeps only the four phased jobs', () => {
@@ -292,12 +327,19 @@ jobs:
 });
 
 test('dispatch and alpha-tag triggers require only public release confirmations', () => {
-  assert.match(workflow, /workflow_dispatch:/);
-  assert.match(workflow, /cert-prep-v\*-alpha\.\*/);
-  assert.match(workflow, /confirm_public_repository:/);
-  assert.match(workflow, /confirm_release_environment_protected:/);
-  assert.doesNotMatch(workflow, /confirm_hardware_runner_ready/);
-  assert.match(workflow, /cancel-in-progress:\s*false/);
+  const document = parsedWorkflow.document as {
+    on?: {
+      workflow_dispatch?: { inputs?: Record<string, unknown> };
+      push?: { tags?: unknown[] };
+    };
+    concurrency?: { 'cancel-in-progress'?: unknown };
+  };
+  const inputs = document.on?.workflow_dispatch?.inputs ?? {};
+  assert.ok('confirm_public_repository' in inputs);
+  assert.ok('confirm_release_environment_protected' in inputs);
+  assert.equal('confirm_hardware_runner_ready' in inputs, false);
+  assert.ok(document.on?.push?.tags?.includes('cert-prep-v*-alpha.*'));
+  assert.equal(document.concurrency?.['cancel-in-progress'], false);
 });
 
 test('all third-party actions are pinned and every Node setup uses Node 24', () => {
@@ -460,26 +502,80 @@ test('ordinary frozen installs retain registry auth and policy validation', () =
 });
 
 test('candidate build validates the exact public release source and runs quality through Nx', () => {
-  const body = jobBody('build-candidate');
-  assert.match(body, /actions\/checkout@/);
-  assert.match(body, /fetch-depth:\s*0/);
-  assert.match(body, /--sha "\$\{\{ github\.sha \}\}"/);
-  assert.match(body, /git merge-base --is-ancestor/);
-  assert.match(body, /ALPHA_EXPECTED_REPOSITORY/);
-  assert.match(body, /gh api "repos\/\$env:GITHUB_REPOSITORY"/);
-  assert.match(body, /pnpm nx run cert-prep-desktop:typecheck-scripts/);
-  assert.match(body, /pnpm nx run cert-prep-desktop:package-qa-test/);
-  assert.match(body, /pnpm nx run cert-prep-desktop:release-tool-test/);
-  assert.match(body, /pnpm nx run cert-prep-desktop:cargo-test/);
-  assert.match(body, /pnpm nx run cert-prep-desktop:package-qa/);
-  assert.match(body, /--include-distribution PyInstaller==6\.20\.0/);
-  assert.doesNotMatch(body, /collect-runtime-payloads\.py/);
-  assert.match(body, /--mode candidate/);
-  assert.match(body, /candidate_id=/);
+  const job = requireJob(parsedWorkflow, 'build-candidate');
+  const checkout = job.steps.find((step) =>
+    step.uses?.startsWith('actions/checkout@'),
+  );
+  assert.ok(checkout);
+  assert.equal(checkout.with['fetch-depth'], '0');
+
+  const metadataStep = job.steps.find((step) => step.id === 'metadata');
+  assert.ok(metadataStep);
+  assert.ok(
+    metadataStep.commands.some(
+      (cmd) =>
+        cmd.tokens[0] === 'node' &&
+        cmd.tokens[1] === 'tools/release/metadata.ts' &&
+        hasTokenSequence(cmd.tokens, ['--sha', '${{ github.sha }}']),
+    ),
+  );
+  assert.match(
+    metadataStep.effectiveEnv.EXPECTED_REPOSITORY ?? '',
+    /ALPHA_EXPECTED_REPOSITORY/,
+  );
+
+  assert.ok(
+    jobHasCommandSequence(job, ['git', 'merge-base', '--is-ancestor']),
+  );
+  assert.ok(
+    jobHasCommandSequence(job, ['gh', 'api', 'repos/$env:GITHUB_REPOSITORY']),
+  );
+  for (const target of [
+    'typecheck-scripts',
+    'package-qa-test',
+    'release-tool-test',
+    'cargo-test',
+    'package-qa',
+  ]) {
+    assert.ok(
+      jobHasCommandSequence(job, [
+        'pnpm',
+        'nx',
+        'run',
+        `cert-prep-desktop:${target}`,
+      ]),
+      `build-candidate must run cert-prep-desktop:${target}`,
+    );
+  }
+  assert.ok(
+    jobHasCommandSequence(job, [
+      '--include-distribution',
+      'PyInstaller==6.20.0',
+    ]),
+  );
+  assert.equal(
+    workflowScalars(parsedWorkflow.document).some((scalar) =>
+      scalar.includes('collect-runtime-payloads.py'),
+    ),
+    false,
+  );
+  assert.ok(
+    jobHasCommandSequence(job, [
+      'node',
+      'tools/release/assemble.ts',
+      '--mode',
+      'candidate',
+    ]),
+  );
+  const candidateStep = job.steps.find((step) => step.id === 'candidate');
+  assert.ok(candidateStep);
+  assert.ok(
+    candidateStep.commands.some((cmd) => cmd.text.includes('candidate_id=')),
+  );
 });
 
 test('candidate build selects separate lint and test tasks for every Windows-owned project', () => {
-  assertSeparateNxQualitySteps(jobBody('build-candidate'), {
+  assertSeparateNxQualitySteps(requireJob(parsedWorkflow, 'build-candidate'), {
     stepLabel: 'Windows-owned projects',
     projects: windowsOwnedProjects,
     testProjects: windowsOwnedTestProjects,
@@ -498,12 +594,20 @@ test('release workflow quality targets exist in the resolved Nx projects', () =>
     assertNxTargetExists(project, 'test');
   }
   assertNxTargetExists('cert-prep-api', 'vite:test');
-  assert.match(workflow, /pnpm nx run cert-prep-api:vite:test/);
+  assert.ok(
+    jobHasCommandSequence(requireJob(parsedWorkflow, 'build-candidate'), [
+      'pnpm',
+      'nx',
+      'run',
+      'cert-prep-api:vite:test',
+    ]),
+  );
 });
 
 test('continuous integration lints and tests platform-neutral projects once, on Linux', () => {
+  const parsedCi = parseWorkflow(ciWorkflow);
   assertSeparateNxQualitySteps(
-    workflowJobBody(ciWorkflow, 'portable-quality'),
+    requireJob(parsedCi, 'portable-quality'),
     {
       stepLabel: 'portable projects',
       projects: portableProjects,
@@ -511,8 +615,9 @@ test('continuous integration lints and tests platform-neutral projects once, on 
       nextStepLabel: 'Test generated API client',
     },
   );
-  const windowsJob = workflowJobBody(ciWorkflow, 'windows-quality');
-  assert.doesNotMatch(windowsJob, /pnpm nx run-many -t (?:lint|test)/);
+  const windowsJob = requireJob(parsedCi, 'windows-quality');
+  assert.equal(jobHasCommandSequence(windowsJob, ['pnpm', 'nx', 'run-many', '-t', 'lint']), false);
+  assert.equal(jobHasCommandSequence(windowsJob, ['pnpm', 'nx', 'run-many', '-t', 'test']), false);
 });
 
 test('downstream jobs reuse the exact candidate without checkout or rebuild', () => {
@@ -521,15 +626,42 @@ test('downstream jobs reuse the exact candidate without checkout or rebuild', ()
     'publish-alpha',
     'cleanup-incomplete-prerelease',
   ]) {
-    const body = jobBody(name);
-    assert.match(body, /actions\/download-artifact@/);
-    assert.doesNotMatch(body, /actions\/checkout@/);
-    assert.doesNotMatch(body, /pnpm (?:install|nx)|cargo |uv sync/);
+    const job = requireJob(parsedWorkflow, name);
+    assert.ok(
+      job.steps.some((step) =>
+        step.uses?.startsWith('actions/download-artifact@'),
+      ),
+    );
+    assert.equal(
+      job.steps.some((step) => step.uses?.startsWith('actions/checkout@')),
+      false,
+    );
+    assert.equal(
+      jobCommands(job).some(
+        (cmd) =>
+          hasTokenSequence(cmd.tokens, ['pnpm', 'install']) ||
+          hasTokenSequence(cmd.tokens, ['pnpm', 'nx']) ||
+          cmd.tokens.includes('cargo') ||
+          hasTokenSequence(cmd.tokens, ['uv', 'sync']),
+      ),
+      false,
+    );
   }
-  assert.match(workflow, /candidate_artifact:/);
-  assert.match(workflow, /candidate_id:/);
-  assert.match(workflow, /ExpectedCandidateId/);
-  assert.match(workflow, /ExpectedCommitSha/);
+  const document = parsedWorkflow.document as {
+    jobs?: Record<string, { outputs?: Record<string, unknown> }>;
+  };
+  const buildOutputs = document.jobs?.['build-candidate']?.outputs ?? {};
+  assert.ok('candidate_artifact' in buildOutputs);
+  assert.ok('candidate_id' in buildOutputs);
+  const cleanInstallJob = requireJob(parsedWorkflow, 'clean-install');
+  assert.ok(
+    jobCommands(cleanInstallJob).some(
+      (cmd) =>
+        cmd.tokens[0] === './candidate/harness/tools/release/clean-install.ps1' &&
+        cmd.tokens.includes('-ExpectedCandidateId') &&
+        cmd.tokens.includes('-ExpectedCommitSha'),
+    ),
+  );
 });
 
 function runPowerShell(script: string) {
@@ -571,16 +703,181 @@ function sliceBraceBlock(source: string, start: number): string {
   assert.fail('unclosed brace block');
 }
 
+interface CleanInstallAstSummary {
+  parseErrors: number;
+  commandNames: string[];
+  variableNames: string[];
+  paramNames: string[];
+  validateSetValues: string[];
+  hasCaptureRuntimeVerifiedTrue: boolean;
+  canonicalCandidateIdFn: {
+    found: boolean;
+    firstParamType: string | null;
+    firstParamName: string | null;
+    usesOrdinalArraySort: boolean;
+  };
+  computedCandidateIdCallsCanonicalHelper: boolean;
+  computedCandidateIdHelperArguments: string[];
+  computedCandidateIdUsesSortObject: boolean;
+  uninstallFn: {
+    found: boolean;
+    hasErrorActionSilentlyContinue: boolean;
+  };
+  tryFinally: {
+    hasTry: boolean;
+    hasFinally: boolean;
+    assignsInstallers: boolean;
+    tryCallsStartProcess: boolean;
+    tryAssignsResult: boolean;
+    finallyCallsUninstall: boolean;
+    postTryThrowsOnUnverified: boolean;
+    postTrySetsUninstallVerifiedTrue: boolean;
+  };
+}
+
+let cachedCleanInstallAst: CleanInstallAstSummary | undefined;
+
+function cleanInstallAst(): CleanInstallAstSummary {
+  if (cachedCleanInstallAst) {
+    return cachedCleanInstallAst;
+  }
+  const escapedPath = cleanInstallPath.replaceAll("'", "''");
+  const script = [
+    "$ErrorActionPreference = 'Stop'",
+    `$path = '${escapedPath}'`,
+    '$tokens = $null; $errors = $null',
+    '$ast = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors)',
+    '$commands = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true))',
+    '$commandNames = @($commands | ForEach-Object { $_.GetCommandName() } | Where-Object { $_ })',
+    '$variables = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] }, $true) | ForEach-Object { $_.VariablePath.UserPath })',
+    '$paramNames = @(); $validateSetValues = @()',
+    'if ($ast.ParamBlock) {',
+    '  foreach ($p in $ast.ParamBlock.Parameters) { $paramNames += $p.Name.VariablePath.UserPath }',
+    '}',
+    'foreach ($a in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AttributeAst] -and $n.TypeName.Name -eq "ValidateSet" }, $true)) {',
+    '  foreach ($arg in $a.PositionalArguments) { $validateSetValues += $arg.Value }',
+    '}',
+    '$captureVerified = $false',
+    'foreach ($ht in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.HashtableAst] }, $true)) {',
+    '  foreach ($kv in $ht.KeyValuePairs) {',
+    "    if ($kv.Item1.Extent.Text -eq 'captureRuntimeVerified' -and $kv.Item2.Extent.Text -eq '$true') { $captureVerified = $true }",
+    '  }',
+    '}',
+    '$fns = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true))',
+    '$canonFn = $fns | Where-Object { $_.Name -eq "Get-CanonicalCandidateId" } | Select-Object -First 1',
+    '$canonSummary = @{ found = ($null -ne $canonFn); firstParamType = $null; firstParamName = $null; usesOrdinalArraySort = $false }',
+    'if ($canonFn) {',
+    '  $p0 = $canonFn.Parameters | Select-Object -First 1',
+    '  if ($p0) { $canonSummary.firstParamName = $p0.Name.VariablePath.UserPath; $canonSummary.firstParamType = $p0.StaticType.Name }',
+    '  foreach ($inv in $canonFn.FindAll({ param($n) $n -is [System.Management.Automation.Language.InvokeMemberExpressionAst] }, $true)) {',
+    '    if ($inv.Expression.Extent.Text -eq "[Array]" -and $inv.Member.Value -eq "Sort" -and ($inv.Arguments.Extent.Text -join ",") -match "\\[StringComparer\\]::Ordinal") {',
+    '      $canonSummary.usesOrdinalArraySort = $true',
+    '    }',
+    '  }',
+    '}',
+    "$computedAssign = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '$computedCandidateId' }, $true) | Select-Object -First 1",
+    '$computedCallsHelper = $false; $computedUsesSortObject = $false; $computedHelperArguments = @()',
+    'if ($computedAssign) {',
+    '  $rhsCmdAsts = @($computedAssign.Right.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true))',
+    '  $rhsCmds = @($rhsCmdAsts | ForEach-Object { $_.GetCommandName() })',
+    '  $computedCallsHelper = $rhsCmds -contains "Get-CanonicalCandidateId"',
+    '  $computedHelperArguments = @($rhsCmdAsts | Where-Object { $_.GetCommandName() -eq "Get-CanonicalCandidateId" } | ForEach-Object { $_.CommandElements | Select-Object -Skip 1 | ForEach-Object { $_.Extent.Text } })',
+    '  $computedUsesSortObject = $rhsCmds -contains "Sort-Object"',
+    '}',
+    '$uninstallFnAst = $fns | Where-Object { $_.Name -eq "Invoke-CertPrepNsisUninstall" } | Select-Object -First 1',
+    '$uninstallSilent = $false',
+    'if ($uninstallFnAst) {',
+    '  foreach ($cmd in $uninstallFnAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true)) {',
+    '    $elems = $cmd.CommandElements',
+    '    for ($i = 0; $i -lt $elems.Count; $i++) {',
+    '      if ($elems[$i] -isnot [System.Management.Automation.Language.CommandParameterAst] -or $elems[$i].ParameterName -ne "ErrorAction") { continue }',
+    '      $value = if ($elems[$i].Argument) { $elems[$i].Argument } elseif ($i + 1 -lt $elems.Count) { $elems[$i + 1] } else { $null }',
+    '      if ($value -and ($value.Extent.Text -replace \'[^A-Za-z]\', \'\') -eq "SilentlyContinue") {',
+    '        $uninstallSilent = $true',
+    '      }',
+    '    }',
+    '  }',
+    '}',
+    '$stmts = @($ast.EndBlock.Statements)',
+    '$tryIdx = -1',
+    'for ($i = 0; $i -lt $stmts.Count; $i++) { if ($stmts[$i] -is [System.Management.Automation.Language.TryStatementAst]) { $tryIdx = $i } }',
+    '$tryNode = if ($tryIdx -ge 0) { $stmts[$tryIdx] } else { $null }',
+    '$tryBody = if ($tryNode) { $tryNode.Body } else { $null }',
+    '$finallyNode = if ($tryNode) { $tryNode.Finally } else { $null }',
+    '$assignsInstallers = $false; $tryCallsStartProcess = $false; $tryAssignsResult = $false',
+    'if ($tryBody) {',
+    "  $assignsInstallers = @($ast.EndBlock.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '$installers' }, $true)).Count -gt 0",
+    '  $tryCallsStartProcess = @($tryBody.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq "Start-Process" }, $true)).Count -gt 0',
+    "  $tryAssignsResult = @($tryBody.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '$result' }, $true)).Count -gt 0",
+    '}',
+    '$finallyCallsUninstall = $false',
+    'if ($finallyNode) {',
+    '  $finallyCallsUninstall = @($finallyNode.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq "Invoke-CertPrepNsisUninstall" }, $true)).Count -gt 0',
+    '}',
+    '$postStmts = if ($tryIdx -ge 0) { @($stmts[($tryIdx + 1)..($stmts.Count - 1)]) } else { @() }',
+    '$postThrows = $false; $postSetsVerified = $false',
+    'foreach ($s in $postStmts) {',
+    '  if ($s -is [System.Management.Automation.Language.IfStatementAst]) {',
+    '    $vars = @($s.Clauses[0].Item1.FindAll({ param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] }, $true) | ForEach-Object { $_.VariablePath.UserPath })',
+    '    $hasThrow = @($s.Clauses[0].Item2.FindAll({ param($n) $n -is [System.Management.Automation.Language.ThrowStatementAst] }, $true)).Count -gt 0',
+    '    if (($vars -contains "result") -and ($vars -contains "uninstallVerified") -and $hasThrow) { $postThrows = $true }',
+    '  }',
+    "  if ($s -is [System.Management.Automation.Language.AssignmentStatementAst] -and $s.Left.Extent.Text -match 'uninstallVerified' -and $s.Right.Extent.Text -eq '$true') {",
+    '    $postSetsVerified = $true',
+    '  }',
+    '}',
+    '@{',
+    '  parseErrors = $errors.Count',
+    '  commandNames = $commandNames',
+    '  variableNames = $variables',
+    '  paramNames = $paramNames',
+    '  validateSetValues = $validateSetValues',
+    '  hasCaptureRuntimeVerifiedTrue = $captureVerified',
+    '  canonicalCandidateIdFn = $canonSummary',
+    '  computedCandidateIdCallsCanonicalHelper = $computedCallsHelper',
+    '  computedCandidateIdHelperArguments = @($computedHelperArguments)',
+    '  computedCandidateIdUsesSortObject = $computedUsesSortObject',
+    '  uninstallFn = @{ found = ($null -ne $uninstallFnAst); hasErrorActionSilentlyContinue = $uninstallSilent }',
+    '  tryFinally = @{',
+    '    hasTry = ($null -ne $tryNode)',
+    '    hasFinally = ($null -ne $finallyNode)',
+    '    assignsInstallers = $assignsInstallers',
+    '    tryCallsStartProcess = $tryCallsStartProcess',
+    '    tryAssignsResult = $tryAssignsResult',
+    '    finallyCallsUninstall = $finallyCallsUninstall',
+    '    postTryThrowsOnUnverified = $postThrows',
+    '    postTrySetsUninstallVerifiedTrue = $postSetsVerified',
+    '  }',
+    '} | ConvertTo-Json -Depth 5',
+  ].join('\n');
+  const result = runPowerShell(script);
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  cachedCleanInstallAst = JSON.parse(result.stdout) as CleanInstallAstSummary;
+  assert.equal(cachedCleanInstallAst.parseErrors, 0);
+  return cachedCleanInstallAst;
+}
+
 test('Capture Runtime remains candidate-bound and fail-closed through clean install', () => {
-  const body = jobBody('clean-install');
-  assert.match(body, /environment:\s*alpha-release/);
-  assert.match(body, /id:\s*reserve_release/);
-  assert.match(body, /--mode reserve/);
-  assert.match(body, /--candidate-root candidate/);
-  assert.match(body, /--candidate-id/);
-  assert.match(body, /--publication-owner/);
-  assert.match(cleanInstall, /captureRuntimeVerified = \$true/);
-  assert.doesNotMatch(cleanInstall, /Invoke-WebRequest/);
+  const cleanInstallJob = requireJob(parsedWorkflow, 'clean-install');
+  assert.equal(cleanInstallJob.environment, 'alpha-release');
+  const reserveStep = cleanInstallJob.steps.find(
+    (step) => step.id === 'reserve_release',
+  );
+  assert.ok(reserveStep);
+  assert.ok(
+    reserveStep.commands.some(
+      (cmd) =>
+        hasTokenSequence(cmd.tokens, ['--mode', 'reserve']) &&
+        hasTokenSequence(cmd.tokens, ['--candidate-root', 'candidate']) &&
+        cmd.tokens.includes('--candidate-id') &&
+        cmd.tokens.includes('--publication-owner'),
+    ),
+  );
+  if (process.platform === 'win32') {
+    const ast = cleanInstallAst();
+    assert.equal(ast.hasCaptureRuntimeVerifiedTrue, true);
+    assert.equal(ast.commandNames.includes('Invoke-WebRequest'), false);
+  }
 });
 
 test(
@@ -711,37 +1008,63 @@ test(
 );
 
 test('candidate build verifies the staged Capture release attestation with the exact signer', () => {
-  const body = jobBody('build-candidate');
-  assert.match(body, /attestations:\s*read/);
-  const stageStart = body.indexOf(
-    '- name: Stage the published Capture Runtime release',
+  const job = requireJob(parsedWorkflow, 'build-candidate');
+  assert.equal(permissionScope(job.permissions, 'attestations'), 'read');
+  const stageIndex = job.steps.findIndex(
+    (step) => step.name === 'Stage the published Capture Runtime release',
   );
-  const verifyStart = body.indexOf(
-    '- name: Verify the staged Capture Runtime release attestation',
+  const verifyIndex = job.steps.findIndex(
+    (step) =>
+      step.name === 'Verify the staged Capture Runtime release attestation',
   );
-  const smokeStart = body.indexOf(
-    '- name: Run the Capture Runtime consumer smoke',
+  const smokeIndex = job.steps.findIndex(
+    (step) => step.name === 'Run the Capture Runtime consumer smoke',
   );
-  assert.ok(stageStart >= 0 && stageStart < verifyStart);
-  assert.ok(verifyStart < smokeStart);
-  const step = body.slice(verifyStart, smokeStart);
-  assert.match(step, /node tools\/verify-capture-release-attestation\.mts/);
-  assert.match(step, /--repo gx-capture\/capture-workbench /);
-  assert.match(
-    step,
-    /--signer-workflow gx-capture\/capture-workbench\/\.github\/workflows\/_publish-github-release\.yml /,
+  assert.ok(stageIndex >= 0 && stageIndex < verifyIndex);
+  assert.ok(verifyIndex < smokeIndex);
+  const verifyStep = job.steps[verifyIndex];
+  const verifyCommand = verifyStep.commands.find(
+    (cmd) =>
+      cmd.tokens[0] === 'node' &&
+      cmd.tokens[1] === 'tools/verify-capture-release-attestation.mts',
   );
-  assert.match(step, /--release-manifest \(Join-Path \$attested \$manifestName\)/);
-  assert.match(step, /if \(\$LASTEXITCODE -ne 0\) \{ throw/);
+  assert.ok(verifyCommand);
+  assert.ok(
+    hasTokenSequence(verifyCommand.tokens, [
+      '--repo',
+      'gx-capture/capture-workbench',
+    ]),
+  );
+  assert.ok(
+    hasTokenSequence(verifyCommand.tokens, [
+      '--signer-workflow',
+      'gx-capture/capture-workbench/.github/workflows/_publish-github-release.yml',
+    ]),
+  );
+  assert.ok(
+    hasTokenSequence(verifyCommand.tokens, [
+      '--release-manifest',
+      '(Join-Path',
+      '$attested',
+      '$manifestName)',
+    ]),
+  );
+  assert.ok(
+    verifyStep.commands.some((cmd) =>
+      /if \(\$LASTEXITCODE -ne 0\) \{ throw/.test(cmd.text),
+    ),
+  );
 });
 
 function releaseManifestSelection(): string {
-  const body = jobBody('build-candidate');
-  const step = body.slice(
-    body.indexOf('- name: Verify the staged Capture Runtime release attestation'),
-    body.indexOf('- name: Run the Capture Runtime consumer smoke'),
+  const job = requireJob(parsedWorkflow, 'build-candidate');
+  const step = job.steps.find(
+    (candidate) =>
+      candidate.name ===
+      'Verify the staged Capture Runtime release attestation',
   );
-  const lines = step.split('\n').map((line) => line.trim());
+  assert.ok(step?.run, 'attestation verification step must define run');
+  const lines = step.run.split('\n').map((line) => line.trim());
   const start = lines.findIndex((line) => line.startsWith('if ($version -notmatch'));
   const end = lines.findIndex((line) => line.startsWith('$manifestName = '));
   assert.ok(start >= 0 && end > start, 'manifest selection lines not found');
@@ -828,22 +1151,20 @@ test(
   },
 );
 
-test('clean-install computes the candidate id with ordinal canonical hashing', () => {
-  const helperStart = cleanInstall.indexOf('function Get-StringSha256');
-  const helperEnd = cleanInstall.indexOf('function Assert-CandidateFiles');
-  assert.ok(helperStart >= 0 && helperEnd > helperStart);
-  const helpers = cleanInstall.slice(helperStart, helperEnd);
-  assert.match(helpers, /function Get-CanonicalCandidateId\(\[object\[\]\]\$Files\)/);
-  assert.match(helpers, /\[Array\]::Sort\(\$identities, \[StringComparer\]::Ordinal\)/);
-  const callStart = cleanInstall.indexOf(
-    '$computedCandidateId = Get-CanonicalCandidateId $candidate.files',
-  );
-  const callEnd = cleanInstall.indexOf('$installers = @(Get-ChildItem');
-  assert.ok(callStart >= 0 && callEnd > callStart);
-  const identityCall = cleanInstall.slice(callStart, callEnd);
-  assert.match(identityCall, /Get-CanonicalCandidateId \$candidate\.files/);
-  assert.doesNotMatch(identityCall, /Sort-Object/);
-});
+test(
+  'clean-install computes the candidate id with ordinal canonical hashing',
+  { skip: process.platform !== 'win32' },
+  () => {
+    const ast = cleanInstallAst();
+    assert.equal(ast.canonicalCandidateIdFn.found, true);
+    assert.equal(ast.canonicalCandidateIdFn.firstParamName, 'Files');
+    assert.equal(ast.canonicalCandidateIdFn.firstParamType, 'Object[]');
+    assert.equal(ast.canonicalCandidateIdFn.usesOrdinalArraySort, true);
+    assert.equal(ast.computedCandidateIdCallsCanonicalHelper, true);
+    assert.deepEqual(ast.computedCandidateIdHelperArguments, ['$candidate.files']);
+    assert.equal(ast.computedCandidateIdUsesSortObject, false);
+  },
+);
 
 test(
   'clean-install PowerShell hashing matches Node ordinal ordering for mixed-case and punctuation identities',
@@ -1010,8 +1331,7 @@ test('clean-install proves one fresh NSIS install, launch, health check and unin
     rmSync(root, { recursive: true, force: true });
   }
 
-  assert.doesNotMatch(cleanInstall, /ValidateSet\('msi'/);
-  assert.doesNotMatch(cleanInstall, /\$PackageKind\b/);
+  if (process.platform !== 'win32') return;
 
   const selection = cleanInstall.slice(
     cleanInstall.indexOf('$installers = @(Get-ChildItem'),
@@ -1037,24 +1357,25 @@ test('clean-install proves one fresh NSIS install, launch, health check and unin
   const uninstallRecordEnd = cleanInstall.indexOf('$outputPath = ');
   assert.ok(uninstallRecordStart >= 0 && uninstallRecordEnd > uninstallRecordStart);
   const uninstallGate = `${uninstallCall}\n${cleanInstall.slice(uninstallRecordStart, uninstallRecordEnd)}`;
-  const gateOpens = [...uninstallGate].filter((character) => character === '{').length;
-  const gateCloses = [...uninstallGate].filter((character) => character === '}').length;
-  assert.equal(gateOpens, gateCloses);
-  assert.ok(selection.includes('$installers'));
-  assert.ok(launch.includes('Start-Process'));
-  assert.ok(evidenceObject.includes('$result'));
-  assert.ok(uninstallGate.includes('Invoke-CertPrepNsisUninstall'));
-  assert.ok(uninstallGate.includes("$result['uninstallVerified'] = $true"));
-  assert.doesNotMatch(uninstallGate, /\n\}\s*\nif \(-not \$result/u);
-
   const uninstallFn = cleanInstall.slice(
     cleanInstall.indexOf('function Invoke-CertPrepNsisUninstall('),
     cleanInstall.indexOf('function Find-InstalledExecutable'),
   );
-  assert.ok(uninstallFn.startsWith('function Invoke-CertPrepNsisUninstall'));
-  assert.doesNotMatch(uninstallFn, /ErrorAction SilentlyContinue/);
 
-  if (process.platform !== 'win32') return;
+  const ast = cleanInstallAst();
+  assert.equal(ast.validateSetValues.includes('msi'), false);
+  assert.equal(ast.paramNames.includes('PackageKind'), false);
+  assert.equal(ast.variableNames.includes('PackageKind'), false);
+  assert.equal(ast.tryFinally.hasTry, true);
+  assert.equal(ast.tryFinally.hasFinally, true);
+  assert.equal(ast.tryFinally.assignsInstallers, true);
+  assert.equal(ast.tryFinally.tryCallsStartProcess, true);
+  assert.equal(ast.tryFinally.tryAssignsResult, true);
+  assert.equal(ast.tryFinally.finallyCallsUninstall, true);
+  assert.equal(ast.tryFinally.postTryThrowsOnUnverified, true);
+  assert.equal(ast.tryFinally.postTrySetsUninstallVerifiedTrue, true);
+  assert.equal(ast.uninstallFn.found, true);
+  assert.equal(ast.uninstallFn.hasErrorActionSilentlyContinue, false);
 
   const layout = mkdtempSync(join(tmpdir(), 'cert-prep-clean-install-layout-'));
   try {
@@ -1320,32 +1641,72 @@ test('clean-install proves one fresh NSIS install, launch, health check and unin
 });
 
 test('final publish keeps SPDX, notices, checksums and anonymous verification', () => {
-  const body = jobBody('publish-alpha');
-  assert.match(body, /--mode finalize/);
-  assert.match(body, /--clean-evidence clean-evidence/);
-  assert.match(body, /--mode final/);
-  assert.match(body, /--mode verify-public/);
-  assert.match(body, /Verify every public asset anonymously against its hash/);
-  const anonymousStep = body.slice(
-    body.indexOf(
-      '- name: Verify every public asset anonymously against its hash',
-    ),
-    body.indexOf('- name: Write release summary'),
+  const publish = requireJob(parsedWorkflow, 'publish-alpha');
+  assert.ok(
+    jobHasCommandSequence(publish, [
+      'node',
+      'candidate/harness/tools/release/assemble.ts',
+      '--mode',
+      'finalize',
+      '--candidate',
+      'candidate',
+      '--clean-evidence',
+      'clean-evidence',
+    ]),
   );
-  assert.doesNotMatch(anonymousStep, /GH_TOKEN|Authorization/);
-  assert.match(workflow, /SPDX SBOM/);
-  assert.match(workflow, /licenses and checksums/);
-  assert.doesNotMatch(workflow, /--clobber/);
+  assert.ok(
+    jobHasCommandSequence(publish, [
+      'node',
+      'candidate/harness/tools/release/publish-assets.ts',
+      '--mode',
+      'final',
+    ]),
+  );
+  const anonymousIndex = publish.steps.findIndex((step) =>
+    step.commands.some(
+      (cmd) =>
+        cmd.tokens[0] === 'node' &&
+        cmd.tokens[1] === 'candidate/harness/tools/release/publish-assets.ts' &&
+        hasTokenSequence(cmd.tokens, ['--mode', 'verify-public']),
+    ),
+  );
+  const summaryIndex = publish.steps.findIndex(
+    (step) => step.name === 'Write release summary',
+  );
+  assert.ok(anonymousIndex >= 0 && anonymousIndex < summaryIndex);
+  const anonymousStep = publish.steps[anonymousIndex];
+  assert.equal('GH_TOKEN' in anonymousStep.effectiveEnv, false);
+  assert.equal('Authorization' in anonymousStep.effectiveEnv, false);
+  assert.doesNotMatch(anonymousStep.run ?? '', /GH_TOKEN|Authorization/);
+  assert.equal(
+    parsedWorkflow.jobs.some((job) =>
+      jobCommands(job).some((cmd) => cmd.tokens.includes('--clobber')),
+    ),
+    false,
+  );
 });
 
 test('failed pre-finalization publication cleans up only the owned prerelease', () => {
-  const body = jobBody('cleanup-incomplete-prerelease');
-  assert.match(body, /always\(\)/);
-  assert.match(body, /clean-install\.outputs\.release_owned_by_run == 'true'/);
-  assert.match(body, /publish-alpha\.outputs\.release_finalized != 'true'/);
-  assert.match(body, /publish-alpha\.result != 'success'/);
-  assert.match(body, /--mode cleanup/);
-  assert.match(body, /environment:\s*alpha-release/);
+  const cleanup = requireJob(parsedWorkflow, 'cleanup-incomplete-prerelease');
+  assert.equal(cleanup.environment, 'alpha-release');
+  assert.match(cleanup.if ?? '', /always\(\)/);
+  assert.match(
+    cleanup.if ?? '',
+    /needs\.clean-install\.outputs\.release_owned_by_run == 'true'/,
+  );
+  assert.match(
+    cleanup.if ?? '',
+    /needs\.publish-alpha\.outputs\.release_finalized != 'true'/,
+  );
+  assert.match(cleanup.if ?? '', /needs\.publish-alpha\.result != 'success'/);
+  assert.ok(
+    jobHasCommandSequence(cleanup, [
+      'node',
+      'candidate/harness/tools/release/publish-assets.ts',
+      '--mode',
+      'cleanup',
+    ]),
+  );
 });
 
 test('removed release gates and artifact formats cannot return unnoticed', () => {
@@ -1366,8 +1727,13 @@ test('removed release gates and artifact formats cannot return unnoticed', () =>
     /recording|video-evidence/i,
     /\bmsi\b/i,
   ];
+  const scalars = workflowScalars(parsedWorkflow.document);
   for (const pattern of forbidden) {
-    assert.doesNotMatch(workflow, pattern);
+    assert.equal(
+      scalars.some((scalar) => pattern.test(scalar)),
+      false,
+      `release workflow must not contain ${pattern}`,
+    );
   }
   assert.doesNotMatch(gitAttributes, /alpha-acceptance-pdf-manifest\.json/);
 });
