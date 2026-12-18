@@ -13,7 +13,8 @@
     "**/*.{spec,test}.{ts,mts}",
     "sheriff.config.ts",
     "tools/run-local-ci.mts",
-    "tools/retired-names-gate.mts"
+    "tools/retired-names-gate.mts",
+    "tools/text-only-test-report.mts"
   ],
   "project": [
     "apps/cert-prep/src/**/*.ts!",

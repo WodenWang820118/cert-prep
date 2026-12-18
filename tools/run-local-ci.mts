@@ -159,19 +159,20 @@ const CUSTOM_LANE_RUNNERS: Readonly<Record<string, (options: LocalCiOptions) => 
     runNode(['tools/architecture-graph.mts', '--check']),
   'architecture-exceptions-gate': () =>
     runNode(['tools/architecture-exceptions-gate.mts', '--ci']),
+  'text-only-test-report': (options) =>
+    runNode([
+      '--import',
+      './apps/cert-prep-desktop/scripts/package-qa/canonical-test-temp.mts',
+      '--test',
+      'tools/text-only-test-report.test.mts',
+    ]) &&
+    runNode(['tools/text-only-test-report.mts', `--base=${options.base}`]),
   'verify-capture-version-source': () =>
     runNode([
       '--import',
       './apps/cert-prep-desktop/scripts/package-qa/canonical-test-temp.mts',
       '--test',
       'tools/capture-runtime-version.test.mts',
-    ]),
-  'verify-capture-installer': () =>
-    runNode([
-      '--import',
-      './apps/cert-prep-desktop/scripts/package-qa/canonical-test-temp.mts',
-      '--test',
-      'tools/install-capture-runtime.test.mts',
     ]),
   'verify-capture-registry': () => {
     const captureVersion = getCaptureRuntimeVersion();

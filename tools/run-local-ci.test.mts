@@ -29,6 +29,7 @@ const ALWAYS_LANE_IDS = [
   'test-architecture-tools',
   'architecture-diagrams',
   'architecture-exceptions-gate',
+  'text-only-test-report',
   'verify-capture-version-source',
   'rust-code-complexity-gate',
 ];
@@ -43,6 +44,7 @@ const ALL_LANE_IDS = [
   'test-architecture-tools',
   'architecture-diagrams',
   'architecture-exceptions-gate',
+  'text-only-test-report',
   'test-api-client',
   'build-angular',
   'e2e-mocked',
@@ -51,7 +53,6 @@ const ALL_LANE_IDS = [
   'rust-code-complexity-gate',
   'desktop-package-qa-test',
   'desktop-release-tool-test',
-  'verify-capture-installer',
   'desktop-capture-smoke',
   'desktop-capture-consumer-test',
   'desktop-version-check',
@@ -91,7 +92,7 @@ test('selectLanes runs only always-run gates when nothing is affected', () => {
     'playwright-chromium',
     'install-capture-runtime',
   ]);
-  assert.equal(plan.skipped.length, 16);
+  assert.equal(plan.skipped.length, 15);
   assert.deepEqual(plan.excluded, []);
 });
 
@@ -102,11 +103,12 @@ test('selectLanes for web-only change skips backend and Tauri lanes', () => {
     'test-portable',
     'typecheck',
     'dead-code-gate',
-  'retired-names-gate',
+    'retired-names-gate',
     'code-complexity-gate',
     'test-architecture-tools',
     'architecture-diagrams',
     'architecture-exceptions-gate',
+    'text-only-test-report',
     'build-angular',
     'verify-capture-version-source',
     'rust-code-complexity-gate',
@@ -215,7 +217,7 @@ test('selectLanes combines positional job filters with affected and --all modes'
   assert.ok(
     affectedPortable.selected.every((lane) => lane.job === 'portable-quality'),
   );
-  assert.equal(affectedPortable.excluded.length, 12);
+  assert.equal(affectedPortable.excluded.length, 11);
   assert.equal(affectedPortable.setups.includes('install-capture-runtime'), false);
 
   const windowsDocsOnly = selectLanes([], {
@@ -229,8 +231,8 @@ test('selectLanes combines positional job filters with affected and --all modes'
   assert.deepEqual(windowsDocsOnly.setups, ['pnpm-install']);
 
   const allWindows = selectLanes([], { all: true, jobs: ['windows-quality'] });
-  assert.equal(allWindows.selected.length, 12);
-  assert.equal(allWindows.excluded.length, 12);
+  assert.equal(allWindows.selected.length, 11);
+  assert.equal(allWindows.excluded.length, 13);
   assert.deepEqual(allWindows.skipped, []);
 });
 

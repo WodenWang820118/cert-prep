@@ -193,6 +193,7 @@
       "inputs": [
         "default",
         "{workspaceRoot}/tools/release/**",
+        "{workspaceRoot}/tools/workflow-structure.mts",
         "{workspaceRoot}/.github/workflows/release-alpha.yml",
         "{workspaceRoot}/.github/workflows/capture-bump.yml",
         "{workspaceRoot}/.gitattributes"

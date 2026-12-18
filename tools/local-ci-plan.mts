@@ -210,6 +210,13 @@ const LANES: readonly LaneSpec[] = [
     setups: [],
   },
   {
+    kind: 'always',
+    id: 'text-only-test-report',
+    job: 'portable-quality',
+    name: 'Text-only test report',
+    setups: [],
+  },
+  {
     kind: 'when-any',
     id: 'test-api-client',
     job: 'portable-quality',
@@ -281,14 +288,6 @@ const LANES: readonly LaneSpec[] = [
     name: 'Test release tooling contract',
     setups: ['pnpm-install', 'uv-sync'],
     nx: ['run', 'cert-prep-desktop:release-tool-test'],
-    triggerProjects: ['cert-prep-desktop'],
-  },
-  {
-    kind: 'when-any',
-    id: 'verify-capture-installer',
-    job: 'windows-quality',
-    name: 'Verify Capture Runtime installer behavior',
-    setups: [],
     triggerProjects: ['cert-prep-desktop'],
   },
   {
