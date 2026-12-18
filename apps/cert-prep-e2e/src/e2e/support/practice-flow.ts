@@ -350,8 +350,6 @@ export async function retryWrongAnswerAndClearReview(
   api: MockCertPrepApi,
 ): Promise<void> {
   const question = api.question;
-  await completePracticeQuestions(page, api, [question], wrongChoiceForQuestion);
-
   const wrongAnswer = api
     .wrongAnswers()
     .find((candidate) => candidate.question_id === question.id);

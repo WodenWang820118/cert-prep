@@ -32,6 +32,17 @@
       "dependsOn": ["e2e-mocked-api"],
       "options": { "command": "node -e \"process.stdout.write('cert-prep-e2e mocked API suite completed\\n')\"" }
     },
+    "screenshots-mocked-journey": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "metadata": {
+        "description": "Manual full-page screenshots of the route-mocked practice journey. Not part of e2e-mocked-api, pnpm ci:local, or ci.yml."
+      },
+      "options": {
+        "cwd": "apps/cert-prep-e2e",
+        "command": "playwright test --config playwright.mocked-journey-screenshots.config.ts"
+      }
+    },
     "smoke-real-engines-dev-server": {
       "executor": "nx:run-commands",
       "cache": false,

@@ -26,6 +26,8 @@ stable taxonomy for runner-owned suites:
   `../cert-prep-backend/tests/integration`.
 - `cert-prep-e2e:e2e-mocked-api`: mocked API browser E2E lives in
   `../cert-prep-e2e/src/e2e/mocked-api`.
+  `mocked-journey-screenshots.spec.ts` is the manual
+  `cert-prep-e2e:screenshots-mocked-journey` target, not this one.
 
 
 # Unit test taxonomy

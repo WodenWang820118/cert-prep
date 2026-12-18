@@ -4,6 +4,9 @@
   a route-mocked API (`mocked-journeys.spec.ts`). The Questions page at
   `/questions` uses the project question collection and named SSE events
   `question-jobs` and `question-generation`.
+  `mocked-journey-screenshots.spec.ts` only writes full-page screenshots
+  (`cert-prep-e2e:screenshots-mocked-journey`). It is not part of
+  `e2e-mocked-api`, `pnpm ci:local`, or `ci.yml`.
 - `../support/`: shared browser fixtures and route helpers; it is not a test
   suite by itself.
 - `../real-engines/`: manual dev-server journey with the published Capture

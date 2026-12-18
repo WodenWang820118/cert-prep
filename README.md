@@ -101,6 +101,12 @@ and tested with deterministic fake providers when Ollama is unavailable.
 
 ## Verification
 
+A commit runs the staged-file pre-commit hook (ESLint and Ruff, only where
+the CI lint targets already run them; see [`AGENTS.md`](AGENTS.md)). Before a pull request, run
+`pnpm ci:local` and paste its summary into the description. Pull requests do
+not run GitHub CI. `.github/workflows/ci.yml` runs weekly and on dispatch.
+`release-alpha.yml` reruns those checks on the release source.
+
 Nx is the task entry point for this workspace. Use the target defined by each
 project rather than invoking the underlying test runner directly.
 
@@ -126,8 +132,10 @@ corepack pnpm nx run cert-prep-ollama:test
 corepack pnpm nx run cert-prep-e2e:e2e
 ```
 
-The browser suite answers every API call from a route mock and writes its
-screenshots under `output/playwright/cert-prep/e2e-route-mocked-cycle`. Real
+The browser suite answers every API call from a route mock. Full-page
+screenshots of that journey are `cert-prep-e2e:screenshots-mocked-journey`
+(manual; not part of `e2e-mocked-api`, `pnpm ci:local`, or `ci.yml`) and are
+written under `output/playwright/cert-prep/e2e-route-mocked-cycle`. Real
 OCR on the packaged app is `cert-prep-desktop:acceptance-real`.
 The dev-server real-engine journey is `cert-prep-e2e:smoke-real-engines-dev-server` (manual; not part of `pnpm ci:local`).
 
