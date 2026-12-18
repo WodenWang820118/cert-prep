@@ -3,9 +3,6 @@
 // covers upload queues and ordering, practice, Random draw, Whole source, review,
 // and project switching. Real OCR on a packaged app is
 // apps/cert-prep-desktop/scripts/acceptance-real.spec.mts.
-import { mkdir } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import { workspaceRoot } from '@nx/devkit';
 import { expect, test, type Page } from '@playwright/test';
 import {
   apiBaseUrl,
@@ -94,6 +91,9 @@ test('completes Random draw for every playable mocked question and records wrong
   await seedMockApiConfig(page, apiBaseUrl, devToken);
 
   await createWorkspaceWithUploadedSource(page, api);
+  expect(
+    api.uploadedSources().map((source) => source.filename),
+  ).toContain(api.source.filename);
   await startRandomDraw(page, api);
 
   expect(api.practiceSessionPayload()).toMatchObject({
@@ -110,43 +110,6 @@ test('completes Random draw for every playable mocked question and records wrong
   await expectWrongAnswerRetry(page, api, api.playableQuestions);
 
   expect(api.seenPaths()).toEqual(expectedSeenPaths(api));
-});
-
-test('captures the route-mocked practice journey for UI regression only', async ({
-  page,
-}, testInfo) => {
-  const api = await installMockCertPrepApi(page);
-  await seedMockApiConfig(page, apiBaseUrl, devToken);
-  // Nx runs Playwright from the workspace root, so a cwd-relative '../..'
-  // escaped the checkout and wrote to the drive root.
-  const screenshotDirectory = resolve(
-    workspaceRoot,
-    'output/playwright/cert-prep/e2e-route-mocked-cycle',
-    testInfo.project.name,
-  );
-  await mkdir(screenshotDirectory, { recursive: true });
-
-  await createWorkspaceWithUploadedSource(page, api);
-  expect(
-    api.uploadedSources().map((source) => source.filename),
-  ).toContain(api.source.filename);
-  await page.screenshot({
-    path: resolve(screenshotDirectory, '01-uploaded-pdf-ready.png'),
-    fullPage: true,
-  });
-
-  await startRandomDraw(page, api, 1);
-  await page.screenshot({
-    path: resolve(screenshotDirectory, '02-mocked-practice-session.png'),
-    fullPage: true,
-  });
-
-  await completePracticeQuestions(page, api, [api.question], wrongChoiceForQuestion);
-  await expectWrongAnswerRetry(page, api, [api.question]);
-  await page.screenshot({
-    path: resolve(screenshotDirectory, '03-wrong-answer-retry.png'),
-    fullPage: true,
-  });
 });
 
 test('keeps Whole source sessions isolated to the selected PDF source', async ({
@@ -437,6 +400,17 @@ test('retries a wrong answer from Review and clears it after a correct answer', 
 
   await createWorkspaceWithUploadedSource(page, api);
   await startRandomDraw(page, api, 1);
+  expect(api.practiceSessionPayload()).toMatchObject({
+    mode: 'random_draw',
+    question_count: 1,
+  });
+  await completePracticeQuestions(
+    page,
+    api,
+    [api.question],
+    wrongChoiceForQuestion,
+  );
+  await expectWrongAnswerRetry(page, api, [api.question]);
   await retryWrongAnswerAndClearReview(page, api);
   expect(api.wrongAnswers()).toHaveLength(0);
 });

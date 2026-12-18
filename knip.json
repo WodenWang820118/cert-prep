@@ -39,7 +39,8 @@
   "ignoreDependencies": [
     "@angular/cli",
     "@angular/language-service",
-    "@nx/.*"
+    "@nx/.*",
+    "husky"
   ],
   "ignoreBinaries": [
     "netstat",

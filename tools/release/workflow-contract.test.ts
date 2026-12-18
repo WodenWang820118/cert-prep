@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
+import { parse } from 'yaml';
 
 const workflow = readFileSync(
   resolve(import.meta.dirname, '../../.github/workflows/release-alpha.yml'),
@@ -794,8 +795,11 @@ test('the Capture bump workflow is pinned, least-privilege and secret-free', () 
     captureBumpWorkflow,
     /\npermissions:\n {2}contents: write\n {2}issues: write\n {2}pull-requests: read\n {2}attestations: read\n {2}packages: read\n\n/,
   );
-  assert.match(captureBumpWorkflow, /schedule:/);
-  assert.match(captureBumpWorkflow, /workflow_dispatch:/);
+  const captureBump = parse(captureBumpWorkflow) as {
+    on: { schedule: unknown; workflow_dispatch?: unknown };
+  };
+  assert.deepEqual(captureBump.on.schedule, [{ cron: '41 2 * * 1,4' }]);
+  assert.notEqual(captureBump.on.workflow_dispatch, undefined);
   // GITHUB_TOKEN only: no PAT or repository secret.
   assert.doesNotMatch(captureBumpWorkflow, /secrets\./);
   assert.match(captureBumpWorkflow, /run: pnpm install --frozen-lockfile/);

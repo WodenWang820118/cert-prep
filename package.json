@@ -15,6 +15,7 @@
     "architecture-exceptions:check": "node tools/architecture-exceptions-gate.mts",
     "architecture-exceptions:update": "node tools/architecture-exceptions-gate.mts --update",
     "ci:local": "node tools/run-local-ci.mts",
+    "prepare": "corepack pnpm exec husky",
     "dev": "corepack pnpm nx run-many --target=serve --projects=cert-prep,cert-prep-backend --parallel=2",
     "dev:frontend": "corepack pnpm nx run cert-prep:serve",
     "dev:backend": "corepack pnpm nx run cert-prep-backend:serve",
@@ -87,9 +88,11 @@
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-playwright": "^1.8.3",
+    "husky": "^9.1.7",
     "jiti": "2.7.0",
     "jsdom": "~22.1.0",
     "knip": "^6.44.1",
+    "lint-staged": "^17.7.0",
     "ng-packagr": "22.2.5",
     "nx": "24.0.3",
     "playwright": "^1.64.1",
@@ -99,6 +102,7 @@
     "typescript": "6.0.3",
     "typescript-eslint": "^8.72.1",
     "vite": "8.3.5",
-    "vitest": "4.1.12"
+    "vitest": "4.1.12",
+    "yaml": "^2.9.1"
   }
 }

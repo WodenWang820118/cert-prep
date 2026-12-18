@@ -23,7 +23,8 @@ name: Capture bump
 
 on:
   schedule:
-    - cron: '41 2 * * *'
+    # Monday and Thursday at 02:41 UTC.
+    - cron: '41 2 * * 1,4'
   workflow_dispatch:
     inputs:
       mode:
