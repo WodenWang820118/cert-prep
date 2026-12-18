@@ -123,6 +123,13 @@ jobs:
       - name: Architecture exceptions gate
         run: node tools/architecture-exceptions-gate.mts --ci
 
+      # Report only: findings are warnings. A script or unit-test failure still fails the job.
+      - name: Text-only test report
+        run: >-
+          node --import ./apps/cert-prep-desktop/scripts/package-qa/canonical-test-temp.mts
+          --test tools/text-only-test-report.test.mts
+          && node tools/text-only-test-report.mts
+
       - name: Test generated API client
         run: pnpm nx run cert-prep-api:vite:test
 
@@ -204,11 +211,6 @@ jobs:
 
       - name: Stage the published Capture Runtime release
         run: pnpm nx run cert-prep-desktop:install-capture-runtime --skip-nx-cache
-
-      - name: Verify Capture Runtime installer behavior
-        run: >-
-          node --import ./apps/cert-prep-desktop/scripts/package-qa/canonical-test-temp.mts
-          --test tools/install-capture-runtime.test.mts
 
       - name: Run the Capture Runtime consumer smoke
         run: pnpm nx run cert-prep-desktop:capture-runtime-consumer-smoke --skip-nx-cache

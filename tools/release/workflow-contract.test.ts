@@ -1,11 +1,20 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
-import { parse } from 'yaml';
+
+import { validateCleanInstallEvidence } from './assemble.ts';
+import {
+  frozenInstalls,
+  parseWorkflow,
+  permissionScope,
+  requireJob,
+  workflowScalars,
+  type WorkflowFile,
+} from '../workflow-structure.mts';
 
 const workflow = readFileSync(
   resolve(import.meta.dirname, '../../.github/workflows/release-alpha.yml'),
@@ -43,10 +52,6 @@ const gitAttributes = readFileSync(
 );
 const cleanInstall = readFileSync(
   resolve(import.meta.dirname, 'clean-install.ps1'),
-  'utf8',
-);
-const assemble = readFileSync(
-  resolve(import.meta.dirname, 'assemble.ts'),
   'utf8',
 );
 const captureAdoptionVersion = JSON.parse(
@@ -120,8 +125,6 @@ function workflowJobNames(source) {
   ].map((match) => match[1]);
 }
 
-const jobNames = workflowJobNames(workflow);
-
 function workflowJobBody(source, name) {
   const names = workflowJobNames(source);
   const index = names.indexOf(name);
@@ -136,6 +139,53 @@ function workflowJobBody(source, name) {
 
 function jobBody(name) {
   return workflowJobBody(workflow, name);
+}
+
+function actionUses(parsed: WorkflowFile): string[] {
+  const uses: string[] = [];
+  for (const job of parsed.jobs) {
+    if (job.uses) uses.push(job.uses);
+    for (const step of job.steps) {
+      if (step.uses) uses.push(step.uses);
+    }
+  }
+  return uses;
+}
+
+function assertFrozenInstallAuth(parsed: WorkflowFile, label: string): void {
+  const installs = frozenInstalls(parsed);
+  assert.ok(installs.length > 0, `${label} must run a frozen install`);
+  for (const step of parsed.jobs.flatMap((job) => job.steps)) {
+    for (const command of step.commands) {
+      if (command.tokens[0] !== 'pnpm' || command.tokens[1] !== 'install') continue;
+      for (const flag of ['--trust-lockfile', '--offline', '--no-frozen-lockfile']) {
+        assert.equal(command.tokens.includes(flag), false, `${label} must not pass ${flag}`);
+      }
+    }
+  }
+  for (const install of installs) {
+    assert.equal(
+      permissionScope(install.job.permissions, 'packages'),
+      'read',
+      `${label} frozen install job must grant packages: read`,
+    );
+    assert.match(
+      install.step.effectiveEnv.NODE_AUTH_TOKEN ?? '',
+      /^\$\{\{\s*github\.token\s*\}\}$/u,
+      `${label} frozen installs must receive the GitHub token`,
+    );
+    const installAt = install.job.steps.indexOf(install.step);
+    const setupNode = install.job.steps.slice(0, installAt).find(
+      (step) =>
+        step.uses?.startsWith('actions/setup-node@') === true &&
+        step.with['registry-url'] === 'https://npm.pkg.github.com' &&
+        step.with.scope === '@gx-capture',
+    );
+    assert.ok(
+      setupNode,
+      `${label} frozen install must follow a setup-node step with the GitHub Packages registry and @gx-capture scope`,
+    );
+  }
 }
 
 function assertSeparateNxQualitySteps(
@@ -166,17 +216,79 @@ function assertSeparateNxQualitySteps(
 }
 
 test('release workflow keeps only the four phased jobs', () => {
-  assert.deepEqual(jobNames, [
+  const parsed = parseWorkflow(workflow);
+  assert.deepEqual(
+    parsed.jobs.map((job) => job.id),
+    [
+      'build-candidate',
+      'clean-install',
+      'publish-alpha',
+      'cleanup-incomplete-prerelease',
+    ],
+  );
+  assert.deepEqual(requireJob(parsed, 'clean-install').needs, ['build-candidate']);
+  assert.deepEqual(requireJob(parsed, 'publish-alpha').needs, [
     'build-candidate',
     'clean-install',
-    'publish-alpha',
-    'cleanup-incomplete-prerelease',
   ]);
-  assert.match(jobBody('clean-install'), /needs:\s*build-candidate/);
-  assert.match(
-    jobBody('publish-alpha'),
-    /needs:\s*\[build-candidate, clean-install\]/,
+});
+
+test('parsed workflow permissions, env and commands ignore comments', () => {
+  const parsed = parseWorkflow(`
+permissions: write-all
+env:
+  LEVEL: workflow
+  SHARED: workflow
+jobs:
+  inherited:
+    if: success()
+    env:
+      LEVEL: job
+    steps:
+      - run: echo inherited
+        env:
+          LEVEL: step
+  narrowed:
+    permissions: read-all
+    steps:
+      - run: echo narrowed
+  mapped:
+    permissions:
+      contents: read
+    steps: []
+  closed:
+    permissions: {}
+    steps: []
+#  ghost:
+#    steps:
+#      - run: pnpm install --frozen-lockfile
+`);
+  assert.deepEqual(
+    parsed.jobs.map((job) => job.id),
+    ['inherited', 'narrowed', 'mapped', 'closed'],
   );
+  const inherited = requireJob(parsed, 'inherited');
+  assert.equal(inherited.if, 'success()');
+  assert.equal(inherited.permissions.inherited, true);
+  assert.equal(inherited.permissions.mode, 'write-all');
+  assert.equal(permissionScope(inherited.permissions, 'packages'), 'write');
+  assert.equal(inherited.effectiveEnv.LEVEL, 'job');
+  assert.equal(inherited.effectiveEnv.SHARED, 'workflow');
+  assert.equal(inherited.steps[0]?.effectiveEnv.LEVEL, 'step');
+  assert.equal(inherited.steps[0]?.effectiveEnv.SHARED, 'workflow');
+  assert.equal(inherited.steps[0]?.env.LEVEL, 'step');
+  assert.deepEqual(inherited.steps[0]?.commands[0]?.tokens, ['echo', 'inherited']);
+  const narrowed = requireJob(parsed, 'narrowed');
+  assert.equal(narrowed.permissions.inherited, false);
+  assert.equal(narrowed.permissions.mode, 'read-all');
+  assert.equal(permissionScope(narrowed.permissions, 'contents'), 'read');
+  const mapped = requireJob(parsed, 'mapped');
+  assert.equal(mapped.permissions.inherited, false);
+  assert.equal(permissionScope(mapped.permissions, 'contents'), 'read');
+  assert.equal(permissionScope(mapped.permissions, 'packages'), 'none');
+  assert.equal(permissionScope(mapped.permissions, 'metadata'), 'read');
+  assert.equal(requireJob(parsed, 'closed').permissions.mode, 'none');
+  assert.deepEqual(frozenInstalls(parsed), []);
 });
 
 test('dispatch and alpha-tag triggers require only public release confirmations', () => {
@@ -189,21 +301,26 @@ test('dispatch and alpha-tag triggers require only public release confirmations'
 });
 
 test('all third-party actions are pinned and every Node setup uses Node 24', () => {
-  const actionUses = [...workflow.matchAll(/uses:\s*([^\s@]+)@([^\s]+)/g)];
-  assert.ok(actionUses.length >= 10);
-  for (const [, action, ref] of actionUses) {
-    assert.match(ref, /^[0-9a-f]{40}$/, `${action} must use an immutable SHA`);
+  const parsed = parseWorkflow(workflow);
+  const uses = actionUses(parsed);
+  assert.ok(uses.length >= 10);
+  for (const use of uses) {
+    const at = use.lastIndexOf('@');
+    assert.ok(at > 0, `${use} must use an immutable SHA`);
+    assert.match(use.slice(at + 1), /^[0-9a-f]{40}$/u, `${use} must use an immutable SHA`);
   }
-  const setupNodeCount = (workflow.match(/uses: actions\/setup-node@/g) ?? [])
-    .length;
-  assert.equal(
-    (workflow.match(/node-version:\s*24/g) ?? []).length,
-    setupNodeCount,
+  const setupNodes = parsed.jobs.flatMap((job) =>
+    job.steps.filter((step) => step.uses?.startsWith('actions/setup-node@')),
   );
-  assert.match(
-    workflow,
-    /astral-sh\/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990/,
+  assert.ok(setupNodes.length > 0);
+  for (const step of setupNodes) {
+    assert.equal(step.with['node-version'], '24', `${step.uses} must set Node 24 on its own with`);
+  }
+  const nodeVersionSteps = parsed.jobs.flatMap((job) =>
+    job.steps.filter((step) => step.with['node-version'] === '24'),
   );
+  assert.equal(nodeVersionSteps.length, setupNodes.length);
+  assert.ok(uses.includes('astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990'));
 });
 
 test('package-manager entrypoints use the exact root pnpm declaration', () => {
@@ -257,36 +374,78 @@ test('package-manager entrypoints use the exact root pnpm declaration', () => {
   }
 });
 
+test('each frozen install carries its own packages read, token, and prior setup-node', () => {
+  const setup = [
+    '      - uses: actions/setup-node@0123456789abcdef0123456789abcdef01234567',
+    '        with:',
+    '          registry-url: https://npm.pkg.github.com',
+    "          scope: '@gx-capture'",
+  ].join('\n');
+  const tokenLine = '          NODE_AUTH_TOKEN: ${{ github.token }}';
+  const inheritedToken = parseWorkflow(
+    [
+      'jobs:',
+      '  build:',
+      '    permissions:',
+      '      packages: read',
+      '    env:',
+      '      NODE_AUTH_TOKEN: ${{ github.token }}',
+      '    steps:',
+      setup,
+      '      - run: pnpm install --frozen-lockfile',
+    ].join('\n'),
+  );
+  assertFrozenInstallAuth(inheritedToken, 'inherited token');
+
+  const droppedPackages = parseWorkflow(
+    [
+      'permissions:',
+      '  packages: read',
+      'jobs:',
+      '  unrelated:',
+      '    permissions:',
+      '      packages: read',
+      '    steps: []',
+      '  build:',
+      '    permissions:',
+      '      contents: read',
+      '    steps:',
+      setup,
+      '      - run: echo ok; pnpm install --frozen-lockfile',
+      '        env:',
+      tokenLine,
+    ].join('\n'),
+  );
+  assert.throws(
+    () => assertFrozenInstallAuth(droppedPackages, 'dropped packages'),
+    /packages: read/u,
+  );
+
+  const setupAfter = parseWorkflow(
+    [
+      'jobs:',
+      '  build:',
+      '    permissions:',
+      '      packages: read',
+      '    steps:',
+      '      - run: pnpm install --frozen-lockfile',
+      '        env:',
+      tokenLine,
+      setup,
+    ].join('\n'),
+  );
+  assert.throws(
+    () => assertFrozenInstallAuth(setupAfter, 'setup after install'),
+    /setup-node/u,
+  );
+});
+
 test('ordinary frozen installs retain registry auth and policy validation', () => {
   for (const [label, source] of [
     ['continuous integration', ciWorkflow],
     ['alpha release', workflow],
   ] as const) {
-    const installCount =
-      source.match(/run:\s*pnpm install --frozen-lockfile/g)?.length ?? 0;
-    assert.ok(installCount > 0, `${label} must run a frozen install`);
-    assert.equal(
-      source.match(/NODE_AUTH_TOKEN:\s*\$\{\{\s*github\.token\s*\}\}/g)
-        ?.length ?? 0,
-      installCount,
-      `${label} frozen installs must receive the GitHub token`,
-    );
-    assert.equal(
-      source.match(/registry-url:\s*https:\/\/npm\.pkg\.github\.com/g)
-        ?.length ?? 0,
-      installCount,
-      `${label} must configure the GitHub Packages registry`,
-    );
-    assert.equal(
-      source.match(/scope:\s*'@gx-capture'/g)?.length ?? 0,
-      installCount,
-      `${label} must scope Capture packages to GitHub Packages`,
-    );
-    assert.match(source, /packages:\s*read/);
-    assert.doesNotMatch(
-      source,
-      /pnpm install[^\n]*(?:--trust-lockfile|--offline|--no-frozen-lockfile)/,
-    );
+    assertFrozenInstallAuth(parseWorkflow(source), label);
   }
 
   assert.match(
@@ -395,6 +554,21 @@ function runPowerShell(script: string) {
     }
   }
   assert.fail('A Windows PowerShell executable must be available.');
+}
+
+/** Brace block starting at `start`. Braces inside this clean-install slice are blocks. */
+function sliceBraceBlock(source: string, start: number): string {
+  assert.ok(start >= 0);
+  let depth = 0;
+  for (let index = start; index < source.length; index += 1) {
+    const character = source[index];
+    if (character === '{') depth += 1;
+    else if (character === '}') {
+      depth -= 1;
+      if (depth === 0) return source.slice(start, index + 1);
+    }
+  }
+  assert.fail('unclosed brace block');
 }
 
 test('Capture Runtime remains candidate-bound and fail-closed through clean install', () => {
@@ -654,12 +828,21 @@ test(
   },
 );
 
-test('clean-install canonicalizes candidate identities through Get-CanonicalCandidateId', () => {
-  assert.match(
-    cleanInstall,
-    /\$computedCandidateId\s*=\s*Get-CanonicalCandidateId \$candidate\.files/,
+test('clean-install computes the candidate id with ordinal canonical hashing', () => {
+  const helperStart = cleanInstall.indexOf('function Get-StringSha256');
+  const helperEnd = cleanInstall.indexOf('function Assert-CandidateFiles');
+  assert.ok(helperStart >= 0 && helperEnd > helperStart);
+  const helpers = cleanInstall.slice(helperStart, helperEnd);
+  assert.match(helpers, /function Get-CanonicalCandidateId\(\[object\[\]\]\$Files\)/);
+  assert.match(helpers, /\[Array\]::Sort\(\$identities, \[StringComparer\]::Ordinal\)/);
+  const callStart = cleanInstall.indexOf(
+    '$computedCandidateId = Get-CanonicalCandidateId $candidate.files',
   );
-  assert.doesNotMatch(cleanInstall, /\$candidate\.files\s*\|\s*Sort-Object/);
+  const callEnd = cleanInstall.indexOf('$installers = @(Get-ChildItem');
+  assert.ok(callStart >= 0 && callEnd > callStart);
+  const identityCall = cleanInstall.slice(callStart, callEnd);
+  assert.match(identityCall, /Get-CanonicalCandidateId \$candidate\.files/);
+  assert.doesNotMatch(identityCall, /Sort-Object/);
 });
 
 test(
@@ -678,52 +861,462 @@ test(
     const helperEnd = cleanInstall.indexOf('function Assert-CandidateFiles');
     assert.ok(helperStart >= 0 && helperEnd > helperStart);
     const helpers = cleanInstall.slice(helperStart, helperEnd);
+    const callStart = cleanInstall.indexOf(
+      '$computedCandidateId = Get-CanonicalCandidateId $candidate.files',
+    );
+    const callEnd = cleanInstall.indexOf('$installers = @(Get-ChildItem');
+    assert.ok(callStart >= 0 && callEnd > callStart);
+    const identityCall = cleanInstall.slice(callStart, callEnd);
     const identityLiterals = identities.map((identity) => `'${identity}'`);
-    const script = [
-      helpers,
-      `$identities = [string[]]@(${identityLiterals.join(', ')})`,
-      '[pscustomobject]@{',
-      '  canonical = Get-CanonicalCandidateId $identities',
-      '  legacy = Get-StringSha256 (($identities | Sort-Object) -join [char]10)',
-      '} | ConvertTo-Json -Compress',
-    ].join('\n');
-    const invocation = runPowerShell(script);
+    const files = `[string[]]@(${identityLiterals.join(', ')})`;
+    const invocation = runPowerShell(
+      [
+        helpers,
+        `$identities = ${files}`,
+        '[pscustomobject]@{',
+        '  canonical = Get-CanonicalCandidateId $identities',
+        '  legacy = Get-StringSha256 (($identities | Sort-Object) -join [char]10)',
+        '} | ConvertTo-Json -Compress',
+      ].join('\n'),
+    );
     assert.equal(invocation.status, 0, invocation.stderr);
     const result = JSON.parse(invocation.stdout.trim());
     assert.equal(result.canonical, expected);
     assert.notEqual(result.legacy, expected);
+
+    const accepted = runPowerShell(
+      [
+        "$ErrorActionPreference = 'Stop'",
+        'Set-StrictMode -Version Latest',
+        helpers,
+        `$candidate = [pscustomobject]@{ files = ${files}; candidateId = '${expected}' }`,
+        identityCall,
+        "if (-not $computedCandidateId) { throw 'canonical id was not computed' }",
+        'Write-Output $computedCandidateId',
+      ].join('\n'),
+    );
+    assert.equal(accepted.status, 0, accepted.stderr);
+    assert.equal(accepted.stdout.trim(), expected);
+
+    const rejected = runPowerShell(
+      [
+        "$ErrorActionPreference = 'Stop'",
+        'Set-StrictMode -Version Latest',
+        helpers,
+        `$candidate = [pscustomobject]@{ files = ${files}; candidateId = '${result.legacy}' }`,
+        identityCall,
+        'Write-Output $computedCandidateId',
+      ].join('\n'),
+    );
+    assert.notEqual(rejected.status, 0);
+    assert.match(
+      rejected.stderr + rejected.stdout,
+      /Candidate ID does not match the verified file identity set/,
+    );
   },
 );
 
-test('clean-install proves one fresh NSIS install, launch, health check and uninstall', () => {
-  assert.doesNotMatch(cleanInstall, /ValidateSet\('msi'/i);
-  assert.doesNotMatch(cleanInstall, /\$PackageKind|msiexec/i);
-  assert.match(cleanInstall, /-Filter '\*setup\.exe'/);
-  assert.match(cleanInstall, /-ArgumentList '\/S'/);
-  assert.match(cleanInstall, /Wait-InstalledBackendHealth/);
-  assert.match(cleanInstall, /runtime_mode -eq 'packaged'/);
-  assert.match(cleanInstall, /freshAppDataVerified = \$true/);
-  assert.match(cleanInstall, /backendHealthVerified = \$true/);
-  assert.match(cleanInstall, /Invoke-CertPrepNsisUninstall/);
-  assert.match(cleanInstall, /uninstallVerified = \$true/);
-  assert.match(
-    cleanInstall,
-    /functionalSmoke = 'fresh-install-launch-backend-health'/,
+test('clean-install proves one fresh NSIS install, launch, health check and uninstall', async () => {
+  const job = requireJob(parseWorkflow(workflow), 'clean-install');
+  const installStep = job.steps.find((step) =>
+    step.commands.some((command) =>
+      command.tokens.some((token) => token.includes('clean-install.ps1')),
+    ),
   );
-  assert.match(jobBody('clean-install'), /clean-install-nsis\.json/);
-  const uninstallFunction = cleanInstall.slice(
-    cleanInstall.indexOf('function Invoke-CertPrepNsisUninstall'),
+  assert.ok(installStep);
+  const installCommand = installStep.commands.find((command) =>
+    command.tokens.some((token) => token.includes('clean-install.ps1')),
+  );
+  assert.ok(installCommand);
+  assert.ok(installCommand.tokens.includes('-CandidateRoot'));
+  assert.ok(installCommand.tokens.includes('-ExpectedCandidateId'));
+  assert.ok(installCommand.tokens.includes('-ExpectedCommitSha'));
+  assert.ok(installCommand.tokens.includes('-Output'));
+  assert.ok(installCommand.tokens.includes('./clean-evidence/clean-install-nsis.json'));
+  const upload = job.steps.slice(job.steps.indexOf(installStep) + 1).find(
+    (step) => step.with.path === 'clean-evidence/clean-install-nsis.json',
+  );
+  assert.ok(upload);
+  assert.equal(upload.with['if-no-files-found'], 'error');
+  for (const step of job.steps) {
+    for (const command of step.commands) {
+      assert.equal(command.tokens.includes('msiexec'), false);
+    }
+  }
+
+  const root = mkdtempSync(join(tmpdir(), 'cert-prep-clean-evidence-'));
+  try {
+    const candidateRoot = join(root, 'candidate');
+    const installers = join(candidateRoot, 'release', 'installers');
+    mkdirSync(installers, { recursive: true });
+    const installerName = 'Cert-Prep-setup.exe';
+    const installerBytes = Buffer.from('nsis-bytes');
+    writeFileSync(join(installers, installerName), installerBytes);
+    const evidence = {
+      schemaVersion: 1,
+      packageKind: 'nsis',
+      version: '0.1.0-alpha.1',
+      tag: 'cert-prep-v0.1.0-alpha.1',
+      commitSha: 'a'.repeat(40),
+      candidateId: 'b'.repeat(64),
+      installer: installerName,
+      installerSha256: createHash('sha256').update(installerBytes).digest('hex'),
+      backendBundled: true,
+      captureRuntimeVerified: true,
+      appLaunchVerified: true,
+      freshAppDataVerified: true,
+      backendInstallVerified: true,
+      backendHealthVerified: true,
+      uninstallVerified: true,
+      backendVersion: '0.1.0-alpha.1',
+      backendRuntimeMode: 'packaged',
+      backendPythonVersion: '3.14.0',
+      backendExecutable: 'cert-prep-backend.exe',
+      backendPort: 8123,
+      functionalSmoke: 'fresh-install-launch-backend-health',
+    };
+    const evidenceRoot = join(root, 'clean-evidence');
+    mkdirSync(evidenceRoot);
+    const evidencePath = join(evidenceRoot, 'clean-install-nsis.json');
+    writeFileSync(evidencePath, JSON.stringify(evidence));
+    const plan = {
+      version: evidence.version,
+      tag: evidence.tag,
+      commitSha: evidence.commitSha,
+      pythonRuntimeVersion: '3.14',
+    };
+    const candidate = { candidateId: evidence.candidateId };
+    const accepted = await validateCleanInstallEvidence(
+      evidenceRoot,
+      candidateRoot,
+      candidate,
+      plan,
+    );
+    assert.equal(accepted[0].packageKind, 'nsis');
+    assert.equal(accepted[0].freshAppDataVerified, true);
+    assert.equal(accepted[0].backendHealthVerified, true);
+    assert.equal(accepted[0].uninstallVerified, true);
+    writeFileSync(evidencePath, JSON.stringify({ ...evidence, uninstallVerified: false }));
+    await assert.rejects(
+      () => validateCleanInstallEvidence(evidenceRoot, candidateRoot, candidate, plan),
+      /Clean-install evidence contract failed: nsis/,
+    );
+    writeFileSync(evidencePath, JSON.stringify({ ...evidence, packageKind: 'msi' }));
+    await assert.rejects(
+      () => validateCleanInstallEvidence(evidenceRoot, candidateRoot, candidate, plan),
+      /Clean-install evidence contract failed: nsis/,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+
+  assert.doesNotMatch(cleanInstall, /ValidateSet\('msi'/);
+  assert.doesNotMatch(cleanInstall, /\$PackageKind\b/);
+
+  const selection = cleanInstall.slice(
+    cleanInstall.indexOf('$installers = @(Get-ChildItem'),
+    cleanInstall.indexOf('$beforeEntries = @(Get-CertPrepUninstallEntries)'),
+  );
+  const launch = cleanInstall.slice(
+    cleanInstall.indexOf('$process = Start-Process -FilePath $installer.FullName'),
+    cleanInstall.indexOf('$afterEntries = @(Get-CertPrepUninstallEntries)'),
+  );
+  const evidenceStart = cleanInstall.indexOf('$result = [ordered]@{');
+  assert.ok(evidenceStart >= 0);
+  // The evidence object ends at the script's top-level `} finally`, after it.
+  const evidenceEnd = cleanInstall.indexOf('\n} finally', evidenceStart);
+  assert.ok(evidenceEnd > evidenceStart);
+  const evidenceObject = cleanInstall.slice(evidenceStart, evidenceEnd);
+  const uninstallCall = sliceBraceBlock(
+    cleanInstall,
+    cleanInstall.lastIndexOf('if ($newEntries.Count -gt 0)'),
+  );
+  const uninstallRecordStart = cleanInstall.indexOf(
+    'if (-not $result -or -not $uninstallVerified)',
+  );
+  const uninstallRecordEnd = cleanInstall.indexOf('$outputPath = ');
+  assert.ok(uninstallRecordStart >= 0 && uninstallRecordEnd > uninstallRecordStart);
+  const uninstallGate = `${uninstallCall}\n${cleanInstall.slice(uninstallRecordStart, uninstallRecordEnd)}`;
+  const gateOpens = [...uninstallGate].filter((character) => character === '{').length;
+  const gateCloses = [...uninstallGate].filter((character) => character === '}').length;
+  assert.equal(gateOpens, gateCloses);
+  assert.ok(selection.includes('$installers'));
+  assert.ok(launch.includes('Start-Process'));
+  assert.ok(evidenceObject.includes('$result'));
+  assert.ok(uninstallGate.includes('Invoke-CertPrepNsisUninstall'));
+  assert.ok(uninstallGate.includes("$result['uninstallVerified'] = $true"));
+  assert.doesNotMatch(uninstallGate, /\n\}\s*\nif \(-not \$result/u);
+
+  const uninstallFn = cleanInstall.slice(
+    cleanInstall.indexOf('function Invoke-CertPrepNsisUninstall('),
     cleanInstall.indexOf('function Find-InstalledExecutable'),
   );
-  assert.doesNotMatch(uninstallFunction, /ErrorAction SilentlyContinue/);
-  assert.match(uninstallFunction, /installRootRemoved/);
-  assert.match(uninstallFunction, /Test-Path -LiteralPath \$InstallRoot/);
-  assert.ok(
-    cleanInstall.lastIndexOf('Invoke-CertPrepNsisUninstall') <
-      cleanInstall.indexOf("$result['uninstallVerified'] = $true"),
-    'the report must be marked verified only after uninstall succeeds',
-  );
-  assert.match(assemble, /['"]uninstallVerified['"]/);
+  assert.ok(uninstallFn.startsWith('function Invoke-CertPrepNsisUninstall'));
+  assert.doesNotMatch(uninstallFn, /ErrorAction SilentlyContinue/);
+
+  if (process.platform !== 'win32') return;
+
+  const layout = mkdtempSync(join(tmpdir(), 'cert-prep-clean-install-layout-'));
+  try {
+    const installers = join(layout, 'release', 'installers');
+    mkdirSync(installers, { recursive: true });
+    const setupPath = join(installers, 'Cert-Prep-setup.exe');
+    writeFileSync(setupPath, Buffer.from('installer-bytes'));
+    writeFileSync(join(installers, 'Cert-Prep.msi'), Buffer.from('msi-bytes'));
+    const escapedRoot = layout.replaceAll("'", "''");
+    const escapedSetup = setupPath.replaceAll("'", "''");
+    const selected = runPowerShell(
+      [
+        "$ErrorActionPreference = 'Stop'",
+        'Set-StrictMode -Version Latest',
+        '$global:fakeExit = 0',
+        'function Start-Process {',
+        '  param([string]$FilePath, [string]$ArgumentList, [string]$WindowStyle, [switch]$Wait, [switch]$PassThru)',
+        '  $global:recordedFile = $FilePath',
+        '  $global:recordedArgs = $ArgumentList',
+        '  [pscustomobject]@{ ExitCode = $global:fakeExit }',
+        '}',
+        `$candidateRoot = '${escapedRoot}'`,
+        selection,
+        launch,
+        '[pscustomobject]@{ file = $global:recordedFile; args = $global:recordedArgs; name = $installer.Name } | ConvertTo-Json -Compress',
+      ].join('\n'),
+    );
+    assert.equal(selected.status, 0, selected.stderr);
+    const recorded = JSON.parse(selected.stdout.trim());
+    assert.equal(recorded.file, setupPath);
+    assert.equal(recorded.args, '/S');
+    assert.equal(recorded.name, 'Cert-Prep-setup.exe');
+
+    const failedLaunch = runPowerShell(
+      [
+        "$ErrorActionPreference = 'Stop'",
+        'Set-StrictMode -Version Latest',
+        '$global:fakeExit = 3',
+        'function Start-Process {',
+        '  param([string]$FilePath, [string]$ArgumentList, [string]$WindowStyle, [switch]$Wait, [switch]$PassThru)',
+        '  [pscustomobject]@{ ExitCode = $global:fakeExit }',
+        '}',
+        `$candidateRoot = '${escapedRoot}'`,
+        selection,
+        launch,
+      ].join('\n'),
+    );
+    assert.notEqual(failedLaunch.status, 0);
+    assert.match(failedLaunch.stderr + failedLaunch.stdout, /NSIS installation failed with exit code 3/);
+
+    const shaHelper = cleanInstall.slice(
+      cleanInstall.indexOf('function Get-Sha256'),
+      cleanInstall.indexOf('function Get-StringSha256'),
+    );
+    const healthFnStart = cleanInstall.indexOf('function Wait-InstalledBackendHealth(');
+    const healthFn = cleanInstall.slice(
+      healthFnStart,
+      cleanInstall.indexOf('function Stop-OwnedProcessTree'),
+    );
+    const healthCallStart = cleanInstall.indexOf('$backendEvidence = Wait-InstalledBackendHealth');
+    const healthCall = cleanInstall.slice(healthCallStart, cleanInstall.indexOf('$appProcess.Refresh()'));
+    assert.ok(healthFnStart >= 0 && healthFn.includes('runtime_mode -eq \'packaged\''));
+    assert.ok(healthCallStart >= 0 && healthCall.includes('-ExpectedPythonRuntime'));
+    const appData = join(layout, 'app-data');
+    const backendDir = join(appData, 'backend');
+    mkdirSync(backendDir, { recursive: true });
+    const backendExe = join(backendDir, 'cert-prep-backend.exe');
+    writeFileSync(backendExe, Buffer.from('backend'));
+    writeFileSync(join(backendDir, 'runtime-manifest.json'), '{}');
+    const escapedAppData = appData.replaceAll("'", "''");
+    const escapedBackend = backendExe.replaceAll("'", "''");
+    const healthHarness = [
+      "$ErrorActionPreference = 'Stop'",
+      'Set-StrictMode -Version Latest',
+      'function Get-DescendantProcesses {',
+      '  param($ParentPid)',
+      '  [pscustomobject]@{ Name = \'cert-prep-backend.exe\'; ExecutablePath = $global:backendExe; ProcessId = 42 }',
+      '}',
+      'function Get-NetTCPConnection {',
+      '  [CmdletBinding()]',
+      '  param($State, $OwningProcess)',
+      '  [pscustomobject]@{ LocalAddress = \'127.0.0.1\'; LocalPort = 8123 }',
+      '}',
+      'function Invoke-RestMethod {',
+      '  param($Uri, $TimeoutSec)',
+      '  [pscustomobject]@{ status = \'ok\'; runtime_mode = $global:runtimeMode; version = \'0.1.0-alpha.1\'; python_version = \'3.14.0\' }',
+      '}',
+      "function Start-Sleep { throw 'backend health polled' }",
+      healthFn,
+    ];
+    const reported = runPowerShell(
+      [
+        ...healthHarness,
+        shaHelper,
+        `$installer = [pscustomobject]@{ Name = 'Cert-Prep-setup.exe'; FullName = '${escapedSetup}' }`,
+        "$plan = [pscustomobject]@{ version = '0.1.0-alpha.1'; tag = 'cert-prep-v0.1.0-alpha.1'; commitSha = 'abc'; pythonRuntimeVersion = '3.14' }",
+        "$candidate = [pscustomobject]@{ candidateId = 'candidate-id' }",
+        '$appProcess = [pscustomobject]@{ Id = 1 }',
+        `$freshAppData = '${escapedAppData}'`,
+        `$global:backendExe = '${escapedBackend}'`,
+        "$global:runtimeMode = 'packaged'",
+        healthCall,
+        evidenceObject,
+        '$result | ConvertTo-Json -Compress',
+      ].join('\n'),
+    );
+    assert.equal(reported.status, 0, reported.stderr);
+    const report = JSON.parse(reported.stdout.trim());
+    assert.equal(report.packageKind, 'nsis');
+    assert.equal(report.functionalSmoke, 'fresh-install-launch-backend-health');
+    assert.equal(report.freshAppDataVerified, true);
+    assert.equal(report.backendHealthVerified, true);
+    assert.equal(report.backendRuntimeMode, 'packaged');
+    assert.equal(report.uninstallVerified, undefined);
+
+    const rejectedHealth = runPowerShell(
+      [
+        ...healthHarness,
+        `$global:backendExe = '${escapedBackend}'`,
+        "$global:runtimeMode = 'source'",
+        `$freshAppData = '${escapedAppData}'`,
+        "$plan = [pscustomobject]@{ version = '0.1.0-alpha.1'; pythonRuntimeVersion = '3.14' }",
+        '$appProcess = [pscustomobject]@{ Id = 1 }',
+        healthCall,
+      ].join('\n'),
+    );
+    assert.notEqual(rejectedHealth.status, 0);
+    assert.match(
+      rejectedHealth.stderr + rejectedHealth.stdout,
+      /backend health polled|did not install/,
+    );
+
+    const verified = runPowerShell(
+      [
+        "$ErrorActionPreference = 'Stop'",
+        'Set-StrictMode -Version Latest',
+        '$global:called = $false',
+        'function Invoke-CertPrepNsisUninstall {',
+        '  if ($result.Contains(\'uninstallVerified\') -and $result[\'uninstallVerified\'] -eq $true) {',
+        '    throw \'verified before uninstall\'',
+        '  }',
+        '  $global:called = $true',
+        '}',
+        "$result = [ordered]@{ schemaVersion = 1 }",
+        '$uninstallVerified = $false',
+        "$newEntries = @([pscustomobject]@{ UninstallString = 'stub' })",
+        '$executable = $null',
+        "$installRoot = ''",
+        uninstallGate,
+        'if (-not $global:called) { throw \'uninstall was not called\' }',
+        '$result | ConvertTo-Json -Compress',
+      ].join('\n'),
+    );
+    assert.equal(verified.status, 0, verified.stderr);
+    assert.equal(JSON.parse(verified.stdout.trim()).uninstallVerified, true);
+
+    const blocked = runPowerShell(
+      [
+        "$ErrorActionPreference = 'Stop'",
+        'Set-StrictMode -Version Latest',
+        'function Invoke-CertPrepNsisUninstall { throw \'NSIS uninstall failed with exit code 1.\' }',
+        "$result = [ordered]@{ schemaVersion = 1 }",
+        '$uninstallVerified = $false',
+        "$newEntries = @([pscustomobject]@{ UninstallString = 'stub' })",
+        '$executable = $null',
+        "$installRoot = ''",
+        uninstallGate,
+        '$result | ConvertTo-Json -Compress',
+      ].join('\n'),
+    );
+    assert.notEqual(blocked.status, 0);
+    assert.match(blocked.stderr + blocked.stdout, /NSIS uninstall failed with exit code 1/);
+    assert.doesNotMatch(blocked.stdout, /"uninstallVerified"\s*:\s*true/);
+
+    const uninstallerPath = join(layout, 'uninstall.exe');
+    writeFileSync(uninstallerPath, Buffer.from('uninstaller'));
+    const keptRoot = join(layout, 'kept-root');
+    mkdirSync(keptRoot);
+    const goneRoot = join(layout, 'gone-root');
+    const escapedUninstaller = uninstallerPath.replaceAll("'", "''");
+    const escapedKept = keptRoot.replaceAll("'", "''");
+    const escapedGone = goneRoot.replaceAll("'", "''");
+    const uninstallHarness = [
+      "$ErrorActionPreference = 'Stop'",
+      'Set-StrictMode -Version Latest',
+      'function Get-CertPrepUninstallEntries { return @() }',
+      "function Start-Sleep { throw 'uninstall polled' }",
+      '$global:fakeExit = 0',
+      'function Start-Process {',
+      '  param([string]$FilePath, [string]$ArgumentList, [string]$WindowStyle, [switch]$Wait, [switch]$PassThru)',
+      '  $global:recordedFile = $FilePath',
+      '  $global:recordedArgs = $ArgumentList',
+      '  [pscustomobject]@{ ExitCode = $global:fakeExit }',
+      '}',
+      uninstallFn,
+    ];
+    const removedRoot = runPowerShell(
+      [
+        ...uninstallHarness,
+        `$uninstaller = '${escapedUninstaller}'`,
+        "$entry = [pscustomobject]@{ UninstallString = '\"' + $uninstaller + '\"'; PSPath = 'HKLM:\\Software\\Cert Prep' }",
+        `Invoke-CertPrepNsisUninstall @($entry) '' '${escapedGone}'`,
+        "$global:recordedFile",
+        "$global:recordedArgs",
+      ].join('\n'),
+    );
+    assert.equal(removedRoot.status, 0, removedRoot.stderr);
+    assert.match(removedRoot.stdout, new RegExp(uninstallerPath.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')));
+    assert.match(removedRoot.stdout, /\/S/);
+
+    const kept = runPowerShell(
+      [
+        ...uninstallHarness,
+        `$uninstaller = '${escapedUninstaller}'`,
+        "$entry = [pscustomobject]@{ UninstallString = '\"' + $uninstaller + '\"'; PSPath = 'HKLM:\\Software\\Cert Prep' }",
+        `Invoke-CertPrepNsisUninstall @($entry) '' '${escapedKept}'`,
+      ].join('\n'),
+    );
+    assert.notEqual(kept.status, 0);
+    assert.match(kept.stderr + kept.stdout, /uninstall polled/);
+
+    const failedUninstall = runPowerShell(
+      [
+        ...uninstallHarness,
+        '$global:fakeExit = 1',
+        `$uninstaller = '${escapedUninstaller}'`,
+        "$entry = [pscustomobject]@{ UninstallString = '\"' + $uninstaller + '\"'; PSPath = 'HKLM:\\Software\\Cert Prep' }",
+        `Invoke-CertPrepNsisUninstall @($entry) '' '${escapedGone}'`,
+      ].join('\n'),
+    );
+    assert.notEqual(failedUninstall.status, 0);
+    assert.match(
+      failedUninstall.stderr + failedUninstall.stdout,
+      /NSIS uninstall failed with exit code 1/,
+    );
+
+    // A non-terminating error from Start-Process must fail the uninstall.
+    // -ErrorAction SilentlyContinue would swallow it, return exit 0, and the
+    // already-missing install root would make the call look successful.
+    const noisyStart = runPowerShell(
+      [
+        "$ErrorActionPreference = 'Stop'",
+        'Set-StrictMode -Version Latest',
+        'function Get-CertPrepUninstallEntries { return @() }',
+        'function Start-Sleep { }',
+        'function Start-Process {',
+        '  [CmdletBinding()]',
+        '  param([string]$FilePath, [string]$ArgumentList, [string]$WindowStyle, [switch]$Wait, [switch]$PassThru)',
+        "  Write-Error 'start-process failed'",
+        '  [pscustomobject]@{ ExitCode = 0 }',
+        '}',
+        uninstallFn,
+        `$uninstaller = '${escapedUninstaller}'`,
+        "$entry = [pscustomobject]@{ UninstallString = '\"' + $uninstaller + '\"'; PSPath = 'HKLM:\\Software\\Cert Prep' }",
+        `Invoke-CertPrepNsisUninstall @($entry) '' '${escapedGone}'`,
+      ].join('\n'),
+    );
+    assert.notEqual(noisyStart.status, 0);
+    assert.match(noisyStart.stderr + noisyStart.stdout, /start-process failed/);
+  } finally {
+    rmSync(layout, { recursive: true, force: true });
+  }
 });
 
 test('final publish keeps SPDX, notices, checksums and anonymous verification', () => {
@@ -780,33 +1373,57 @@ test('removed release gates and artifact formats cannot return unnoticed', () =>
 });
 
 test('the Capture bump workflow is pinned, least-privilege and secret-free', () => {
-  const actionUses = [
-    ...captureBumpWorkflow.matchAll(/uses:\s*([^\s@]+)@([^\s]+)/g),
-  ];
-  assert.ok(actionUses.length >= 5);
-  for (const [, action, ref] of actionUses) {
-    assert.match(ref, /^[0-9a-f]{40}$/, `${action} must use an immutable SHA`);
+  const parsed = parseWorkflow(captureBumpWorkflow);
+  const uses = actionUses(parsed);
+  assert.ok(uses.length >= 5);
+  for (const use of uses) {
+    const at = use.lastIndexOf('@');
+    assert.ok(at > 0, `${use} must use an immutable SHA`);
+    assert.match(use.slice(at + 1), /^[0-9a-f]{40}$/u, `${use} must use an immutable SHA`);
   }
-  assert.match(
-    captureBumpWorkflow,
-    /uses: gx-capture\/capture-workbench\/\.github\/actions\/resolve-capture-release@[0-9a-f]{40}\n/,
+  assert.ok(
+    uses.some((use) =>
+      /^gx-capture\/capture-workbench\/\.github\/actions\/resolve-capture-release@[0-9a-f]{40}$/u.test(
+        use,
+      ),
+    ),
   );
-  assert.match(
-    captureBumpWorkflow,
-    /\npermissions:\n {2}contents: write\n {2}issues: write\n {2}pull-requests: read\n {2}attestations: read\n {2}packages: read\n\n/,
-  );
-  const captureBump = parse(captureBumpWorkflow) as {
-    on: { schedule: unknown; workflow_dispatch?: unknown };
+  const bump = requireJob(parsed, 'bump');
+  assert.equal(bump.permissions.inherited, true);
+  assert.equal(bump.permissions.mode, 'map');
+  assert.deepEqual(bump.permissions.scopes, {
+    contents: 'write',
+    issues: 'write',
+    'pull-requests': 'read',
+    attestations: 'read',
+    packages: 'read',
+  });
+  const trigger = parsed.document as {
+    on?: { schedule?: unknown; workflow_dispatch?: unknown };
   };
-  assert.deepEqual(captureBump.on.schedule, [{ cron: '41 2 * * 1,4' }]);
-  assert.notEqual(captureBump.on.workflow_dispatch, undefined);
-  // GITHUB_TOKEN only: no PAT or repository secret.
-  assert.doesNotMatch(captureBumpWorkflow, /secrets\./);
-  assert.match(captureBumpWorkflow, /run: pnpm install --frozen-lockfile/);
-  assert.match(
-    captureBumpWorkflow,
-    /registry-url: https:\/\/npm\.pkg\.github\.com/,
+  assert.deepEqual(trigger.on?.schedule, [{ cron: '41 2 * * 1,4' }]);
+  assert.notEqual(trigger.on?.workflow_dispatch, undefined);
+  assert.equal(
+    workflowScalars(parsed.document).some((scalar) => scalar.includes('secrets.')),
+    false,
   );
-  assert.match(captureBumpWorkflow, /scope: '@gx-capture'/);
-  assert.match(captureBumpWorkflow, /node tools\/capture-bump\.mts open/);
+  const install = frozenInstalls(parsed);
+  assert.equal(install.length, 1);
+  assert.match(
+    install[0].step.effectiveEnv.NODE_AUTH_TOKEN ?? '',
+    /^\$\{\{\s*github\.token\s*\}\}$/u,
+  );
+  const setupNode = bump.steps.find((step) => step.uses?.startsWith('actions/setup-node@'));
+  assert.equal(setupNode?.with['registry-url'], 'https://npm.pkg.github.com');
+  assert.equal(setupNode?.with.scope, '@gx-capture');
+  assert.ok(
+    bump.steps.some((step) =>
+      step.commands.some(
+        (command) =>
+          command.tokens[0] === 'node' &&
+          command.tokens[1] === 'tools/capture-bump.mts' &&
+          command.tokens[2] === 'open',
+      ),
+    ),
+  );
 });

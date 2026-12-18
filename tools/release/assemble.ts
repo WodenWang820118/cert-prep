@@ -245,7 +245,7 @@ function componentPurls(components) {
   return [...new Set(components.map((component) => component.purl))].sort();
 }
 
-async function validateCleanInstallEvidence(
+export async function validateCleanInstallEvidence(
   cleanEvidenceRoot,
   candidateRoot,
   candidate,
