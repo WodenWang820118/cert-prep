@@ -87,10 +87,19 @@ about every three seconds:
   adapter only when the adapter list has exactly one. nvidia-smi lists every
   process that holds a context on the NVIDIA GPU, so a listing alone proves no
   work: it confirms engine time or memory on that adapter, and without them it
-  counts only when the NVIDIA GPU's own memory rose by at least 256 MiB over
-  the phase's first sample or its utilization reached 50 %. Samples without a
-  GPU worker on the development machine moved that memory by up to 126 MiB and
-  reached 19 %; a loaded OCR, speech or language model adds well over 1 GiB.
+  counts only when the NVIDIA GPU's own fast samples corroborate it. For the
+  whole phase, `nvidia-smi --query-gpu=timestamp,utilization.gpu,memory.used
+  -lms 250` writes one row every 250 ms to `nvidia-fast.csv` in the phase's
+  sample directory; the loop starts before the first per-process sample, so
+  its first row is the baseline, and it is stopped when the phase ends or
+  fails. A listing counts when the GPU's used memory rose by at least 256 MiB
+  over that first row, or its utilization stayed at 50 % or more for four
+  consecutive rows (1 s). Without a GPU worker on the development machine,
+  memory moved by up to 126 MiB, and single 250 ms rows reached 95 %
+  utilization, so a single row's utilization proves nothing; a loaded OCR,
+  speech or language model adds well over 1 GiB. A short OCR worker can load,
+  recognize and exit between two per-process samples, which are about three
+  seconds apart.
 
 The first sample of a phase is its baseline: memory and listings in it are not
 evidence. The worker is matched by its process (or, for a worker that started

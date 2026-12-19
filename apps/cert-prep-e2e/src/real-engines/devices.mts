@@ -15,7 +15,7 @@
  * Nothing here prints a bearer token or recognized text.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { closeSync, existsSync, openSync } from 'node:fs';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -274,12 +274,15 @@ export const ADAPTER_MEMORY_BYTES = 256 * 1024 * 1024;
 // Below the busy thresholds, this much engine time still means the worker touched the adapter.
 const TOUCHED_SECONDS = 0.05;
 // When nvidia-smi lists the worker but the per-process counters show no work, the
-// NVIDIA GPU's own memory must rise by this much over the phase's first sample, or
-// its utilization reach this level. Samples without a GPU worker on the development
-// machine moved memory by up to 126 MiB and reached 19 % utilization; a loaded OCR,
-// speech or language model adds well over 1 GiB.
+// NVIDIA GPU's own fast samples (every 250 ms) must show its memory rise by this
+// much over the phase's first row, or its utilization held at this level for this
+// many consecutive rows. Without a GPU worker on the development machine, memory
+// moved by up to 126 MiB, and single 250 ms rows reached 95 % utilization while
+// 3 s samples stayed at or below 19 %; a loaded OCR, speech or language model adds
+// well over 1 GiB.
 export const NVIDIA_MEMORY_RISE_MIB = 256;
 export const NVIDIA_UTILIZATION_PERCENT = 50;
+export const NVIDIA_SUSTAINED_ROWS = 4;
 
 export interface AdapterUse {
   readonly luid: string;
@@ -400,22 +403,30 @@ function soleNvidiaAdapter(adapters: readonly GpuAdapter[]): GpuAdapter | null {
   return nvidia.length === 1 ? (nvidia[0] ?? null) : null;
 }
 
-interface NvidiaActivity {
-  readonly maxUtilization: number;
+export interface NvidiaActivity {
+  readonly rows: number;
+  /** Highest utilization held for NVIDIA_SUSTAINED_ROWS consecutive rows. */
+  readonly sustainedUtilization: number;
   readonly memoryRiseMiB: number;
 }
 
 /**
- * The NVIDIA GPU's own activity after the phase's first sample: the highest
- * utilization and the rise of used memory over the first sample.
+ * The NVIDIA GPU's own activity in the fast rows after the phase's first row:
+ * the highest utilization held over consecutive rows and the rise of used memory.
  */
-function nvidiaPhaseActivity(nvidia: readonly NvidiaSample[]): NvidiaActivity | null {
-  const first = nvidia[0];
-  const later = nvidia.slice(1);
+export function nvidiaPhaseActivity(rows: readonly NvidiaSample[]): NvidiaActivity | null {
+  const first = rows[0];
+  const later = rows.slice(1);
   if (!first || later.length === 0) return null;
+  let sustainedUtilization = 0;
+  for (let index = 0; index + NVIDIA_SUSTAINED_ROWS <= later.length; index += 1) {
+    const window = later.slice(index, index + NVIDIA_SUSTAINED_ROWS).map((row) => row.utilization);
+    sustainedUtilization = Math.max(sustainedUtilization, Math.min(...window));
+  }
   return {
-    maxUtilization: Math.max(...later.map((sample) => sample.utilization)),
-    memoryRiseMiB: Math.max(...later.map((sample) => sample.memoryUsedMiB)) - first.memoryUsedMiB,
+    rows: rows.length,
+    sustainedUtilization,
+    memoryRiseMiB: Math.max(...later.map((row) => row.memoryUsedMiB)) - first.memoryUsedMiB,
   };
 }
 
@@ -487,19 +498,22 @@ interface JudgeInput {
 /**
  * nvidia-smi lists every process that holds a context on the NVIDIA GPU, so a
  * listing alone proves no work. Without per-process engine time or memory, it
- * counts only when the NVIDIA GPU's own utilization or memory rose in the phase.
+ * counts only when the NVIDIA GPU's own fast samples show its memory rise or its
+ * utilization held in the phase.
  */
 function judgeListedWorker(input: JudgeInput): Judgement {
   const adapter = input.listedAdapter;
   if (!adapter) return unobserved('nvidia-smi lists the worker, but more than one NVIDIA adapter is listed');
   const activity = input.nvidiaActivity;
+  if (!activity) {
+    return unobserved('nvidia-smi lists the worker, but the per-process counters show no work and no fast nvidia-smi rows were recorded');
+  }
   const corroborated =
-    activity !== null &&
-    (activity.memoryRiseMiB >= NVIDIA_MEMORY_RISE_MIB || activity.maxUtilization >= NVIDIA_UTILIZATION_PERCENT);
-  if (!activity || !corroborated) {
+    activity.memoryRiseMiB >= NVIDIA_MEMORY_RISE_MIB || activity.sustainedUtilization >= NVIDIA_UTILIZATION_PERCENT;
+  if (!corroborated) {
     return unobserved(
-      'nvidia-smi lists the worker, but the per-process counters show no work and the NVIDIA GPU reached only ' +
-        `${activity?.maxUtilization ?? 0} % and +${activity?.memoryRiseMiB ?? 0} MiB`,
+      'nvidia-smi lists the worker, but the per-process counters show no work and in ' +
+        `${activity.rows} fast rows the NVIDIA GPU rose only +${activity.memoryRiseMiB} MiB and held ${activity.sustainedUtilization} %`,
     );
   }
   const device = deviceOfClass(adapter.adapterClass);
@@ -509,7 +523,7 @@ function judgeListedWorker(input: JudgeInput): Judgement {
     observedAdapter: adapter,
     evidence: [
       `listed by nvidia-smi in ${input.listedSamples} sample(s)`,
-      `NVIDIA GPU up to ${activity.maxUtilization} %, memory +${activity.memoryRiseMiB} MiB in the phase`,
+      `NVIDIA GPU memory +${activity.memoryRiseMiB} MiB, utilization held at ${activity.sustainedUtilization} % in ${activity.rows} fast rows`,
     ],
     unobservedReason: null,
   };
@@ -596,6 +610,8 @@ export function summarizeObservation(input: {
   readonly busy?: readonly GpuBusySample[];
   readonly cpu: readonly CpuSample[];
   readonly nvidia: readonly NvidiaSample[];
+  /** nvidia-smi's fast loop over the phase, one row every 250 ms. */
+  readonly nvidiaFast?: readonly NvidiaSample[];
   readonly adapters: readonly GpuAdapter[];
   readonly workers: readonly WorkerSample[];
   readonly memory?: readonly GpuMemorySample[];
@@ -624,7 +640,7 @@ export function summarizeObservation(input: {
   const workerSampleCount = new Set([...workers, ...listings].map((sample) => sample.time)).size;
   const listedSamples = new Set(listings.map((sample) => sample.time)).size;
   const workerSeconds = workerCpuSeconds(workers, baselineTime);
-  const nvidiaActivity = nvidiaPhaseActivity(input.nvidia);
+  const nvidiaActivity = nvidiaPhaseActivity(input.nvidiaFast ?? []);
   const matchingProcessObserved =
     input.worker === undefined ? input.cpu.some((sample) => sample.ownedProcesses > 0) : workerSampleCount > 0;
   const conflictingAdapters = complete && adaptersConflict(uses, used, listedAdapter);
@@ -661,7 +677,7 @@ export function summarizeObservation(input: {
     maxTotalCpuPercent: input.cpu.length ? Math.max(...input.cpu.map((sample) => sample.totalPercent)) : 0,
     nvidiaSampleCount: input.nvidia.length,
     nvidiaMaxUtilization: input.nvidia.length ? Math.max(...input.nvidia.map((sample) => sample.utilization)) : null,
-    nvidiaMemoryRiseMiB: nvidiaActivity?.memoryRiseMiB ?? null,
+    nvidiaMemoryRiseMiB: nvidiaPhaseActivity(input.nvidia)?.memoryRiseMiB ?? null,
     nvidiaListedSampleCount: listedSamples,
     ...judgement,
     matchingProcessObserved,
@@ -1127,7 +1143,45 @@ async function readAdapters(path: string): Promise<readonly GpuAdapter[]> {
 async function observationFromDirectory(directory: string, adapters: readonly GpuAdapter[], worker: string | undefined): Promise<DeviceObservation> {
   const windows = parseWindowsSamples(await readFile(resolve(directory, 'windows-devices.csv'), 'utf8').catch(() => ''));
   const nvidia = parseNvidiaSamples(await readFile(resolve(directory, 'nvidia.csv'), 'utf8').catch(() => ''));
-  return summarizeObservation({ ...windows, nvidia, adapters, ...(worker ? { worker } : {}) });
+  const nvidiaFast = parseNvidiaSamples(await readFile(resolve(directory, FAST_NVIDIA_FILE), 'utf8').catch(() => ''));
+  return summarizeObservation({ ...windows, nvidia, nvidiaFast, adapters, ...(worker ? { worker } : {}) });
+}
+
+/** nvidia-smi's own loop writes one row of device utilization and memory every 250 ms for the whole phase. */
+const FAST_NVIDIA_FILE = 'nvidia-fast.csv';
+const FAST_NVIDIA_INTERVAL_MS = 250;
+
+/**
+ * Starts the fast loop with its output going straight to the phase's file. A file
+ * nvidia-smi writes itself (`-f`) is buffered and lost when the loop is stopped;
+ * its standard output to a file is written row by row.
+ */
+function startFastNvidiaSampler(path: string): ChildProcess {
+  const file = openSync(path, 'w');
+  try {
+    const child = spawn(
+      'nvidia-smi',
+      [
+        '--query-gpu=timestamp,utilization.gpu,memory.used',
+        '--format=csv,noheader,nounits',
+        '-lms',
+        String(FAST_NVIDIA_INTERVAL_MS),
+      ],
+      { windowsHide: true, stdio: ['ignore', file, 'ignore'] },
+    );
+    child.once('error', () => undefined);
+    return child;
+  } finally {
+    closeSync(file);
+  }
+}
+
+/** Node holds the process handle, so this stops exactly the loop it started. */
+async function stopFastNvidiaSampler(child: ChildProcess | null): Promise<void> {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  const exited = new Promise<void>((resolveExit) => child.once('exit', () => resolveExit()));
+  child.kill();
+  await Promise.race([exited, delay(5_000)]);
 }
 
 async function runSample(options: {
@@ -1137,11 +1191,27 @@ async function runSample(options: {
   readonly engineRoot?: string;
 }): Promise<void> {
   await mkdir(options.out, { recursive: true });
+  // The fast loop starts before the first per-process sample, so its first row is the phase's baseline.
+  const fast = nvidiaPresent() ? startFastNvidiaSampler(resolve(options.out, FAST_NVIDIA_FILE)) : null;
+  try {
+    await samplePhase({ ...options, useNvidia: fast !== null });
+  } finally {
+    await stopFastNvidiaSampler(fast);
+  }
+}
+
+async function samplePhase(options: {
+  readonly out: string;
+  readonly rootPid?: number;
+  readonly ollamaPort?: number;
+  readonly engineRoot?: string;
+  readonly useNvidia: boolean;
+}): Promise<void> {
   const scriptPath = resolve(options.out, 'device-sampler.ps1');
   await writeFile(scriptPath, windowsSamplerScript, 'utf8');
   const csvPath = resolve(options.out, 'windows-devices.csv');
   const nvidiaPath = resolve(options.out, 'nvidia.csv');
-  const useNvidia = nvidiaPresent();
+  const useNvidia = options.useNvidia;
   const child: ChildProcess = spawn(
     powershellExe(),
     [
