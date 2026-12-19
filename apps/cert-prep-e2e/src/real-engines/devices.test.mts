@@ -254,14 +254,26 @@ const DEDICATED_AND_INTEGRATED = [
   adapter(INTEGRATED, 'integrated', 0x1002),
 ];
 
-function ocrDecision(lines: readonly string[], reported: { readonly device: string; readonly adapterClass: string } = OCR_REPORTED) {
+/** nvidia-smi rows, one per sample: the first is the baseline. A loaded model raises memory by 1.4 GiB. */
+const NVIDIA_LOADED = '2026/11/25 00:00:00, 10, 1400\n2026/11/25 00:00:02, 20, 1500\n2026/11/25 00:00:04, 10, 2900';
+/** Ambient activity only: within what samples without a GPU worker showed. */
+const NVIDIA_AMBIENT = '2026/11/25 00:00:00, 3, 1392\n2026/11/25 00:00:02, 19, 1385\n2026/11/25 00:00:04, 8, 1500';
+
+function ocrDecision(
+  lines: readonly string[],
+  options: {
+    readonly reported?: { readonly device: string; readonly adapterClass: string };
+    readonly nvidia?: string;
+    readonly adapters?: readonly GpuAdapter[];
+  } = {},
+) {
   return decidePhaseVerdict({
     design: OCR_DESIGN,
-    reported,
+    reported: options.reported ?? OCR_REPORTED,
     observation: summarizeObservation({
       ...parseWindowsSamples(lines.join('\n')),
-      nvidia: parseNvidiaSamples('2026/11/25 00:00:02, 20, 1500\n2026/11/25 00:00:04, 10, 2900'),
-      adapters: DEDICATED_AND_INTEGRATED,
+      nvidia: parseNvidiaSamples(options.nvidia ?? NVIDIA_LOADED),
+      adapters: options.adapters ?? DEDICATED_AND_INTEGRATED,
       worker: 'text-recognition',
     }),
   });
@@ -284,7 +296,7 @@ test('a short worker seen once passes on its memory and nvidia-smi process row',
   assert.ok(decision.evidence.some((item) => item.includes('listed by nvidia-smi')));
 });
 
-test('a worker the GPU counters credit nothing passes when nvidia-smi lists it and the runtime agrees', () => {
+test('a worker the GPU counters credit nothing passes when nvidia-smi lists it, the NVIDIA GPU rose and the runtime agrees', () => {
   const lines = [
     'cpu,2026-11-25T00:00:00.000Z,1,10,1,True',
     'cpu,2026-11-25T00:00:02.000Z,2,30,2,True',
@@ -296,9 +308,12 @@ test('a worker the GPU counters credit nothing passes when nvidia-smi lists it a
   ];
   const decision = ocrDecision(lines);
   assert.equal(decision.verdict, 'pass');
-  assert.deepEqual(decision.evidence, ['listed by nvidia-smi in 2 sample(s)']);
+  assert.deepEqual(decision.evidence, [
+    'listed by nvidia-smi in 2 sample(s)',
+    'NVIDIA GPU up to 20 %, memory +1500 MiB in the phase',
+  ]);
 
-  const reportedCpu = ocrDecision(lines, { device: 'cpu', adapterClass: 'dedicated' });
+  const reportedCpu = ocrDecision(lines, { reported: { device: 'cpu', adapterClass: 'dedicated' } });
   assert.equal(reportedCpu.verdict, 'mismatch');
   assert.ok(reportedCpu.reasons.includes('device cpu, designed directml'));
 });
@@ -323,7 +338,7 @@ test('a real CPU run fails: no GPU evidence over several samples is cpu, and the
       'cpu,2026-11-25T00:00:04.000Z,5,60,2,True',
       'worker,2026-11-25T00:00:04.000Z,20:639311616010000000,text-recognition,4',
     ],
-    { device: 'cpu', adapterClass: 'dedicated' },
+    { reported: { device: 'cpu', adapterClass: 'dedicated' } },
   );
   assert.equal(decision.verdict, 'mismatch');
   assert.equal(decision.observed, 'cpu');
@@ -390,7 +405,7 @@ test('no evidence is "not observed" with its reason, never cpu', () => {
     'cpu,2026-11-25T00:00:04.000Z,2,10,1,True',
   ]);
   assert.equal(belowThreshold.verdict, 'not observed');
-  assert.ok(belowThreshold.reasons.includes('device not observed: GPU work stayed below the busy thresholds'));
+  assert.ok(belowThreshold.reasons.includes('device not observed: GPU activity stayed below the evidence thresholds'));
 
   const oneSample = ocrDecision(['cpu,2026-11-25T00:00:00.000Z,1,10,1,True']);
   assert.equal(oneSample.verdict, 'not observed');
@@ -414,6 +429,138 @@ test('the nvidia-smi list names no adapter when more than one NVIDIA adapter is 
   });
   assert.equal(observation.observedDevice, null);
   assert.equal(observation.nvidiaListedSampleCount, 1);
+});
+
+const WORKER_TWO_SAMPLES = [
+  'cpu,2026-11-25T00:00:00.000Z,1,10,1,True',
+  'cpu,2026-11-25T00:00:02.000Z,2,30,2,True',
+  'worker,2026-11-25T00:00:02.000Z,20:639311616010000000,text-recognition,3',
+  'cpu,2026-11-25T00:00:04.000Z,3,30,2,True',
+  'worker,2026-11-25T00:00:04.000Z,20:639311616010000000,text-recognition,6',
+];
+
+test('an nvidia-smi listing without per-process work or a rise of the NVIDIA GPU is not observed', () => {
+  const decision = ocrDecision(
+    [
+      ...WORKER_TWO_SAMPLES,
+      'nvidia-process,2026-11-25T00:00:02.000Z,20,text-recognition',
+      'nvidia-process,2026-11-25T00:00:04.000Z,20,text-recognition',
+    ],
+    { nvidia: NVIDIA_AMBIENT },
+  );
+  assert.equal(decision.verdict, 'not observed');
+  assert.ok(
+    decision.reasons.includes(
+      'device not observed: nvidia-smi lists the worker, but the per-process counters show no work and the NVIDIA GPU reached only 19 % and +108 MiB',
+    ),
+  );
+
+  const utilization = ocrDecision(
+    [...WORKER_TWO_SAMPLES, 'nvidia-process,2026-11-25T00:00:02.000Z,20,text-recognition'],
+    { nvidia: '2026/11/25 00:00:00, 3, 1392\n2026/11/25 00:00:02, 60, 1400\n2026/11/25 00:00:04, 4, 1400' },
+  );
+  assert.equal(utilization.verdict, 'pass');
+  assert.ok(utilization.evidence.includes('NVIDIA GPU up to 60 %, memory +8 MiB in the phase'));
+});
+
+test('an NVIDIA design passes on held memory alone and on a corroborated listing alone', () => {
+  const speech = (lines: readonly string[]) =>
+    decidePhaseVerdict({
+      design: { device: 'cuda', observed: 'dedicated-gpu', model: 'tea-asr-1.1-mini', vendor: 'nvidia' },
+      reported: { device: 'cuda', model: 'tea-asr-1.1-mini' },
+      observation: summarizeObservation({
+        ...parseWindowsSamples(lines.join('\n')),
+        nvidia: parseNvidiaSamples(NVIDIA_LOADED),
+        adapters: DEDICATED_AND_INTEGRATED,
+        worker: 'speech-recognition',
+      }),
+    });
+  const speechWorker = WORKER_TWO_SAMPLES.map((line) => line.replace('text-recognition', 'speech-recognition'));
+  const memoryOnly = speech([
+    ...speechWorker,
+    'memory,2026-11-25T00:00:04.000Z,20:639311616010000000,' + DEDICATED + ',2282561536,83886080,speech-recognition',
+  ]);
+  assert.equal(memoryOnly.verdict, 'pass');
+  assert.deepEqual(memoryOnly.evidence, ['2257 MiB held on the dedicated adapter']);
+
+  const listingOnly = speech([...speechWorker, 'nvidia-process,2026-11-25T00:00:04.000Z,20,speech-recognition']);
+  assert.equal(listingOnly.verdict, 'pass');
+  assert.equal(listingOnly.evidence[0], 'listed by nvidia-smi in 1 sample(s)');
+});
+
+test('dedicated-GPU memory alone passes OCR; memory on two adapters conflicts', () => {
+  const memoryOnly = ocrDecision(
+    [
+      ...WORKER_TWO_SAMPLES,
+      'memory,2026-11-25T00:00:04.000Z,20:639311616010000000,' + DEDICATED + ',1494913024,0,text-recognition',
+    ],
+    { nvidia: NVIDIA_AMBIENT },
+  );
+  assert.equal(memoryOnly.verdict, 'pass');
+  assert.equal(memoryOnly.observed, 'dedicated-gpu');
+
+  const twoAdapters = ocrDecision([
+    ...WORKER_TWO_SAMPLES,
+    'memory,2026-11-25T00:00:04.000Z,20:639311616010000000,' + DEDICATED + ',1494913024,0,text-recognition',
+    'memory,2026-11-25T00:00:04.000Z,20:639311616010000000,' + INTEGRATED + ',0,600000000,text-recognition',
+  ]);
+  assert.equal(twoAdapters.verdict, 'mismatch');
+  assert.ok(twoAdapters.reasons.includes('multiple GPU adapters active'));
+});
+
+test('GPU signals below the evidence thresholds are "not observed", never cpu', () => {
+  const twoNvidia = [adapter(DEDICATED, 'dedicated', NVIDIA_VENDOR_ID), adapter(INTEGRATED, 'dedicated', NVIDIA_VENDOR_ID)];
+  const listedOnSeveral = ocrDecision(
+    [...WORKER_TWO_SAMPLES, 'nvidia-process,2026-11-25T00:00:04.000Z,20,text-recognition'],
+    { adapters: twoNvidia },
+  );
+  assert.equal(listedOnSeveral.verdict, 'not observed');
+  assert.ok(
+    listedOnSeveral.reasons.includes(
+      'device not observed: nvidia-smi lists the worker, but more than one NVIDIA adapter is listed',
+    ),
+  );
+
+  const smallMemory = ocrDecision(
+    [
+      ...WORKER_TWO_SAMPLES,
+      'memory,2026-11-25T00:00:04.000Z,20:639311616010000000,' + DEDICATED + ',107552768,0,text-recognition',
+    ],
+    { adapters: twoNvidia },
+  );
+  assert.equal(smallMemory.verdict, 'not observed');
+  assert.ok(smallMemory.reasons.includes('device not observed: GPU activity stayed below the evidence thresholds'));
+});
+
+test('what the worker held in the first sample is not evidence for the phase', () => {
+  const decision = ocrDecision(
+    [
+      'cpu,2026-11-25T00:00:00.000Z,1,10,1,True',
+      'worker,2026-11-25T00:00:00.000Z,20:639311616010000000,text-recognition,1',
+      'memory,2026-11-25T00:00:00.000Z,20:639311616010000000,' + DEDICATED + ',1494913024,0,text-recognition',
+      'nvidia-process,2026-11-25T00:00:00.000Z,20,text-recognition',
+      ...WORKER_TWO_SAMPLES.slice(1),
+    ],
+    { nvidia: NVIDIA_AMBIENT },
+  );
+  assert.notEqual(decision.verdict, 'pass');
+  assert.equal(decision.observed, 'cpu');
+});
+
+test('a CPU run fails even when the runtime claims DirectML on the dedicated adapter', () => {
+  const decision = ocrDecision(WORKER_TWO_SAMPLES, { nvidia: NVIDIA_AMBIENT });
+  assert.equal(decision.verdict, 'mismatch');
+  assert.equal(decision.reported, 'directml dedicated');
+  assert.ok(decision.reasons.includes('observed cpu, designed dedicated-gpu'));
+});
+
+test('a sample with unreadable GPU counters leaves the phase "not observed"', () => {
+  const decision = ocrDecision([
+    ...WORKER_TWO_SAMPLES.map((line) => line.replace('2,30,2,True', '2,30,2,False')),
+    'memory,2026-11-25T00:00:04.000Z,20:639311616010000000,' + DEDICATED + ',1494913024,0,text-recognition',
+  ]);
+  assert.equal(decision.verdict, 'not observed');
+  assert.ok(decision.reasons.includes('device not observed: the GPU counters were not readable in every sample'));
 });
 
 test('anchor comparison is NFKC with collapsed whitespace, and secrets are redacted', () => {

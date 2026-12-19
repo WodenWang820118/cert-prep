@@ -84,21 +84,28 @@ about every three seconds:
 - memory: at least 256 MiB of GPU memory held on one adapter (Windows GPU
   process memory counters, dedicated plus shared);
 - the NVIDIA process list: nvidia-smi lists the worker. It names the NVIDIA
-  adapter only when the adapter list has exactly one; it confirms engine time
-  or memory on that adapter, and it is the evidence when the Windows counters
-  credit the worker nothing.
+  adapter only when the adapter list has exactly one. nvidia-smi lists every
+  process that holds a context on the NVIDIA GPU, so a listing alone proves no
+  work: it confirms engine time or memory on that adapter, and without them it
+  counts only when the NVIDIA GPU's own memory rose by at least 256 MiB over
+  the phase's first sample or its utilization reached 50 %. Samples without a
+  GPU worker on the development machine moved that memory by up to 126 MiB and
+  reached 19 %; a loaded OCR, speech or language model adds well over 1 GiB.
 
-The worker is matched by its process (or, for a worker that started between
-two reads, by its executable under the engine root). Evidence on two adapters,
-or a process list that names another adapter than the engine time or memory,
-fails the phase. `cpu` is observed only when the worker was seen in at least
-two samples with CPU time and no GPU evidence. Anything else, including a
-worker seen once without evidence or GPU work below the thresholds, is
-`not observed` with its reason and does not pass. Every sample must be
-readable: a sample in which the GPU counters fail, or an owned process keeps
-running without a readable executable path, leaves the phase `not observed`;
-a worker that exits during the read is not such a process. The report lists
-the evidence for each phase. Workers are unloaded between
+The first sample of a phase is its baseline: memory and listings in it are not
+evidence. The worker is matched by its process (or, for a worker that started
+between two reads, by its executable under the engine root). Evidence on two
+adapters, or a process list that names another adapter than the engine time or
+memory, fails the phase. `cpu` is observed only when the worker was seen in at
+least two samples with CPU time and no GPU signal at all (no engine time, no
+GPU memory, no listing). Anything else, including a worker seen once without
+evidence, GPU activity below the thresholds, or a listing on a machine with
+several NVIDIA adapters, is `not observed` with its reason and does not pass.
+Every sample must be readable: a sample in which the GPU counters or the
+nvidia-smi process list fail, or an owned process keeps running without a
+readable executable path, leaves the phase `not observed`; a worker that no
+longer exists when it is checked is not such a process. The report lists the
+evidence for each phase. Workers are unloaded between
 phases (`CAPTURE_OCR_WORKER_IDLE_SECONDS=0` and
 `CAPTURE_SPEECH_WORKER_IDLE_SECONDS=0`) so one engine uses the GPU at a time.
 The device sampler stops if the phase has not written its stop file by the
@@ -146,6 +153,9 @@ directory.
   between samples, and its GPU work can be tens of milliseconds.
 - Accepting the device the runtime reports as the observed device: it is the
   reported value, and the phase compares it with the observation.
+- Counting an nvidia-smi listing alone as GPU work: nvidia-smi lists every
+  process with a context on the NVIDIA GPU, including one that then computes
+  on the CPU.
 - Requiring `/llm/health` verification `verified` before question generation.
   Verification stays `pending` until a runner has loaded a model.
 

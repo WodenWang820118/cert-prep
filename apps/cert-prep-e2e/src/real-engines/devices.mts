@@ -151,6 +151,73 @@ export function adaptersFromRegistry(records: readonly RegistryAdapter[]): reado
   return adapters;
 }
 
+type WindowsSamples = {
+  readonly gpu: GpuSample[];
+  readonly busy: GpuBusySample[];
+  readonly cpu: CpuSample[];
+  readonly workers: WorkerSample[];
+  readonly memory: GpuMemorySample[];
+  readonly nvidiaProcesses: NvidiaProcessSample[];
+};
+
+const PROCESS_IDENTITY = /^\d+:\d+$/u;
+const ADAPTER_LUID = /^[0-9a-f]{16}$/u;
+
+/** One parser per line type; each checks its own field count and leaves a malformed line out. */
+const lineParsers: Readonly<Record<string, (fields: readonly string[], into: WindowsSamples) => void>> = {
+  gpu(fields, into) {
+    const utilization = Number(fields[5]);
+    if (fields.length !== 7 || (fields[2] !== 'owned' && fields[2] !== 'other')) return;
+    if (!ADAPTER_LUID.test(fields[3] ?? '') || !Number.isFinite(utilization)) return;
+    into.gpu.push({
+      time: fields[1] ?? '',
+      owned: fields[2] === 'owned',
+      luid: fields[3] ?? '',
+      engineType: fields[4] ?? '',
+      utilization,
+      worker: fields[6] ?? '',
+    });
+  },
+  busy(fields, into) {
+    const runningTime = Number(fields[6]);
+    if (fields.length !== 8 || !PROCESS_IDENTITY.test(fields[2] ?? '') || !ADAPTER_LUID.test(fields[3] ?? '')) return;
+    if (!Number.isFinite(runningTime)) return;
+    into.busy.push({
+      time: fields[1] ?? '',
+      engine: `${fields[2]}:${fields[3]}:${fields[4]}`,
+      luid: fields[3] ?? '',
+      engineType: fields[5] ?? '',
+      runningTime,
+      worker: fields[7] ?? '',
+    });
+  },
+  worker(fields, into) {
+    if (fields.length !== 5 || !PROCESS_IDENTITY.test(fields[2] ?? '') || !/^\d+(\.\d+)?$/u.test(fields[4] ?? '')) return;
+    into.workers.push({ time: fields[1] ?? '', pid: fields[2] ?? '', worker: fields[3] ?? '', seconds: Number(fields[4]) });
+  },
+  memory(fields, into) {
+    const bytes = Number(fields[4]) + Number(fields[5]);
+    if (fields.length !== 7 || !PROCESS_IDENTITY.test(fields[2] ?? '') || !ADAPTER_LUID.test(fields[3] ?? '')) return;
+    if (!Number.isFinite(bytes)) return;
+    into.memory.push({ time: fields[1] ?? '', luid: fields[3] ?? '', bytes, worker: fields[6] ?? '' });
+  },
+  'nvidia-process'(fields, into) {
+    if (fields.length !== 4 || !/^\d+$/u.test(fields[2] ?? '')) return;
+    into.nvidiaProcesses.push({ time: fields[1] ?? '', pid: fields[2] ?? '', worker: fields[3] ?? '' });
+  },
+  cpu(fields, into) {
+    const values = fields.slice(2, 5).map(Number);
+    if (fields.length !== 6 || !values.every(Number.isFinite)) return;
+    into.cpu.push({
+      time: fields[1] ?? '',
+      ownedCpuSeconds: values[0] ?? 0,
+      totalPercent: values[1] ?? 0,
+      ownedProcesses: values[2] ?? 0,
+      gpuOk: fields[5] === 'True',
+    });
+  },
+};
+
 /**
  * Reads the Windows sampler's lines:
  * `gpu,<time>,<owned|other>,<luid>,<engine type>,<utilization %>,<worker>`,
@@ -168,75 +235,13 @@ export function parseWindowsSamples(text: string): {
   readonly memory: readonly GpuMemorySample[];
   readonly nvidiaProcesses: readonly NvidiaProcessSample[];
 } {
-  const gpu: GpuSample[] = [];
-  const busy: GpuBusySample[] = [];
-  const cpu: CpuSample[] = [];
-  const workers: WorkerSample[] = [];
-  const memory: GpuMemorySample[] = [];
-  const nvidiaProcesses: NvidiaProcessSample[] = [];
+  const samples: WindowsSamples = { gpu: [], busy: [], cpu: [], workers: [], memory: [], nvidiaProcesses: [] };
   for (const line of text.replace(/^\uFEFF/u, '').split(/\r?\n/u)) {
     const fields = line.trim().split(',');
-    if (fields[0] === 'memory' && fields.length === 7) {
-      const bytes = Number(fields[4]) + Number(fields[5]);
-      if (/^\d+:\d+$/u.test(fields[2] ?? '') && /^[0-9a-f]{16}$/u.test(fields[3] ?? '') && Number.isFinite(bytes)) {
-        memory.push({ time: fields[1] ?? '', luid: fields[3] ?? '', bytes, worker: fields[6] ?? '' });
-      }
-    } else if (fields[0] === 'nvidia-process' && fields.length === 4 && /^\d+$/u.test(fields[2] ?? '')) {
-      nvidiaProcesses.push({ time: fields[1] ?? '', pid: fields[2] ?? '', worker: fields[3] ?? '' });
-    } else if (fields[0] === 'busy' && fields.length === 8) {
-      const runningTime = Number(fields[6]);
-      if (/^\d+:\d+$/u.test(fields[2] ?? '') && /^[0-9a-f]{16}$/u.test(fields[3] ?? '') && Number.isFinite(runningTime)) {
-        busy.push({
-          time: fields[1] ?? '',
-          engine: `${fields[2]}:${fields[3]}:${fields[4]}`,
-          luid: fields[3] ?? '',
-          engineType: fields[5] ?? '',
-          runningTime,
-          worker: fields[7] ?? '',
-        });
-      }
-    } else if (fields[0] === 'gpu' && fields.length === 7) {
-      const utilization = Number(fields[5]);
-      if (
-        (fields[2] === 'owned' || fields[2] === 'other') &&
-        /^[0-9a-f]{16}$/u.test(fields[3] ?? '') &&
-        Number.isFinite(utilization)
-      ) {
-        gpu.push({
-          time: fields[1] ?? '',
-          owned: fields[2] === 'owned',
-          luid: fields[3] ?? '',
-          engineType: fields[4] ?? '',
-          utilization,
-          worker: fields[6] ?? '',
-        });
-      }
-    } else if (fields[0] === 'cpu' && fields.length === 6) {
-      const values = fields.slice(2, 5).map(Number);
-      if (values.every(Number.isFinite)) {
-        cpu.push({
-          time: fields[1] ?? '',
-          ownedCpuSeconds: values[0] ?? 0,
-          totalPercent: values[1] ?? 0,
-          ownedProcesses: values[2] ?? 0,
-          gpuOk: fields[5] === 'True',
-        });
-      }
-    } else if (
-      fields[0] === 'worker' &&
-      fields.length === 5 &&
-      /^\d+:\d+$/u.test(fields[2] ?? '') &&
-      /^\d+(\.\d+)?$/u.test(fields[4] ?? '')
-    ) {
-      workers.push({
-        time: fields[1] ?? '',
-        pid: fields[2] ?? '',
-        worker: fields[3] ?? '',
-        seconds: Number(fields[4]),
-      });
-    }
+    const parse = Object.hasOwn(lineParsers, fields[0] ?? '') ? lineParsers[fields[0] ?? ''] : undefined;
+    parse?.(fields, samples);
   }
-  return { gpu, busy, cpu, workers, memory, nvidiaProcesses };
+  return samples;
 }
 
 /** Reads `nvidia-smi --query-gpu=timestamp,utilization.gpu,memory.used --format=csv,noheader,nounits`. */
@@ -268,6 +273,13 @@ export const ACTIVE_SAMPLE_COUNT = 2;
 export const ADAPTER_MEMORY_BYTES = 256 * 1024 * 1024;
 // Below the busy thresholds, this much engine time still means the worker touched the adapter.
 const TOUCHED_SECONDS = 0.05;
+// When nvidia-smi lists the worker but the per-process counters show no work, the
+// NVIDIA GPU's own memory must rise by this much over the phase's first sample, or
+// its utilization reach this level. Samples without a GPU worker on the development
+// machine moved memory by up to 126 MiB and reached 19 % utilization; a loaded OCR,
+// speech or language model adds well over 1 GiB.
+export const NVIDIA_MEMORY_RISE_MIB = 256;
+export const NVIDIA_UTILIZATION_PERCENT = 50;
 
 export interface AdapterUse {
   readonly luid: string;
@@ -388,6 +400,25 @@ function soleNvidiaAdapter(adapters: readonly GpuAdapter[]): GpuAdapter | null {
   return nvidia.length === 1 ? (nvidia[0] ?? null) : null;
 }
 
+interface NvidiaActivity {
+  readonly maxUtilization: number;
+  readonly memoryRiseMiB: number;
+}
+
+/**
+ * The NVIDIA GPU's own activity after the phase's first sample: the highest
+ * utilization and the rise of used memory over the first sample.
+ */
+function nvidiaPhaseActivity(nvidia: readonly NvidiaSample[]): NvidiaActivity | null {
+  const first = nvidia[0];
+  const later = nvidia.slice(1);
+  if (!first || later.length === 0) return null;
+  return {
+    maxUtilization: Math.max(...later.map((sample) => sample.utilization)),
+    memoryRiseMiB: Math.max(...later.map((sample) => sample.memoryUsedMiB)) - first.memoryUsedMiB,
+  };
+}
+
 function deviceOfClass(adapterClass: AdapterUse['adapterClass']): ObservedDevice | null {
   if (adapterClass === 'dedicated') return 'dedicated-gpu';
   if (adapterClass === 'integrated') return 'integrated-gpu';
@@ -416,8 +447,9 @@ export interface DeviceObservation {
   readonly maxTotalCpuPercent: number;
   readonly nvidiaSampleCount: number;
   readonly nvidiaMaxUtilization: number | null;
+  /** Rise of the NVIDIA GPU's used memory after the first sample. */
   readonly nvidiaMemoryRiseMiB: number | null;
-  /** Samples in which nvidia-smi listed a matching worker process. */
+  /** Samples after the first in which nvidia-smi listed a matching worker process. */
   readonly nvidiaListedSampleCount: number;
   readonly observedDevice: ObservedDevice | null;
   readonly observedAdapter: ObservedAdapter | null;
@@ -438,23 +470,57 @@ const unobserved = (reason: string): Judgement => ({
   unobservedReason: reason,
 });
 
-/**
- * Engine time or held memory names the adapter; nvidia-smi's process list confirms
- * it or, when the Windows counters credit the worker nothing, names the NVIDIA adapter.
- * CPU needs the worker in enough samples with CPU time and no GPU evidence at all.
- */
-function judgeDevice(input: {
+interface JudgeInput {
   readonly complete: boolean;
   readonly sampleCount: number;
   readonly matchingProcessObserved: boolean;
   readonly conflictingAdapters: boolean;
   readonly used: AdapterUse | null;
-  readonly listedAdapter: GpuAdapter | null;
   readonly listedSamples: number;
-  readonly anyGpuWork: boolean;
+  readonly listedAdapter: GpuAdapter | null;
+  readonly nvidiaActivity: NvidiaActivity | null;
+  readonly anyGpuSignal: boolean;
   readonly workerSampleCount: number;
   readonly workerSeconds: number;
-}): Judgement {
+}
+
+/**
+ * nvidia-smi lists every process that holds a context on the NVIDIA GPU, so a
+ * listing alone proves no work. Without per-process engine time or memory, it
+ * counts only when the NVIDIA GPU's own utilization or memory rose in the phase.
+ */
+function judgeListedWorker(input: JudgeInput): Judgement {
+  const adapter = input.listedAdapter;
+  if (!adapter) return unobserved('nvidia-smi lists the worker, but more than one NVIDIA adapter is listed');
+  const activity = input.nvidiaActivity;
+  const corroborated =
+    activity !== null &&
+    (activity.memoryRiseMiB >= NVIDIA_MEMORY_RISE_MIB || activity.maxUtilization >= NVIDIA_UTILIZATION_PERCENT);
+  if (!activity || !corroborated) {
+    return unobserved(
+      'nvidia-smi lists the worker, but the per-process counters show no work and the NVIDIA GPU reached only ' +
+        `${activity?.maxUtilization ?? 0} % and +${activity?.memoryRiseMiB ?? 0} MiB`,
+    );
+  }
+  const device = deviceOfClass(adapter.adapterClass);
+  if (!device) return unobserved(`the NVIDIA adapter is ${adapter.adapterClass}`);
+  return {
+    observedDevice: device,
+    observedAdapter: adapter,
+    evidence: [
+      `listed by nvidia-smi in ${input.listedSamples} sample(s)`,
+      `NVIDIA GPU up to ${activity.maxUtilization} %, memory +${activity.memoryRiseMiB} MiB in the phase`,
+    ],
+    unobservedReason: null,
+  };
+}
+
+/**
+ * Engine time or held memory names the adapter; nvidia-smi's process list confirms
+ * the NVIDIA adapter, or names it when the NVIDIA GPU's own activity corroborates.
+ * CPU needs the worker in enough samples with CPU time and no GPU signal at all.
+ */
+function judgeDevice(input: JudgeInput): Judgement {
   if (!input.complete) {
     return unobserved(
       input.sampleCount < ACTIVE_SAMPLE_COUNT
@@ -464,18 +530,19 @@ function judgeDevice(input: {
   }
   if (!input.matchingProcessObserved) return unobserved('no matching process was sampled');
   if (input.conflictingAdapters) return unobserved('multiple GPU adapters active');
-  const listed = input.listedAdapter ? [`listed by nvidia-smi in ${input.listedSamples} sample(s)`] : [];
   if (input.used) {
     const device = deviceOfClass(input.used.adapterClass);
     if (!device) return unobserved(`the busy adapter is ${input.used.adapterClass}`);
-    return { observedDevice: device, observedAdapter: input.used, evidence: [...adapterEvidence(input.used), ...listed], unobservedReason: null };
+    const listed = input.listedAdapter ? [`listed by nvidia-smi in ${input.listedSamples} sample(s)`] : [];
+    return {
+      observedDevice: device,
+      observedAdapter: input.used,
+      evidence: [...adapterEvidence(input.used), ...listed],
+      unobservedReason: null,
+    };
   }
-  if (input.listedAdapter) {
-    const device = deviceOfClass(input.listedAdapter.adapterClass);
-    if (!device) return unobserved(`the NVIDIA adapter is ${input.listedAdapter.adapterClass}`);
-    return { observedDevice: device, observedAdapter: input.listedAdapter, evidence: listed, unobservedReason: null };
-  }
-  if (input.anyGpuWork) return unobserved('GPU work stayed below the busy thresholds');
+  if (input.listedSamples > 0) return judgeListedWorker(input);
+  if (input.anyGpuSignal) return unobserved('GPU activity stayed below the evidence thresholds');
   if (input.workerSampleCount < ACTIVE_SAMPLE_COUNT) {
     return unobserved(`the worker was seen in ${input.workerSampleCount} sample(s) without GPU evidence`);
   }
@@ -488,32 +555,10 @@ function judgeDevice(input: {
   };
 }
 
-export function summarizeObservation(input: {
-  readonly gpu: readonly GpuSample[];
-  readonly busy?: readonly GpuBusySample[];
-  readonly cpu: readonly CpuSample[];
-  readonly nvidia: readonly NvidiaSample[];
-  readonly adapters: readonly GpuAdapter[];
-  readonly workers: readonly WorkerSample[];
-  readonly memory?: readonly GpuMemorySample[];
-  readonly nvidiaProcesses?: readonly NvidiaProcessSample[];
-  readonly worker?: string;
-}): DeviceObservation {
-  const baselineTime = input.cpu[0]?.time;
-  const ticks = new Set(input.cpu.map((sample) => sample.time));
-  const matches = (sample: { readonly time: string; readonly worker: string }) =>
-    ticks.has(sample.time) && (input.worker === undefined || sample.worker === input.worker);
-  const workers = input.workers.filter(matches);
-  const listings = (input.nvidiaProcesses ?? []).filter(matches);
-  const workerGpu = (input.busy ?? []).filter(matches);
-  const ownedGpu = input.gpu.filter((sample) => sample.owned && matches(sample));
-  const uses = useByAdapter({ gpu: ownedGpu, busy: workerGpu, memory: (input.memory ?? []).filter(matches) }, baselineTime);
-  const anyGpuWork =
-    [...busySecondsByAdapter(workerGpu, baselineTime).values()].some((seconds) => seconds > 0) ||
-    ownedGpu.some((sample) => sample.time !== baselineTime && sample.utilization > 0);
-  const ownedAdapterUse: AdapterUse[] = [...uses.entries()]
+function describeUses(uses: Map<string, UseTotals>, adapters: readonly GpuAdapter[]): AdapterUse[] {
+  return [...uses.entries()]
     .map(([luid, use]): AdapterUse => {
-      const adapter = input.adapters.find((item) => item.luid === luid);
+      const adapter = adapters.find((item) => item.luid === luid);
       return {
         luid,
         adapterClass: adapter?.adapterClass ?? 'unknown',
@@ -531,40 +576,82 @@ export function summarizeObservation(input: {
         right.activeSamples - left.activeSamples ||
         right.memoryBytes - left.memoryBytes,
     );
-  const used = ownedAdapterUse.find(adapterUsed) ?? null;
+}
+
+/**
+ * The adapter the evidence names; any other adapter the worker touched, or a
+ * process list naming another adapter, is a conflict.
+ */
+function adaptersConflict(uses: readonly AdapterUse[], used: AdapterUse | null, listedAdapter: GpuAdapter | null): boolean {
+  const primaryLuid = used?.luid ?? listedAdapter?.luid ?? null;
+  if (primaryLuid === null) return false;
+  return (
+    uses.some((use) => use.luid !== primaryLuid && adapterTouched(use)) ||
+    (listedAdapter !== null && listedAdapter.luid !== primaryLuid)
+  );
+}
+
+export function summarizeObservation(input: {
+  readonly gpu: readonly GpuSample[];
+  readonly busy?: readonly GpuBusySample[];
+  readonly cpu: readonly CpuSample[];
+  readonly nvidia: readonly NvidiaSample[];
+  readonly adapters: readonly GpuAdapter[];
+  readonly workers: readonly WorkerSample[];
+  readonly memory?: readonly GpuMemorySample[];
+  readonly nvidiaProcesses?: readonly NvidiaProcessSample[];
+  readonly worker?: string;
+}): DeviceObservation {
+  const baselineTime = input.cpu[0]?.time;
+  const ticks = new Set(input.cpu.map((sample) => sample.time));
+  const matches = (sample: { readonly time: string; readonly worker: string }) =>
+    ticks.has(sample.time) && (input.worker === undefined || sample.worker === input.worker);
+  // The first sample is the baseline: what a worker already held then is not the phase's work.
+  const inPhase = (sample: { readonly time: string; readonly worker: string }) =>
+    matches(sample) && sample.time !== baselineTime;
+  const workers = input.workers.filter(matches);
+  const listings = (input.nvidiaProcesses ?? []).filter(inPhase);
+  const workerGpu = (input.busy ?? []).filter(matches);
+  const ownedGpu = input.gpu.filter((sample) => sample.owned && matches(sample));
+  const uses = describeUses(
+    useByAdapter({ gpu: ownedGpu, busy: workerGpu, memory: (input.memory ?? []).filter(inPhase) }, baselineTime),
+    input.adapters,
+  );
+  const used = uses.find(adapterUsed) ?? null;
   const listedAdapter = listings.length > 0 ? soleNvidiaAdapter(input.adapters) : null;
   const sampleCount = input.cpu.length;
-  const cpuSeconds = input.cpu.map((sample) => sample.ownedCpuSeconds);
   const complete = sampleCount >= ACTIVE_SAMPLE_COUNT && input.cpu.every((sample) => sample.gpuOk);
   const workerSampleCount = new Set([...workers, ...listings].map((sample) => sample.time)).size;
+  const listedSamples = new Set(listings.map((sample) => sample.time)).size;
+  const workerSeconds = workerCpuSeconds(workers, baselineTime);
+  const nvidiaActivity = nvidiaPhaseActivity(input.nvidia);
   const matchingProcessObserved =
     input.worker === undefined ? input.cpu.some((sample) => sample.ownedProcesses > 0) : workerSampleCount > 0;
-  // The adapter the evidence names; any other adapter the worker touched, or a
-  // process list naming another adapter, is a conflict.
-  const primaryLuid = used?.luid ?? listedAdapter?.luid ?? null;
-  const conflictingAdapters =
-    complete &&
-    primaryLuid !== null &&
-    (ownedAdapterUse.some((use) => use.luid !== primaryLuid && adapterTouched(use)) ||
-      (listedAdapter !== null && listedAdapter.luid !== primaryLuid));
-  const workerSeconds = workerCpuSeconds(workers, baselineTime);
+  const conflictingAdapters = complete && adaptersConflict(uses, used, listedAdapter);
+  // Any GPU trace keeps the phase from being judged cpu, even below the evidence thresholds.
+  const anyGpuSignal =
+    [...busySecondsByAdapter(workerGpu, baselineTime).values()].some((seconds) => seconds > 0) ||
+    ownedGpu.some((sample) => sample.time !== baselineTime && sample.utilization > 0) ||
+    uses.some((use) => use.memoryBytes > 0) ||
+    listings.length > 0;
   const judgement = judgeDevice({
     complete,
     sampleCount,
     matchingProcessObserved,
     conflictingAdapters,
     used,
+    listedSamples,
     listedAdapter,
-    listedSamples: new Set(listings.map((sample) => sample.time)).size,
-    anyGpuWork,
+    nvidiaActivity,
+    anyGpuSignal,
     workerSampleCount,
     workerSeconds,
   });
-  const memory = input.nvidia.map((sample) => sample.memoryUsedMiB);
+  const cpuSeconds = input.cpu.map((sample) => sample.ownedCpuSeconds);
   return {
     sampleCount,
     workerSampleCount,
-    ownedAdapterUse,
+    ownedAdapterUse: uses,
     ownedCpuSeconds:
       input.worker !== undefined
         ? workerSeconds
@@ -574,8 +661,8 @@ export function summarizeObservation(input: {
     maxTotalCpuPercent: input.cpu.length ? Math.max(...input.cpu.map((sample) => sample.totalPercent)) : 0,
     nvidiaSampleCount: input.nvidia.length,
     nvidiaMaxUtilization: input.nvidia.length ? Math.max(...input.nvidia.map((sample) => sample.utilization)) : null,
-    nvidiaMemoryRiseMiB: memory.length ? Math.max(...memory) - (memory[0] ?? 0) : null,
-    nvidiaListedSampleCount: new Set(listings.map((sample) => sample.time)).size,
+    nvidiaMemoryRiseMiB: nvidiaActivity?.memoryRiseMiB ?? null,
+    nvidiaListedSampleCount: listedSamples,
     ...judgement,
     matchingProcessObserved,
     conflictingAdapters,
@@ -746,6 +833,7 @@ export function spawnTimedOut(error: Error | undefined): boolean {
 
 const windowsSamplerScript = String.raw`param([int]$RootPid, [int]$OllamaPort, [string]$EngineRoot, [string]$Out, [string]$NvidiaOut, [int]$IntervalSeconds)
 $ErrorActionPreference = 'SilentlyContinue'
+$enginePrefix = if ($EngineRoot) { $EngineRoot.TrimEnd('\') + '\' } else { '' }
 while ($true) {
   $time = (Get-Date).ToUniversalTime().ToString('o')
   $gpuOk = $true
@@ -773,7 +861,10 @@ while ($true) {
     $memory = @(Get-CimInstance Win32_PerfRawData_GPUPerformanceCounters_GPUProcessMemory -Property Name, DedicatedUsage, SharedUsage -ErrorAction Stop)
   } catch { $gpuOk = $false }
   $nvidiaProcesses = @()
-  if ($NvidiaOut) { $nvidiaProcesses = @(& nvidia-smi --query-compute-apps=pid,process_name --format=csv,noheader) }
+  if ($NvidiaOut) {
+    $nvidiaProcesses = @(& nvidia-smi --query-compute-apps=pid,process_name --format=csv,noheader)
+    if (-not $? -or $LASTEXITCODE -ne 0) { $gpuOk = $false }
+  }
   $owned = [System.Collections.Generic.HashSet[int]]::new()
   if ($RootPid -and ($all | Where-Object ProcessId -eq $RootPid)) { [void]$owned.Add($RootPid) }
   do {
@@ -796,10 +887,17 @@ while ($true) {
     if (!$process.ExecutablePath -or !$process.CreationDate) {
       # A worker that is exiting during the read has lost its path; it hides no work.
       # A process that keeps running without a readable path leaves the sample incomplete.
+      # Only a process that no longer exists counts as exited; any other error keeps the sample incomplete.
+      $running = $null
       try {
-        $running = Get-Process -Id $processId -ErrorAction SilentlyContinue
-        if ($running -and -not $running.WaitForExit(1000)) { $gpuOk = $false }
-      } catch { $gpuOk = $false }
+        $running = [System.Diagnostics.Process]::GetProcessById($processId)
+        if (-not $running.WaitForExit(1000)) { $gpuOk = $false }
+      } catch [System.ArgumentException] {
+      } catch {
+        $gpuOk = $false
+      } finally {
+        if ($running) { $running.Dispose() }
+      }
       continue
     }
     $worker = 'runtime-tree'
@@ -809,8 +907,8 @@ while ($true) {
       $isListener = $processId -eq $listener
       $isRunner = $namedRunner -or (-not $isListener) -or ($isListener -and $childCount -eq 0)
       $worker = if ($isRunner) { 'ollama-runner' } else { 'ollama-serve' }
-    } elseif ($EngineRoot -and $process.ExecutablePath.StartsWith(($EngineRoot + '\'), [StringComparison]::OrdinalIgnoreCase)) {
-      $requirement = $process.ExecutablePath.Substring($EngineRoot.Length + 1).Split('\')[0]
+    } elseif ($enginePrefix -and $process.ExecutablePath.StartsWith($enginePrefix, [StringComparison]::OrdinalIgnoreCase)) {
+      $requirement = $process.ExecutablePath.Substring($enginePrefix.Length).Split('\')[0]
       if ($requirement -in @('text-recognition', 'speech-recognition', 'speaker-diarization')) { $worker = $requirement }
     }
     $attribution[$processId] = $worker
@@ -847,8 +945,8 @@ while ($true) {
     $processId = [int]$fields[0].Trim()
     $path = $fields[1].Trim()
     $worker = $attribution[$processId]
-    if (-not $worker -and $OllamaPort -eq 0 -and $EngineRoot -and $path.StartsWith(($EngineRoot + '\'), [StringComparison]::OrdinalIgnoreCase)) {
-      $requirement = $path.Substring($EngineRoot.Length + 1).Split('\')[0]
+    if (-not $worker -and $OllamaPort -eq 0 -and $enginePrefix -and $path.StartsWith($enginePrefix, [StringComparison]::OrdinalIgnoreCase)) {
+      $requirement = $path.Substring($enginePrefix.Length).Split('\')[0]
       if ($requirement -in @('text-recognition', 'speech-recognition', 'speaker-diarization')) { $worker = $requirement }
     }
     if ($worker) { $lines += 'nvidia-process,' + $time + ',' + $processId + ',' + $worker }
