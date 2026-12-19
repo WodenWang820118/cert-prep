@@ -62,7 +62,10 @@ interface DeviceReport {
   readonly observed: string;
   readonly verdict: string;
   readonly reasons: readonly string[];
+  /** What supports the observed device. */
+  readonly evidence: readonly string[];
   readonly sampleCount: number;
+  readonly workerSampleCount: number;
   readonly nvidiaSampleCount: number;
   readonly nvidiaMaxUtilization: number | null;
 }
@@ -308,6 +311,16 @@ async function withSamples(
   if (cleanupError) throw cleanupError;
 }
 
+function stringList(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const lines: string[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string') return null;
+    lines.push(item);
+  }
+  return lines;
+}
+
 function readDecision(stdout: string): DeviceReport | null {
   const lines = stdout.split(/\r?\n/u);
   for (let index = lines.length - 1; index >= 0; index -= 1) {
@@ -321,15 +334,15 @@ function readDecision(stdout: string): DeviceReport | null {
       const observed = textOf(record, 'observed');
       const verdict = textOf(record, 'verdict');
       const sampleCount = numberOf(record, 'sampleCount');
+      const workerSampleCount = numberOf(record, 'workerSampleCount');
+      const evidence = record?.['evidence'];
       const nvidiaSampleCount = numberOf(record, 'nvidiaSampleCount');
       const nvidiaMax = record?.['nvidiaMaxUtilization'];
-      if (!designed || !reported || !observed || !verdict || sampleCount === null || nvidiaSampleCount === null) return null;
-      if (!Array.isArray(reasons)) return null;
-      const reasonLines: string[] = [];
-      for (const reason of reasons) {
-        if (typeof reason !== 'string') return null;
-        reasonLines.push(reason);
-      }
+      if (!designed || !reported || !observed || !verdict) return null;
+      if (sampleCount === null || workerSampleCount === null || nvidiaSampleCount === null) return null;
+      const reasonLines = stringList(reasons);
+      const evidenceLines = stringList(evidence);
+      if (!reasonLines || !evidenceLines) return null;
       let nvidiaMaxUtilization: number | null;
       if (nvidiaMax === null) nvidiaMaxUtilization = null;
       else if (typeof nvidiaMax === 'number') nvidiaMaxUtilization = nvidiaMax;
@@ -340,7 +353,9 @@ function readDecision(stdout: string): DeviceReport | null {
         observed,
         verdict,
         reasons: reasonLines,
+        evidence: evidenceLines,
         sampleCount,
+        workerSampleCount,
         nvidiaSampleCount,
         nvidiaMaxUtilization,
       };

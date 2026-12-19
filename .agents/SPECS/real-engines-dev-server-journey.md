@@ -74,8 +74,31 @@ Designed devices: DirectML OCR uses the dedicated adapter when `adapters.json`
 lists one, and the integrated adapter otherwise. `ocrCompute.adapterClass` is
 only the reported value. The phase passes only when designed, reported and
 observed agree. Speech is `cuda` on the dedicated NVIDIA GPU. Ollama preference
-`auto` runs on the dedicated NVIDIA GPU (CUDA). A phase without enough busy
-samples is `not observed` and does not pass. Workers are unloaded between
+`auto` runs on the dedicated NVIDIA GPU (CUDA).
+
+The observed device rests on evidence about the phase's worker process, taken
+about every three seconds:
+
+- engine time: at least 0.5 s on the 3D or compute engines of one adapter, or
+  5 % utilization in two samples (Windows GPU engine counters);
+- memory: at least 256 MiB of GPU memory held on one adapter (Windows GPU
+  process memory counters, dedicated plus shared);
+- the NVIDIA process list: nvidia-smi lists the worker. It names the NVIDIA
+  adapter only when the adapter list has exactly one; it confirms engine time
+  or memory on that adapter, and it is the evidence when the Windows counters
+  credit the worker nothing.
+
+The worker is matched by its process (or, for a worker that started between
+two reads, by its executable under the engine root). Evidence on two adapters,
+or a process list that names another adapter than the engine time or memory,
+fails the phase. `cpu` is observed only when the worker was seen in at least
+two samples with CPU time and no GPU evidence. Anything else, including a
+worker seen once without evidence or GPU work below the thresholds, is
+`not observed` with its reason and does not pass. Every sample must be
+readable: a sample in which the GPU counters fail, or an owned process keeps
+running without a readable executable path, leaves the phase `not observed`;
+a worker that exits during the read is not such a process. The report lists
+the evidence for each phase. Workers are unloaded between
 phases (`CAPTURE_OCR_WORKER_IDLE_SECONDS=0` and
 `CAPTURE_SPEECH_WORKER_IDLE_SECONDS=0`) so one engine uses the GPU at a time.
 The device sampler stops if the phase has not written its stop file by the
@@ -119,6 +142,10 @@ directory.
   target.
 - Registering the journey as `e2e`, `test` or a `ci:local` step.
 - Treating a phase with no busy samples as a pass.
+- Judging a worker seen in a single sample as `cpu`: a short OCR image finishes
+  between samples, and its GPU work can be tens of milliseconds.
+- Accepting the device the runtime reports as the observed device: it is the
+  reported value, and the phase compares it with the observation.
 - Requiring `/llm/health` verification `verified` before question generation.
   Verification stays `pending` until a runner has loaded a model.
 
@@ -129,7 +156,8 @@ directory.
   once the run tree exists.
 - Each of provision, PDF OCR, image OCR, speech and question generation is
   recorded with duration, and OCR and speech also record anchor counts
-  (found / expected). Device phases record designed, reported and observed.
+  (found / expected). Device phases record designed, reported, observed and
+  the evidence for the observed device.
 - The run passes only when every phase passes, Playwright exits 0, and every
   cleanup check passes.
 - The report and Playwright output contain no recognized text, anchors, file

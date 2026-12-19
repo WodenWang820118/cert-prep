@@ -247,6 +247,175 @@ test('the phase verdict passes only when designed, reported and observed agree',
   assert.ok(absent.reasons.includes('device not observed'));
 });
 
+const OCR_DESIGN = { device: 'directml', observed: 'dedicated-gpu', adapterClass: 'dedicated' } as const;
+const OCR_REPORTED = { device: 'directml', adapterClass: 'dedicated' } as const;
+const DEDICATED_AND_INTEGRATED = [
+  adapter(DEDICATED, 'dedicated', NVIDIA_VENDOR_ID),
+  adapter(INTEGRATED, 'integrated', 0x1002),
+];
+
+function ocrDecision(lines: readonly string[], reported: { readonly device: string; readonly adapterClass: string } = OCR_REPORTED) {
+  return decidePhaseVerdict({
+    design: OCR_DESIGN,
+    reported,
+    observation: summarizeObservation({
+      ...parseWindowsSamples(lines.join('\n')),
+      nvidia: parseNvidiaSamples('2026/11/25 00:00:02, 20, 1500\n2026/11/25 00:00:04, 10, 2900'),
+      adapters: DEDICATED_AND_INTEGRATED,
+      worker: 'text-recognition',
+    }),
+  });
+}
+
+test('a short worker seen once passes on its memory and nvidia-smi process row', () => {
+  const decision = ocrDecision([
+    'cpu,2026-11-25T00:00:00.000Z,1,10,1,True',
+    'cpu,2026-11-25T00:00:02.000Z,2,30,2,True',
+    'worker,2026-11-25T00:00:02.000Z,20:639311616010000000,text-recognition,3.3000000',
+    'busy,2026-11-25T00:00:02.000Z,20:639311616010000000,' + DEDICATED + ',0,3D,575105,text-recognition',
+    'memory,2026-11-25T00:00:02.000Z,20:639311616010000000,' + DEDICATED + ',1494913024,0,text-recognition',
+    'nvidia-process,2026-11-25T00:00:02.000Z,20,text-recognition',
+    'cpu,2026-11-25T00:00:04.000Z,2,10,1,True',
+  ]);
+  assert.equal(decision.verdict, 'pass');
+  assert.equal(decision.observed, 'dedicated-gpu');
+  assert.equal(decision.workerSampleCount, 1);
+  assert.ok(decision.evidence.some((item) => item.includes('MiB held on the dedicated adapter')));
+  assert.ok(decision.evidence.some((item) => item.includes('listed by nvidia-smi')));
+});
+
+test('a worker the GPU counters credit nothing passes when nvidia-smi lists it and the runtime agrees', () => {
+  const lines = [
+    'cpu,2026-11-25T00:00:00.000Z,1,10,1,True',
+    'cpu,2026-11-25T00:00:02.000Z,2,30,2,True',
+    'worker,2026-11-25T00:00:02.000Z,20:639311616010000000,text-recognition,3',
+    'nvidia-process,2026-11-25T00:00:02.000Z,20,text-recognition',
+    'cpu,2026-11-25T00:00:04.000Z,3,30,2,True',
+    'worker,2026-11-25T00:00:04.000Z,20:639311616010000000,text-recognition,6',
+    'nvidia-process,2026-11-25T00:00:04.000Z,20,text-recognition',
+  ];
+  const decision = ocrDecision(lines);
+  assert.equal(decision.verdict, 'pass');
+  assert.deepEqual(decision.evidence, ['listed by nvidia-smi in 2 sample(s)']);
+
+  const reportedCpu = ocrDecision(lines, { device: 'cpu', adapterClass: 'dedicated' });
+  assert.equal(reportedCpu.verdict, 'mismatch');
+  assert.ok(reportedCpu.reasons.includes('device cpu, designed directml'));
+});
+
+test('a worker started between the process read and the nvidia-smi read counts as seen', () => {
+  const decision = ocrDecision([
+    'cpu,2026-11-25T00:00:00.000Z,1,10,1,True',
+    'nvidia-process,2026-11-25T00:00:02.000Z,21,text-recognition',
+    'cpu,2026-11-25T00:00:02.000Z,1,30,1,True',
+    'cpu,2026-11-25T00:00:04.000Z,1,10,1,True',
+  ]);
+  assert.equal(decision.verdict, 'pass');
+  assert.equal(decision.workerSampleCount, 1);
+});
+
+test('a real CPU run fails: no GPU evidence over several samples is cpu, and the runtime reports cpu', () => {
+  const decision = ocrDecision(
+    [
+      'cpu,2026-11-25T00:00:00.000Z,1,10,1,True',
+      'cpu,2026-11-25T00:00:02.000Z,3,60,2,True',
+      'worker,2026-11-25T00:00:02.000Z,20:639311616010000000,text-recognition,2',
+      'cpu,2026-11-25T00:00:04.000Z,5,60,2,True',
+      'worker,2026-11-25T00:00:04.000Z,20:639311616010000000,text-recognition,4',
+    ],
+    { device: 'cpu', adapterClass: 'dedicated' },
+  );
+  assert.equal(decision.verdict, 'mismatch');
+  assert.equal(decision.observed, 'cpu');
+  assert.ok(decision.reasons.includes('observed cpu, designed dedicated-gpu'));
+});
+
+test('integrated-GPU evidence fails a dedicated-GPU design, alone or against the nvidia-smi list', () => {
+  const header = [
+    'cpu,2026-11-25T00:00:00.000Z,1,10,1,True',
+    'cpu,2026-11-25T00:00:02.000Z,2,30,2,True',
+    'worker,2026-11-25T00:00:02.000Z,20:639311616010000000,text-recognition,3',
+  ];
+  const engineTime = ocrDecision([
+    ...header,
+    'busy,2026-11-25T00:00:02.000Z,20:639311616010000000,' + INTEGRATED + ',0,3D,8000000,text-recognition',
+    'cpu,2026-11-25T00:00:04.000Z,3,30,2,True',
+  ]);
+  assert.equal(engineTime.verdict, 'mismatch');
+  assert.equal(engineTime.observed, 'integrated-gpu');
+
+  const memoryOnly = ocrDecision([
+    ...header,
+    'memory,2026-11-25T00:00:02.000Z,20:639311616010000000,' + INTEGRATED + ',0,900000000,text-recognition',
+    'cpu,2026-11-25T00:00:04.000Z,3,30,2,True',
+  ]);
+  assert.equal(memoryOnly.verdict, 'mismatch');
+  assert.equal(memoryOnly.observed, 'integrated-gpu');
+
+  const listedElsewhere = ocrDecision([
+    ...header,
+    'busy,2026-11-25T00:00:02.000Z,20:639311616010000000,' + INTEGRATED + ',0,3D,8000000,text-recognition',
+    'nvidia-process,2026-11-25T00:00:02.000Z,20,text-recognition',
+    'cpu,2026-11-25T00:00:04.000Z,3,30,2,True',
+  ]);
+  assert.equal(listedElsewhere.verdict, 'mismatch');
+  assert.ok(listedElsewhere.reasons.includes('multiple GPU adapters active'));
+
+  const touchedElsewhere = ocrDecision([
+    ...header,
+    'busy,2026-11-25T00:00:02.000Z,20:639311616010000000,' + INTEGRATED + ',0,3D,1000000,text-recognition',
+    'nvidia-process,2026-11-25T00:00:02.000Z,20,text-recognition',
+    'cpu,2026-11-25T00:00:04.000Z,3,30,2,True',
+  ]);
+  assert.equal(touchedElsewhere.verdict, 'mismatch');
+  assert.ok(touchedElsewhere.reasons.includes('multiple GPU adapters active'));
+});
+
+test('no evidence is "not observed" with its reason, never cpu', () => {
+  const seenOnce = ocrDecision([
+    'cpu,2026-11-25T00:00:00.000Z,1,10,1,True',
+    'cpu,2026-11-25T00:00:02.000Z,2,30,2,True',
+    'worker,2026-11-25T00:00:02.000Z,20:639311616010000000,text-recognition,1.5',
+    'cpu,2026-11-25T00:00:04.000Z,2,10,1,True',
+  ]);
+  assert.equal(seenOnce.verdict, 'not observed');
+  assert.equal(seenOnce.observed, 'not observed');
+  assert.ok(seenOnce.reasons.includes('device not observed: the worker was seen in 1 sample(s) without GPU evidence'));
+
+  const belowThreshold = ocrDecision([
+    'cpu,2026-11-25T00:00:00.000Z,1,10,1,True',
+    'cpu,2026-11-25T00:00:02.000Z,2,30,2,True',
+    'worker,2026-11-25T00:00:02.000Z,20:639311616010000000,text-recognition,1.5',
+    'busy,2026-11-25T00:00:02.000Z,20:639311616010000000,' + DEDICATED + ',0,3D,575105,text-recognition',
+    'cpu,2026-11-25T00:00:04.000Z,2,10,1,True',
+  ]);
+  assert.equal(belowThreshold.verdict, 'not observed');
+  assert.ok(belowThreshold.reasons.includes('device not observed: GPU work stayed below the busy thresholds'));
+
+  const oneSample = ocrDecision(['cpu,2026-11-25T00:00:00.000Z,1,10,1,True']);
+  assert.equal(oneSample.verdict, 'not observed');
+  assert.ok(oneSample.reasons.includes('device not observed: the phase has 1 sample(s)'));
+});
+
+test('the nvidia-smi list names no adapter when more than one NVIDIA adapter is listed', () => {
+  const observation = summarizeObservation({
+    ...parseWindowsSamples(
+      [
+        'cpu,2026-11-25T00:00:00.000Z,1,10,1,True',
+        'cpu,2026-11-25T00:00:02.000Z,2,30,2,True',
+        'worker,2026-11-25T00:00:02.000Z,20:639311616010000000,text-recognition,3',
+        'nvidia-process,2026-11-25T00:00:02.000Z,20,text-recognition',
+        'cpu,2026-11-25T00:00:04.000Z,3,30,2,True',
+      ].join('\n'),
+    ),
+    nvidia: [],
+    adapters: [adapter(DEDICATED, 'dedicated', NVIDIA_VENDOR_ID), adapter(INTEGRATED, 'dedicated', NVIDIA_VENDOR_ID)],
+    worker: 'text-recognition',
+  });
+  assert.equal(observation.observedDevice, null);
+  assert.equal(observation.nvidiaListedSampleCount, 1);
+});
+
 test('anchor comparison is NFKC with collapsed whitespace, and secrets are redacted', () => {
   const counted = countAnchors('Ａ\u3000Ｂ   c', ['A B', 'c', 'missing', '   ']);
   assert.deepEqual(counted, { found: 2, expected: 4 });
