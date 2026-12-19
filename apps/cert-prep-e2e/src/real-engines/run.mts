@@ -118,7 +118,9 @@ interface ReportPhase {
     readonly observed: string;
     readonly verdict: string;
     readonly reasons: readonly string[];
+    readonly evidence: readonly string[];
     readonly sampleCount: number;
+    readonly workerSampleCount: number;
     readonly nvidiaSampleCount: number;
     readonly nvidiaMaxUtilization: number | null;
   };
@@ -920,6 +922,7 @@ function parsePhase(value: unknown): ReportPhase | null {
   const anchors = recordOf(record?.['anchors']);
   const device = recordOf(record?.['device']);
   const reasons = device?.['reasons'];
+  const evidence = device?.['evidence'];
   const parsed: ReportPhase = {
     phase,
     passed,
@@ -934,7 +937,10 @@ function parsePhase(value: unknown): ReportPhase | null {
     typeof device['verdict'] === 'string' &&
     Array.isArray(reasons) &&
     reasons.every((reason) => typeof reason === 'string') &&
+    Array.isArray(evidence) &&
+    evidence.every((item) => typeof item === 'string') &&
     typeof device['sampleCount'] === 'number' &&
+    typeof device['workerSampleCount'] === 'number' &&
     typeof device['nvidiaSampleCount'] === 'number' &&
     (device['nvidiaMaxUtilization'] === null || typeof device['nvidiaMaxUtilization'] === 'number')
       ? {
@@ -944,7 +950,9 @@ function parsePhase(value: unknown): ReportPhase | null {
             observed: device['observed'],
             verdict: device['verdict'],
             reasons,
+            evidence,
             sampleCount: device['sampleCount'],
+            workerSampleCount: device['workerSampleCount'],
             nvidiaSampleCount: device['nvidiaSampleCount'],
             nvidiaMaxUtilization: device['nvidiaMaxUtilization'],
           },

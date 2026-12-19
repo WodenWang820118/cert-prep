@@ -74,8 +74,47 @@ Designed devices: DirectML OCR uses the dedicated adapter when `adapters.json`
 lists one, and the integrated adapter otherwise. `ocrCompute.adapterClass` is
 only the reported value. The phase passes only when designed, reported and
 observed agree. Speech is `cuda` on the dedicated NVIDIA GPU. Ollama preference
-`auto` runs on the dedicated NVIDIA GPU (CUDA). A phase without enough busy
-samples is `not observed` and does not pass. Workers are unloaded between
+`auto` runs on the dedicated NVIDIA GPU (CUDA).
+
+The observed device rests on evidence about the phase's worker process, taken
+about every three seconds:
+
+- engine time: at least 0.5 s on the 3D or compute engines of one adapter, or
+  5 % utilization in two samples (Windows GPU engine counters);
+- memory: at least 256 MiB of GPU memory held on one adapter (Windows GPU
+  process memory counters, dedicated plus shared);
+- the NVIDIA process list: nvidia-smi lists the worker. It names the NVIDIA
+  adapter only when the adapter list has exactly one. nvidia-smi lists every
+  process that holds a context on the NVIDIA GPU, so a listing alone proves no
+  work: it confirms engine time or memory on that adapter, and without them it
+  counts only when the NVIDIA GPU's own fast samples corroborate it. For the
+  whole phase, `nvidia-smi --query-gpu=timestamp,utilization.gpu,memory.used
+  -lms 250` writes one row every 250 ms to `nvidia-fast.csv` in the phase's
+  sample directory; the loop starts before the first per-process sample, so
+  its first row is the baseline, and it is stopped when the phase ends or
+  fails. A listing counts when the GPU's used memory rose by at least 256 MiB
+  over that first row, or its utilization stayed at 50 % or more for four
+  consecutive rows (1 s). Without a GPU worker on the development machine,
+  memory moved by up to 126 MiB, and single 250 ms rows reached 95 %
+  utilization, so a single row's utilization proves nothing; a loaded OCR,
+  speech or language model adds well over 1 GiB. A short OCR worker can load,
+  recognize and exit between two per-process samples, which are about three
+  seconds apart.
+
+The first sample of a phase is its baseline: memory and listings in it are not
+evidence. The worker is matched by its process (or, for a worker that started
+between two reads, by its executable under the engine root). Evidence on two
+adapters, or a process list that names another adapter than the engine time or
+memory, fails the phase. `cpu` is observed only when the worker was seen in at
+least two samples with CPU time and no GPU signal at all (no engine time, no
+GPU memory, no listing). Anything else, including a worker seen once without
+evidence, GPU activity below the thresholds, or a listing on a machine with
+several NVIDIA adapters, is `not observed` with its reason and does not pass.
+Every sample must be readable: a sample in which the GPU counters or the
+nvidia-smi process list fail, or an owned process keeps running without a
+readable executable path, leaves the phase `not observed`; a worker that no
+longer exists when it is checked is not such a process. The report lists the
+evidence for each phase. Workers are unloaded between
 phases (`CAPTURE_OCR_WORKER_IDLE_SECONDS=0` and
 `CAPTURE_SPEECH_WORKER_IDLE_SECONDS=0`) so one engine uses the GPU at a time.
 The device sampler stops if the phase has not written its stop file by the
@@ -119,6 +158,13 @@ directory.
   target.
 - Registering the journey as `e2e`, `test` or a `ci:local` step.
 - Treating a phase with no busy samples as a pass.
+- Judging a worker seen in a single sample as `cpu`: a short OCR image finishes
+  between samples, and its GPU work can be tens of milliseconds.
+- Accepting the device the runtime reports as the observed device: it is the
+  reported value, and the phase compares it with the observation.
+- Counting an nvidia-smi listing alone as GPU work: nvidia-smi lists every
+  process with a context on the NVIDIA GPU, including one that then computes
+  on the CPU.
 - Requiring `/llm/health` verification `verified` before question generation.
   Verification stays `pending` until a runner has loaded a model.
 
@@ -129,7 +175,8 @@ directory.
   once the run tree exists.
 - Each of provision, PDF OCR, image OCR, speech and question generation is
   recorded with duration, and OCR and speech also record anchor counts
-  (found / expected). Device phases record designed, reported and observed.
+  (found / expected). Device phases record designed, reported, observed and
+  the evidence for the observed device.
 - The run passes only when every phase passes, Playwright exits 0, and every
   cleanup check passes.
 - The report and Playwright output contain no recognized text, anchors, file
