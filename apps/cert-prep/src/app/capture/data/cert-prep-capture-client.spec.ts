@@ -753,6 +753,62 @@ describe('CertPrepCaptureClient streaming v2 seam', () => {
     }
   });
 
+  it.each([
+    ['pdf', 'text recognition', new File(['pdf'], 'scan.pdf', { type: 'application/pdf' })],
+    ['recording', 'speech recognition', new File(['recording'], 'lecture.mp3', { type: 'audio/mpeg' })],
+  ] as const)(
+    'reports a %s requirement the runtime is re-checking as retryable, not unavailable',
+    async (sourceKind, engine, file) => {
+      api.captureRuntimeRequirements.mockReturnValueOnce(
+        of({
+          items: [
+            { ...readyRequirement('text-recognition', ['pdf', 'image']), status: 'installable', installKind: 'reuse' },
+            { ...readyRequirement('speech-recognition', ['recording']), status: 'installable', installKind: 'reuse' },
+          ],
+        }),
+      );
+
+      const rejection = firstValueFrom(
+        client.startCapture({
+          clientRequestId: `reuse-${sourceKind}`,
+          file,
+          sourceKind,
+          structuringMode: 'host',
+        }),
+      );
+
+      await expect(rejection).rejects.toMatchObject({
+        code: 'requirement_unavailable',
+        retryable: true,
+        message: `Capture Runtime is checking the installed ${engine} engine after an update. Try again in a moment.`,
+      });
+      expect(api.createCapture).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps an update that needs a download unavailable at admission', async () => {
+    api.captureRuntimeRequirements.mockReturnValueOnce(
+      of({
+        items: [
+          { ...unavailableRequirement('text-recognition', ['pdf', 'image']), status: 'installable', downloadBytes: 2_000, installKind: 'update' },
+          readyRequirement('speech-recognition', ['recording']),
+        ],
+      }),
+    );
+
+    await expect(
+      firstValueFrom(
+        client.startCapture({
+          clientRequestId: 'update-pdf',
+          file: new File(['pdf'], 'scan.pdf', { type: 'application/pdf' }),
+          sourceKind: 'pdf',
+          structuringMode: 'host',
+        }),
+      ),
+    ).rejects.toThrow('Text recognition is unavailable');
+    expect(api.createCapture).not.toHaveBeenCalled();
+  });
+
   it('passes optional units, install kinds and download sizes to the workbench element', async () => {
     api.captureRuntimeRequirements.mockReturnValue(
       of({

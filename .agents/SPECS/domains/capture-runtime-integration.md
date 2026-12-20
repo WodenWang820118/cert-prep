@@ -91,7 +91,9 @@ host never retries on CPU.
   is re-checking after an update (`installable` with `installKind: "reuse"`)
   is not an engine failure: the source fails retryably with "Capture Runtime is
   checking the installed text (or speech) recognition engine after an update.
-  Try again in a moment." A recording that fails with
+  Try again in a moment." The browser client's admission check on `/capture`
+  reports the same text with code `requirement_unavailable` before any upload.
+  A recording that fails with
   `speech_recognition_memory_exhausted` stores "Speech recognition ran out of
   memory. Close other programs and start this recording again." Provider output that
   changes digest, raw text, locators, coverage or order ends in

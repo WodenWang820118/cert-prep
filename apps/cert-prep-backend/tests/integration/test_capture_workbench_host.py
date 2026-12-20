@@ -1322,26 +1322,25 @@ def _with_optional_units(runtime: RecordingCaptureRuntime) -> None:
     runtime.requirements = RuntimeRequirements.model_validate({"items": items})
 
 
-def test_capture_coordinator_admits_a_source_while_an_optional_unit_is_not_installed() -> None:
+def test_capture_coordinator_admits_a_recording_while_its_optional_unit_is_not_installed() -> None:
     runtime = RecordingCaptureRuntime()
     _with_optional_units(runtime)
     coordinator = CertPrepCaptureCoordinator(
         client=runtime,
-        structurer=StaticStructurer(json.dumps(_document_payload())),
-        reconciliation_interval_seconds=0.01,
+        structurer=StaticStructurer(_document_payload()),
     )
 
-    result = coordinator.capture(
+    coordinator.begin_capture(
         operation_id="cert-operation-optional-unit",
-        file_name="sample.pdf",
-        content=b"PDF bytes",
-        media_type="application/pdf",
-        source_kind=CaptureSourceKind.PDF,
-        target_language=None,
+        file_name="sample.wav",
+        content=b"source bytes",
+        media_type="audio/wav",
+        source_kind=CaptureSourceKind.RECORDING,
+        target_language="zh-Hant",
         should_cancel=lambda: False,
     )
 
-    assert result.document == runtime.document
+    assert runtime.requirement_reads == 1
     assert runtime.creates == 1
 
 
@@ -1376,6 +1375,52 @@ def test_capture_coordinator_names_a_requirement_the_runtime_is_rechecking() -> 
         )
 
     assert raised.value.is_reuse_check is True
+    assert runtime.creates == 0
+
+
+@pytest.mark.parametrize(
+    ("status", "install_kind"),
+    [
+        ("installable", "install"),
+        ("installable", "update"),
+        ("installable", None),
+        ("unavailable", None),
+        ("missing", None),
+    ],
+)
+def test_capture_coordinator_names_only_a_reuse_check_as_rechecking(
+    status: str, install_kind: str | None
+) -> None:
+    runtime = RecordingCaptureRuntime()
+    runtime.requirements = RuntimeRequirements.model_validate(
+        {
+            "items": [
+                {
+                    **item.model_dump(mode="json", by_alias=True, exclude_none=True),
+                    "status": status,
+                    **({"installKind": install_kind} if install_kind else {}),
+                }
+                for item in runtime.requirements.items
+            ]
+        }
+    )
+    coordinator = CertPrepCaptureCoordinator(
+        client=runtime,
+        structurer=StaticStructurer(_document_payload()),
+    )
+
+    with pytest.raises(CaptureRuntimeRequirementUnavailableError) as raised:
+        coordinator.begin_capture(
+            operation_id=f"blocked-{status}-{install_kind}",
+            file_name="sample.png",
+            content=b"source bytes",
+            media_type="image/png",
+            source_kind=CaptureSourceKind.IMAGE,
+            target_language=None,
+            should_cancel=lambda: False,
+        )
+
+    assert raised.value.is_reuse_check is False
     assert runtime.creates == 0
 
 
