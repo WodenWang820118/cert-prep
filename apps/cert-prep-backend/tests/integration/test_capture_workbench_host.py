@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 import hashlib
 from importlib.resources import files
 import json
+import re
 from types import SimpleNamespace
 from uuid import UUID
 
@@ -911,12 +912,16 @@ def test_sidecar_client_rejects_incompatible_runtime_release() -> None:
 
     with pytest.raises(
         CaptureRuntimeCompatibilityError,
-        match=rf"runtime version 0\.2\.8 is incompatible with {CAPTURE_RUNTIME_VERSION}",
+        match=(
+            rf"runtime version 0\.2\.8 is incompatible with client runtime version "
+            rf"{re.escape(CAPTURE_RUNTIME_VERSION)}"
+        ),
     ):
         client.handshake()
 
 
-def test_sidecar_client_requires_the_coordinated_runtime_release() -> None:
+# The client accepts a runtime of its own major and minor and refuses another minor.
+def test_sidecar_client_rejects_a_runtime_of_another_minor() -> None:
     payload = _ready_payload()
     payload["runtimeVersion"] = "0.4.0"
     transport = httpx.MockTransport(
@@ -930,7 +935,7 @@ def test_sidecar_client_requires_the_coordinated_runtime_release() -> None:
 
     with pytest.raises(
         CaptureRuntimeCompatibilityError,
-        match=rf"incompatible with {CAPTURE_RUNTIME_VERSION}",
+        match=rf"incompatible with client runtime version {re.escape(CAPTURE_RUNTIME_VERSION)}",
     ):
         client.handshake()
 
@@ -1291,6 +1296,86 @@ def test_capture_coordinator_rejects_nonready_source_requirement_before_dispatch
     assert raised.value.source_kind is source_kind
     assert runtime.handshakes == 1
     assert runtime.requirement_reads == 1
+    assert runtime.creates == 0
+
+
+def _with_optional_units(runtime: RecordingCaptureRuntime) -> None:
+    """Add the optional units Cert never installs, as a 0.15 runtime lists them."""
+
+    items = [
+        item.model_dump(mode="json", by_alias=True, exclude_none=True)
+        for item in runtime.requirements.items
+    ]
+    items.append(
+        {
+            "requirementId": "speech-recognition-high-accuracy",
+            "kind": "speech-recognition-high-accuracy",
+            "displayName": "High-accuracy speech recognition",
+            "status": "installable",
+            "requiredFor": ["recording"],
+            "installStrategy": "runtime-catalog",
+            "optional": True,
+            "downloadBytes": 4_090_000_000,
+            "installKind": "install",
+        }
+    )
+    runtime.requirements = RuntimeRequirements.model_validate({"items": items})
+
+
+def test_capture_coordinator_admits_a_source_while_an_optional_unit_is_not_installed() -> None:
+    runtime = RecordingCaptureRuntime()
+    _with_optional_units(runtime)
+    coordinator = CertPrepCaptureCoordinator(
+        client=runtime,
+        structurer=StaticStructurer(json.dumps(_document_payload())),
+        reconciliation_interval_seconds=0.01,
+    )
+
+    result = coordinator.capture(
+        operation_id="cert-operation-optional-unit",
+        file_name="sample.pdf",
+        content=b"PDF bytes",
+        media_type="application/pdf",
+        source_kind=CaptureSourceKind.PDF,
+        target_language=None,
+        should_cancel=lambda: False,
+    )
+
+    assert result.document == runtime.document
+    assert runtime.creates == 1
+
+
+def test_capture_coordinator_names_a_requirement_the_runtime_is_rechecking() -> None:
+    runtime = RecordingCaptureRuntime()
+    runtime.requirements = RuntimeRequirements.model_validate(
+        {
+            "items": [
+                {
+                    **item.model_dump(mode="json", by_alias=True, exclude_none=True),
+                    "status": "installable",
+                    "installKind": "reuse",
+                }
+                for item in runtime.requirements.items
+            ]
+        }
+    )
+    coordinator = CertPrepCaptureCoordinator(
+        client=runtime,
+        structurer=StaticStructurer(_document_payload()),
+    )
+
+    with pytest.raises(CaptureRuntimeRequirementUnavailableError) as raised:
+        coordinator.begin_capture(
+            operation_id="blocked-reuse",
+            file_name="sample.png",
+            content=b"source bytes",
+            media_type="image/png",
+            source_kind=CaptureSourceKind.IMAGE,
+            target_language=None,
+            should_cancel=lambda: False,
+        )
+
+    assert raised.value.is_reuse_check is True
     assert runtime.creates == 0
 
 

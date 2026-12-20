@@ -21,6 +21,7 @@ from capture_runtime_client import (
     CaptureTransportError,
     PartialCapture,
     RawCapture,
+    RuntimeInstallKind,
     RuntimeRequirementStatus,
     RuntimeRequirement,
     CaptureStatus,
@@ -99,6 +100,7 @@ class CaptureRuntimeRequirementUnavailableError(RuntimeError):
         display_name: str,
         status: RuntimeRequirementStatus | None,
         detail: str | None,
+        install_kind: RuntimeInstallKind | None = None,
     ) -> None:
         requirement_detail = (
             detail.strip()
@@ -109,6 +111,16 @@ class CaptureRuntimeRequirementUnavailableError(RuntimeError):
         self.source_kind = source_kind
         self.requirement_id = requirement_id
         self.status = status
+        self.install_kind = install_kind
+
+    @property
+    def is_reuse_check(self) -> bool:
+        """The runtime is re-checking an unchanged installed engine; it downloads nothing."""
+
+        return (
+            self.status is RuntimeRequirementStatus.INSTALLABLE
+            and self.install_kind is RuntimeInstallKind.REUSE
+        )
 
 
 class CaptureRuntimeTimeoutError(RuntimeError):
@@ -463,6 +475,7 @@ class CertPrepCaptureCoordinator:
             display_name=display_name,
             status=requirement.status if requirement is not None else None,
             detail=requirement.detail if requirement is not None else None,
+            install_kind=requirement.install_kind if requirement is not None else None,
         )
 
     def _refresh_missing_ocr_preflight(

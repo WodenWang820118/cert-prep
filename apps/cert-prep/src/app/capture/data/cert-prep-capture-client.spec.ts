@@ -20,6 +20,7 @@ const TEST_BACKEND_TOKEN = 'backend-token';
 type ApiMocks = Record<
   | 'captureRuntimeReady'
   | 'captureRuntimeRequirements'
+  | 'captureRuntimeInstallations'
   | 'getSourceMarkdown'
   | 'createCapture'
   | 'getCapture'
@@ -50,6 +51,7 @@ describe('CertPrepCaptureClient streaming v2 seam', () => {
           ],
         }),
       ),
+      captureRuntimeInstallations: vi.fn().mockReturnValue(of({ items: [] })),
       getSourceMarkdown: vi.fn().mockReturnValue(of(new Blob(['# scan']))),
       createCapture: vi.fn().mockReturnValue(of(makeOperation())),
       getCapture: vi.fn().mockReturnValue(of(makeOperation())),
@@ -749,6 +751,127 @@ describe('CertPrepCaptureClient streaming v2 seam', () => {
     } else {
       await expect(stream).rejects.toThrow('event stream is invalid');
     }
+  });
+
+  it('passes optional units, install kinds and download sizes to the workbench element', async () => {
+    api.captureRuntimeRequirements.mockReturnValue(
+      of({
+        items: [
+          {
+            ...readyRequirement('text-recognition', ['pdf', 'image']),
+            status: 'installable',
+            optional: false,
+            installKind: 'reuse',
+          },
+          {
+            ...readyRequirement('speech-recognition', ['recording']),
+            status: 'installable',
+            optional: true,
+            downloadBytes: 2_000,
+            installKind: 'update',
+          },
+          {
+            ...unavailableRequirement('speech-recognition', ['recording']),
+            requirementId: 'speech-recognition-high-accuracy',
+            kind: 'speech-recognition-high-accuracy',
+            displayName: 'High-accuracy speech recognition',
+            optional: true,
+          },
+        ],
+      }),
+    );
+
+    const requirements = await firstValueFrom(client.getRequirements());
+
+    expect(
+      requirements.map(
+        ({ requirementId, optional, downloadBytes, installKind }) => ({
+          requirementId,
+          optional,
+          downloadBytes,
+          installKind,
+        }),
+      ),
+    ).toEqual([
+      {
+        requirementId: 'text-recognition',
+        optional: false,
+        downloadBytes: undefined,
+        installKind: 'reuse',
+      },
+      {
+        requirementId: 'speech-recognition',
+        optional: true,
+        downloadBytes: 2_000,
+        installKind: 'update',
+      },
+      {
+        requirementId: 'speech-recognition-high-accuracy',
+        optional: true,
+        downloadBytes: undefined,
+        installKind: null,
+      },
+    ]);
+  });
+
+  it('passes the install kind and download progress of an installation', async () => {
+    api.captureRuntimeInstallations.mockReturnValue(
+      of({
+        items: [
+          {
+            installationId: 'installation-1',
+            requirementId: 'text-recognition',
+            status: 'running',
+            progress: 0.5,
+            createdAt: '2026-12-20T00:00:00Z',
+            updatedAt: '2026-12-20T00:00:01Z',
+            installKind: 'reuse',
+          },
+          {
+            installationId: 'installation-2',
+            requirementId: 'speech-recognition',
+            status: 'running',
+            progress: 0.25,
+            createdAt: '2026-12-20T00:00:00Z',
+            updatedAt: '2026-12-20T00:00:01Z',
+            downloadBytes: 2_000,
+            downloadedBytes: 500,
+            installKind: 'update',
+          },
+        ],
+      }),
+    );
+
+    const installations = await firstValueFrom(client.listInstallations());
+
+    expect(
+      installations.map(({ installKind, downloadBytes, downloadedBytes }) => ({
+        installKind,
+        downloadBytes,
+        downloadedBytes,
+      })),
+    ).toEqual([
+      { installKind: 'reuse', downloadBytes: undefined, downloadedBytes: undefined },
+      { installKind: 'update', downloadBytes: 2_000, downloadedBytes: 500 },
+    ]);
+  });
+
+  it('rejects an install kind the adopted contract does not define', async () => {
+    api.captureRuntimeRequirements.mockReturnValue(
+      of({
+        items: [
+          {
+            ...readyRequirement('text-recognition', ['pdf', 'image']),
+            status: 'installable',
+            installKind: 'repair',
+          },
+        ],
+      }),
+    );
+
+    await expect(firstValueFrom(client.getRequirements())).rejects.toThrow(
+      'requirement.installKind has an unsupported value',
+    );
   });
 
   it('admits recording with speech recognition and preserves its ingestion identity', async () => {

@@ -45,8 +45,11 @@ from cert_prep_backend.capture_integration.application.errors import (
 )
 from cert_prep_backend.capture_integration.application.messages import (
     PDF_OCR_UNAVAILABLE_MESSAGE,
+    SPEECH_RECOGNITION_FAILED_MESSAGE,
+    SPEECH_RECOGNITION_MEMORY_EXHAUSTED_MESSAGE,
     TEXT_RECOGNITION_FAILED_MESSAGE,
     TEXT_RECOGNITION_UNAVAILABLE_MESSAGE,
+    extraction_failure_message,
 )
 from cert_prep_backend.capture_integration.application.results import (
     RuntimeCancellation,
@@ -64,6 +67,7 @@ from cert_prep_backend.capture_integration.infrastructure.runtime_gateway import
     CoordinatorCaptureRuntime,
 )
 from cert_prep_backend.platform.errors import (
+    CaptureRequirementChecking,
     CaptureRequirementUnavailable,
     BackendError,
     SourceOperationConflictError,
@@ -247,6 +251,7 @@ class FakeOperations:
         self.cancel_error: BaseException | None = None
         self.acknowledge_error: BaseException | None = None
         self.operation_error: BaseException | None = None
+        self.failed_retryable: bool | None = None
         self.phase = SourceOperationPhase.PROCESSING
 
     def claim_upload(self, project_id: str, operation_id: str) -> bool:
@@ -259,6 +264,7 @@ class FakeOperations:
         self, project_id: str, operation_id: str, *, error: str, retryable: bool | None = None
     ) -> SourceOperation:
         self.trace.append(("fail", project_id, operation_id, error))
+        self.failed_retryable = retryable
         if self.fail_error is not None:
             raise self.fail_error
         return replace(
@@ -993,6 +999,37 @@ def test_image_requirement_failure_stores_cert_text_not_the_runtime_message() ->
         ("finish", PROJECT, "session", CaptureReviewStatus.FAILED, None),
         ("publish_terminal", PROJECT, "session", CaptureReviewStatus.FAILED),
     ]
+
+
+def test_an_engine_reuse_check_stores_a_retryable_message_not_an_unavailable_one() -> None:
+    world = World()
+    world.workflow.error = CaptureRequirementChecking("runtime detail")
+
+    extract(world)
+
+    assert world.trace[-3:] == [
+        (
+            "fail",
+            PROJECT,
+            OPERATION,
+            "Capture Runtime is checking the installed text recognition engine after an "
+            "update. Try again in a moment.",
+        ),
+        ("finish", PROJECT, "session", CaptureReviewStatus.FAILED, None),
+        ("publish_terminal", PROJECT, "session", CaptureReviewStatus.FAILED),
+    ]
+    assert world.operations.failed_retryable is True
+
+
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        ("speech_recognition_memory_exhausted", SPEECH_RECOGNITION_MEMORY_EXHAUSTED_MESSAGE),
+        ("speech_recognition_worker_failed", SPEECH_RECOGNITION_FAILED_MESSAGE),
+    ],
+)
+def test_a_recording_failure_code_selects_the_stored_message(code: str, expected: str) -> None:
+    assert extraction_failure_message("recording", code, "extraction") == expected
 
 
 def test_a_pdf_requirement_job_keeps_the_pdf_message_and_the_sequence() -> None:

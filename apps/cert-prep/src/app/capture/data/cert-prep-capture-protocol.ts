@@ -185,6 +185,11 @@ function mapOcrCompute(
   };
 }
 
+const INSTALL_KINDS = ['install', 'update', 'reuse'] as const;
+
+// The workbench element decides from `optional` whether a unit is needed, so an
+// optional unit Cert never offers (such as high-accuracy speech recognition)
+// is never shown as missing.
 export function mapRequirement(
   requirement: ApiRuntimeRequirement,
 ): RuntimeRequirement {
@@ -196,7 +201,14 @@ export function mapRequirement(
     status: requirement.status as RuntimeRequirement['status'],
     requiredFor: requirement.requiredFor,
     installStrategy: requirement.installStrategy,
+    optional: requirement.optional,
     detail: requirement.detail,
+    downloadBytes: requirement.downloadBytes,
+    installKind: nullableEnumValue(
+      requirement.installKind,
+      'requirement.installKind',
+      INSTALL_KINDS,
+    ),
   };
 }
 
@@ -213,6 +225,13 @@ export function mapInstallation(
     createdAt: installation.createdAt,
     updatedAt: installation.updatedAt,
     completedAt: installation.completedAt,
+    downloadBytes: installation.downloadBytes,
+    downloadedBytes: installation.downloadedBytes,
+    installKind: nullableEnumValue(
+      installation.installKind,
+      'installation.installKind',
+      INSTALL_KINDS,
+    ),
   };
 }
 
