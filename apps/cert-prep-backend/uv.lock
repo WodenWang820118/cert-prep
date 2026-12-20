@@ -70,15 +70,15 @@ wheels = [
 
 [[package]]
 name = "capture-runtime-client"
-version = "0.14.1"
+version = "0.15.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e9/64/9368c0420b835a574699229b17c3b471776d94017bcbc6a3afc813859ebf/capture_runtime_client-0.14.1.tar.gz", hash = "sha256:875b048931d7777569bdc013b89f28728caf57af6236f09dff3c75009207646a", size = 107882, upload-time = "2026-12-18T18:23:32.457Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2d/fe/0a4be325a6cab7e713913f39f63e89163bd42fbb7a5b120f7f32e07811fe/capture_runtime_client-0.15.0.tar.gz", hash = "sha256:5f889a8754fc4f39c13139e00b8b81a4026ddf94958da69e40104af439d6da2e", size = 110448, upload-time = "2026-12-20T11:16:27.419Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/93/91/e6f7d253507334af2a183b8d71e96fa24b2dd7153957c458a8efbb296345/capture_runtime_client-0.14.1-py3-none-any.whl", hash = "sha256:873e13213e5435ef5a7a2d271bd7b420ef7f4833b577ddd5bd041cceb12b30e0", size = 104239, upload-time = "2026-12-18T18:23:31.05Z" },
+    { url = "https://files.pythonhosted.org/packages/e0/e6/0d6ade7fb5f4215423bb9578abb4d691435e91f6f3183e5b8e5f88ac0d70/capture_runtime_client-0.15.0-py3-none-any.whl", hash = "sha256:97115ef85018a46aa652603da46964328244544147fd158ef6928e04dbace734", size = 106268, upload-time = "2026-12-20T11:16:26.221Z" },
 ]
 
 [[package]]
@@ -116,7 +116,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "av", specifier = ">=18.0.0,<19.0.0" },
-    { name = "capture-runtime-client", specifier = "==0.14.1" },
+    { name = "capture-runtime-client", specifier = "==0.15.0" },
     { name = "cert-prep-contracts", editable = "../../packages/cert-prep-contracts" },
     { name = "cert-prep-ollama", editable = "../../packages/cert-prep-ollama" },
     { name = "fastapi", specifier = ">=0.124.0,<1.0.0" },

@@ -107,11 +107,12 @@ export interface Components {
     RequestedDeviceRead: { "target": Components['schemas']['DeviceTarget']; "backend"?: Components['schemas']['DeviceBackend'] | null; "adapter_name"?: string | null };
     RuntimeArtifactDescriptor: { "artifactUrl": string; "artifactFileName": string; "bytes": number; "sha256": string };
     RuntimeCapabilities: { "captureKinds": Components['schemas']['CaptureSourceKind'][]; "structuringModes": Components['schemas']['StructuringMode'][]; "supportsCancellation": boolean; "supportsRawDiagnostics": boolean; "maxUploadBytes": number; "maxChunkBytes": number; "checkpointIntervalMs": number; "heartbeatIntervalMs": number; "stallTimeoutMs": number; "supportsProgressiveRecording": boolean };
-    RuntimeInstallation: { "installationId": string; "requirementId": string; "status": Components['schemas']['RuntimeInstallationStatus']; "progress": number; "error"?: Components['schemas']['OperationFailure'] | null; "createdAt": string; "updatedAt": string; "completedAt"?: string | null; "downloadBytes"?: number | null; "downloadedBytes"?: number | null };
+    RuntimeInstallKind: string;
+    RuntimeInstallation: { "installationId": string; "requirementId": string; "status": Components['schemas']['RuntimeInstallationStatus']; "progress": number; "error"?: Components['schemas']['OperationFailure'] | null; "createdAt": string; "updatedAt": string; "completedAt"?: string | null; "downloadBytes"?: number | null; "downloadedBytes"?: number | null; "installKind"?: Components['schemas']['RuntimeInstallKind'] | null };
     RuntimeInstallationStatus: string;
     RuntimeInstallations: { "items": Components['schemas']['RuntimeInstallation'][] };
     RuntimeReady: { "ready": boolean; "service": string; "apiVersion": string; "runtimeVersion": string; "captureDocumentSchemaVersion": string; "captureDocumentSchemaSha256"?: string | null; "contractSetVersion"?: string; "capabilities": Components['schemas']['RuntimeCapabilities']; "ocrCompute"?: Components['schemas']['OcrComputePreflight'] | null; "message"?: string | null };
-    RuntimeRequirement: { "requirementId": string; "kind": string; "displayName": string; "status": Components['schemas']['RuntimeRequirementStatus']; "requiredFor": string[]; "installStrategy": string; "optional"?: boolean; "detail"?: string | null; "artifact"?: Components['schemas']['RuntimeArtifactDescriptor'] | null; "downloadBytes"?: number | null };
+    RuntimeRequirement: { "requirementId": string; "kind": string; "displayName": string; "status": Components['schemas']['RuntimeRequirementStatus']; "requiredFor": string[]; "installStrategy": string; "optional"?: boolean; "detail"?: string | null; "artifact"?: Components['schemas']['RuntimeArtifactDescriptor'] | null; "downloadBytes"?: number | null; "installKind"?: Components['schemas']['RuntimeInstallKind'] | null };
     RuntimeRequirementStatus: string;
     RuntimeRequirements: { "items": Components['schemas']['RuntimeRequirement'][] };
     SourceKind: "pdf" | "image" | "recording";
@@ -238,6 +239,7 @@ export type ReportStructuringFailureRequest = Components['schemas']['ReportStruc
 export type RequestedDeviceRead = Components['schemas']['RequestedDeviceRead'];
 export type RuntimeArtifactDescriptor = Components['schemas']['RuntimeArtifactDescriptor'];
 export type RuntimeCapabilities = Components['schemas']['RuntimeCapabilities'];
+export type RuntimeInstallKind = Components['schemas']['RuntimeInstallKind'];
 export type RuntimeInstallation = Components['schemas']['RuntimeInstallation'];
 export type RuntimeInstallationStatus = Components['schemas']['RuntimeInstallationStatus'];
 export type RuntimeInstallations = Components['schemas']['RuntimeInstallations'];
