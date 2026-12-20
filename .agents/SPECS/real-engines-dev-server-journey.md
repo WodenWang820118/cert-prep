@@ -28,7 +28,10 @@ build. This journey does not.
   `{"schemaVersion": 1, "rawTextIncludes": ["...", ...]}`. Anchors are
   verbatim and stay private. Comparison uses one normalization: NFKC, then
   collapsed whitespace.
-- `CERT_PREP_REAL_ENGINES_SPEECH_MODEL`: optional. Default `tea-asr-1.1-mini`.
+- `CERT_PREP_REAL_ENGINES_SPEECH_MODEL`: optional. Default `tea-asr-1.1-mini`,
+  the model of the `speech-recognition` pack. `tea-asr-1.1` needs the optional
+  `speech-recognition-high-accuracy` unit, which the journey does not install,
+  so its recording fails with `requirement_unavailable`.
 - `CERT_PREP_REAL_ENGINES_OLLAMA_MODELS`: optional models directory to reuse.
   When omitted, the run tree holds the models.
 - `CAPTURE_ENGINE_CACHE_DIR`: optional absolute cache passed through to the

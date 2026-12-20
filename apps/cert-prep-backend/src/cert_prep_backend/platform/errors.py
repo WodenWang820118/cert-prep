@@ -28,6 +28,17 @@ class CaptureRequirementUnavailable(BackendError):
         self.retryable = retryable
 
 
+class CaptureRequirementChecking(CaptureRequirementUnavailable):
+    """Capture Runtime is re-checking an unchanged installed engine after an update.
+
+    The check downloads nothing and is not a failure of the engine, so the source can be
+    imported again once it ends.
+    """
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, retryable=True)
+
+
 class CaptureRuntimeUnavailable(BackendError):
     """The Capture Runtime cannot be reached."""
 

@@ -11,12 +11,20 @@ import pytest
 
 from capture_runtime_client import (
     CAPTURE_RUNTIME_VERSION,
+    CaptureSourceKind,
     CaptureStatus,
     CaptureEventType,
+    RuntimeRequirement,
 )
 
 from cert_prep_contracts.sources import SourceKind
-from cert_prep_backend.capture_integration.infrastructure.coordinator import CaptureRuntimeJobError
+from cert_prep_backend.capture_integration.infrastructure.coordinator import (
+    CaptureRuntimeJobError,
+    CaptureRuntimeRequirementUnavailableError,
+)
+from cert_prep_backend.capture_integration.infrastructure.review_workflow import (
+    CaptureReviewWorkflowAdapter,
+)
 from cert_prep_backend.capture_integration.infrastructure.source_extraction import (
     CaptureSourceExtraction,
 )
@@ -45,8 +53,11 @@ from cert_prep_backend.capture_integration.application.errors import (
 )
 from cert_prep_backend.capture_integration.application.messages import (
     PDF_OCR_UNAVAILABLE_MESSAGE,
+    SPEECH_RECOGNITION_FAILED_MESSAGE,
+    SPEECH_RECOGNITION_MEMORY_EXHAUSTED_MESSAGE,
     TEXT_RECOGNITION_FAILED_MESSAGE,
     TEXT_RECOGNITION_UNAVAILABLE_MESSAGE,
+    extraction_failure_message,
 )
 from cert_prep_backend.capture_integration.application.results import (
     RuntimeCancellation,
@@ -64,6 +75,7 @@ from cert_prep_backend.capture_integration.infrastructure.runtime_gateway import
     CoordinatorCaptureRuntime,
 )
 from cert_prep_backend.platform.errors import (
+    CaptureRequirementChecking,
     CaptureRequirementUnavailable,
     BackendError,
     SourceOperationConflictError,
@@ -247,6 +259,7 @@ class FakeOperations:
         self.cancel_error: BaseException | None = None
         self.acknowledge_error: BaseException | None = None
         self.operation_error: BaseException | None = None
+        self.failed_retryable: bool | None = None
         self.phase = SourceOperationPhase.PROCESSING
 
     def claim_upload(self, project_id: str, operation_id: str) -> bool:
@@ -259,6 +272,7 @@ class FakeOperations:
         self, project_id: str, operation_id: str, *, error: str, retryable: bool | None = None
     ) -> SourceOperation:
         self.trace.append(("fail", project_id, operation_id, error))
+        self.failed_retryable = retryable
         if self.fail_error is not None:
             raise self.fail_error
         return replace(
@@ -993,6 +1007,37 @@ def test_image_requirement_failure_stores_cert_text_not_the_runtime_message() ->
         ("finish", PROJECT, "session", CaptureReviewStatus.FAILED, None),
         ("publish_terminal", PROJECT, "session", CaptureReviewStatus.FAILED),
     ]
+
+
+def test_an_engine_reuse_check_stores_a_retryable_message_not_an_unavailable_one() -> None:
+    world = World()
+    world.workflow.error = CaptureRequirementChecking("runtime detail")
+
+    extract(world)
+
+    assert world.trace[-3:] == [
+        (
+            "fail",
+            PROJECT,
+            OPERATION,
+            "Capture Runtime is checking the installed text recognition engine after an "
+            "update. Try again in a moment.",
+        ),
+        ("finish", PROJECT, "session", CaptureReviewStatus.FAILED, None),
+        ("publish_terminal", PROJECT, "session", CaptureReviewStatus.FAILED),
+    ]
+    assert world.operations.failed_retryable is True
+
+
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        ("speech_recognition_memory_exhausted", SPEECH_RECOGNITION_MEMORY_EXHAUSTED_MESSAGE),
+        ("speech_recognition_worker_failed", SPEECH_RECOGNITION_FAILED_MESSAGE),
+    ],
+)
+def test_a_recording_failure_code_selects_the_stored_message(code: str, expected: str) -> None:
+    assert extraction_failure_message("recording", code, "extraction") == expected
 
 
 def test_a_pdf_requirement_job_keeps_the_pdf_message_and_the_sequence() -> None:
@@ -3260,3 +3305,148 @@ def test_capture_source_kind_reads_the_source_kind() -> None:
         use_cases.capture_source_kind(
             world.sources, project_id=PROJECT, source_id="document"
         )
+
+
+def _requirement_error(install_kind: str | None) -> CaptureRuntimeRequirementUnavailableError:
+    requirement = RuntimeRequirement.model_validate(
+        {
+            "requirementId": "text-recognition",
+            "kind": "text-recognition",
+            "displayName": "Text recognition",
+            "status": "installable",
+            "requiredFor": ["pdf", "image"],
+            "installStrategy": "runtime-catalog",
+            **({"installKind": install_kind} if install_kind else {}),
+            **({"downloadBytes": 2_000} if install_kind != "reuse" else {}),
+        }
+    )
+    return CaptureRuntimeRequirementUnavailableError(
+        source_kind=CaptureSourceKind.IMAGE,
+        requirement_id="text-recognition",
+        display_name="Text recognition",
+        requirement=requirement,
+    )
+
+
+def _review_adapter(coordinator: Mock) -> CaptureReviewWorkflowAdapter:
+    return CaptureReviewWorkflowAdapter(
+        Mock(),
+        coordinator,
+        Mock(),
+        sources=Mock(),
+        publication=Mock(),
+        bind_commit=Mock(),
+        operations=Mock(),
+    )
+
+
+def _begin_review(adapter: CaptureReviewWorkflowAdapter, kind: SourceKind = "image") -> None:
+    adapter.begin_review(
+        project_id=PROJECT,
+        source_id="document",
+        operation_id=OPERATION,
+        session_id="session",
+        file_name="scan.png" if kind == "image" else "lecture.wav",
+        content=CONTENT,
+        media_type="image/png" if kind == "image" else "audio/wav",
+        source_kind=kind,
+        should_cancel=lambda: False,
+        on_runtime_started=lambda _runtime_id: None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("install_kind", "checking"), [("reuse", True), ("update", False), ("install", False)]
+)
+def test_review_start_names_only_a_reuse_check_as_checking(
+    install_kind: str, checking: bool
+) -> None:
+    coordinator = Mock()
+    coordinator.begin_capture.side_effect = _requirement_error(install_kind)
+
+    with pytest.raises(CaptureRequirementUnavailable) as caught:
+        _begin_review(_review_adapter(coordinator))
+
+    assert isinstance(caught.value, CaptureRequirementChecking) is checking
+    assert caught.value.retryable is (True if checking else None)
+    assert str(caught.value) == (
+        "Capture Runtime is checking the installed text recognition engine after an update. "
+        "Try again in a moment."
+        if checking
+        else TEXT_RECOGNITION_UNAVAILABLE_MESSAGE
+    )
+
+
+def test_import_names_a_reuse_check_as_retryable_checking() -> None:
+    coordinator = Mock()
+    coordinator.capture.side_effect = _requirement_error("reuse")
+
+    with pytest.raises(CaptureRequirementChecking) as caught:
+        CaptureSourceExtraction(coordinator, publication=Mock()).extract(
+            project_id=PROJECT,
+            source_id="document",
+            operation_id=OPERATION,
+            file_name="scan.png",
+            content=CONTENT,
+            canonical_suffix=".png",
+            source_kind="image",
+            sha256=DIGEST,
+            language_hint="auto",
+            should_cancel=lambda: False,
+        )
+
+    assert caught.value.retryable is True
+
+
+def _memory_exhausted_job() -> CaptureRuntimeJobError:
+    failure = SimpleNamespace(
+        code="speech_recognition_memory_exhausted",
+        stage="extraction",
+        message="runtime detail",
+        retryable=True,
+    )
+    return CaptureRuntimeJobError(Mock(error=failure, capture_id="capture", last_event_sequence=4))
+
+
+def test_a_recording_import_that_ran_out_of_memory_is_retryable_with_its_message() -> None:
+    coordinator = Mock()
+    coordinator.capture.side_effect = _memory_exhausted_job()
+
+    with pytest.raises(SourceExtractionFailed) as caught:
+        CaptureSourceExtraction(coordinator, publication=Mock()).extract(
+            project_id=PROJECT,
+            source_id="document",
+            operation_id=OPERATION,
+            file_name="lecture.wav",
+            content=CONTENT,
+            canonical_suffix=".wav",
+            source_kind="recording",
+            sha256=DIGEST,
+            language_hint="auto",
+            should_cancel=lambda: False,
+        )
+
+    assert str(caught.value) == SPEECH_RECOGNITION_MEMORY_EXHAUSTED_MESSAGE
+    assert caught.value.retryable is True
+
+
+def test_a_recording_review_that_ran_out_of_memory_stores_a_retryable_message() -> None:
+    coordinator = Mock()
+    coordinator.begin_capture.side_effect = _memory_exhausted_job()
+    with pytest.raises(CaptureExtractionFailed) as caught:
+        _begin_review(_review_adapter(coordinator), "recording")
+    assert (caught.value.code, caught.value.retryable) == (
+        "speech_recognition_memory_exhausted",
+        True,
+    )
+
+    world = World()
+    world.sources.source_filename = "lecture.wav"
+    world.sources.source_kind = "recording"
+    world.sources.stored_file = SourceFile("lecture.wav", DIGEST, "uploads/lecture.wav")
+    world.workflow.error = caught.value
+
+    extract(world)
+
+    assert world.trace[-3][3] == SPEECH_RECOGNITION_MEMORY_EXHAUSTED_MESSAGE
+    assert world.operations.failed_retryable is True

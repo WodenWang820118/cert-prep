@@ -22,7 +22,7 @@ from cert_prep_backend.capture_integration.domain.review_session import (
     CaptureReviewStatus,
 )
 from cert_prep_backend.capture_integration.application.messages import (
-    requirement_unavailable_message,
+    requirement_not_ready_message,
 )
 from cert_prep_backend.capture_integration.application.errors import (
     CaptureExtractionCanceled,
@@ -51,6 +51,7 @@ from cert_prep_backend.source_library.application.ports import (
 from cert_prep_backend.source_library.domain.source import Source
 from cert_prep_backend.platform.database import Database
 from cert_prep_backend.platform.errors import (
+    CaptureRequirementChecking,
     CaptureRequirementUnavailable,
     SourceProcessingCanceledError,
 )
@@ -402,8 +403,13 @@ class CaptureReviewWorkflowAdapter:
                 source_kind,
                 error,
             )
+            # A reuse check after an update is not a failure: the source can be retried.
+            if error.is_reuse_check:
+                raise CaptureRequirementChecking(
+                    requirement_not_ready_message(source_kind, reuse_check=True)
+                ) from None
             raise CaptureRequirementUnavailable(
-                requirement_unavailable_message(source_kind)
+                requirement_not_ready_message(source_kind, reuse_check=False)
             ) from None
         except CaptureRuntimeJobError as error:
             logger.warning(

@@ -185,6 +185,11 @@ function mapOcrCompute(
   };
 }
 
+const INSTALL_KINDS = ['install', 'update', 'reuse'] as const;
+
+// The workbench element decides from `optional` whether a unit is needed, so an
+// optional unit Cert never offers (such as high-accuracy speech recognition)
+// is never shown as missing.
 export function mapRequirement(
   requirement: ApiRuntimeRequirement,
 ): RuntimeRequirement {
@@ -196,7 +201,14 @@ export function mapRequirement(
     status: requirement.status as RuntimeRequirement['status'],
     requiredFor: requirement.requiredFor,
     installStrategy: requirement.installStrategy,
+    optional: requirement.optional,
     detail: requirement.detail,
+    downloadBytes: requirement.downloadBytes,
+    installKind: nullableEnumValue(
+      requirement.installKind,
+      'requirement.installKind',
+      INSTALL_KINDS,
+    ),
   };
 }
 
@@ -213,6 +225,13 @@ export function mapInstallation(
     createdAt: installation.createdAt,
     updatedAt: installation.updatedAt,
     completedAt: installation.completedAt,
+    downloadBytes: installation.downloadBytes,
+    downloadedBytes: installation.downloadedBytes,
+    installKind: nullableEnumValue(
+      installation.installKind,
+      'installation.installKind',
+      INSTALL_KINDS,
+    ),
   };
 }
 
@@ -787,6 +806,24 @@ function parseRuntimeMinor(version: string): number {
   return Number.isFinite(minor) ? minor : -1;
 }
 
+/**
+ * Capture Runtime re-checks an unchanged installed engine after an update.
+ * The check downloads nothing and is not an engine failure: the same source
+ * can be captured again once it ends. `code` is the runtime's
+ * `requirement_unavailable`, which the workbench element shows with this text.
+ */
+class CaptureRequirementCheckingError extends Error {
+  readonly code = 'requirement_unavailable';
+  readonly retryable = true;
+
+  constructor(displayName: string) {
+    super(
+      `Capture Runtime is checking the installed ${displayName.toLowerCase()} engine after an update. Try again in a moment.`,
+    );
+    this.name = 'CaptureRequirementCheckingError';
+  }
+}
+
 export function assertRequirementReady(
   requirements: readonly RuntimeRequirement[],
   requirementId: RuntimeRequirement['requirementId'],
@@ -796,7 +833,14 @@ export function assertRequirementReady(
     (candidate) => candidate.requirementId === requirementId,
   );
   if (requirement?.status === 'ready') return;
+  if (
+    requirement?.status === 'installable' &&
+    requirement.installKind === 'reuse'
+  ) {
+    throw new CaptureRequirementCheckingError(displayName);
+  }
   const detail =
     requirement?.detail ?? 'The runtime requirement is unavailable.';
   throw new Error(`${displayName} is unavailable. ${detail}`);
 }
+

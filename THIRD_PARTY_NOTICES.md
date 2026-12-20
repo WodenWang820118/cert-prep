@@ -30,9 +30,10 @@ https://huggingface.co/Qwen/Qwen3.5-4B/blob/main/LICENSE
 ## Speech recognition models
 
 Speech recognition models are downloaded by Capture Runtime only after explicit
-user consent and are not bundled in Cert Prep installers. TEA-ASR-1.1 (CUDA) and
-its CPU fallback TEA-ASR-1.1-mini are provided under the MIT License and the
-Apache License 2.0. They build on Qwen3-ASR, and word timing uses
+user consent and are not bundled in Cert Prep installers. Speech recognition
+runs TEA-ASR-1.1-mini on the GPU or the CPU; TEA-ASR-1.1 is an optional Capture
+Runtime unit that Cert Prep does not install. Both are provided under the MIT
+License and the Apache License 2.0. They build on Qwen3-ASR, and word timing uses
 Qwen3-ForcedAligner; both are provided under the Apache License 2.0:
 
 - https://huggingface.co/JacobLinCool/TEA-ASR-1.1

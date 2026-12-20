@@ -905,6 +905,25 @@ class CoreOnlyCaptureRuntime(DeterministicCaptureRuntime):
         return super().start_capture(*args, **kwargs)
 
 
+class EngineReuseCaptureRuntime(CoreOnlyCaptureRuntime):
+    """Right after an update: the runtime re-checks the unchanged engines before they are ready."""
+
+    def get_requirements(self) -> RuntimeRequirements:
+        self.requirement_reads += 1
+        requirements = _test_runtime_requirements("installable")
+        return RuntimeRequirements.model_validate(
+            {
+                "items": [
+                    {
+                        **item.model_dump(mode="json", by_alias=True, exclude_none=True),
+                        "installKind": "reuse",
+                    }
+                    for item in requirements.items
+                ]
+            }
+        )
+
+
 class ReplayableEventCaptureRuntime(DeterministicCaptureRuntime):
     def __init__(self) -> None:
         super().__init__()
@@ -2715,3 +2734,50 @@ def _wait_for_capture_status(
     raise AssertionError(
         f"Capture did not reach status {status_value!r}; last response={response.text}"
     )
+
+
+@pytest.mark.parametrize(
+    ("filename", "media_type", "engine"),
+    [
+        ("capture.png", "image/png", "text recognition"),
+        ("capture.wav", "audio/wav", "speech recognition"),
+    ],
+)
+def test_a_source_imported_while_the_runtime_rechecks_its_engine_can_be_retried(
+    tmp_path: Path, filename: str, media_type: str, engine: str
+) -> None:
+    runtime = EngineReuseCaptureRuntime()
+    settings = Settings(data_dir=tmp_path, api_token=AUTH_TOKEN, llm_provider="fake")
+    source = minimal_audio(".wav") if filename.endswith(".wav") else minimal_image()
+    expected_message = (
+        f"Capture Runtime is checking the installed {engine} engine after an update. "
+        "Try again in a moment."
+    )
+    with TestClient(
+        create_app(
+            settings=settings,
+            llm_provider=EchoCaptureProvider(),
+            capture_runtime_client=runtime,
+            source_processing_async_jobs=False,
+            background_question_jobs=False,
+        )
+    ) as client:
+        auth = {"Authorization": f"Bearer {AUTH_TOKEN}"}
+        project_id = _create_project(client, auth)
+
+        response = client.post(
+            f"/projects/{project_id}/sources",
+            headers={**auth, "X-Cert-Prep-Operation-Id": "engine-reuse-check"},
+            files={"file": (filename, source, media_type)},
+        )
+
+        assert response.status_code == 503
+        assert response.json() == {
+            "code": "capture_requirement_unavailable",
+            "message": expected_message,
+        }
+        [stored] = client.get(f"/projects/{project_id}/sources", headers=auth).json()["items"]
+
+    assert stored["failure_message"] == expected_message
+    assert stored["failure_retryable"] is True
+    assert runtime.create_attempts == 0

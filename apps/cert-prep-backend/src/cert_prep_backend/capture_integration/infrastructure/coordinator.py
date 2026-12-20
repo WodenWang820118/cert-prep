@@ -21,6 +21,7 @@ from capture_runtime_client import (
     CaptureTransportError,
     PartialCapture,
     RawCapture,
+    RuntimeInstallKind,
     RuntimeRequirementStatus,
     RuntimeRequirement,
     CaptureStatus,
@@ -97,9 +98,9 @@ class CaptureRuntimeRequirementUnavailableError(RuntimeError):
         source_kind: CaptureSourceKind,
         requirement_id: CaptureRequirementId,
         display_name: str,
-        status: RuntimeRequirementStatus | None,
-        detail: str | None,
+        requirement: RuntimeRequirement | None,
     ) -> None:
+        detail = requirement.detail if requirement is not None else None
         requirement_detail = (
             detail.strip()
             if detail is not None and detail.strip()
@@ -108,7 +109,17 @@ class CaptureRuntimeRequirementUnavailableError(RuntimeError):
         super().__init__(f"{display_name} is unavailable. {requirement_detail}")
         self.source_kind = source_kind
         self.requirement_id = requirement_id
-        self.status = status
+        self.status = requirement.status if requirement is not None else None
+        self.install_kind = requirement.install_kind if requirement is not None else None
+
+    @property
+    def is_reuse_check(self) -> bool:
+        """The runtime is re-checking an unchanged installed engine; it downloads nothing."""
+
+        return (
+            self.status is RuntimeRequirementStatus.INSTALLABLE
+            and self.install_kind is RuntimeInstallKind.REUSE
+        )
 
 
 class CaptureRuntimeTimeoutError(RuntimeError):
@@ -461,8 +472,7 @@ class CertPrepCaptureCoordinator:
             source_kind=source_kind,
             requirement_id=requirement_id,
             display_name=display_name,
-            status=requirement.status if requirement is not None else None,
-            detail=requirement.detail if requirement is not None else None,
+            requirement=requirement,
         )
 
     def _refresh_missing_ocr_preflight(

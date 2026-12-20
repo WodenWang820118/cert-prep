@@ -29,7 +29,7 @@ from cert_prep_backend.capture_integration.application.errors import (
 from cert_prep_backend.capture_integration.application.messages import (
     EXTRACTION_FAILED_MESSAGE,
     extraction_failure_message,
-    requirement_unavailable_message,
+    requirement_not_ready_message,
 )
 from cert_prep_backend.capture_integration.application.ocr_summary import (
     CaptureOcrSummaryRead,
@@ -65,6 +65,7 @@ from cert_prep_backend.capture_integration.domain.review_session import (
 )
 from cert_prep_backend.platform.errors import (
     BackendError,
+    CaptureRequirementChecking,
     CaptureRequirementUnavailable,
     NotFoundError,
     ValidationError,
@@ -336,7 +337,8 @@ def extract_capture_for_review(
             operation_id=operation_id,
             session_id=session_id,
         )
-    except CaptureRequirementUnavailable:
+    except CaptureRequirementUnavailable as error:
+        reuse_check = isinstance(error, CaptureRequirementChecking)
         _fail_capture_begin(
             sessions,
             operations,
@@ -344,7 +346,8 @@ def extract_capture_for_review(
             project_id=project_id,
             operation_id=operation_id,
             session_id=session_id,
-            error=requirement_unavailable_message(source_kind),
+            error=requirement_not_ready_message(source_kind, reuse_check=reuse_check),
+            failure=error,
         )
     except CaptureExtractionFailed as error:
         _fail_capture_begin(
@@ -361,7 +364,7 @@ def extract_capture_for_review(
                 if error.code is None
                 else extraction_failure_message(source_kind, error.code, error.stage)
             ),
-            runtime_failure=error,
+            failure=error,
         )
     except Exception:
         _fail_capture_begin(
@@ -1029,17 +1032,19 @@ def _fail_capture_begin(
     operation_id: str,
     session_id: str,
     error: str,
-    runtime_failure: CaptureExtractionFailed | None = None,
+    failure: CaptureExtractionFailed | CaptureRequirementUnavailable | None = None,
 ) -> None:
     operations.fail(
         project_id, operation_id, error=error,
-        retryable=runtime_failure.retryable if runtime_failure is not None else None,
+        retryable=failure.retryable if failure is not None else None,
     )
     sessions.finish(
         project_id=project_id,
         session_id=session_id,
         status=CaptureReviewStatus.FAILED,
-        terminal_sequence=runtime_failure.terminal_sequence if runtime_failure is not None else None,
+        terminal_sequence=(
+            failure.terminal_sequence if isinstance(failure, CaptureExtractionFailed) else None
+        ),
     )
     events.publish_terminal(project_id, session_id, CaptureReviewStatus.FAILED)
 

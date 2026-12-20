@@ -13,7 +13,7 @@ from cert_prep_backend.capture_integration.source_kind import to_capture_source_
 from cert_prep_backend.capture_integration.application.messages import (
     REQUIREMENT_UNAVAILABLE_CODE,
     extraction_failure_message,
-    requirement_unavailable_message,
+    requirement_not_ready_message,
 )
 from cert_prep_backend.capture_integration.application.ports import CapturePublication
 from cert_prep_backend.capture_integration.infrastructure.coordinator import (
@@ -26,6 +26,7 @@ from cert_prep_backend.capture_integration.infrastructure.persistence import (
     publish_capture_document,
 )
 from cert_prep_backend.platform.errors import (
+    CaptureRequirementChecking,
     CaptureRequirementUnavailable,
     CaptureRuntimeUnavailable,
     SourceProcessingCanceledError,
@@ -111,7 +112,14 @@ class CaptureSourceExtraction:
                 source_kind,
                 error,
             )
-            raise CaptureRequirementUnavailable(requirement_unavailable_message(source_kind)) from None
+            # A reuse check after an update is not a failure: the source can be retried.
+            if error.is_reuse_check:
+                raise CaptureRequirementChecking(
+                    requirement_not_ready_message(source_kind, reuse_check=True)
+                ) from None
+            raise CaptureRequirementUnavailable(
+                requirement_not_ready_message(source_kind, reuse_check=False)
+            ) from None
         except CaptureRuntimeJobError as error:
             logger.warning(
                 "Capture Runtime extraction failed for operation %s (%s source), "

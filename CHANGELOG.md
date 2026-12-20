@@ -2,6 +2,14 @@
 
 ## 0.1.0-alpha.1 - Unreleased
 
+- Adopt Capture Runtime 0.15.0. A source imported while Capture Runtime
+  re-checks an unchanged engine after an update fails retryably with "Capture
+  Runtime is checking the installed ... engine after an update. Try again in a
+  moment." instead of reporting the engine unavailable. A recording whose
+  speech recognition runs out of memory stores "Speech recognition ran out of
+  memory. Close other programs and start this recording again." Cert Prep does
+  not offer the optional high-accuracy speech recognition unit.
+
 - Practice session questions, wrong answers, and repeated misses in the
   wrong-answer summary return a recording question's time range as
   `citation_start_ms` and `citation_end_ms`; wrong-answer retry and the

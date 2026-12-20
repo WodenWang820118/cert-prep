@@ -54,7 +54,11 @@ mixed-result arbitration or provider fallback.
   runtime/model/device/profile fields, never tokens, local paths or raw
   diagnostics. Host structuring state never becomes OCR provenance.
 - A recording requires the `speech-recognition` requirement and persists
-  time-located transcript segments.
+  time-located transcript segments. The speech pack runs `tea-asr-1.1-mini`.
+  Cert Prep does not offer or install the optional
+  `speech-recognition-high-accuracy` unit (TEA-ASR 1.1), nor
+  `speaker-diarization` or `vertical-japanese-reader`. These units never gate
+  admission and never count as missing requirements.
 
 ## Compute preflight
 
@@ -83,7 +87,15 @@ host never retries on CPU.
   Snapshot reads are initial/reconnect reconciliation, not progress polling.
 - Missing assets, incompatible readiness, missing requirements, runtime errors,
   timeout, cancellation and schema/provenance drift fail closed with a
-  machine-readable unavailable or requirement error. Provider output that
+  machine-readable unavailable or requirement error. A requirement the runtime
+  is re-checking after an update (`installable` with `installKind: "reuse"`)
+  is not an engine failure: the source fails retryably with "Capture Runtime is
+  checking the installed text (or speech) recognition engine after an update.
+  Try again in a moment." The browser client's admission check on `/capture`
+  reports the same text with code `requirement_unavailable` before any upload.
+  A recording that fails with
+  `speech_recognition_memory_exhausted` stores "Speech recognition ran out of
+  memory. Close other programs and start this recording again." Provider output that
   changes digest, raw text, locators, coverage or order ends in
   `failed/structuring`; `/raw` is diagnostic-only and never completes a
   capture.
@@ -92,7 +104,11 @@ host never retries on CPU.
 - Runtime requirements and engine installations are proxied through
   authenticated `/capture-runtime/*` routes (`ready`,
   `requirements`, `installations`); an installation needs `consent: true` and a
-  UUID `X-Idempotency-Key`.
+  UUID `X-Idempotency-Key`. The proxy returns the SDK models unchanged, so
+  `installKind` (`install`, `update`, `reuse`) and `downloadBytes` reach the
+  browser. The browser client passes `optional`, `installKind` and the download
+  sizes to the Web Component and rejects an `installKind` outside the adopted
+  contract.
 
 ## Capture Workbench page
 

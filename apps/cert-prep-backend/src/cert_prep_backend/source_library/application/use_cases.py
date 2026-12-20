@@ -442,7 +442,7 @@ async def import_source(
         raise
     except CaptureRequirementUnavailable as exc:
         if claimed:
-            operations.fail(project_id, operation_id, error=str(exc))
+            operations.fail(project_id, operation_id, error=str(exc), retryable=exc.retryable)
         raise
     except (
         NotFoundError,
