@@ -22,7 +22,7 @@ class PlaceholderQuestionWriter:
         """Generate deterministic placeholder questions from source chunks."""
 
         suggestions: list[QuestionSuggestion] = []
-        for chunk in chunks[:limit]:
+        for number, chunk in enumerate(chunks[:limit], start=1):
             excerpt = chunk.excerpt_or_text_prefix()
             suggestions.append(
                 QuestionSuggestion(
@@ -41,6 +41,8 @@ class PlaceholderQuestionWriter:
                     source_excerpt=excerpt,
                     confidence=1.0,
                     source_order=chunk_order_base(chunk.page_number, chunk.chunk_index) + 1,
+                    # The app only shows questions that carry a question number.
+                    source_question_number=str(number),
                     item_kind=QuestionItemKind.UNKNOWN,
                 )
             )
