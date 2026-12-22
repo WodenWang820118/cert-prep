@@ -1,7 +1,7 @@
 /**
  * Pure half of the text recognition benchmark: page times from the capture
  * events, memory peaks from the device samples, and the median and range of
- * the measured rounds. Nothing here sees recognized text.
+ * the measured rounds. Nothing here keeps recognized text.
  */
 import type { AdapterClass, ObservedDevice } from './devices.mts';
 
@@ -10,10 +10,24 @@ export type ComputeDevice = 'dedicated' | 'integrated' | 'cpu';
 export interface PageEvent {
   readonly atMs: number;
   readonly pagesDone: number;
+  readonly pagesTotal: number;
+}
+
+/**
+ * The page a capture event reports, or null for every other event. The runtime
+ * sends one `extracting` checkpoint when it knows the page count (0 done) and
+ * one after each page. The event with the extracted segments, and a resync, can
+ * repeat a page count at a later time, so their time is not a page's time.
+ */
+export function pageEvent(event: Readonly<Record<string, unknown>> | null): PageEvent | null {
+  if (event?.['eventType'] !== 'checkpoint' || event['stage'] !== 'extracting') return null;
+  const { pagesDone, pagesTotal, createdAt } = event;
+  if (typeof pagesDone !== 'number' || typeof pagesTotal !== 'number') return null;
+  return { atMs: Date.parse(String(createdAt)), pagesDone, pagesTotal };
 }
 
 export interface CaptureTimes {
-  /** From the runtime reporting the page count, before any OCR work, to the first page. */
+  /** From the runtime reporting the page count, before any recognition, to the first page. */
   readonly engineToFirstPageMs: number;
   /** From the upload to the first page, and to the review the user can open. */
   readonly firstPageMs: number;
@@ -21,23 +35,35 @@ export interface CaptureTimes {
   readonly totalMs: number;
 }
 
-/** Later pages are averaged over the time from the first page to the last one. */
+/**
+ * Later pages are averaged over the time from the first page to the last one.
+ * The events must show the page count and then every page once, in order, at
+ * times between the upload and the review; anything else is not a measurement.
+ */
 export function captureTimes(input: {
   readonly startedMs: number;
   readonly reviewReadyMs: number;
   readonly pages: readonly PageEvent[];
+  readonly pageCount: number;
 }): CaptureTimes {
-  const known = input.pages.find((event) => event.pagesDone === 0);
-  const first = input.pages.find((event) => event.pagesDone >= 1);
-  const last = input.pages.at(-1);
-  if (!known || !first || !last || last.pagesDone <= first.pagesDone) {
-    throw new Error('The capture events do not show each page.');
+  const { startedMs, reviewReadyMs, pages, pageCount } = input;
+  const complete =
+    pages.length === pageCount + 1 && pages.every((event, index) => event.pagesDone === index && event.pagesTotal === pageCount);
+  const [known, first] = pages;
+  const last = pages.at(-1);
+  if (!complete || pageCount < 2 || !known || !first || !last) {
+    const seen = pages.map((event) => `${event.pagesDone}/${event.pagesTotal}`).join(', ') || 'none';
+    throw new Error(`The capture events do not show each of the ${pageCount} pages: ${seen}.`);
+  }
+  const times = [startedMs, ...pages.map((event) => event.atMs), reviewReadyMs];
+  if (!times.every((time, index) => Number.isFinite(time) && time >= (times[index - 1] ?? time))) {
+    throw new Error('The capture events have a time that is missing or out of order.');
   }
   return {
     engineToFirstPageMs: first.atMs - known.atMs,
-    firstPageMs: first.atMs - input.startedMs,
-    laterPageMs: (last.atMs - first.atMs) / (last.pagesDone - first.pagesDone),
-    totalMs: input.reviewReadyMs - input.startedMs,
+    firstPageMs: first.atMs - startedMs,
+    laterPageMs: (last.atMs - first.atMs) / (pageCount - 1),
+    totalMs: reviewReadyMs - startedMs,
   };
 }
 
@@ -52,7 +78,7 @@ export interface MemoryPeaks {
  * Reads the sampler's memory lines:
  * `working-set,<time>,<pid:ticks>,<worker>,<bytes>` and
  * `memory,<time>,<pid:ticks>,<luid>,<dedicated bytes>,<shared bytes>,<worker>`.
- * A peak is the largest sum over the processes of one sample; GPU memory is the OCR worker's.
+ * A peak is the largest sum over the processes of one sample; GPU memory is the text recognition worker's.
  */
 export function memoryPeaks(samples: string): MemoryPeaks {
   const sums = { runtime: new Map<string, number>(), worker: new Map<string, number>(), dedicated: new Map<string, number>(), shared: new Map<string, number>() };
@@ -78,9 +104,24 @@ export function memoryPeaks(samples: string): MemoryPeaks {
   };
 }
 
+/** One process: Windows gives its number to another one later, but not with the same creation time. */
+export interface ProcessIdentity {
+  readonly pid: number;
+  readonly creationTicks: string;
+}
+
+/** Every process the sampler saw in the runtime's tree, from its `worker,<time>,<pid:ticks>,...` lines. */
+export function sampledProcesses(samples: string): readonly ProcessIdentity[] {
+  const identities = new Set([...samples.matchAll(/^worker,[^,]+,(\d+:\d+),/gmu)].map((match) => match[1] ?? ''));
+  return [...identities].map((identity) => {
+    const [pid, creationTicks] = identity.split(':');
+    return { pid: Number(pid), creationTicks: creationTicks ?? '' };
+  });
+}
+
 export interface BenchmarkRound {
   readonly runtimeReadyMs: number;
-  /** The first capture of a runtime starts the OCR worker and loads the models. */
+  /** The first capture of a runtime starts the worker and loads the models. */
   readonly cold: CaptureTimes;
   /** The second one uses the worker that is already loaded. */
   readonly warm: CaptureTimes;

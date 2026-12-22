@@ -68,7 +68,7 @@
       "cache": true,
       "inputs": ["default", "{workspaceRoot}/apps/cert-prep-desktop/scripts/package-qa/canonical-test-temp.mts"],
       "options": {
-        "command": "node --import ./apps/cert-prep-desktop/scripts/package-qa/canonical-test-temp.mts --test apps/cert-prep-e2e/src/real-engines/devices.test.mts apps/cert-prep-e2e/src/real-engines/ocr-benchmark-report.test.mts"
+        "command": "node --import ./apps/cert-prep-desktop/scripts/package-qa/canonical-test-temp.mts --test apps/cert-prep-e2e/src/real-engines/devices.test.mts apps/cert-prep-e2e/src/real-engines/text-recognition-benchmark.test.mts"
       }
     }
   }

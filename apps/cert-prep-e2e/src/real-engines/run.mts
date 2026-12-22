@@ -66,6 +66,11 @@ const STRIPPED_NAMES = new Set([
   'GITHUB_PACKAGES_TOKEN',
 ]);
 
+/** Package tokens of the environment that a child's output could show. */
+export function environmentTokens(source: Readonly<Record<string, string | undefined>>): readonly string[] {
+  return ['GITHUB_TOKEN', 'GH_TOKEN', 'NODE_AUTH_TOKEN', 'NPM_TOKEN', 'GITHUB_PACKAGES_TOKEN'].flatMap((name) => source[name] || []);
+}
+
 class InputError extends Error {
   constructor(message: string) {
     super(message);
@@ -703,7 +708,7 @@ foreach ($processId in $ownedIds) {
 }
 `;
 
-function nodeStillRunning(child: ChildProcess): boolean {
+export function nodeStillRunning(child: ChildProcess): boolean {
   return child.exitCode === null && child.signalCode === null;
 }
 
@@ -728,7 +733,7 @@ function killRecorded(child: ChildProcess, creationTime: string | null): void {
 }
 
 /** Records the Win32 creation time immediately after spawn so a later kill can prove the PID is still that child. */
-function attachOwned(name: string, child: ChildProcess, owned: OwnedProcess[], port?: number): OwnedProcess {
+export function attachOwned(name: string, child: ChildProcess, owned: OwnedProcess[], port?: number): OwnedProcess {
   const record: OwnedProcess = { name, child, creationTime: null, ...(port !== undefined ? { port } : {}) };
   owned.push(record);
   if (!child.pid) return record;
@@ -791,7 +796,7 @@ export async function stopOwned(
   ollamaPort: number | undefined,
 ): Promise<readonly CleanupCheck[]> {
   const launched = owned.filter((item) => item.child.pid !== undefined);
-  const order = ['playwright', 'frontend', 'backend', 'runtime', 'installer'];
+  const order = ['playwright', 'sampler', 'frontend', 'backend', 'runtime', 'installer'];
   const checks: CleanupCheck[] = [];
   // Windows reuses PIDs. Snapshot and kill only children Node still tracks, and only when the creation time matches.
   const confirmed: OwnedProcess[] = [];
@@ -1059,10 +1064,7 @@ async function main(): Promise<number> {
   }
   const started = new Date();
   const secrets: string[] = [];
-  for (const key of ['GITHUB_TOKEN', 'GH_TOKEN', 'NODE_AUTH_TOKEN', 'NPM_TOKEN', 'GITHUB_PACKAGES_TOKEN']) {
-    const value = process.env[key];
-    if (value) remember(secrets, value);
-  }
+  for (const token of environmentTokens(process.env)) remember(secrets, token);
   const owned: OwnedProcess[] = [];
   const ports: AllocatedPorts = {};
   let runDir: string | undefined;

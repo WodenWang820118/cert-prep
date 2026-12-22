@@ -130,7 +130,9 @@ directory.
 same runtime and backend without the Angular app, Ollama or the journey's
 inputs. It prints its own ten-page PDF of invented Japanese, Traditional
 Chinese and English lines, uploads it through `/projects/{id}/capture-reviews`
-and takes the page times from the capture events.
+and takes the page times from the capture's page checkpoints. The round fails
+when the checkpoints do not show the page count and then every page once, in
+order. An event that only repeats a page count is not a page time.
 
 - One warm-up capture is discarded. Each of the three rounds (`--rounds`) starts
   a runtime and reads the document twice: cold, with the models to load, and
@@ -139,7 +141,8 @@ and takes the page times from the capture events.
   maximum.
 - Model ready is the cold first page minus the warm first page, both counted
   from the event that reports the page count. Cleanup is the time from stopping
-  the runtime to the end of its last process. Memory is the largest sampled
+  the runtime to the end of its last process; a process that does not end fails
+  the run. Memory is the largest sampled
   working set, and the worker's GPU memory from the Windows counters; samples
   are about 3 seconds apart, so a short peak can be missed.
 - The runtime has no setting for the OCR device: it takes a usable dedicated
@@ -153,8 +156,13 @@ and takes the page times from the capture events.
   staged runtime with the same arguments. The record then says
   `runtime: substitute` and has its own file name.
 - `--root` keeps the staged runtime and the installed engine. The record
-  `text-recognition-<device>.json` there has no recognized text, token, path or
-  host name.
+  `text-recognition-<device>.json` there is the last valid run. A run on another
+  device, or one that failed or left a process, writes
+  `text-recognition-<device>.failed.json` with the reasons instead and exits 1.
+  Neither file has recognized text, a token, a path or a host name.
+- Ctrl+C and Ctrl+Break end the runtime, the backend and the device sampler
+  before the benchmark exits. Ending only its process by force, which is also
+  what Windows does for SIGTERM, leaves them running; end the process tree.
 
 ## Decisions
 
@@ -224,7 +232,8 @@ and takes the page times from the capture events.
   the designed OCR adapter, sample parsing, the verdict, the creation-time
   check that allows a kill, the child-environment filter, anchor
   normalization, redaction, the backend port argument and the kept-run marker,
-  and for the benchmark's page times, memory peaks, summary and device check.
+  and for the benchmark's page times, memory peaks, summary, device check, the
+  runtime that does not stop and the record of a failed run.
 - `cert-prep-e2e:smoke-real-engines-dev-server` when the short root, the three
   fixtures and their anchor files are available, on a Windows machine with a
   dedicated NVIDIA GPU and Ollama already installed.

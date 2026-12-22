@@ -1,7 +1,7 @@
 /**
  * Measures text recognition through the Cert Prep backend and the published
- * Capture Runtime: no browser, no window. One warm-up capture is discarded,
- * then every round starts a runtime, reads the printed document twice (the
+ * Capture Runtime, without a browser window: a headless Chromium only prints the
+ * document. One warm-up capture is discarded, then every round starts a runtime, reads the printed document twice (the
  * first capture loads the models, the second finds them loaded) and stops it.
  *
  * The runtime decides the device; it has no setting for it. `--expect` says
@@ -11,31 +11,55 @@
  * machine's published runtime would not choose; the record says so.
  *
  * `--root` keeps the staged runtime and the installed engine for later runs.
- * The record has no recognized text, token, path or host name.
+ * `text-recognition-<device>.json` there is always the last valid run; a run that
+ * failed writes `text-recognition-<device>.failed.json` and leaves it alone.
+ * Neither has recognized text, a token, a path or a host name.
  */
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { isAbsolute, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { basename, isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { countAnchors } from './anchors.mts';
 import { BENCHMARK_PAGES, benchmarkLines, printBenchmarkDocument } from './benchmark-document.mts';
 import { CLEANUP_WAIT_MS, DEFAULT_SPEECH_MODEL, INSTALL_TIMEOUT_MS, MAX_ROOT_LENGTH, OCR_TIMEOUT_MS, RUNTIME_EXECUTABLE } from './budgets.mts';
-import { adaptersFromFile, observationFromDirectory, taskkillTree } from './devices.mts';
+import { adaptersFromFile, observationFromDirectory, readProcessCreationTicks, taskkillTree } from './devices.mts';
+import { redactSecrets } from './redact.mts';
+import {
+  attachOwned,
+  environmentTokens,
+  fetchJson,
+  freePort,
+  keptRunTreeMarker,
+  listAdapters,
+  nodeStillRunning,
+  pidAlive,
+  readRuntimeVersion,
+  recordOf,
+  stageRuntime,
+  startBackend,
+  startRuntime,
+  stopOwned,
+  waitForExit,
+  workspaceRoot,
+  type OwnedProcess,
+} from './run.mts';
 import {
   captureTimes,
   deviceProblems,
   memoryPeaks,
+  pageEvent,
+  sampledProcesses,
   summarizeRounds,
   type BenchmarkRound,
   type CaptureTimes,
   type ComputeDevice,
   type PageEvent,
-} from './ocr-benchmark-report.mts';
-import { fetchJson, freePort, keptRunTreeMarker, listAdapters, pidAlive, readRuntimeVersion, recordOf, stageRuntime, startBackend, startRuntime, stopOwned, waitForExit, workspaceRoot, type OwnedProcess } from './run.mts';
+  type ProcessIdentity,
+} from './text-recognition-benchmark-report.mts';
 
 const TARGET = 'cert-prep-e2e:benchmark-real-text-recognition';
 const DEVICES: readonly ComputeDevice[] = ['dedicated', 'integrated', 'cpu'];
@@ -56,6 +80,8 @@ interface Session {
   readonly ports: { readonly runtime: number; readonly backend: number; readonly frontend: number; readonly ollama: number };
   readonly tokens: { readonly runtime: string; readonly api: string };
   readonly document: Buffer;
+  /** Aborted by an interrupt. Checked right before a process starts, so none starts after the clean-up began. */
+  readonly interrupt: AbortSignal;
 }
 
 interface Reading {
@@ -101,7 +127,7 @@ async function api(session: Session, method: string, path: string, body?: FormDa
       ...(path === '/capture-runtime/installations' ? { 'X-Idempotency-Key': randomUUID() } : {}),
     },
     ...(body === undefined ? {} : { body: json ? JSON.stringify(body) : (body as FormData) }),
-    signal: AbortSignal.timeout(OCR_TIMEOUT_MS),
+    signal: AbortSignal.any([session.interrupt, AbortSignal.timeout(OCR_TIMEOUT_MS)]),
   });
   if (!response.ok) throw new Error(`${method} ${path.split('/')[1] ?? ''} answered HTTP ${response.status}.`);
   return response;
@@ -141,9 +167,8 @@ async function readPageEvents(session: Session, capturePath: string): Promise<{ 
       const data = frame.split('\n').find((line) => line.startsWith('data: '));
       if (!data) continue;
       const event = recordOf(JSON.parse(data.slice(6)));
-      if (typeof event?.['pagesDone'] === 'number') {
-        pages.push({ atMs: Date.parse(String(event['createdAt'])), pagesDone: event['pagesDone'] });
-      }
+      const page = pageEvent(event);
+      if (page) pages.push(page);
       if (event?.['stage'] === 'awaiting_structuring') return { pages, readyMs: Date.now() };
       if (['failed', 'cancelled'].includes(String(event?.['eventType']))) throw new Error('The capture did not finish.');
     }
@@ -162,13 +187,14 @@ async function readDocument(session: Session, projectId: string): Promise<Readin
   await api(session, 'DELETE', capturePath);
   const device = recordOf(raw['extractionEngine'])?.['device'];
   return {
-    times: captureTimes({ startedMs, reviewReadyMs: readyMs, pages }),
+    times: captureTimes({ startedMs, reviewReadyMs: readyMs, pages, pageCount: BENCHMARK_PAGES }),
     linesFound: countAnchors(String(raw['sourceText']), benchmarkLines()).found,
     device: typeof device === 'string' ? device : null,
   };
 }
 
 async function openRuntime(session: Session): Promise<{ readonly process: OwnedProcess; readonly pid: number; readonly readyMs: number }> {
+  session.interrupt.throwIfAborted();
   const started = Date.now();
   await startRuntime(
     session.options.root,
@@ -185,33 +211,72 @@ async function openRuntime(session: Session): Promise<{ readonly process: OwnedP
   return { process: runtime, pid: runtime.child.pid, readyMs: Date.now() - started };
 }
 
-/** Time from the stop until every process of the runtime is gone. */
-async function closeRuntime(session: Session, runtime: OwnedProcess, pids: readonly number[]): Promise<number> {
+/**
+ * Time from the stop until every process of the runtime is gone. A process that
+ * does not go in time is an error, never a time; a runtime that still runs then
+ * stays owned, so the clean-up at the end of the run stops it.
+ */
+export async function closeRuntime(
+  owned: OwnedProcess[],
+  runtime: OwnedProcess,
+  sampled: readonly ProcessIdentity[],
+  options: {
+    readonly waitMs?: number;
+    readonly stop?: (pid: number) => void;
+    readonly creationTicksOf?: (pid: number) => string | null;
+  } = {},
+): Promise<number> {
+  const { waitMs = CLEANUP_WAIT_MS, stop = taskkillTree, creationTicksOf = readProcessCreationTicks } = options;
+  const { child } = runtime;
+  if (!child.pid || !nodeStillRunning(child)) throw new Error('Capture Runtime ended before it was stopped.');
+  // A sampled process that ended earlier may have passed its number on. Reading the
+  // creation time takes long, so before the clock starts; one that is not readable still counts.
+  const remaining = sampled.filter(({ pid, creationTicks }) => pidAlive(pid) && (creationTicksOf(pid) ?? creationTicks) === creationTicks);
   const started = Date.now();
-  if (runtime.child.pid && runtime.child.exitCode === null) taskkillTree(runtime.child.pid);
-  await waitForExit(runtime.child, CLEANUP_WAIT_MS);
-  while (pids.some(pidAlive)) {
-    if (Date.now() - started > CLEANUP_WAIT_MS) throw new Error('A runtime process did not stop.');
+  stop(child.pid);
+  await waitForExit(child, waitMs);
+  if (nodeStillRunning(child)) throw new Error('Capture Runtime did not stop.');
+  while (remaining.some(({ pid }) => pidAlive(pid))) {
+    if (Date.now() - started > waitMs) {
+      // Its parent is gone, so the clean-up would no longer find it below the runtime.
+      for (const { pid } of remaining) if (pidAlive(pid)) stop(pid);
+      throw new Error('A process of Capture Runtime did not stop.');
+    }
     await delay(20);
   }
-  session.owned.splice(session.owned.indexOf(runtime), 1);
+  owned.splice(owned.indexOf(runtime), 1);
   return Date.now() - started;
 }
 
-async function startSampler(session: Session, runtimePid: number, out: string): Promise<ChildProcess> {
+async function startSampler(session: Session, runtimePid: number, out: string): Promise<OwnedProcess> {
   await rm(out, { force: true, recursive: true });
   const cli = fileURLToPath(new URL('./devices.mts', import.meta.url));
+  session.interrupt.throwIfAborted();
   const child = spawn(
     process.execPath,
     [cli, 'sample', '--root-pid', String(runtimePid), '--engine-root', join(session.options.root, 'capture-app-data', 'engines'), '--out', out],
     { windowsHide: true, stdio: 'ignore' },
   );
+  child.once('error', () => undefined);
+  const sampler = attachOwned('sampler', child, session.owned);
   const deadline = Date.now() + 30_000;
   while (!existsSync(join(out, 'started'))) {
-    if (child.exitCode !== null || Date.now() > deadline) throw new Error('The device sampler did not start.');
+    if (!nodeStillRunning(child) || Date.now() > deadline) throw new Error('The device sampler did not start.');
     await delay(100);
   }
-  return child;
+  return sampler;
+}
+
+/** The sampler would otherwise go on for an hour after a failed capture. */
+async function stopSampler(session: Session, sampler: OwnedProcess, out: string): Promise<void> {
+  await writeFile(join(out, 'stop'), '');
+  await waitForExit(sampler.child, 30_000);
+  if (nodeStillRunning(sampler.child) && sampler.child.pid) {
+    taskkillTree(sampler.child.pid);
+    await waitForExit(sampler.child, 5_000);
+  }
+  if (nodeStillRunning(sampler.child)) throw new Error('The device sampler did not stop.');
+  session.owned.splice(session.owned.indexOf(sampler), 1);
 }
 
 async function measureRound(session: Session, projectId: string, index: number): Promise<{ readonly round: BenchmarkRound; readonly devices: readonly (string | null)[] }> {
@@ -224,13 +289,10 @@ async function measureRound(session: Session, projectId: string, index: number):
     cold = await readDocument(session, projectId);
     warm = await readDocument(session, projectId);
   } finally {
-    // The sampler would otherwise go on for an hour after a failed capture.
-    await writeFile(join(out, 'stop'), '');
-    if ((await waitForExit(sampler, 30_000)) === null && sampler.pid) taskkillTree(sampler.pid);
+    await stopSampler(session, sampler, out);
   }
   const samples = await readFile(join(out, 'windows-devices.csv'), 'utf8');
-  const pids = [...new Set([...samples.matchAll(/^worker,[^,]+,(\d+):/gmu)].map((match) => Number(match[1])))];
-  const cleanupMs = await closeRuntime(session, runtime.process, pids);
+  const cleanupMs = await closeRuntime(session.owned, runtime.process, sampledProcesses(samples));
   const observation = await observationFromDirectory(out, await adaptersFromFile(join(session.options.root, 'adapters.json')), 'text-recognition');
   return {
     round: {
@@ -250,6 +312,7 @@ async function measureRound(session: Session, projectId: string, index: number):
 async function measure(session: Session): Promise<Record<string, unknown>> {
   const { options, ports } = session;
   const warmUp = await openRuntime(session);
+  session.interrupt.throwIfAborted();
   await startBackend(
     session.workspace,
     options.root,
@@ -269,7 +332,7 @@ async function measure(session: Session): Promise<Record<string, unknown>> {
   const project = await apiJson(session, 'POST', '/projects', { name: 'Text recognition benchmark', description: '' });
   const projectId = String(project['id']);
   await readDocument(session, projectId);
-  await closeRuntime(session, warmUp.process, []);
+  await closeRuntime(session.owned, warmUp.process, []);
 
   const rounds: BenchmarkRound[] = [];
   const devices: (string | null)[] = [];
@@ -296,9 +359,72 @@ async function measure(session: Session): Promise<Record<string, unknown>> {
   };
 }
 
+/**
+ * Writes the record of a valid run, or the failure beside it: numbers of another
+ * device, or of a run that left a process behind, never get the valid run's name.
+ */
+export async function saveOutcome(
+  root: string,
+  options: Pick<Options, 'expected' | 'runtimeCommand'>,
+  outcome: { readonly record: Record<string, unknown> | null; readonly failures: readonly string[] },
+): Promise<{ readonly valid: boolean; readonly file: string }> {
+  const valid = outcome.record !== null && outcome.failures.length === 0;
+  const name = `text-recognition-${options.expected}${options.runtimeCommand ? '-substitute' : ''}`;
+  const file = join(root, `${name}${valid ? '' : '.failed'}.json`);
+  const content = valid
+    ? outcome.record
+    : { schemaVersion: 1, target: TARGET, failedAt: new Date().toISOString(), failures: outcome.failures, measured: outcome.record };
+  await writeFile(file, `${JSON.stringify(content, null, 2)}\n`);
+  return { valid, file };
+}
+
+/** Errors of file and process calls name a local path; their code says enough. */
+function failureText(error: unknown, secrets: readonly string[]): string {
+  if (!(error instanceof Error)) return 'The benchmark failed.';
+  if ('path' in error) return `A file or program could not be used (${'code' in error ? String(error.code) : error.name}).`;
+  return redactSecrets(error.message, secrets);
+}
+
+function interruptSignal(): AbortSignal {
+  const controller = new AbortController();
+  for (const name of ['SIGINT', 'SIGTERM', 'SIGBREAK'] as const) {
+    process.on(name, () => controller.abort(new Error(`The benchmark was interrupted (${name}).`)));
+  }
+  return controller.signal;
+}
+
+/** Settles with the work, or fails as soon as the run is interrupted. */
+async function untilInterrupted<T>(interrupt: AbortSignal, work: Promise<T>): Promise<T> {
+  const interrupted = new Promise<never>((_, reject) => {
+    const stop = (): void => reject(interrupt.reason as Error);
+    if (interrupt.aborted) stop();
+    else interrupt.addEventListener('abort', stop, { once: true });
+  });
+  return Promise.race([work, interrupted]);
+}
+
+async function prepareAndMeasure(session: Session): Promise<Record<string, unknown>> {
+  const { options, workspace, secrets, owned } = session;
+  session.interrupt.throwIfAborted();
+  await listAdapters(workspace, options.root, secrets);
+  session.interrupt.throwIfAborted();
+  if (!existsSync(join(options.root, 'runtime', RUNTIME_EXECUTABLE))) await stageRuntime(workspace, options.root, secrets, owned);
+  return measure(session);
+}
+
+async function stopEverything(session: Session): Promise<readonly string[]> {
+  try {
+    const checks = await stopOwned(session.options.root, session.owned, session.ports.ollama);
+    return checks.filter((check) => !check.passed).map((check) => `Clean-up: ${check.check} failed.`);
+  } catch (error) {
+    return [`Clean-up: ${failureText(error, session.secrets)}`];
+  }
+}
+
 async function main(): Promise<number> {
   if (process.platform !== 'win32') throw new Error('The benchmark runs on Windows only.');
   const options = readOptions();
+  const interrupt = interruptSignal();
   const workspace = workspaceRoot();
   for (const name of ['temp', 'logs', 'cert-data', 'capture-app-data', 'ollama-models']) await mkdir(join(options.root, name), { recursive: true });
   await writeFile(join(options.root, 'kept-run-tree.json'), `${JSON.stringify(keptRunTreeMarker(new Date().toISOString(), TARGET), null, 2)}\n`);
@@ -307,37 +433,45 @@ async function main(): Promise<number> {
     options,
     workspace,
     runtimeVersion: await readRuntimeVersion(workspace),
-    secrets: [tokens.runtime, tokens.api],
+    secrets: [...environmentTokens(process.env), tokens.runtime, tokens.api],
     owned: [],
     ports: { runtime: await freePort(), backend: await freePort(), frontend: await freePort(), ollama: await freePort() },
     tokens,
     document: await printBenchmarkDocument(),
+    interrupt,
   };
-  let record: Record<string, unknown> | undefined;
-  let failure: string | undefined;
+  let record: Record<string, unknown> | null = null;
+  const failures: string[] = [];
   try {
-    await listAdapters(workspace, options.root, session.secrets);
-    if (!existsSync(join(options.root, 'runtime', RUNTIME_EXECUTABLE))) await stageRuntime(workspace, options.root, session.secrets, session.owned);
-    record = await measure(session);
+    record = await untilInterrupted(interrupt, prepareAndMeasure(session));
+    const problems = recordOf(record['device'])?.['problems'];
+    if (Array.isArray(problems)) failures.push(...problems.map(String));
   } catch (error) {
-    failure = error instanceof Error ? error.message : 'The benchmark failed.';
+    failures.push(failureText(error, session.secrets));
   }
-  const cleanup = await stopOwned(options.root, session.owned, session.ports.ollama);
-  if (!cleanup.every((check) => check.passed)) failure ??= 'A process of the benchmark did not stop.';
-  if (!record) throw new Error(failure);
-  const file = join(options.root, `text-recognition-${options.expected}${options.runtimeCommand ? '-substitute' : ''}.json`);
-  await writeFile(file, `${JSON.stringify(record, null, 2)}\n`);
-  process.stdout.write(`${JSON.stringify({ device: record['device'], summary: record['summary'] }, null, 2)}\n`);
-  const problems = recordOf(record['device'])?.['problems'];
-  if (failure) process.stderr.write(`${failure}\n`);
-  return failure || !Array.isArray(problems) || problems.length > 0 ? 1 : 0;
+  failures.push(...(await stopEverything(session)));
+  const { valid, file } = await saveOutcome(options.root, options, { record, failures });
+  if (valid) process.stdout.write(`${JSON.stringify({ device: record?.['device'], summary: record?.['summary'] }, null, 2)}\n`);
+  else process.stderr.write(`${failures.join('\n')}\nNot a valid measurement; see ${basename(file)}.\n`);
+  return valid ? 0 : 1;
 }
 
-main()
-  .then((code) => {
-    process.exitCode = code;
-  })
-  .catch((error: unknown) => {
-    process.stderr.write(`${error instanceof Error ? error.message : 'The benchmark failed.'}\n`);
-    process.exitCode = 1;
-  });
+function invokedDirectly(): boolean {
+  const argvPath = process.argv[1];
+  return argvPath !== undefined && pathToFileURL(resolve(argvPath)).href.toLowerCase() === import.meta.url.toLowerCase();
+}
+
+if (invokedDirectly()) {
+  main()
+    .then((code) => {
+      process.exitCode = code;
+    })
+    .catch((error: unknown) => {
+      process.stderr.write(`${error instanceof Error ? error.message : 'The benchmark failed.'}\n`);
+      process.exitCode = 1;
+    })
+    .finally(() => {
+      // After an interrupt an abandoned wait must not keep this process.
+      setTimeout(() => process.exit(), 1_000).unref();
+    });
+}
