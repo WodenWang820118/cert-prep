@@ -53,12 +53,22 @@
         "command": "node apps/cert-prep-e2e/src/real-engines/run.mts"
       }
     },
+    "benchmark-real-text-recognition": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "metadata": {
+        "description": "Manual Windows measurement of real text recognition through the backend and the published Capture Runtime, without a browser window: model ready, page and total times, memory and cleanup. Pass --root and --expect dedicated|integrated|cpu. Not part of local or GitHub CI."
+      },
+      "options": {
+        "command": "node apps/cert-prep-e2e/src/real-engines/text-recognition-benchmark.mts"
+      }
+    },
     "real-engines-unit-test": {
       "executor": "nx:run-commands",
       "cache": true,
       "inputs": ["default", "{workspaceRoot}/apps/cert-prep-desktop/scripts/package-qa/canonical-test-temp.mts"],
       "options": {
-        "command": "node --import ./apps/cert-prep-desktop/scripts/package-qa/canonical-test-temp.mts --test apps/cert-prep-e2e/src/real-engines/devices.test.mts"
+        "command": "node --import ./apps/cert-prep-desktop/scripts/package-qa/canonical-test-temp.mts --test apps/cert-prep-e2e/src/real-engines/devices.test.mts apps/cert-prep-e2e/src/real-engines/text-recognition-benchmark.test.mts"
       }
     }
   }

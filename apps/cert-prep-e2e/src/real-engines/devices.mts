@@ -225,6 +225,7 @@ const lineParsers: Readonly<Record<string, (fields: readonly string[], into: Win
  * `worker,<time>,<pid:ticks>,<worker>,<CPU seconds>`,
  * `memory,<time>,<pid:ticks>,<luid>,<dedicated bytes>,<shared bytes>,<worker>`,
  * `nvidia-process,<time>,<pid>,<worker>`,
+ * `working-set,<time>,<pid:ticks>,<worker>,<bytes>` (read by the benchmark only),
  * and `cpu,<time>,<owned CPU seconds>,<total CPU %>,<owned process count>,<gpuOk>`.
  */
 export function parseWindowsSamples(text: string): {
@@ -871,7 +872,7 @@ while ($true) {
   $raw = @()
   $memory = @()
   try {
-    $all = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name, ExecutablePath, CommandLine, CreationDate, KernelModeTime, UserModeTime -ErrorAction Stop)
+    $all = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name, ExecutablePath, CommandLine, CreationDate, KernelModeTime, UserModeTime, WorkingSetSize -ErrorAction Stop)
     $formatted = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -Property Name, UtilizationPercentage -ErrorAction Stop)
     $raw = @(Get-CimInstance Win32_PerfRawData_GPUPerformanceCounters_GPUEngine -Property Name, RunningTime -ErrorAction Stop)
     $memory = @(Get-CimInstance Win32_PerfRawData_GPUPerformanceCounters_GPUProcessMemory -Property Name, DedicatedUsage, SharedUsage -ErrorAction Stop)
@@ -930,6 +931,7 @@ while ($true) {
     $attribution[$processId] = $worker
     $identity = [string]$processId + ':' + $process.CreationDate.ToUniversalTime().Ticks
     $identities[$processId] = $identity
+    $lines += 'working-set,' + $time + ',' + $identity + ',' + $worker + ',' + $process.WorkingSetSize
     if ($null -ne $process.KernelModeTime -and $null -ne $process.UserModeTime) {
       $seconds = ([double]$process.KernelModeTime + [double]$process.UserModeTime) / 10000000
       $cpuSeconds += $seconds
@@ -1122,7 +1124,7 @@ async function writeAdapterList(outFile: string): Promise<void> {
   await writeFile(outFile, `${JSON.stringify(adapters, null, 2)}\n`, 'utf8');
 }
 
-async function readAdapters(path: string): Promise<readonly GpuAdapter[]> {
+export async function adaptersFromFile(path: string): Promise<readonly GpuAdapter[]> {
   const parsed: unknown = JSON.parse(await readFile(path, 'utf8'));
   if (!Array.isArray(parsed)) throw new Error('The adapter list is not an array.');
   return parsed.flatMap((item) => {
@@ -1140,7 +1142,7 @@ async function readAdapters(path: string): Promise<readonly GpuAdapter[]> {
   });
 }
 
-async function observationFromDirectory(directory: string, adapters: readonly GpuAdapter[], worker: string | undefined): Promise<DeviceObservation> {
+export async function observationFromDirectory(directory: string, adapters: readonly GpuAdapter[], worker: string | undefined): Promise<DeviceObservation> {
   const windows = parseWindowsSamples(await readFile(resolve(directory, 'windows-devices.csv'), 'utf8').catch(() => ''));
   const nvidia = parseNvidiaSamples(await readFile(resolve(directory, 'nvidia.csv'), 'utf8').catch(() => ''));
   const nvidiaFast = parseNvidiaSamples(await readFile(resolve(directory, FAST_NVIDIA_FILE), 'utf8').catch(() => ''));
@@ -1301,7 +1303,7 @@ interface VerdictFlags {
 }
 
 async function printVerdict(flags: VerdictFlags): Promise<void> {
-  const adapters = await readAdapters(flags.adapters);
+  const adapters = await adaptersFromFile(flags.adapters);
   const observation = await observationFromDirectory(flags.samples, adapters, flags.worker);
   const decision = decidePhaseVerdict({
     design: {
