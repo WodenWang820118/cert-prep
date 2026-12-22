@@ -6,6 +6,7 @@ import {
   ACCEPTANCE_PRIVATE_SCREENSHOT_SELECTORS,
   ACCEPTANCE_REDACTION_STYLE,
   acceptancePrivacyMasks,
+  packagedPythonVersionDetail,
 } from './runner-context.mts';
 
 test('acceptance screenshot privacy contract covers source, OCR, and generated content', () => {
@@ -66,6 +67,31 @@ test('acceptance masks the current Project source library card label', () => {
     ),
     false,
   );
+});
+
+test('the Python version mask covers any packaged version and no other runtime detail', () => {
+  const calls: Array<{
+    kind: 'locator' | 'filter';
+    selector?: string;
+    hasText?: string | RegExp;
+  }> = [];
+  const page = new RecordingLocator(calls) as unknown as Page;
+
+  packagedPythonVersionDetail(page);
+
+  const pattern = calls.find((call) => call.kind === 'filter')?.hasText;
+  assert.ok(pattern instanceof RegExp);
+  for (const text of ['Python 3.9 / packaged', ' Python 3.14.6 / packaged ']) {
+    assert.equal(pattern.test(text), true, text);
+  }
+  for (const text of [
+    'Python 3.14.6 / development',
+    'Python backend runtime is not installed.',
+    'Python backend runtime is ready.',
+    'deterministic local fake provider',
+  ]) {
+    assert.equal(pattern.test(text), false, text);
+  }
 });
 
 class RecordingLocator {

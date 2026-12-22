@@ -13,10 +13,6 @@ the header of `apps/cert-prep-desktop/scripts/acceptance-real.spec.mts`.
 Cert-owned Ollama require separate installed-app journeys with actual device
 evidence.
 
-The pixel baselines of the privacy-free runtime screens date from an older UI
-and need the product owner's review before they are updated
-(https://github.com/gx-capture/capture-workbench/issues/241).
-
 ## Inputs
 
 - `CERT_PREP_ACCEPTANCE_EXE`: non-empty NSIS-installed
@@ -67,6 +63,11 @@ and need the product owner's review before they are updated
 - Screenshots use Playwright masks on source filenames, OCR text, generated
   questions and result payloads; screenshot-time masks are the fail-closed
   privacy boundary. Only the privacy-free runtime screens are pixel baselines.
+- The baselines mask the packaged Python version line, and the spec checks its
+  wording as text, so a Python update does not invalidate them.
+- The graphics adapter that draws the window changes the smoothing of edges, and
+  the comparison fails on it. The baselines were drawn on a laptop with its
+  integrated adapter enabled; run with the same adapters enabled.
 - The no-text static-image smoke stays a separate negative regression; it
   cannot prove OCR.
 - Hosted CI runs only hermetic package QA. The real journey needs a locally

@@ -10,8 +10,6 @@ the `cross-repo` label.
   - C7 frontend folders by context: https://github.com/gx-capture/capture-workbench/issues/201
 - E2E route mocks disagree with the generated API types (7 typecheck errors):
   https://github.com/gx-capture/capture-workbench/issues/194
-- `acceptance-real` pixel baselines need the product owner's review:
-  https://github.com/gx-capture/capture-workbench/issues/241
 - Capture Runtime consumer: producer-owned runtime sessions, after Capture
   wires its restart reconciliation ("Option W") [#246](https://github.com/gx-capture/capture-workbench/issues/246); OCR performance
   baseline per compute mode [#261](https://github.com/gx-capture/capture-workbench/issues/261).

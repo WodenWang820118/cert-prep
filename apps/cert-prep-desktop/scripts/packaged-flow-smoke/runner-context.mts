@@ -63,6 +63,18 @@ export function acceptancePrivacyMasks(page: Page): Locator[] {
   ];
 }
 
+/**
+ * The "Python <version> / packaged" detail of the Python backend row. Its text
+ * box fills the grid column, so a mask over it keeps its size when the version
+ * gets longer or shorter. Other details of that row ("not installed") do not
+ * match and stay in the pixel comparison.
+ */
+export function packagedPythonVersionDetail(page: Page): Locator {
+  return page
+    .locator('.runtime-status-row-copy p')
+    .filter({ hasText: /^\s*Python \d+(?:\.\d+)+ \/ packaged\s*$/u });
+}
+
 export function log(run: SmokeRunState, message: string): void {
   console.log(`[qa] ${message}`);
   appendFileSync(
