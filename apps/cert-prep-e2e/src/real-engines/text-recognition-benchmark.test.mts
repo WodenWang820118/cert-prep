@@ -7,7 +7,7 @@ import { basename, join } from 'node:path';
 import test from 'node:test';
 
 import { BENCHMARK_PAGES, benchmarkLines } from './benchmark-document.mts';
-import { closeRuntime, saveOutcome } from './ocr-benchmark.mts';
+import { closeRuntime, saveOutcome } from './text-recognition-benchmark.mts';
 import type { OwnedProcess } from './run.mts';
 import {
   captureTimes,

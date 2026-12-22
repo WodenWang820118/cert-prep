@@ -126,7 +126,7 @@ directory.
 
 ## Text recognition benchmark
 
-`cert-prep-e2e:benchmark-real-text-recognition` (`ocr-benchmark.mts`) starts the
+`cert-prep-e2e:benchmark-real-text-recognition` (`text-recognition-benchmark.mts`) starts the
 same runtime and backend without the Angular app, Ollama or the journey's
 inputs. It prints its own ten-page PDF of invented Japanese, Traditional
 Chinese and English lines, uploads it through `/projects/{id}/capture-reviews`

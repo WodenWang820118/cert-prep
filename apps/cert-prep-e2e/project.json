@@ -60,7 +60,7 @@
         "description": "Manual Windows measurement of real text recognition through the backend and the published Capture Runtime, without a browser window: model ready, page and total times, memory and cleanup. Pass --root and --expect dedicated|integrated|cpu. Not part of local or GitHub CI."
       },
       "options": {
-        "command": "node apps/cert-prep-e2e/src/real-engines/ocr-benchmark.mts"
+        "command": "node apps/cert-prep-e2e/src/real-engines/text-recognition-benchmark.mts"
       }
     },
     "real-engines-unit-test": {
