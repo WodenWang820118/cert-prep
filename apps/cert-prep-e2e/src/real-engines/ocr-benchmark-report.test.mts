@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { BENCHMARK_PAGES, benchmarkLines } from './benchmark-document.mts';
+import { captureTimes, deviceProblems, memoryPeaks, spread, summarizeRounds, type BenchmarkRound } from './ocr-benchmark-report.mts';
+
+const MIB = 1024 * 1024;
+
+function pages(knownMs: number, firstMs: number, laterMs: number, count: number) {
+  return [
+    { atMs: knownMs, pagesDone: 0 },
+    ...Array.from({ length: count }, (_, index) => ({ atMs: firstMs + index * laterMs, pagesDone: index + 1 })),
+  ];
+}
+
+function round(coldFirstMs: number, warmFirstMs: number): BenchmarkRound {
+  const times = (firstMs: number) =>
+    captureTimes({ startedMs: 0, reviewReadyMs: firstMs + 1_000, pages: pages(100, firstMs, 200, 4) });
+  return {
+    runtimeReadyMs: 1_000,
+    cold: times(coldFirstMs),
+    warm: times(warmFirstMs),
+    memory: { runtimeMiB: 1, workerMiB: 2, gpuDedicatedMiB: 3, gpuSharedMiB: 4 },
+    cleanupMs: 50,
+    linesFound: 10,
+    observed: 'dedicated-gpu',
+    evidence: [],
+  };
+}
+
+test('page times come from the events of one capture', () => {
+  assert.deepEqual(captureTimes({ startedMs: 1_000, reviewReadyMs: 6_000, pages: pages(1_200, 2_200, 300, 10) }), {
+    engineToFirstPageMs: 1_000,
+    firstPageMs: 1_200,
+    laterPageMs: 300,
+    totalMs: 5_000,
+  });
+});
+
+test('events that never show the pages are not a measurement', () => {
+  const onlyTotals = [{ atMs: 0, pagesDone: 0 }, { atMs: 5, pagesDone: 10 }];
+  assert.throws(() => captureTimes({ startedMs: 0, reviewReadyMs: 9, pages: onlyTotals }));
+  assert.throws(() => captureTimes({ startedMs: 0, reviewReadyMs: 9, pages: pages(0, 1, 1, 10).slice(1) }));
+});
+
+test('a memory peak is the largest sum over the processes of one sample', () => {
+  const samples = [
+    `working-set,t1,1:1,runtime-tree,${100 * MIB}`,
+    `working-set,t1,2:1,text-recognition,${200 * MIB}`,
+    `working-set,t1,3:1,text-recognition,${50 * MIB}`,
+    `working-set,t2,2:1,text-recognition,${220 * MIB}`,
+    `memory,t1,2:1,0000000000000001,${300 * MIB},${10 * MIB},text-recognition`,
+    `memory,t2,2:1,0000000000000001,${280 * MIB},${30 * MIB},text-recognition`,
+    `memory,t2,1:1,0000000000000001,${900 * MIB},0,runtime-tree`,
+    'cpu,t1,1,1,2,True',
+  ].join('\r\n');
+  assert.deepEqual(memoryPeaks(samples), { runtimeMiB: 100, workerMiB: 250, gpuDedicatedMiB: 300, gpuSharedMiB: 30 });
+  assert.deepEqual(memoryPeaks(''), { runtimeMiB: 0, workerMiB: 0, gpuDedicatedMiB: 0, gpuSharedMiB: 0 });
+});
+
+test('the summary gives the median and the range of the rounds', () => {
+  assert.deepEqual(spread([30, 10, 20]), { median: 20, min: 10, max: 30 });
+  assert.deepEqual(spread([10, 20]), { median: 15, min: 10, max: 20 });
+  assert.throws(() => spread([]));
+  const summary = summarizeRounds([round(5_100, 600), round(7_100, 600), round(6_100, 700)]);
+  assert.deepEqual(summary['modelReadyMs'], { median: 5_400, min: 4_500, max: 6_500 });
+  assert.deepEqual(summary['warmLaterPageMs'], { median: 200, min: 200, max: 200 });
+});
+
+test('numbers count only when the reported and the observed device are the expected one', () => {
+  const gpu = { mode: 'gpu', adapterClass: 'dedicated' };
+  const seen = (...devices: readonly BenchmarkRound['observed'][]) => devices.map((observed) => ({ observed, evidence: ['why'] }));
+  assert.deepEqual(deviceProblems({ expected: 'dedicated', ...gpu, observed: seen('dedicated-gpu') }), []);
+  assert.deepEqual(deviceProblems({ expected: 'cpu', mode: 'cpu-fallback', adapterClass: 'unknown', observed: seen('cpu') }), []);
+  assert.equal(deviceProblems({ expected: 'integrated', ...gpu, observed: seen('integrated-gpu') }).length, 1);
+  assert.equal(deviceProblems({ expected: 'cpu', ...gpu, observed: seen('cpu') }).length, 1);
+  const problems = deviceProblems({ expected: 'dedicated', ...gpu, observed: seen('dedicated-gpu', null, 'integrated-gpu') });
+  assert.equal(problems.length, 2);
+  assert.match(problems[0] ?? '', /^round 2 .*why/u);
+});
+
+test('every line of the benchmark document is different', () => {
+  const lines = benchmarkLines();
+  assert.equal(new Set(lines).size, lines.length);
+  assert.equal(lines.length % BENCHMARK_PAGES, 0);
+});

@@ -138,6 +138,9 @@ screenshots of that journey are `cert-prep-e2e:screenshots-mocked-journey`
 written under `output/playwright/cert-prep/e2e-route-mocked-cycle`. Real
 OCR on the packaged app is `cert-prep-desktop:acceptance-real`.
 The dev-server real-engine journey is `cert-prep-e2e:smoke-real-engines-dev-server` (manual; not part of `pnpm ci:local`).
+Text recognition times and memory on one device are measured with
+`cert-prep-e2e:benchmark-real-text-recognition --root=<short directory> --expect=dedicated|integrated|cpu`
+(manual, headless; see `.agents/SPECS/real-engines-dev-server-journey.md`).
 
 ### Desktop and packaging
 

@@ -124,6 +124,38 @@ The device sampler stops if the phase has not written its stop file by the
 longest phase budget plus a margin, and writes `timed-out` in the sample
 directory.
 
+## Text recognition benchmark
+
+`cert-prep-e2e:benchmark-real-text-recognition` (`ocr-benchmark.mts`) starts the
+same runtime and backend without the Angular app, Ollama or the journey's
+inputs. It prints its own ten-page PDF of invented Japanese, Traditional
+Chinese and English lines, uploads it through `/projects/{id}/capture-reviews`
+and takes the page times from the capture events.
+
+- One warm-up capture is discarded. Each of the three rounds (`--rounds`) starts
+  a runtime and reads the document twice: cold, with the models to load, and
+  warm, with the worker still loaded as in the product
+  (`CAPTURE_OCR_WORKER_IDLE_SECONDS=120`). The record gives median, minimum and
+  maximum.
+- Model ready is the cold first page minus the warm first page, both counted
+  from the event that reports the page count. Cleanup is the time from stopping
+  the runtime to the end of its last process. Memory is the largest sampled
+  working set, and the worker's GPU memory from the Windows counters; samples
+  are about 3 seconds apart, so a short peak can be missed.
+- The runtime has no setting for the OCR device: it takes a usable dedicated
+  GPU, then an integrated one, then the CPU. `--expect` names the device the
+  numbers are for. The run fails when the runtime reports, or the samples
+  show, another device. The integrated GPU of a machine with both is measured
+  while the dedicated one is disabled in Windows; the adapter list read from
+  the registry can then still name it, so the benchmark does not derive the
+  expected device from that list.
+- `--runtime-command` (a JSON array) starts another program in place of the
+  staged runtime with the same arguments. The record then says
+  `runtime: substitute` and has its own file name.
+- `--root` keeps the staged runtime and the installed engine. The record
+  `text-recognition-<device>.json` there has no recognized text, token, path or
+  host name.
+
 ## Decisions
 
 - The orchestrator is `apps/cert-prep-e2e/src/real-engines/run.mts`, run with
@@ -191,7 +223,8 @@ directory.
 - `cert-prep-e2e:real-engines-unit-test` for LUID formatting, adapter class,
   the designed OCR adapter, sample parsing, the verdict, the creation-time
   check that allows a kill, the child-environment filter, anchor
-  normalization, redaction, the backend port argument and the kept-run marker.
+  normalization, redaction, the backend port argument and the kept-run marker,
+  and for the benchmark's page times, memory peaks, summary and device check.
 - `cert-prep-e2e:smoke-real-engines-dev-server` when the short root, the three
   fixtures and their anchor files are available, on a Windows machine with a
   dedicated NVIDIA GPU and Ollama already installed.

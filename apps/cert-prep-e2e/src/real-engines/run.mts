@@ -84,7 +84,7 @@ interface Inputs {
   readonly runtimeVersion: string;
 }
 
-interface OwnedProcess {
+export interface OwnedProcess {
   readonly name: string;
   readonly child: ChildProcess;
   creationTime: string | null;
@@ -132,7 +132,7 @@ export function backendServeArguments(port: number): string {
   return `--args=--port=${port}`;
 }
 
-export function keptRunTreeMarker(createdAt: string): {
+export function keptRunTreeMarker(createdAt: string, target = REAL_ENGINES_TARGET): {
   readonly schemaVersion: 1;
   readonly createdAt: string;
   readonly target: string;
@@ -141,12 +141,12 @@ export function keptRunTreeMarker(createdAt: string): {
   return {
     schemaVersion: 1,
     createdAt,
-    target: REAL_ENGINES_TARGET,
+    target,
     reason: 'real engine installs',
   };
 }
 
-function workspaceRoot(): string {
+export function workspaceRoot(): string {
   return fileURLToPath(new URL('../../../..', import.meta.url));
 }
 
@@ -199,6 +199,15 @@ async function assertAnchorFile(filePath: string, label: string): Promise<void> 
   }
 }
 
+export async function readRuntimeVersion(workspace: string): Promise<string> {
+  const pin = JSON.parse(await readFile(join(workspace, 'tools', 'capture-runtime-version.json'), 'utf8')) as unknown;
+  const runtimeVersion = recordOf(pin)?.['runtimeVersion'];
+  if (typeof runtimeVersion !== 'string' || !/^\d+\.\d+\.\d+$/u.test(runtimeVersion)) {
+    throw new InputError('Capture Runtime pin is unreadable.');
+  }
+  return runtimeVersion;
+}
+
 async function readInputs(workspace: string): Promise<Inputs> {
   const rootValue = requiredEnv(ENV_ROOT);
   const root = rootValue.length > 3 ? rootValue.replace(/[\\/]+$/u, '') : rootValue;
@@ -227,12 +236,7 @@ async function readInputs(workspace: string): Promise<Inputs> {
   }
   const engineCache = process.env['CAPTURE_ENGINE_CACHE_DIR']?.trim() || null;
   if (engineCache && !isAbsolute(engineCache)) throw new InputError('CAPTURE_ENGINE_CACHE_DIR must be an absolute path.');
-  const pin = JSON.parse(await readFile(join(workspace, 'tools', 'capture-runtime-version.json'), 'utf8')) as unknown;
-  const runtimeVersion =
-    pin && typeof pin === 'object' && !Array.isArray(pin) ? (pin as Record<string, unknown>)['runtimeVersion'] : undefined;
-  if (typeof runtimeVersion !== 'string' || !/^\d+\.\d+\.\d+$/u.test(runtimeVersion)) {
-    throw new InputError('Capture Runtime pin is unreadable.');
-  }
+  const runtimeVersion = await readRuntimeVersion(workspace);
   return {
     root: resolve(root),
     pdfPath,
@@ -319,7 +323,7 @@ async function createRunTree(inputs: Inputs, started: Date): Promise<string> {
   return runDir;
 }
 
-function freePort(): Promise<number> {
+export function freePort(): Promise<number> {
   return new Promise((resolvePort, rejectPort) => {
     const server = createServer();
     server.once('error', () => rejectPort(new InputError('No free loopback port was available.')));
@@ -350,7 +354,7 @@ function portAccepting(port: number): Promise<boolean> {
   });
 }
 
-function pidAlive(pid: number): boolean {
+export function pidAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
@@ -360,7 +364,7 @@ function pidAlive(pid: number): boolean {
   }
 }
 
-async function waitForExit(child: ChildProcess, timeoutMs: number): Promise<number | null> {
+export async function waitForExit(child: ChildProcess, timeoutMs: number): Promise<number | null> {
   if (child.exitCode !== null) return child.exitCode;
   return new Promise((resolveExit) => {
     const timer = setTimeout(() => resolveExit(null), timeoutMs);
@@ -408,7 +412,7 @@ async function waitUntilReady(
   throw new InputError(`${label} did not become ready.`);
 }
 
-async function fetchJson(url: string, headers?: Record<string, string>): Promise<{ readonly status: number; readonly body: unknown }> {
+export async function fetchJson(url: string, headers?: Record<string, string>): Promise<{ readonly status: number; readonly body: unknown }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 2_000);
   try {
@@ -425,12 +429,12 @@ async function fetchJson(url: string, headers?: Record<string, string>): Promise
   }
 }
 
-function recordOf(value: unknown): Record<string, unknown> | null {
+export function recordOf(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   return value as Record<string, unknown>;
 }
 
-async function stageRuntime(
+export async function stageRuntime(
   workspace: string,
   runDir: string,
   secrets: string[],
@@ -459,15 +463,19 @@ async function stageRuntime(
   }
 }
 
-async function startRuntime(
+/** Starts the staged runtime, or `command` in its place, and waits until it is ready. */
+export async function startRuntime(
   runDir: string,
   port: number,
   token: string,
-  inputs: Inputs,
+  inputs: Pick<Inputs, 'runtimeVersion' | 'speechModel' | 'engineCache'>,
   secrets: string[],
   owned: OwnedProcess[],
+  options: { readonly workerIdleSeconds?: number; readonly command?: readonly string[] } = {},
 ): Promise<void> {
-  const executable = join(runDir, 'runtime', RUNTIME_EXECUTABLE);
+  const [executable, ...leading] = options.command ?? [join(runDir, 'runtime', RUNTIME_EXECUTABLE)];
+  if (!executable) throw new InputError('The runtime command is empty.');
+  const idleSeconds = String(options.workerIdleSeconds ?? 0);
   const environment = childEnvironment(process.env, {
     TEMP: join(runDir, 'temp'),
     TMP: join(runDir, 'temp'),
@@ -485,11 +493,11 @@ async function startRuntime(
     CAPTURE_SPEECH_RECOGNITION_ALLOW_CPU_FALLBACK: 'false',
     // CUDA is attempted only when the runtime's GPU preference is on.
     CAPTURE_SPEECH_PREFER_GPU: 'true',
-    CAPTURE_OCR_WORKER_IDLE_SECONDS: '0',
-    CAPTURE_SPEECH_WORKER_IDLE_SECONDS: '0',
+    CAPTURE_OCR_WORKER_IDLE_SECONDS: idleSeconds,
+    CAPTURE_SPEECH_WORKER_IDLE_SECONDS: idleSeconds,
     ...(inputs.engineCache ? { CAPTURE_ENGINE_CACHE_DIR: inputs.engineCache } : {}),
   });
-  const child = spawn(executable, ['serve', '--host', '127.0.0.1', '--port', String(port)], {
+  const child = spawn(executable, [...leading, 'serve', '--host', '127.0.0.1', '--port', String(port)], {
     cwd: join(runDir, 'runtime'),
     env: environment,
     windowsHide: true,
@@ -519,12 +527,12 @@ async function startRuntime(
   });
 }
 
-async function startBackend(
+export async function startBackend(
   workspace: string,
   runDir: string,
   ports: { readonly backend: number; readonly frontend: number; readonly runtime: number; readonly ollama: number },
   tokens: { readonly api: string; readonly runtime: string },
-  inputs: Inputs,
+  inputs: Pick<Inputs, 'runtimeVersion' | 'ollamaModels'>,
   secrets: string[],
   owned: OwnedProcess[],
 ): Promise<void> {
@@ -777,7 +785,7 @@ function stillTheSnapshotProcess(entry: OwnedPid): boolean {
   return live !== null && live === entry.creationTicks;
 }
 
-async function stopOwned(
+export async function stopOwned(
   runDir: string,
   owned: readonly OwnedProcess[],
   ollamaPort: number | undefined,
@@ -976,7 +984,7 @@ async function readPhases(file: string): Promise<ReportPhase[]> {
   }
 }
 
-async function listAdapters(workspace: string, runDir: string, secrets: string[]): Promise<void> {
+export async function listAdapters(workspace: string, runDir: string, secrets: string[]): Promise<void> {
   const devicesCli = fileURLToPath(new URL('./devices.mts', import.meta.url));
   const child = spawnNode(
     workspace,
