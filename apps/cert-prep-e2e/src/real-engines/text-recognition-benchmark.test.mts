@@ -125,6 +125,22 @@ test('a worker that outlives the runtime is a failure', async () => {
   assert.deepEqual(owned, [runtime]);
 });
 
+test('only the sampled process is ended, not a program that took over its number', async () => {
+  for (const [later, ended] of [['1', true], ['2', false], [null, false]] as const) {
+    const runtime = startedRuntime();
+    const stopped: number[] = [];
+    const stop = (pid: number): void => {
+      stopped.push(pid);
+      if (pid === runtime.child.pid) runtime.child.kill();
+    };
+    const readings: (string | null)[] = ['1', later];
+    const creationTicksOf = (): string | null => readings.shift() ?? null;
+    const worker = { pid: process.pid, creationTicks: '1' };
+    await assert.rejects(closeRuntime([runtime], runtime, [worker], { waitMs: 200, stop, creationTicksOf }), /did not stop/u);
+    assert.equal(stopped.includes(process.pid), ended);
+  }
+});
+
 test('the sampled processes keep their creation time', () => {
   const samples = ['working-set,t1,7:1,runtime-tree,5', 'worker,t1,7:1,runtime-tree,0.1', 'worker,t2,7:1,runtime-tree,0.2', 'worker,t2,7:9,text-recognition,0.2'];
   assert.deepEqual(sampledProcesses(samples.join('\r\n')), [

@@ -239,7 +239,8 @@ export async function closeRuntime(
   while (remaining.some(({ pid }) => pidAlive(pid))) {
     if (Date.now() - started > waitMs) {
       // Its parent is gone, so the clean-up would no longer find it below the runtime.
-      for (const { pid } of remaining) if (pidAlive(pid)) stop(pid);
+      // The number may belong to another program by now: only the sampled process is ended.
+      for (const { pid, creationTicks } of remaining) if (pidAlive(pid) && creationTicksOf(pid) === creationTicks) stop(pid);
       throw new Error('A process of Capture Runtime did not stop.');
     }
     await delay(20);
