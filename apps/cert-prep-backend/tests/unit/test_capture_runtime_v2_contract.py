@@ -157,7 +157,7 @@ def test_candidate_discovery_is_single_flight(monkeypatch: pytest.MonkeyPatch) -
         assert second.result(timeout=5).ready is True
 
 
-def test_terminal_installation_refreshes_candidate_discovery_cache(
+def test_terminal_installation_refreshes_the_readiness(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A post-install readiness check must observe newly available OCR compute."""
@@ -202,16 +202,14 @@ def test_terminal_installation_refreshes_candidate_discovery_cache(
 
     class FakeSdk:
         def __init__(self, **_kwargs: object) -> None:
-            self._discovery: SimpleNamespace | None = None
-            self.discover_calls = 0
+            self.readiness_reads = 0
 
         def discover(self) -> SimpleNamespace:
-            if self._discovery is None:
-                self.discover_calls += 1
-                self._discovery = SimpleNamespace(
-                    ready=ready(with_gpu=self.discover_calls > 1)
-                )
-            return self._discovery
+            return SimpleNamespace(ready=ready(with_gpu=False))
+
+        def handshake(self) -> RuntimeReady:
+            self.readiness_reads += 1
+            return ready(with_gpu=True)
 
         def get_installation(self, _installation_id: str) -> SimpleNamespace:
             return SimpleNamespace(status=SimpleNamespace(value="completed"))
@@ -228,7 +226,7 @@ def test_terminal_installation_refreshes_candidate_discovery_cache(
 
     assert refreshed.ocr_compute is not None
     assert refreshed.ocr_compute.mode == "gpu"
-    assert client._sdk.discover_calls == 2
+    assert client._sdk.readiness_reads == 1
 
 
 @pytest.mark.parametrize(

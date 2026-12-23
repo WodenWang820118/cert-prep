@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from http import HTTPStatus
 from typing import NoReturn
 from uuid import UUID
 
@@ -41,7 +42,7 @@ class ClientCaptureRuntimeSetup:
         return _call(self._client.list_installations)
 
     def installation(self, installation_id: str) -> object:
-        # get_installation clears the discovery cache when the status is terminal.
+        # get_installation makes the next handshake read the readiness again after a terminal status.
         return _call(lambda: self._client.get_installation(installation_id))
 
     def cancel_installation(self, installation_id: str) -> object:
@@ -59,6 +60,14 @@ def _call(operation: Callable[[], object]) -> object:
         _reject_runtime_error(error)
 
 
+def _response_status(runtime_status: int) -> int:
+    """The SDK reports 0 when the runtime gave no HTTP status; that cannot be sent on."""
+
+    if HTTPStatus.BAD_REQUEST <= runtime_status <= 599:
+        return runtime_status
+    return HTTPStatus.BAD_GATEWAY
+
+
 def _reject_runtime_error(
     error: CaptureRuntimeCompatibilityError
     | CaptureRuntimeError
@@ -69,7 +78,7 @@ def _reject_runtime_error(
     # order for an error that is not a CaptureRuntimeError.
     if isinstance(error, CaptureRuntimeError):
         raise CaptureRuntimeSetupRejected(
-            status_code=error.status_code,
+            status_code=_response_status(error.status_code),
             code=error.code,
             message=error.runtime_message,
             details=error.details,

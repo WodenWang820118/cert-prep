@@ -126,9 +126,9 @@ def _rejected(error: BaseException, method: str) -> CaptureRuntimeSetupRejected:
 
 
 def test_setup_adapter_translates_runtime_errors() -> None:
-    # Compatibility and protocol errors subclass CaptureRuntimeError, so the old
-    # router copied their status, code, message, and details. It did not use the
-    # 502 names for them.
+    # Compatibility and protocol errors subclass CaptureRuntimeError, so their
+    # code, message, and details are kept. The SDK gives them the status 0, which
+    # no server can send: they answer 502.
     remote = CaptureRuntimeError(
         status_code=409,
         code="conflict",
@@ -144,7 +144,8 @@ def test_setup_adapter_translates_runtime_errors() -> None:
     compatible = CaptureRuntimeCompatibilityError("old runtime")
     assert isinstance(compatible, CaptureRuntimeError)
     rejected = _rejected(compatible, "handshake")
-    assert rejected.status_code == compatible.status_code
+    assert compatible.status_code == 0
+    assert rejected.status_code == 502
     assert rejected.code == "incompatible_runtime"
     assert rejected.setup_message == compatible.runtime_message
     assert rejected.details is None
@@ -153,7 +154,8 @@ def test_setup_adapter_translates_runtime_errors() -> None:
     protocol = CaptureRuntimeProtocolError("bad body")
     assert isinstance(protocol, CaptureRuntimeError)
     rejected = _rejected(protocol, "handshake")
-    assert rejected.status_code == protocol.status_code
+    assert protocol.status_code == 0
+    assert rejected.status_code == 502
     assert rejected.code == "protocol_error"
     assert rejected.setup_message == protocol.runtime_message
     assert rejected.code != "capture_runtime_protocol_error"
