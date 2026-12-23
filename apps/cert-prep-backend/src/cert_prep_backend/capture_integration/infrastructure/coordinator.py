@@ -480,7 +480,7 @@ class CertPrepCaptureCoordinator:
         source_kind: CaptureSourceKind,
         ready: object,
     ) -> object:
-        """Read discovery once more when a PDF or image has no OCR preflight.
+        """Read the readiness once more when a PDF or image has no OCR preflight.
 
         The client keeps the first handshake until an installation reaches a
         terminal status. An engine that finishes while that list is polled used
@@ -491,9 +491,9 @@ class CertPrepCaptureCoordinator:
             return ready
         if getattr(ready, "ocr_compute", None) is not None:
             return ready
-        invalidate_discovery_cache = getattr(self._client, "invalidate_discovery_cache", None)
-        if callable(invalidate_discovery_cache):
-            invalidate_discovery_cache()
+        forget_readiness = getattr(self._client, "forget_readiness", None)
+        if callable(forget_readiness):
+            forget_readiness()
         return self._client.handshake()
 
     def _assert_ocr_compute_preflight(

@@ -1169,7 +1169,7 @@ def list_runtime_installations(setup: CaptureRuntimeSetup) -> object:
 
 
 def view_runtime_installation(setup: CaptureRuntimeSetup, *, installation_id: str) -> object:
-    """Return one installation. A terminal job still clears the discovery cache."""
+    """Return one installation. After a terminal job the readiness is read again."""
 
     return setup.installation(installation_id)
 

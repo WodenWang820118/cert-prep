@@ -78,10 +78,12 @@ class CaptureRuntimeClient:
             transport=transport,
             timeout_seconds=timeout_seconds,
         )
-        # The candidate discovery guard is instance-scoped and rejects
-        # overlapping negotiations. Keep the SDK's discovery state machine
-        # single-flight when concurrent host requests negotiate readiness.
+        # The SDK's discovery guard is instance-scoped: it rejects a second
+        # thread as a re-entry. Every SDK call discovers implicitly, so all of
+        # them, not only the handshake, first discover under this lock.
         self._discovery_lock = Lock()
+        self._refreshed_ready: RuntimeReady | None = None
+        self._ready_outdated = False
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}(sdk={type(self._sdk).__name__})"
@@ -99,11 +101,23 @@ class CaptureRuntimeClient:
         """Negotiate the exact allowlisted contract before returning readiness."""
 
         with self._discovery_lock:
-            ready = self._sdk.discover().ready
-        return ready
+            discovered = self._sdk.discover().ready
+            if self._ready_outdated:
+                # Only the readiness is read again. The discovery itself stays:
+                # without it, a call in progress would start one of its own.
+                self._refreshed_ready = self._sdk.handshake()
+                self._ready_outdated = False
+            return self._refreshed_ready or discovered
+
+    def _discovered_sdk(self) -> SdkCaptureRuntimeClient:
+        """Return the SDK with a cached discovery, so its next call does not start one."""
+
+        with self._discovery_lock:
+            self._sdk.discover()
+        return self._sdk
 
     def get_requirements(self) -> RuntimeRequirements:
-        return self._sdk.get_requirements()
+        return self._discovered_sdk().get_requirements()
 
     def start_installation(
         self,
@@ -111,39 +125,37 @@ class CaptureRuntimeClient:
         *,
         idempotency_key: UUID | str,
     ) -> RuntimeInstallation:
-        return self._sdk.start_installation(
+        return self._discovered_sdk().start_installation(
             requirement_id,
             idempotency_key=idempotency_key,
         )
 
-    def invalidate_discovery_cache(self) -> None:
-        """Drop the cached discovery so the next handshake reads the runtime again."""
+    def forget_readiness(self) -> None:
+        """Make the next handshake read the readiness from the runtime again."""
 
         with self._discovery_lock:
-            _invalidate_sdk_discovery_cache(self._sdk)
+            self._ready_outdated = True
 
     def list_installations(self) -> RuntimeInstallations:
-        installations = RuntimeInstallations(items=self._sdk.list_installations())
+        installations = RuntimeInstallations(items=self._discovered_sdk().list_installations())
         if any(
             _installation_status_value(installation) in _TERMINAL_INSTALLATION_STATUSES
             for installation in installations.items
         ):
-            self.invalidate_discovery_cache()
+            self.forget_readiness()
         return installations
 
     def get_installation(self, installation_id: str) -> RuntimeInstallation:
-        installation = self._sdk.get_installation(installation_id)
+        installation = self._discovered_sdk().get_installation(installation_id)
         if _installation_status_value(installation) in _TERMINAL_INSTALLATION_STATUSES:
-            # The candidate SDK caches the first discovery result. A cold
-            # runtime reports no OCR compute before text-recognition is installed,
-            # so the installation poll must invalidate that result before the
-            # UI's post-install readiness check negotiates again.
-            with self._discovery_lock:
-                _invalidate_sdk_discovery_cache(self._sdk)
+            # A cold runtime reports no OCR compute before text-recognition is
+            # installed, so the readiness check after the installation must not
+            # answer from the readiness read before it.
+            self.forget_readiness()
         return installation
 
     def cancel_installation(self, installation_id: str) -> RuntimeInstallation:
-        return self._sdk.cancel_installation(installation_id)
+        return self._discovered_sdk().cancel_installation(installation_id)
 
     def start_capture(
         self,
@@ -175,13 +187,13 @@ class CaptureRuntimeClient:
             spoken_language=upload.spoken_language,
             pdf_page_numbers=upload.pdf_page_numbers,
         )
-        return self._sdk.start_capture(
+        return self._discovered_sdk().start_capture(
             sdk_upload,
             client_request_id=client_request_id,
         )
 
     def get_capture(self, capture_id: str) -> CaptureOperation:
-        return self._sdk.get_capture(capture_id)
+        return self._discovered_sdk().get_capture(capture_id)
 
     def capture_events(
         self,
@@ -191,7 +203,7 @@ class CaptureRuntimeClient:
         max_reconnects: int | None = None,
         on_activity: Callable[[], None] | None = None,
     ) -> Iterator[CaptureEvent]:
-        return self._sdk.capture_events(
+        return self._discovered_sdk().capture_events(
             capture_id,
             last_event_id=last_event_id,
             max_reconnects=2 if max_reconnects is None else max_reconnects,
@@ -199,18 +211,18 @@ class CaptureRuntimeClient:
         )
 
     def get_partial(self, capture_id: str) -> PartialCapture:
-        return self._sdk.get_partial(capture_id)
+        return self._discovered_sdk().get_partial(capture_id)
 
     def get_raw(self, capture_id: str) -> RawCapture:
-        return self._sdk.get_raw(capture_id)
+        return self._discovered_sdk().get_raw(capture_id)
 
     def get_ocr(self, capture_id: str) -> object:
         """Return the runtime-owned OCR page projection."""
 
-        return self._sdk.get_ocr(capture_id)
+        return self._discovered_sdk().get_ocr(capture_id)
 
     def get_result(self, capture_id: str) -> CaptureResult:
-        return self._sdk.get_result(capture_id)
+        return self._discovered_sdk().get_result(capture_id)
 
     def open_structuring_session(
         self,
@@ -221,17 +233,17 @@ class CaptureRuntimeClient:
     ) -> StructuringSession:
         """Open or replay an authenticated typed pull-structuring session."""
 
-        return self._sdk.open_structuring_session(
+        return self._discovered_sdk().open_structuring_session(
             capture_id,
             request,
             idempotency_key=idempotency_key,
         )
 
     def get_structuring_session(self, capture_id: str) -> StructuringSession:
-        return self._sdk.get_structuring_session(capture_id)
+        return self._discovered_sdk().get_structuring_session(capture_id)
 
     def get_structuring_batch(self, capture_id: str, batch_index: int) -> StructuringBatch:
-        return self._sdk.get_structuring_batch(capture_id, batch_index)
+        return self._discovered_sdk().get_structuring_batch(capture_id, batch_index)
 
     def submit_structuring_batch(
         self,
@@ -241,7 +253,7 @@ class CaptureRuntimeClient:
         *,
         idempotency_key: UUID | str,
     ) -> StructuringSession:
-        return self._sdk.submit_structuring_batch(
+        return self._discovered_sdk().submit_structuring_batch(
             capture_id,
             batch_index,
             submission,
@@ -256,7 +268,7 @@ class CaptureRuntimeClient:
         message: str,
         idempotency_key: UUID | str,
     ) -> CaptureOperation:
-        return self._sdk.report_structuring_failure(
+        return self._discovered_sdk().report_structuring_failure(
             capture_id,
             code=code,
             message=message,
@@ -264,10 +276,10 @@ class CaptureRuntimeClient:
         )
 
     def cancel_capture(self, capture_id: str) -> CaptureOperation:
-        return self._sdk.cancel_capture(capture_id)
+        return self._discovered_sdk().cancel_capture(capture_id)
 
     def delete_capture(self, capture_id: str) -> None:
-        self._sdk.delete_capture(capture_id)
+        self._discovered_sdk().delete_capture(capture_id)
 
 
 def _upload_bytes(content: bytes | BinaryIO) -> bytes:
@@ -307,15 +319,3 @@ __all__ = [
 def _installation_status_value(installation: RuntimeInstallation) -> object:
     status = getattr(installation, "status", None)
     return getattr(status, "value", status)
-
-
-def _invalidate_sdk_discovery_cache(sdk: object) -> None:
-    """Refresh the SDK's cached discovery after runtime state changes.
-
-    The candidate exposes this state privately and has no public refresh
-    operation. Keep the compatibility seam narrow and a no-op for the pinned
-    rollback client if it does not carry the cache attribute.
-    """
-
-    if hasattr(sdk, "_discovery"):
-        setattr(sdk, "_discovery", None)
