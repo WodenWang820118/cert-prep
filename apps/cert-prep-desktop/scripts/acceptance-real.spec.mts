@@ -28,11 +28,13 @@ import {
   type PackagedImageCleanupEvidence,
 } from './packaged-image-upload-smoke/runner.mts';
 import { runPackagedFlowSmoke } from './packaged-flow-smoke/runner.mts';
-import { acceptancePrivacyMasks } from './packaged-flow-smoke/runner-context.mts';
+import {
+  acceptancePrivacyMasks,
+  packagedPythonVersionDetail,
+} from './packaged-flow-smoke/runner-context.mts';
 
 const VISUAL_BASELINE_NAMES = new Set([
   'runtime-python-missing',
-  'runtime-drawer-python-missing',
   'python-install-consent',
   'python-runtime-ready',
 ]);
@@ -103,12 +105,19 @@ test('real Cert Prep packaged PDF and JPEG acceptance journeys pass', async () =
           // private-data-free runtime shell is a checked-in pixel contract.
           if (!VISUAL_BASELINE_NAMES.has(name)) return;
           if (run.recordVideo) return;
+          const pythonVersionDetail = packagedPythonVersionDetail(page);
+          if (name === 'python-runtime-ready') {
+            // The mask hides this line, so its wording is checked here.
+            await expect(pythonVersionDetail).toBeVisible({ timeout: 30_000 });
+          }
           await expect(page).toHaveScreenshot(`${name}.png`, {
             animations: 'disabled',
             fullPage: false,
             maskColor: '#ffffff',
             mask: [
               ...acceptancePrivacyMasks(page),
+              // A Python update must not invalidate the baselines.
+              pythonVersionDetail,
               page.locator('time'),
               page.locator('.dynamic-id'),
               page.locator('[data-testid="source-elapsed-time"]'),

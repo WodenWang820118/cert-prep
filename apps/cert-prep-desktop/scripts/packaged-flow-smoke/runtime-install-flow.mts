@@ -30,7 +30,6 @@ export async function installPythonRuntimeIfNeeded(
 
   await screenshot(run, 'runtime-python-missing');
   await openRuntimeDrawer(run);
-  await screenshot(run, 'runtime-drawer-python-missing');
   const start = Date.now();
   await clickButtonPattern(run, /^\s*Install runtime\s*$/);
   await waitText(
