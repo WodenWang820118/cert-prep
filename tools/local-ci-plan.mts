@@ -252,7 +252,7 @@ const LANES: readonly LaneSpec[] = [
     id: 'verify-capture-version-source',
     job: 'windows-quality',
     name: 'Verify source Capture Runtime consumer declarations',
-    setups: [],
+    setups: ['pnpm-install'],
   },
   {
     kind: 'when-any',

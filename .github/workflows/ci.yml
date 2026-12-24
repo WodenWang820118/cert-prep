@@ -180,15 +180,15 @@ jobs:
           rustup toolchain install stable --profile minimal --component clippy,rustfmt
           rustup show active-toolchain
 
-      - name: Verify source Capture Runtime consumer declarations
-        run: >-
-          node --import ./apps/cert-prep-desktop/scripts/package-qa/canonical-test-temp.mts
-          --test tools/capture-runtime-version.test.mts
-
       - name: Install published Capture Workbench packages
         env:
           NODE_AUTH_TOKEN: ${{ github.token }}
         run: pnpm install --frozen-lockfile
+
+      - name: Verify source Capture Runtime consumer declarations
+        run: >-
+          node --import ./apps/cert-prep-desktop/scripts/package-qa/canonical-test-temp.mts
+          --test tools/capture-runtime-version.test.mts
 
       - name: Sync backend Python environment
         run: >-
