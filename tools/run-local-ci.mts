@@ -7,7 +7,6 @@
 // PR description; keep the lane list in tools/local-ci-plan.mts in step with ci.yml.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 
 import {
@@ -25,17 +24,9 @@ import {
   parseOptions,
   selectLanes,
 } from './local-ci-plan.mts';
+import { resolveNx } from './nx-entry.mts';
 
 const workspaceRoot = resolve(import.meta.dirname, '..');
-
-// Run Nx with this Node directly: spawning pnpm on Windows needs a shell.
-// Resolved per step, after the install step, so a fresh checkout without
-// node_modules can bootstrap and a changed Nx version is picked up.
-function resolveNx(): string {
-  return createRequire(join(workspaceRoot, 'package.json')).resolve(
-    'nx/bin/nx',
-  );
-}
 
 function getCaptureRuntimeVersion(): string {
   const pinPath = join(workspaceRoot, 'tools/capture-runtime-version.json');

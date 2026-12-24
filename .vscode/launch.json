@@ -5,8 +5,8 @@
       "type": "node",
       "request": "launch",
       "name": "Debug api with Nx",
-      "runtimeExecutable": "corepack",
-      "runtimeArgs": ["pnpm", "nx", "serve", "api"],
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["nx", "serve", "api"],
       "env": {
         "NODE_OPTIONS": "--inspect=9229"
       },

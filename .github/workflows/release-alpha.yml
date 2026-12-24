@@ -71,7 +71,7 @@ jobs:
       - name: Install Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: 24
+          node-version-file: .node-version
           cache: pnpm
           registry-url: https://npm.pkg.github.com
           scope: '@gx-capture'
@@ -286,7 +286,7 @@ jobs:
       - name: Install Node without checkout
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: 24
+          node-version: 26.15.1
 
       - name: Download the exact candidate without checkout
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -336,7 +336,7 @@ jobs:
       - name: Install Node without checkout
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: 24
+          node-version: 26.15.1
 
       - name: Download candidate without checkout
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -408,7 +408,7 @@ jobs:
       - name: Install Node without checkout
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: 24
+          node-version: 26.15.1
 
       - name: Download candidate release tooling without checkout
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093

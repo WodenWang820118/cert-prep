@@ -41,6 +41,7 @@ import {
   assertCaptureRuntimeIdentity,
   type CaptureRuntimeIdentityReport,
 } from './capture-runtime-identity.mts';
+import { resolveNx } from './nx-entry.mts';
 
 const CONSUMER_REPOSITORY = 'WodenWang820118/cert-prep';
 const WORKFLOW_PATH = '.github/workflows/capture-candidate-gate.yml';
@@ -1318,16 +1319,10 @@ export async function verifyCandidate(
 }
 
 function runNx(target: string): void {
-  const corepackPath = resolve(
-    dirname(process.execPath),
-    'node_modules/corepack/dist/corepack.js',
-  );
   const result = spawnSync(
     process.execPath,
     [
-      corepackPath,
-      'pnpm',
-      'nx',
+      resolveNx(),
       'run',
       target,
       '--skip-nx-cache',

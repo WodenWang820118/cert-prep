@@ -135,9 +135,9 @@ the checksum manifest, and the sanitized NSIS evidence before upload.
 Run the two release contract suites locally through Nx:
 
 ```powershell
-corepack pnpm nx run cert-prep-desktop:package-qa-test
-corepack pnpm nx run cert-prep-desktop:release-tool-test
+pnpm nx run cert-prep-desktop:package-qa-test
+pnpm nx run cert-prep-desktop:release-tool-test
 ```
 
-The workflow uses the repository-pinned Node 24 runtime to execute the native
+The workflow uses the Node.js version from `.node-version` to execute the native
 `.ts` release scripts directly.

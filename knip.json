@@ -6,6 +6,7 @@
     "libs/cert-prep-api/src/lib/cert-prep-api.generated.ts",
     "apps/*/eslint.config.{mjs,mts}",
     "libs/*/eslint.config.{mjs,mts}",
+    "apps/*/vitest-base.config.mts",
     "libs/*/vitest.config.mts",
     "apps/*/playwright*.config.{ts,mts}",
     "apps/cert-prep-desktop/scripts/packaged-flow-smoke.mts",

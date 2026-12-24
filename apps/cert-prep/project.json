@@ -108,6 +108,7 @@
     "test": {
       "executor": "@angular/build:unit-test",
       "options": {
+        "runnerConfig": "apps/cert-prep/vitest-base.config.mts",
         "watch": false
       }
     },

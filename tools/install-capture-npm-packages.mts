@@ -1,7 +1,6 @@
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { readFile, unlink, writeFile } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { CAPTURE_RUNTIME_VERSION } from './capture-runtime-version.mts';
@@ -42,18 +41,13 @@ function parseMode(args: readonly string[]): InstallMode {
 }
 
 async function runPnpm(args: readonly string[]): Promise<void> {
-  const corepackPath = resolve(
-    dirname(process.execPath),
-    'node_modules/corepack/dist/corepack.js',
-  );
-  if (!existsSync(corepackPath)) {
-    throw new Error(`Corepack entry point is missing: ${corepackPath}`);
-  }
   await new Promise<void>((resolvePromise, reject) => {
-    const child = spawn(process.execPath, [corepackPath, 'pnpm', ...args], {
+    // pnpm is a .cmd shim on Windows, which only a shell can start. The
+    // arguments are fixed literals of this file, so joining them is safe.
+    const child = spawn(['pnpm', ...args].join(' '), {
       cwd: repoRoot,
       env: process.env,
-      shell: false,
+      shell: true,
       stdio: 'inherit',
     });
     child.once('error', reject);

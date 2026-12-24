@@ -1,6 +1,5 @@
 [
   "default|devDependencies|package.json|@spartan-ng/cli",
-  "default|devDependencies|package.json|@tauri-apps/cli",
   "default|devDependencies|package.json|angular-eslint",
   "default|devDependencies|package.json|prettier",
   "default|duplicates|tools/capture-runtime-version.mts|CAPTURE_RUNTIME_VERSION+CAPTURE_SIDECAR_LAUNCHER_VERSION",
