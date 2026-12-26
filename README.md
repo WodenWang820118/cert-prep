@@ -58,14 +58,18 @@ not a prerequisite for manual review or deterministic tests.
 The workspace uses:
 
 - Windows for the Tauri desktop and packaged sidecar workflows.
-- Node.js 24 with Corepack and the pnpm version in `package.json#packageManager` for the Nx/Angular workspace.
+- Node.js in the version that [`.node-version`](.node-version) names, for the Nx/Angular workspace.
+- pnpm. Node.js no longer ships Corepack, so install pnpm once with
+  `npm install --global pnpm@12` or another way from
+  [pnpm.io/installation](https://pnpm.io/installation). In this repository it
+  downloads and runs the version that `package.json#packageManager` names.
 - Python 3.14 with `uv` for the backend and Python packages.
 - Stable Rust with the MSVC Windows toolchain for Tauri.
 
 Install JavaScript dependencies from the repository root:
 
 ```bash
-corepack pnpm install
+pnpm install
 ```
 
 The workspace consumes private `@gx-capture` packages from GitHub Packages.
@@ -85,15 +89,15 @@ uv sync --project apps/cert-prep-backend
 Run the browser UI and backend independently when working on web/API features:
 
 ```bash
-corepack pnpm nx run cert-prep:serve
-corepack pnpm nx run cert-prep-backend:serve
+pnpm nx run cert-prep:serve
+pnpm nx run cert-prep-backend:serve
 ```
 
 Run the desktop application when testing Tauri integration, process ownership,
 runtime setup, or packaged behavior:
 
 ```bash
-corepack pnpm nx run cert-prep-desktop:dev
+pnpm nx run cert-prep-desktop:dev
 ```
 
 Live local-model features use Ollama. The application can still be developed
@@ -113,23 +117,23 @@ project rather than invoking the underlying test runner directly.
 ### Application and backend
 
 ```bash
-corepack pnpm nx run cert-prep:lint
-corepack pnpm nx run cert-prep:test
-corepack pnpm nx run cert-prep:build
-corepack pnpm nx run cert-prep-backend:lint
-corepack pnpm nx run cert-prep-backend:test
-corepack pnpm nx run cert-prep-api:lint
-corepack pnpm nx run cert-prep-api:vite:test
+pnpm nx run cert-prep:lint
+pnpm nx run cert-prep:test
+pnpm nx run cert-prep:build
+pnpm nx run cert-prep-backend:lint
+pnpm nx run cert-prep-backend:test
+pnpm nx run cert-prep-api:lint
+pnpm nx run cert-prep-api:vite:test
 ```
 
 ### Shared packages and browser flows
 
 ```bash
-corepack pnpm nx run cert-prep-contracts:lint
-corepack pnpm nx run cert-prep-contracts:test
-corepack pnpm nx run cert-prep-ollama:lint
-corepack pnpm nx run cert-prep-ollama:test
-corepack pnpm nx run cert-prep-e2e:e2e
+pnpm nx run cert-prep-contracts:lint
+pnpm nx run cert-prep-contracts:test
+pnpm nx run cert-prep-ollama:lint
+pnpm nx run cert-prep-ollama:test
+pnpm nx run cert-prep-e2e:e2e
 ```
 
 The browser suite answers every API call from a route mock. Full-page
@@ -145,18 +149,18 @@ Text recognition times and memory on one device are measured with
 ### Desktop and packaging
 
 ```bash
-corepack pnpm nx run cert-prep-desktop:lint
-corepack pnpm nx run cert-prep-desktop:typecheck-scripts
-corepack pnpm nx run cert-prep-desktop:cargo-test
-corepack pnpm nx run cert-prep-desktop:package-qa-test
-corepack pnpm nx run cert-prep-desktop:release-tool-test
+pnpm nx run cert-prep-desktop:lint
+pnpm nx run cert-prep-desktop:typecheck-scripts
+pnpm nx run cert-prep-desktop:cargo-test
+pnpm nx run cert-prep-desktop:package-qa-test
+pnpm nx run cert-prep-desktop:release-tool-test
 ```
 
 Build the Tauri application with the desktop project targets:
 
 ```bash
-corepack pnpm nx run cert-prep-desktop:build
-corepack pnpm nx run cert-prep-desktop:build-windows-x64
+pnpm nx run cert-prep-desktop:build
+pnpm nx run cert-prep-desktop:build-windows-x64
 ```
 
 ## Contracts and generated code
@@ -169,9 +173,9 @@ After changing backend routes or response models, regenerate the TypeScript
 client and run its checks:
 
 ```bash
-corepack pnpm nx run cert-prep-backend:generate-openapi-client
-corepack pnpm nx run cert-prep-api:lint
-corepack pnpm nx run cert-prep-api:vite:test
+pnpm nx run cert-prep-backend:generate-openapi-client
+pnpm nx run cert-prep-api:lint
+pnpm nx run cert-prep-api:vite:test
 ```
 
 The generated client is written to
@@ -197,10 +201,10 @@ documentation is kept with the tooling in [`tools/release`](tools/release).
 Use these commands to inspect the workspace before selecting a target:
 
 ```bash
-corepack pnpm nx show projects --json
-corepack pnpm nx show project cert-prep --json
-corepack pnpm nx graph
-corepack pnpm nx affected --targets=lint,test,build
+pnpm nx show projects --json
+pnpm nx show project cert-prep --json
+pnpm nx graph
+pnpm nx affected --targets=lint,test,build
 ```
 
 The root [`AGENTS.md`](AGENTS.md) contains workspace operating rules. Product

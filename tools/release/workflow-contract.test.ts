@@ -1,12 +1,20 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
 
 import { validateCleanInstallEvidence } from './assemble.ts';
+import { resolveNx } from '../nx-entry.mts';
 import {
   frozenInstalls,
   parseWorkflow,
@@ -61,6 +69,10 @@ const captureAdoptionVersion = JSON.parse(
     'utf8',
   ),
 ).runtimeVersion as string;
+const nodeVersion = readFileSync(
+  resolve(import.meta.dirname, '../../.node-version'),
+  'utf8',
+).trim();
 const expectedPnpmVersion = /^pnpm@(\d+\.\d+\.\d+)$/.exec(
   packageJson.packageManager,
 )?.[1];
@@ -85,10 +97,6 @@ const windowsOwnedTestProjects = windowsOwnedProjects.filter(
 );
 
 const workspaceRoot = resolve(import.meta.dirname, '../..');
-const corepackPath = resolve(
-  dirname(process.execPath),
-  'node_modules/corepack/dist/corepack.js',
-);
 const nxTargetsByProject = new Map<string, Set<string>>();
 
 function nxTargets(project: string): Set<string> {
@@ -97,10 +105,9 @@ function nxTargets(project: string): Set<string> {
     return cached;
   }
 
-  const args = ['nx', 'show', 'project', project, '--json'];
   const output = execFileSync(
     process.execPath,
-    [corepackPath, 'pnpm', ...args],
+    [resolveNx(), 'show', 'project', project, '--json'],
     {
       cwd: workspaceRoot,
       encoding: 'utf8',
@@ -342,7 +349,7 @@ test('dispatch and alpha-tag triggers require only public release confirmations'
   assert.equal(document.concurrency?.['cancel-in-progress'], false);
 });
 
-test('all third-party actions are pinned and every Node setup uses Node 24', () => {
+test('all third-party actions are pinned', () => {
   const parsed = parseWorkflow(workflow);
   const uses = actionUses(parsed);
   assert.ok(uses.length >= 10);
@@ -351,18 +358,36 @@ test('all third-party actions are pinned and every Node setup uses Node 24', () 
     assert.ok(at > 0, `${use} must use an immutable SHA`);
     assert.match(use.slice(at + 1), /^[0-9a-f]{40}$/u, `${use} must use an immutable SHA`);
   }
-  const setupNodes = parsed.jobs.flatMap((job) =>
-    job.steps.filter((step) => step.uses?.startsWith('actions/setup-node@')),
-  );
-  assert.ok(setupNodes.length > 0);
-  for (const step of setupNodes) {
-    assert.equal(step.with['node-version'], '24', `${step.uses} must set Node 24 on its own with`);
-  }
-  const nodeVersionSteps = parsed.jobs.flatMap((job) =>
-    job.steps.filter((step) => step.with['node-version'] === '24'),
-  );
-  assert.equal(nodeVersionSteps.length, setupNodes.length);
   assert.ok(uses.includes('astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990'));
+});
+
+test('every workflow sets up the Node.js version that .node-version names', () => {
+  assert.match(nodeVersion, /^\d+\.\d+\.\d+$/u);
+  assert.equal(packageJson.engines?.node, `>=${nodeVersion}`);
+  const workflowDirectory = resolve(workspaceRoot, '.github/workflows');
+  let setups = 0;
+  for (const file of readdirSync(workflowDirectory)) {
+    if (!/\.ya?ml$/u.test(file)) continue;
+    const parsed = parseWorkflow(
+      readFileSync(join(workflowDirectory, file), 'utf8').replaceAll('\r\n', '\n'),
+    );
+    for (const job of parsed.jobs) {
+      for (const [index, step] of job.steps.entries()) {
+        if (!step.uses?.startsWith('actions/setup-node@')) continue;
+        setups += 1;
+        // The file exists only in a job that checked the repository out before.
+        const checkedOut = job.steps
+          .slice(0, index)
+          .some((earlier) => earlier.uses?.startsWith('actions/checkout@'));
+        assert.deepEqual(
+          [step.with['node-version-file'], step.with['node-version']],
+          checkedOut ? ['.node-version', undefined] : [undefined, nodeVersion],
+          `${file}: Node setup ${index + 1} must follow .node-version`,
+        );
+      }
+    }
+  }
+  assert.ok(setups > 0);
 });
 
 test('package-manager entrypoints use the exact root pnpm declaration', () => {
@@ -403,15 +428,15 @@ test('package-manager entrypoints use the exact root pnpm declaration', () => {
     assert.doesNotMatch(source, /PNPM_VERSION:/);
   }
 
-  // A script either goes through the pinned Corepack pnpm or runs a repo-local
-  // Node script directly (`node tools/...`, `node apps/...`), which needs no
-  // package manager. Anything else (a bare `pnpm`, `npx`, a global CLI) would
-  // bypass the packageManager pin.
+  // A script either goes through pnpm, which runs the version packageManager
+  // names, or runs a repo-local Node script directly (`node tools/...`,
+  // `node apps/...`), which needs no package manager. Anything else (`npx`, a
+  // global CLI) would bypass the packageManager pin.
   for (const [name, command] of Object.entries(packageJson.scripts ?? {})) {
     assert.match(
       command,
-      /^(?:corepack pnpm |node (?:tools|apps)\/)/,
-      `package script ${name} must invoke the pinned Corepack package manager or a repo-local node script`,
+      /^(?:pnpm |node (?:tools|apps)\/)/,
+      `package script ${name} must invoke pnpm or a repo-local node script`,
     );
   }
 });

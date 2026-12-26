@@ -47,7 +47,7 @@
       "executor": "nx:run-commands",
       "dependsOn": ["prepare-runtime-resources-dev"],
       "options": {
-        "command": "corepack pnpm exec tauri dev --config apps/cert-prep-desktop/src-tauri/tauri.conf.json"
+        "command": "pnpm exec tauri dev --config apps/cert-prep-desktop/src-tauri/tauri.conf.json"
       }
     },
     "build": {
@@ -55,7 +55,7 @@
       "dependsOn": ["cert-prep:build", "prepare-runtime-resources"],
       "outputs": ["{projectRoot}/src-tauri/target"],
       "options": {
-        "command": "corepack pnpm exec tauri build --config apps/cert-prep-desktop/src-tauri/tauri.conf.json"
+        "command": "pnpm exec tauri build --config apps/cert-prep-desktop/src-tauri/tauri.conf.json"
       }
     },
     "build-windows-x64": {
@@ -63,7 +63,7 @@
       "dependsOn": ["cert-prep:build", "prepare-runtime-resources"],
       "outputs": ["{projectRoot}/src-tauri/target"],
       "options": {
-        "command": "corepack pnpm exec tauri build --target x86_64-pc-windows-msvc --ci --config apps/cert-prep-desktop/src-tauri/tauri.conf.json"
+        "command": "pnpm exec tauri build --target x86_64-pc-windows-msvc --ci --config apps/cert-prep-desktop/src-tauri/tauri.conf.json"
       }
     },
     "build-windows-x64-dev": {
@@ -71,7 +71,7 @@
       "dependsOn": ["cert-prep:build", "prepare-runtime-resources-dev"],
       "outputs": ["{projectRoot}/src-tauri/target"],
       "options": {
-        "command": "corepack pnpm exec tauri build --target x86_64-pc-windows-msvc --ci --config apps/cert-prep-desktop/src-tauri/tauri.conf.json"
+        "command": "pnpm exec tauri build --target x86_64-pc-windows-msvc --ci --config apps/cert-prep-desktop/src-tauri/tauri.conf.json"
       }
     },
     "prepare-runtime-resources": {
@@ -148,8 +148,8 @@
       ],
       "options": {
         "commands": [
-          "corepack pnpm exec tsc -p tsconfig.scripts.json",
-          "corepack pnpm exec tsc -p apps/cert-prep-desktop/tsconfig.json"
+          "pnpm exec tsc -p tsconfig.scripts.json",
+          "pnpm exec tsc -p apps/cert-prep-desktop/tsconfig.json"
         ],
         "parallel": false
       }
@@ -194,8 +194,8 @@
         "default",
         "{workspaceRoot}/tools/release/**",
         "{workspaceRoot}/tools/workflow-structure.mts",
-        "{workspaceRoot}/.github/workflows/release-alpha.yml",
-        "{workspaceRoot}/.github/workflows/capture-bump.yml",
+        "{workspaceRoot}/.github/workflows/*.yml",
+        "{workspaceRoot}/package.json",
         "{workspaceRoot}/.gitattributes"
       ],
       "options": {

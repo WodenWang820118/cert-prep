@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { createRequire } from 'node:module';
+import { join, resolve } from 'node:path';
 import {
   collectAcceptanceArtifactInputs,
   createAcceptanceRun,
@@ -17,20 +18,13 @@ process.env.E2E_RECORD_VIDEO = recorded
   : process.env.E2E_RECORD_VIDEO || '0';
 
 const run = createAcceptanceRun(process.env, 'cert-prep', workspaceRoot);
-const corepackPath = resolve(
-  dirname(process.execPath),
-  'node_modules/corepack/dist/corepack.js',
+const playwrightCli = createRequire(import.meta.url).resolve(
+  '@playwright/test/cli',
 );
-if (!existsSync(corepackPath)) {
-  throw new Error(`Corepack entry point is missing: ${corepackPath}`);
-}
 const result = spawnSync(
   process.execPath,
   [
-    corepackPath,
-    'pnpm',
-    'exec',
-    'playwright',
+    playwrightCli,
     'test',
     '--config',
     'apps/cert-prep-desktop/playwright.acceptance.config.ts',

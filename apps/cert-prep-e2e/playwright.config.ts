@@ -25,7 +25,7 @@ export default defineConfig({
   },
   /* Run your local dev server before starting the tests. */
   webServer: {
-    command: 'corepack pnpm nx run cert-prep:serve',
+    command: 'pnpm nx run cert-prep:serve',
     url: baseURL,
     reuseExistingServer: true,
     timeout: 120_000,
