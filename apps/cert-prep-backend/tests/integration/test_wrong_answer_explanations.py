@@ -133,7 +133,7 @@ def test_the_explanation_is_in_the_language_of_the_interface(
     for language in ("en", "zh-Hant"):
         assert _explain(client, auth_headers, mistake, language=language).status_code == 200
     english, chinese = model.prompts
-    assert "用英文書寫" in english
+    assert "Write in English." in english
     assert "用繁體中文（臺灣用語）書寫" in chinese
 
     assert _explain(client, auth_headers, mistake, language="ja").status_code == 422

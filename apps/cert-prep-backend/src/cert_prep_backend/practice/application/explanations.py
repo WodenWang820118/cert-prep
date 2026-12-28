@@ -32,16 +32,6 @@ class ExplanationLanguage(StrEnum):
     ENGLISH = "en"
 
 
-_WRITING_RULES = {
-    ExplanationLanguage.TRADITIONAL_CHINESE: (
-        "用繁體中文（臺灣用語）書寫。日文與英文的詞句保留原文，不要翻譯成別的詞。",
-        "說明一律用中文寫，日文題也一樣。",
-    ),
-    ExplanationLanguage.ENGLISH: (
-        "用英文書寫。日文與中文的詞句保留原文，不要翻譯成別的詞。",
-        "說明一律用英文寫，日文題與中文題也一樣。",
-    ),
-}
 _REPLY_FIELDS = ("clue", "link", "check_next_time")
 _REPLY_SCHEMA = {
     "type": "object",
@@ -95,18 +85,47 @@ def explain_wrong_answer(
 def explanation_prompt(
     question: PracticeQuestion, selected_answer: str, language: ExplanationLanguage
 ) -> str:
-    """The prompt that was measured, for Chinese word by word. Measure again before changing it."""
+    """The prompt that was measured, word by word. Measure again before changing it.
 
-    writing, always = _WRITING_RULES[language]
+    The English one is English throughout: with only its rule about the language in English,
+    the model answered in the language of the other lines.
+    """
+
     choices = "\n".join(f"- {choice}" for choice in question.choices)
+    correct_answer = question.correct_answer or ""
+    rationale = question.rationale or ""
+    excerpt = question.source_excerpt or ""
+    if language is ExplanationLanguage.ENGLISH:
+        return (
+            "The learner answered the question below wrongly. Using only the question and the "
+            "textbook explanation, help them see why the correct answer holds.\n"
+            "Write in English. Quote Japanese and Chinese words in their original script and do "
+            "not replace them with other words.\n"
+            "The correct answer is settled. Never write what the question and the textbook do not "
+            "say: do not explain what the chosen answer means, and do not add other uses, "
+            "readings, examples or rules. Do not refer to a choice by its number. Write every "
+            "explanation in English, also when the question or the textbook is in Japanese or "
+            "Chinese.\n\n"
+            f"Question: {question.question}\nChoices:\n{choices}\n"
+            f"The learner chose: {selected_answer}\nCorrect answer: {correct_answer}\n"
+            f"Textbook explanation: {rationale}\nTextbook text: {excerpt}\n\n"
+            "Fields:\n"
+            "clue: the words of the question that decide the answer, copied exactly in the "
+            "language of the question, at most ten words or thirty characters.\n"
+            "link: in English, one or two sentences on how these words match the textbook "
+            "explanation and make the correct answer right.\n"
+            "check_next_time: in English, one sentence on which sign in the question to look at "
+            "first in a similar question. Do not say to look for the words of the correct answer."
+        )
     return (
         "學習者答錯了下面這一題。請只根據題目與教材的解說，幫助他看懂正確答案為什麼成立。\n"
-        f"{writing}\n"
+        "用繁體中文（臺灣用語）書寫。日文與英文的詞句保留原文，不要翻譯成別的詞。\n"
         "正確答案已經確定。題目與教材沒有寫的內容一律不要寫：不要解釋所選答案的意思，"
-        f"不要補充其他用法、讀音、例句或規則。不要用編號稱呼選項。{always}\n\n"
+        "不要補充其他用法、讀音、例句或規則。不要用編號稱呼選項。"
+        "說明一律用中文寫，日文題也一樣。\n\n"
         f"題目：{question.question}\n選項：\n{choices}\n"
-        f"學習者選了：{selected_answer}\n正確答案：{question.correct_answer or ''}\n"
-        f"教材的解說：{question.rationale or ''}\n教材原文：{question.source_excerpt or ''}\n\n"
+        f"學習者選了：{selected_answer}\n正確答案：{correct_answer}\n"
+        f"教材的解說：{rationale}\n教材原文：{excerpt}\n\n"
         "欄位：\n"
         "clue：從題目原文照抄決定答案的詞句，不超過三十個字。\n"
         "link：這個詞句如何對應教材的解說，使正確答案成立，一到兩句。\n"

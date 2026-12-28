@@ -1,5 +1,6 @@
 """The measured prompts. `present` is what the product asked when it was measured; the others were
-candidates. The product now explains a mistake with `explain_grounded`, word by word."""
+candidates. The product now explains a mistake with `explain_grounded` and, in English,
+`explain_grounded_in_english`, word by word."""
 
 from __future__ import annotations
 
@@ -104,6 +105,33 @@ def explain_grounded(item: dict, *, with_rationale: bool = True) -> dict:
         "clue：從題目原文照抄決定答案的詞句，不超過三十個字。\n"
         "link：這個詞句如何對應教材的解說，使正確答案成立，一到兩句。\n"
         "check_next_time：下次遇到同類題目，先看題目中的什麼線索，一句話。不要說去找正確答案的字。"
+    )
+    return {"prompt": prompt, "format": _object(clue=TEXT, link=TEXT, check_next_time=TEXT), "num_predict": 512}
+
+
+def explain_grounded_in_english(item: dict) -> dict:
+    """The same for the English interface. All of it is English: with only the rule about the
+    language changed, the model kept to the Chinese of the other lines."""
+
+    prompt = (
+        "The learner answered the question below wrongly. Using only the question and the textbook "
+        "explanation, help them see why the correct answer holds.\n"
+        "Write in English. Quote Japanese and Chinese words in their original script and do not "
+        "replace them with other words.\n"
+        "The correct answer is settled. Never write what the question and the textbook do not say: "
+        "do not explain what the chosen answer means, and do not add other uses, readings, examples "
+        "or rules. Do not refer to a choice by its number. Write every explanation in English, also "
+        "when the question or the textbook is in Japanese or Chinese.\n\n"
+        f"Question: {item['question']}\nChoices:\n{_lines(item['choices'])}\n"
+        f"The learner chose: {item['chosen']}\nCorrect answer: {item['correct']}\n"
+        f"Textbook explanation: {item['rationale']}\nTextbook text: {item['excerpt']}\n\n"
+        "Fields:\n"
+        "clue: the words of the question that decide the answer, copied exactly in the language of "
+        "the question, at most ten words or thirty characters.\n"
+        "link: in English, one or two sentences on how these words match the textbook explanation "
+        "and make the correct answer right.\n"
+        "check_next_time: in English, one sentence on which sign in the question to look at first "
+        "in a similar question. Do not say to look for the words of the correct answer."
     )
     return {"prompt": prompt, "format": _object(clue=TEXT, link=TEXT, check_next_time=TEXT), "num_predict": 512}
 
@@ -290,6 +318,7 @@ PROMPTS: dict[str, dict[str, Callable]] = {
         "present": explain_present,
         "contrast": lambda item: _contrast(item, with_rationale=True),
         "grounded": explain_grounded,
+        "grounded-english": explain_grounded_in_english,
         "grounded-no-rationale": lambda item: explain_grounded(item, with_rationale=False),
         "contrast-no-rationale": lambda item: _contrast(item, with_rationale=False),
     },

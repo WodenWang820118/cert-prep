@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import importlib.util
 import json
 from pathlib import Path
@@ -155,7 +156,10 @@ def test_an_unavailable_model_is_not_asked() -> None:
     assert model.calls == []
 
 
-def test_the_prompt_is_the_measured_one() -> None:
+@pytest.mark.parametrize(
+    ("language", "measured_as"), [(CHINESE, "grounded"), (ENGLISH, "grounded-english")]
+)
+def test_the_prompt_is_the_measured_one(language: ExplanationLanguage, measured_as: str) -> None:
     path = Path(__file__).parents[5] / "tools" / "evaluation" / "mistake-analysis" / "prompts.py"
     spec = importlib.util.spec_from_file_location("measured_prompts", path)
     assert spec is not None and spec.loader is not None
@@ -164,7 +168,7 @@ def test_the_prompt_is_the_measured_one() -> None:
     answered = _answered()
     question = answered.question
 
-    expected = measured.explain_grounded(
+    expected = measured.PROMPTS["explain"][measured_as](
         {
             "question": question.question,
             "choices": list(question.choices),
@@ -175,17 +179,17 @@ def test_the_prompt_is_the_measured_one() -> None:
         }
     )
 
-    assert explanation_prompt(question, "かいき", CHINESE) == expected["prompt"]
+    assert explanation_prompt(question, "かいき", language) == expected["prompt"]
 
 
-def test_the_english_interface_asks_for_english_with_the_same_instructions() -> None:
-    question = _answered().question
-    chinese = explanation_prompt(question, "かいき", CHINESE).splitlines()
-    english = explanation_prompt(question, "かいき", ENGLISH).splitlines()
+def test_the_english_prompt_gives_the_model_no_other_language_to_follow() -> None:
+    question = replace(
+        _answered().question,
+        question="Which key signs?",
+        choices=("Private key", "Public key"),
+        correct_answer="Private key",
+        rationale="The signer's private key signs.",
+        source_excerpt="Which key signs?",
+    )
 
-    changed = [
-        (before, after) for before, after in zip(chinese, english, strict=True) if before != after
-    ]
-    assert len(changed) == 2
-    assert all("用中文寫" in before or "用繁體中文" in before for before, _ in changed)
-    assert all("英文" in after and "用中文" not in after for _, after in changed)
+    assert explanation_prompt(question, "Public key", ENGLISH).isascii()
