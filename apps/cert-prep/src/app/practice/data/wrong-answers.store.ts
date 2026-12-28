@@ -17,7 +17,10 @@ export class WrongAnswersStore {
   readonly wrongAnswers = signal<WrongAnswerRead[]>([]);
   /** Whether the list is the project's; an empty one says nothing before. */
   readonly loaded = this.known.asReadonly();
-  readonly loadFailed = computed(() => this.resource.status() === 'error');
+  private readonly failed = signal(false);
+  /** Until the list could be loaded, also while it is asked for again. */
+  readonly loadFailed = this.failed.asReadonly();
+  readonly loading = this.resource.isLoading;
 
   readonly due = computed(() =>
     this.wrongAnswers().filter((wrongAnswer) => wrongAnswer.is_due),
@@ -33,9 +36,13 @@ export class WrongAnswersStore {
 
   constructor() {
     effect(() => {
-      if (this.resource.status() === 'resolved') {
+      const status = this.resource.status();
+      if (status === 'resolved') {
         this.wrongAnswers.set(this.resource.value());
         this.known.set(true);
+        this.failed.set(false);
+      } else if (status === 'error') {
+        this.failed.set(true);
       }
     });
   }
@@ -62,5 +69,6 @@ export class WrongAnswersStore {
   reset(): void {
     this.wrongAnswers.set([]);
     this.known.set(false);
+    this.failed.set(false);
   }
 }

@@ -40,7 +40,8 @@ export class ChoiceListComponent {
     const correct = this.correctAnswer();
     return this.choices().map((value) => {
       const chosen = value === this.chosenAnswer();
-      const right = value === correct;
+      // Without a known right answer no choice is right, an empty one neither.
+      const right = correct !== '' && value === correct;
       const wrong = correct !== null && chosen && !right;
       const rightMark = chosen ? texts.yourCorrectAnswer : texts.correctAnswer;
       const removed = value === this.removedChoice();

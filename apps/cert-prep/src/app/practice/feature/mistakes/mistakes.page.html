@@ -14,7 +14,7 @@
           variant="main"
           type="button"
           [busy]="operations.isBusyFor('session')"
-          [disabled]="corrections.state().saving"
+          [disabled]="corrections.saving()"
           (click)="reviewDue()"
         >
           {{ texts().mistakes.start }}
@@ -26,7 +26,13 @@
   @if (mistakes.loadFailed()) {
     <div hlmAlert variant="attention" role="alert" class="flex-wrap items-center">
       <p>{{ texts().mistakes.notLoaded }}</p>
-      <button appButton type="button" (click)="mistakes.refresh()">
+      <button
+        #again
+        appButton
+        type="button"
+        [busy]="mistakes.loading()"
+        (click)="loadAgain()"
+      >
         {{ texts().mistakes.loadAgain }}
       </button>
     </div>
@@ -61,7 +67,7 @@
         (reviewRequested)="review([wrongAnswer.attempt_id])"
       />
     </div>
-  } @else if (mistakes.loaded()) {
+  } @else if (mistakes.loaded() && !mistakes.loadFailed()) {
     <div class="grid justify-items-start gap-2">
       <p>{{ texts().mistakes.empty }}</p>
       <a class="workbench-link" routerLink="/practice">

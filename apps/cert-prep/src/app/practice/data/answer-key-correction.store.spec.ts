@@ -18,7 +18,7 @@ describe('AnswerKeyCorrectionStore', () => {
   let operations: OperationStore;
   let store: AnswerKeyCorrectionStore;
   const error = (): string | null => {
-    const { error } = store.state();
+    const { error } = store.correctionOf('question-1');
     return error === null ? null : messageText(error);
   };
 
@@ -45,10 +45,9 @@ describe('AnswerKeyCorrectionStore', () => {
 
   it('replaces the answer, grades the attempts again and loads the mistakes', () => {
     store.correct('question-1', 'B');
-    expect(store.state()).toMatchObject({
-      questionId: 'question-1',
-      saving: true,
-    });
+    expect(store.correctionOf('question-1').saving).toBe(true);
+    expect(store.correctionOf('question-2').saving).toBe(false);
+    expect(store.saving()).toBe(true);
     TestBed.tick();
 
     const options = { signal: expect.any(AbortSignal) };
@@ -64,13 +63,16 @@ describe('AnswerKeyCorrectionStore', () => {
       options,
     );
     expect(api.listWrongAnswers).toHaveBeenCalledWith(appProject.id);
-    expect(store.state().saving).toBe(false);
-    expect(messageText(store.state().message ?? '')).toBe(
+    expect(store.saving()).toBe(false);
+    const message = () => store.correctionOf('question-1').message;
+    expect(messageText(message() ?? '')).toBe(
       'The answer is corrected, and 2 answers of yours graded again.',
     );
 
-    store.clear();
-    expect(store.state().message).toBeNull();
+    store.clear('question-2');
+    expect(message()).not.toBeNull();
+    store.clear('question-1');
+    expect(message()).toBeNull();
   });
 
   it('grades nothing again when the answer could not be replaced', () => {
@@ -84,7 +86,22 @@ describe('AnswerKeyCorrectionStore', () => {
     expect(api.regradePracticeQuestion).not.toHaveBeenCalled();
     expect(api.listWrongAnswers).not.toHaveBeenCalled();
     expect(error()).toBe('Question update failed');
-    expect(store.state()).toMatchObject({ saving: false, message: null });
+    expect(store.correctionOf('question-1')).toMatchObject({
+      saving: false,
+      message: null,
+    });
+  });
+
+  it('loads the mistakes also when the attempts could not be graded again', () => {
+    api.regradePracticeQuestion.mockReturnValue(
+      throwError(() => ({ error: { message: 'Regrade failed' } })),
+    );
+
+    store.correct('question-1', 'B');
+    TestBed.tick();
+
+    expect(api.listWrongAnswers).toHaveBeenCalledWith(appProject.id);
+    expect(error()).toBe('Regrade failed');
   });
 
   it('keeps the reason of a failure, in the language on screen', () => {
@@ -105,8 +122,9 @@ describe('AnswerKeyCorrectionStore', () => {
 
     store.correct('question-1', 'B');
     store.clear();
+    store.clear('question-1');
 
-    expect(store.state().saving).toBe(true);
+    expect(store.saving()).toBe(true);
   });
 
   it.each(['answer', 'error'])('drops a late %s after a switch of the project', (kind) => {
@@ -123,8 +141,7 @@ describe('AnswerKeyCorrectionStore', () => {
     }
     TestBed.tick();
 
-    expect(store.state()).toMatchObject({ questionId: null, saving: false });
-    expect(error()).toBeNull();
+    expect(store.corrections()).toEqual({});
     expect(operations.error()).toBeNull();
   });
 });

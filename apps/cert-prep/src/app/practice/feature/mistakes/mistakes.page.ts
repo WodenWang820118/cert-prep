@@ -72,6 +72,9 @@ export class MistakesPage {
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly correctionMessageElement =
     viewChild<ElementRef<HTMLElement>>('corrected');
+  private readonly again = viewChild('again', {
+    read: ElementRef<HTMLButtonElement>,
+  });
 
   protected readonly heading = computed(() => {
     const texts = this.texts().mistakes;
@@ -85,8 +88,14 @@ export class MistakesPage {
     this.practice.startBlocker('review_retry'),
   );
   protected readonly correctionMessage = computed(() => {
-    const { message } = this.corrections.state();
-    return message === null ? null : messageText(message);
+    const corrections = this.corrections.corrections();
+    const chosenId = this.chosenId();
+    // The corrected question may have left the list, and with it the choice.
+    const message =
+      chosenId === null
+        ? Object.values(corrections).find((one) => one.message)?.message
+        : corrections[chosenId]?.message;
+    return message ? messageText(message) : null;
   });
 
   private readonly bySource = computed(() =>
@@ -140,8 +149,8 @@ export class MistakesPage {
   }
 
   protected choose(questionId: string): void {
+    this.corrections.clear(this.chosen()?.question_id);
     this.chosenId.set(questionId);
-    this.corrections.clear();
     afterNextRender(
       () =>
         this.element.nativeElement
@@ -149,6 +158,13 @@ export class MistakesPage {
           ?.scrollIntoView?.({ block: 'nearest' }),
       { injector: this.injector },
     );
+  }
+
+  private loadsAgain = false;
+
+  protected loadAgain(): void {
+    this.loadsAgain = true;
+    this.mistakes.refresh();
   }
 
   private pressed: Element | null = null;
@@ -171,9 +187,22 @@ export class MistakesPage {
       () => this.operations.isBusyFor('session'),
       () => this.pressed as HTMLElement | null,
     );
+    // The button stays while the failure does; else the page has something new.
+    returnFocusAfter(
+      () => this.mistakes.loading(),
+      () => {
+        if (!this.loadsAgain) return null;
+        this.loadsAgain = false;
+        return (
+          this.again()?.nativeElement ??
+          this.element.nativeElement.querySelector('h1')
+        );
+      },
+    );
     // The saved form is gone, and the question may be gone with it.
     afterRenderEffect(() => {
-      this.correctionMessageElement()?.nativeElement.focus();
+      const message = this.correctionMessageElement()?.nativeElement;
+      if (document.activeElement === document.body) message?.focus();
     });
   }
 }

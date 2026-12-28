@@ -20,7 +20,7 @@
         data-save
         variant="main"
         type="button"
-        [busy]="corrections.state().saving"
+        [busy]="correction().saving"
         [disabled]="newAnswer().length === 0"
         (click)="save()"
       >
@@ -29,7 +29,7 @@
       <button
         appButton
         type="button"
-        [disabled]="corrections.state().saving"
+        [disabled]="correction().saving"
         (click)="cancelCorrection()"
       >
         {{ texts().cancel }}
@@ -49,11 +49,20 @@
   <div class="flex flex-wrap items-center gap-3 empty:hidden">
     <app-ai-inferred-answer-badge [source]="wrong.answer_key_source" />
     @if (presentChoices().length > 0) {
-      <button appButton data-correct type="button" (click)="beginCorrection()">
+      <button
+        appButton
+        data-correct
+        type="button"
+        [busy]="correction().saving"
+        (click)="beginCorrection()"
+      >
         {{ texts().mistakes.correctKey }}
       </button>
     }
   </div>
+  @if (error(); as error) {
+    <p hlmAlert variant="attention" role="alert">{{ error }}</p>
+  }
   <app-source-quote
     [citation]="citation()"
     [excerpt]="wrong.source_excerpt"
@@ -67,6 +76,7 @@
   @if (offersAi()) {
     <app-ai-explanation
       [attemptId]="wrong.attempt_id"
+      [disabled]="correction().saving"
       [contentLanguage]="contentLanguage()"
     />
   }

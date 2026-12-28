@@ -10,7 +10,7 @@ import {
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { injectTexts } from '../../../core/domain';
 import { ButtonComponent, returnFocusAfter } from '../../../core/ui';
-import { AnswerKeyCorrectionStore, WrongAnswerExplanationStore } from '../../data';
+import { WrongAnswerExplanationStore } from '../../data';
 import { PRACTICE_TEXTS } from '../../domain';
 
 /** Asks the AI to explain a mistake, and shows what it wrote. */
@@ -25,7 +25,7 @@ import { PRACTICE_TEXTS } from '../../domain';
       appButton
       type="button"
       [busy]="explanation().loading"
-      [disabled]="corrections.state().saving"
+      [disabled]="disabled()"
       (click)="explanations.explain(attemptId())"
     >
       {{ explanation().loading ? texts().explaining : texts().explain }}
@@ -55,8 +55,9 @@ export class AiExplanationComponent {
   readonly attemptId = input.required<string>();
   /** The `lang` of the source's own text. */
   readonly contentLanguage = input<string | null>(null);
+  /** While the answer it would explain is being corrected. */
+  readonly disabled = input(false);
 
-  protected readonly corrections = inject(AnswerKeyCorrectionStore);
   protected readonly explanations = inject(WrongAnswerExplanationStore);
   private readonly allTexts = injectTexts(PRACTICE_TEXTS);
   protected readonly texts = computed(() => this.allTexts().mistakes);

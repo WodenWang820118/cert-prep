@@ -13,6 +13,7 @@ import {
 } from '../../core/testing';
 import { ProjectStore } from '../../projects/data';
 import { mistake } from '../testing/practice.fixtures';
+import { AnswerKeyCorrectionStore } from './answer-key-correction.store';
 import { WrongAnswerExplanationStore } from './wrong-answer-explanation.store';
 import { WrongAnswersStore } from './wrong-answers.store';
 
@@ -105,6 +106,48 @@ describe('WrongAnswerExplanationStore', () => {
     );
   });
 
+  describe('of a question whose answer is corrected', () => {
+    beforeEach(() => {
+      Object.assign(api, {
+        updateQuestion: vi.fn().mockReturnValue(of({})),
+        regradePracticeQuestion: vi
+          .fn()
+          .mockReturnValue(of({ regraded_attempts: 0 })),
+        listWrongAnswers: vi.fn().mockReturnValue(of({ items: [wrongAnswer] })),
+      });
+    });
+
+    function correct(questionId: string): void {
+      TestBed.inject(AnswerKeyCorrectionStore).correct(questionId, 'C');
+      TestBed.tick();
+      TestBed.tick();
+    }
+
+    it('goes, since it argued for the old answer', () => {
+      api.explainWrongAnswer.mockReturnValue(of(explanation));
+      store.explain(attemptId);
+      TestBed.tick();
+
+      correct('another');
+      expect(store.explanationFor(attemptId).result).toEqual(explanation);
+      correct(wrongAnswer.question_id);
+      expect(store.explanationFor(attemptId)).toEqual(nothing);
+    });
+
+    it('is dropped when it comes after the correction', () => {
+      const response = new Subject<WrongAnswerExplanationRead>();
+      api.explainWrongAnswer.mockReturnValue(response);
+      store.explain(attemptId);
+      correct(wrongAnswer.question_id);
+      expect(store.explanationFor(attemptId)).toEqual(nothing);
+
+      response.next(explanation);
+      response.complete();
+      TestBed.tick();
+      expect(store.explanationFor(attemptId)).toEqual(nothing);
+    });
+  });
+
   describe.each([
     [
       'after a switch of the project',
@@ -133,10 +176,7 @@ describe('WrongAnswerExplanationStore', () => {
       }
       TestBed.tick();
 
-      expect(store.explanationFor(attemptId)).toMatchObject({
-        result: null,
-        error: null,
-      });
+      expect(store.explanationFor(attemptId)).toEqual(nothing);
       expect(operations.error()).toBeNull();
       expect(operations.status()).toBe('Project loaded');
     });

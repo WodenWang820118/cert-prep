@@ -17,7 +17,7 @@
     type="button"
     [attr.aria-describedby]="startBlocker()"
     [busy]="operations.isBusyFor('session')"
-    [disabled]="startBlocker() !== null || corrections.state().saving"
+    [disabled]="startBlocker() !== null || corrections.saving()"
     (click)="reviewRequested.emit()"
   >
     {{ texts().mistakes.reviewThisOne }}

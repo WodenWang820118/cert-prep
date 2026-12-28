@@ -1,6 +1,6 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { QuestionsStore } from '../../../authoring/data';
 import { CERT_PREP_API } from '../../../core/data';
 import { CURRENT_LANGUAGE, type WrongAnswerRead } from '../../../core/domain';
@@ -106,6 +106,13 @@ describe('MistakesPage', () => {
   }
 
   /** Unlike this one, a browser takes the focus from a disabled button. */
+  function loseFocus(): void {
+    const other = document.body.appendChild(document.createElement('input'));
+    other.focus();
+    other.remove();
+    expect(document.activeElement).toBe(document.body);
+  }
+
   function failLate(
     request: ReturnType<typeof vi.fn>,
     name: string,
@@ -114,10 +121,7 @@ describe('MistakesPage', () => {
     const answer = new Subject<never>();
     request.mockReturnValue(answer);
     press(name);
-    const other = document.body.appendChild(document.createElement('input'));
-    other.focus();
-    other.remove();
-    expect(document.activeElement).toBe(document.body);
+    loseFocus();
     answer.error(error);
     render();
   }
@@ -127,6 +131,7 @@ describe('MistakesPage', () => {
       ...page.querySelectorAll<HTMLInputElement>('input[type="radio"]'),
     ].find((input) => input.closest('label')?.textContent?.includes(value));
     expect(radio, value).toBeDefined();
+    radio?.focus();
     radio?.click();
     render();
   }
@@ -199,6 +204,55 @@ describe('MistakesPage', () => {
       press('Load again');
       expect(page.querySelector('[role="alert"]')).toBeNull();
       expect(heading()).toBe('1 to review today');
+    });
+
+    it('keeps the focus with the failure while it loads again, then gives it to the page', () => {
+      const failed = new Subject<never>();
+      api.listWrongAnswers.mockReturnValue(failed);
+      show();
+      failed.error({ status: 0 });
+      render();
+
+      failLate(api.listWrongAnswers, 'Load again', { status: 0 });
+      expect(document.activeElement).toBe(buttonByText(page, 'Load again'));
+
+      const answer = new Subject<{ items: WrongAnswerRead[] }>();
+      api.listWrongAnswers.mockReturnValue(answer);
+      press('Load again');
+      expect(page.querySelector('[role="alert"]')).not.toBeNull();
+      loseFocus();
+      answer.next({ items: [mistake('1')] });
+      answer.complete();
+      render();
+      expect(page.querySelector('[role="alert"]')).toBeNull();
+      expect(document.activeElement?.textContent).toBe('1 to review today');
+    });
+
+    it('leaves the focus alone when it loads by itself', () => {
+      open(mistake('1'));
+      const answer = new Subject<{ items: WrongAnswerRead[] }>();
+      api.listWrongAnswers.mockReturnValue(answer);
+      loseFocus();
+      window.dispatchEvent(new Event('focus'));
+      render();
+      answer.next({ items: [mistake('1')] });
+      answer.complete();
+      render();
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('says only the failure when a list without mistakes cannot be loaded again', () => {
+      open();
+      expect(text()).toContain('There are no mistakes.');
+
+      api.listWrongAnswers.mockReturnValue(
+        throwError(() => ({ status: 0 })),
+      );
+      window.dispatchEvent(new Event('focus'));
+      render();
+
+      expect(text()).toContain('The mistakes could not be loaded.');
+      expect(text()).not.toContain('There are no mistakes.');
     });
 
     it('says that one practice takes at most 100', () => {
@@ -401,6 +455,18 @@ describe('MistakesPage', () => {
       expect(text()).toContain('Said anew.');
     });
 
+    it('marks no choice as right without a right answer, an empty one neither', () => {
+      TestBed.inject(QuestionsStore).questions.set([
+        { ...editableAppQuestion, id: '1', choices: ['A', ''] },
+      ]);
+      open(mistake('1', { correct_answer: null, selected_answer: '' }));
+      press('Show the answer');
+
+      expect(page.querySelectorAll('app-mistake-answer label')).toHaveLength(2);
+      expect(page.querySelector('.is-right')).toBeNull();
+      expect(text()).not.toContain('Correct answer');
+    });
+
     it('folds an explanation of the model, and says when there is no answer', () => {
       open(mistake('1', { rationale_origin: 'model', correct_answer: null }));
       press('Show the answer');
@@ -552,6 +618,65 @@ describe('MistakesPage', () => {
       expect(document.activeElement).toBe(
         buttonByText(page, 'Correct the answer'),
       );
+    });
+
+    describe('while the one of another question is saved', () => {
+      let first: Subject<unknown>;
+      const save = () => buttonByText(page, 'Save correct answer');
+
+      beforeEach(() => {
+        first = new Subject<unknown>();
+        open(mistake('1'), mistake('2'));
+        correctTo('C');
+        api.updateQuestion.mockReturnValue(first);
+        press('Save correct answer');
+
+        choose('Question 2');
+        correctTo('C');
+      });
+
+      it('has its own state and stays open', () => {
+        expect(save()?.getAttribute('aria-busy')).toBeNull();
+        expect(save()?.disabled).toBe(false);
+        save()?.focus();
+
+        first.next({});
+        first.complete();
+        render();
+        render();
+
+        expect(shown()).toBe('Question 2');
+        expect(save()?.disabled).toBe(false);
+        expect(document.activeElement).toBe(save());
+        expect(text()).not.toContain('The answer is corrected');
+
+        choose('Question 1');
+        expect(text()).toContain('The answer is corrected');
+        expect(document.activeElement?.id).toBe('mistake-1');
+      });
+
+      it('says a failure with the question it belongs to', () => {
+        const second = new Subject<unknown>();
+        api.updateQuestion.mockReturnValue(second);
+        press('Save correct answer');
+
+        first.error({ error: { message: 'First failed' } });
+        render();
+        expect(
+          page.querySelector('app-mistake-answer [role="alert"]'),
+        ).toBeNull();
+        expect(save()?.getAttribute('aria-busy')).toBe('true');
+
+        second.next({});
+        second.complete();
+        render();
+        render();
+        choose('Question 1');
+        press('Show the answer');
+        expect(
+          page.querySelector('app-mistake-answer [role="alert"]')?.textContent,
+        ).toBe('First failed');
+      });
     });
 
     it('is not offered for a question that is no longer there', () => {

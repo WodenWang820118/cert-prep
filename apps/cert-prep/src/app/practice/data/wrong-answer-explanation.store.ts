@@ -55,9 +55,11 @@ export class WrongAnswerExplanationStore {
       return;
     }
     let failure: Message | null = null;
-    const belongsHere = (): boolean => this.isListed(projectId, attemptId);
-
-    this.setExplanation(attemptId, { loading: true });
+    const asked = this.setExplanation(attemptId, { loading: true });
+    const isAwaited = (): boolean =>
+      this.projects.selectedProjectId() === projectId &&
+      this.explanations()[attemptId] === asked;
+    const belongsHere = (): boolean => isAwaited() && this.isShown(attemptId);
     this.operations
       .run(
         'review',
@@ -85,31 +87,51 @@ export class WrongAnswerExplanationStore {
       .subscribe((result) => {
         if (belongsHere()) {
           this.setExplanation(attemptId, { result, error: failure });
+        } else if (isAwaited()) {
+          this.drop((id) => id === attemptId);
         }
       });
   }
 
+  /** Of a question whose answer has changed; one still awaited does not come. */
+  forget(questionId: string): void {
+    const attemptIds = this.wrongAnswers
+      .wrongAnswers()
+      .filter((wrongAnswer) => wrongAnswer.question_id === questionId)
+      .map((wrongAnswer) => wrongAnswer.attempt_id);
+    this.drop((id) => attemptIds.includes(id));
+  }
+
   /**
-   * Meanwhile the learner may have changed the project or cleared the mistake. A
-   * review shows a mistake also after the right answer that cleared it.
+   * Meanwhile the learner may have cleared the mistake. A review shows it also
+   * after the right answer that cleared it.
    */
-  private isListed(projectId: string, attemptId: string): boolean {
+  private isShown(attemptId: string): boolean {
     return (
-      this.projects.selectedProjectId() === projectId &&
-      (this.running.lastMisses().has(attemptId) ||
-        this.wrongAnswers
-          .wrongAnswers()
-          .some((wrongAnswer) => wrongAnswer.attempt_id === attemptId))
+      this.running.lastMisses().has(attemptId) ||
+      this.wrongAnswers
+        .wrongAnswers()
+        .some((wrongAnswer) => wrongAnswer.attempt_id === attemptId)
+    );
+  }
+
+  private drop(isDropped: (attemptId: string) => boolean): void {
+    this.explanations.update((explanations) =>
+      Object.fromEntries(
+        Object.entries(explanations).filter(([id]) => !isDropped(id)),
+      ),
     );
   }
 
   private setExplanation(
     attemptId: string,
     state: Partial<WrongAnswerExplanationState<Message>>,
-  ): void {
+  ): WrongAnswerExplanationState<Message> {
+    const explanation = { ...EMPTY_EXPLANATION_STATE, ...state };
     this.explanations.update((explanations) => ({
       ...explanations,
-      [attemptId]: { ...EMPTY_EXPLANATION_STATE, ...state },
+      [attemptId]: explanation,
     }));
+    return explanation;
   }
 }

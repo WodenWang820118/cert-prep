@@ -1,6 +1,10 @@
-import { inject, Injectable, linkedSignal } from '@angular/core';
-import { from, switchMap } from 'rxjs';
-import { CERT_PREP_API, OperationStore } from '../../core/data';
+import { computed, inject, Injectable, linkedSignal } from '@angular/core';
+import { from, switchMap, tap } from 'rxjs';
+import {
+  CERT_PREP_API,
+  OperationStore,
+  RequestErrorWording,
+} from '../../core/data';
 import { injectTexts } from '../../core/domain';
 import { ProjectStore } from '../../projects/data';
 import {
@@ -8,32 +12,47 @@ import {
   PRACTICE_TEXTS,
   type AnswerKeyCorrectionState,
 } from '../domain';
+import { WrongAnswerExplanationStore } from './wrong-answer-explanation.store';
 import { WrongAnswersStore } from './wrong-answers.store';
 
 /** Replaces the answer of a question and grades its attempts again. */
 @Injectable({ providedIn: 'root' })
 export class AnswerKeyCorrectionStore {
   private readonly api = inject(CERT_PREP_API);
+  private readonly explanations = inject(WrongAnswerExplanationStore);
   private readonly operations = inject(OperationStore);
   private readonly projects = inject(ProjectStore);
+  private readonly requestErrors = inject(RequestErrorWording);
   private readonly texts = injectTexts(PRACTICE_TEXTS);
   private readonly wrongAnswers = inject(WrongAnswersStore);
 
-  private readonly current = linkedSignal<
+  private readonly byQuestion = linkedSignal<
     string | null,
-    AnswerKeyCorrectionState
+    Readonly<Record<string, AnswerKeyCorrectionState>>
   >({
     source: this.projects.selectedProjectId,
-    computation: () => NO_ANSWER_KEY_CORRECTION,
+    computation: () => ({}),
   });
-  /** The last correction in the selected project. */
-  readonly state = this.current.asReadonly();
+  /** The corrections in the selected project, by question. */
+  readonly corrections = this.byQuestion.asReadonly();
+  readonly saving = computed(() =>
+    Object.values(this.corrections()).some((correction) => correction.saving),
+  );
 
-  /** Forgets how the last correction ended. */
-  clear(): void {
-    if (!this.current().saving) {
-      this.current.set(NO_ANSWER_KEY_CORRECTION);
-    }
+  correctionOf(questionId: string): AnswerKeyCorrectionState {
+    return this.corrections()[questionId] ?? NO_ANSWER_KEY_CORRECTION;
+  }
+
+  /** Forgets how the correction of a question ended, or of all. */
+  clear(questionId?: string): void {
+    this.byQuestion.update((corrections) =>
+      Object.fromEntries(
+        Object.entries(corrections).filter(
+          ([id, { saving }]) =>
+            saving || (questionId !== undefined && questionId !== id),
+        ),
+      ),
+    );
   }
 
   correct(questionId: string, answer: string): void {
@@ -44,7 +63,10 @@ export class AnswerKeyCorrectionStore {
     const belongsHere = (): boolean =>
       this.projects.selectedProjectId() === projectId;
 
-    this.setState({ questionId, saving: true });
+    let replaced = false;
+    let failure = (): string => this.texts().mistakes.keyNotCorrected;
+
+    this.setState(questionId, { saving: true });
     this.operations
       .run(
         'review',
@@ -59,11 +81,22 @@ export class AnswerKeyCorrectionStore {
               { signal },
             ),
           ).pipe(
+            tap(() => {
+              replaced = true;
+              if (belongsHere()) {
+                this.explanations.forget(questionId);
+              }
+            }),
             switchMap(() =>
               this.api.regradePracticeQuestion(projectId, questionId, {
                 signal,
               }),
             ),
+            tap({
+              error: (error: unknown) => {
+                failure = this.requestErrors.message(error, failure);
+              },
+            }),
           ),
         belongsHere,
       )
@@ -71,21 +104,27 @@ export class AnswerKeyCorrectionStore {
         if (!belongsHere()) {
           return;
         }
+        // Also when the attempts could not be graded: the answer has changed.
+        if (replaced) {
+          this.wrongAnswers.load(projectId);
+        }
         if (result === null) {
-          const error =
-            this.operations.error.message() ??
-            (() => this.texts().mistakes.keyNotCorrected);
-          this.setState({ questionId, error });
+          this.setState(questionId, { error: failure });
           return;
         }
         const message = (): string =>
           this.texts().mistakes.keyCorrected(result.regraded_attempts);
-        this.setState({ questionId, message });
-        this.wrongAnswers.load(projectId);
+        this.setState(questionId, { message });
       });
   }
 
-  private setState(state: Partial<AnswerKeyCorrectionState>): void {
-    this.current.set({ ...NO_ANSWER_KEY_CORRECTION, ...state });
+  private setState(
+    questionId: string,
+    state: Partial<AnswerKeyCorrectionState>,
+  ): void {
+    this.byQuestion.update((corrections) => ({
+      ...corrections,
+      [questionId]: { ...NO_ANSWER_KEY_CORRECTION, ...state },
+    }));
   }
 }

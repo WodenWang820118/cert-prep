@@ -1,14 +1,13 @@
 import type { Message } from '../../core/domain';
 
+/** The correction of one question's answer: on its way, or how it ended. */
 export interface AnswerKeyCorrectionState {
-  readonly questionId: string | null;
   readonly saving: boolean;
   readonly message: Message | null;
   readonly error: Message | null;
 }
 
 export const NO_ANSWER_KEY_CORRECTION: AnswerKeyCorrectionState = {
-  questionId: null,
   saving: false,
   message: null,
   error: null,

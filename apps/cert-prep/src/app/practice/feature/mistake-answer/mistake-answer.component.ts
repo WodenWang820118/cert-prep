@@ -50,7 +50,7 @@ export class MistakeAnswerComponent {
   /** The source and the place in it, as far as they are known. */
   readonly citation = input<string | null>(null);
 
-  protected readonly corrections = inject(AnswerKeyCorrectionStore);
+  private readonly corrections = inject(AnswerKeyCorrectionStore);
   protected readonly texts = injectTexts(PRACTICE_TEXTS);
   private readonly language = inject(CURRENT_LANGUAGE);
   private readonly questions = inject(QuestionsStore);
@@ -76,38 +76,39 @@ export class MistakeAnswerComponent {
     aiCanExplain(this.wrongAnswer(), this.language()),
   );
 
+  protected readonly correction = computed(() =>
+    this.corrections.correctionOf(this.questionId()),
+  );
   private readonly asked = linkedSignal({
     source: this.questionId,
     computation: () => false,
   });
   /** Until the correction is saved, which its message tells. */
   protected readonly correcting = computed(
-    () => this.asked() && this.corrections.state().message === null,
+    () => this.asked() && this.correction().message === null,
   );
   protected readonly newAnswer = signal('');
   protected readonly error = computed(() => {
-    const { questionId, error } = this.corrections.state();
-    return error !== null && questionId === this.questionId()
-      ? messageText(error)
-      : null;
+    const { error } = this.correction();
+    return error === null ? null : messageText(error);
   });
 
   constructor() {
     returnFocusAfter(
-      () => this.corrections.state().saving,
+      () => this.correction().saving,
       () => this.query('button[data-save]'),
     );
   }
 
   protected beginCorrection(): void {
-    this.corrections.clear();
+    this.corrections.clear(this.questionId());
     this.newAnswer.set('');
     this.asked.set(true);
     this.focusAfterRender('input[type="radio"]');
   }
 
   protected cancelCorrection(): void {
-    this.corrections.clear();
+    this.corrections.clear(this.questionId());
     this.asked.set(false);
     this.focusAfterRender('button[data-correct]');
   }
