@@ -217,7 +217,7 @@ describe('WrongAnswerRetryStore', () => {
       const { error } = store.answerKeyCorrection();
       return error === null ? null : messageText(error);
     };
-    expect(reason()).toBe(CORE_TEXTS.en.requestFailed);
+    expect(reason()).toBe(CORE_TEXTS.en.noConnection);
 
     // The next operation clears its own error, not the one kept here.
     operations.error.set(null);

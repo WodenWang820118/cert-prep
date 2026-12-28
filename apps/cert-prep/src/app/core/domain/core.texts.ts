@@ -85,7 +85,7 @@ export const CORE_TEXTS = defineTexts(
       'The answer was inferred automatically, by the local AI model or a dictionary rule, and has not been confirmed. Check it against the source.',
     requestFailed: 'The local cert prep service did not complete the request.',
     /** Replaces the browser's own words for a request that got no answer. */
-    noConnection: null as string | null,
+    noConnection: 'The local service could not be reached.',
     requestErrors: ENGLISH_REQUEST_ERRORS,
   },
   {

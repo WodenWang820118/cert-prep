@@ -12,8 +12,8 @@ export class RequestErrorWording {
   private readonly texts = injectTexts(CORE_TEXTS);
 
   /**
-   * The text of the service's error code where this language has one, else the
-   * service's own message, else `fallback`.
+   * The text of the service's error code where this language has one, else that
+   * the service could not be reached, else its own message, else `fallback`.
    */
   message(error: unknown, fallback: () => string): () => string {
     return () => {
@@ -22,10 +22,9 @@ export class RequestErrorWording {
       if (code !== null && code in requestErrors) {
         return requestErrors[code];
       }
-      return (
-        (isWithoutAnswer(error) ? noConnection : null) ??
-        requestErrorMessage(error, fallback())
-      );
+      return isWithoutAnswer(error)
+        ? noConnection
+        : requestErrorMessage(error, fallback());
     };
   }
 }

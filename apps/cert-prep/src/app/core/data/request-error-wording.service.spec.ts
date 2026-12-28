@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { CURRENT_LANGUAGE } from '../domain';
 import { RequestErrorWording } from './request-error-wording.service';
@@ -47,14 +48,17 @@ describe('RequestErrorWording', () => {
     expect(wording.message({}, () => 'fallback')()).toBe('fallback');
   });
 
-  it('replaces the browser words of a request without an answer in Chinese', () => {
+  it('replaces the browser words of a request without an answer', () => {
     const wording = TestBed.inject(RequestErrorWording);
     const message = wording.message(
-      { status: 0, error: {}, message: 'Http failure response: 0' },
+      new HttpErrorResponse({
+        status: 0,
+        error: new TypeError('Failed to fetch'),
+      }),
       () => 'fallback',
     );
 
-    expect(message()).toBe('Http failure response: 0');
+    expect(message()).toBe('The local service could not be reached.');
     TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
     expect(message()).toBe('無法連線到本機服務。');
   });
