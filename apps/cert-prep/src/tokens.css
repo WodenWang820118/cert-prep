@@ -33,6 +33,9 @@
   --color-primary-foreground: #ffffff;
   --color-selected: #e4edf8;
 
+  /* An answer that is chosen and not graded yet, as a pencil marks it. */
+  --color-answer-chosen: #3b3f45;
+
   /* An answer that was graded. Green and red mean nothing else. */
   --color-graded-right: #17633c;
   --color-graded-right-soft: #e6f2ea;

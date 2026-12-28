@@ -16,10 +16,9 @@ import {
   openMistakes,
   openMistakesSummary,
   openProjectForm,
-  openRandomDraw,
+  openPractice,
   openSettings,
   openSources,
-  openWholeSource,
   newProjectButton,
   projectSelect,
   selectProject,
@@ -66,14 +65,11 @@ test('reaches every page and function', async ({ page }) => {
   await expect(
     page.getByRole('heading', { name: 'Capture Workbench', exact: true }),
   ).toBeVisible();
-  await openWholeSource(page);
+  await openPractice(page);
+  await expect(page.getByRole('radio', { name: 'One source' })).toBeEnabled();
   await expect(
-    page.getByRole('button', { name: 'Start whole source' }),
-  ).toBeVisible();
-  await openRandomDraw(page);
-  await expect(
-    page.getByRole('button', { name: 'Start random draw' }),
-  ).toBeVisible();
+    page.getByRole('button', { name: 'Start practice' }),
+  ).toBeEnabled();
   await openMistakes(page);
   await expect(
     page.getByRole('button', { name: 'Start wrong-answer retry' }),
@@ -148,7 +144,9 @@ test('has only the form until there is a project', async ({ page }) => {
   await main.getByLabel('Name').fill(api.project.name);
   await main.getByLabel('Name').press('Enter');
   await expectSelectedProject(page, api.project);
-  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Random draw');
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText(
+    'What will you practise today?',
+  );
   await expect(main).toBeFocused();
 });
 

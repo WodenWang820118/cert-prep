@@ -1,0 +1,125 @@
+<section class="app-page">
+  <app-page-head [heading]="texts().start.title" />
+
+  @if (unfinished.summary()) {
+    <app-unfinished-practice />
+  }
+
+  @if (!scopes.isEmpty()) {
+    <form class="grid justify-items-start gap-5" (submit)="start($event)">
+      <fieldset hlmFieldSet>
+        <legend hlmFieldLegend id="practice-scopes">{{ texts().start.scope }}</legend>
+        <hlm-radio-group
+          name="practiceScope"
+          aria-labelledby="practice-scopes"
+          [value]="scopes.scope()"
+          (valueChange)="scopes.choose($event)"
+        >
+          @for (scope of scopeOrder; track scope) {
+            @let count = scopes.counts()[scope];
+            @let id = 'practice-scope-' + scope;
+            <label hlmFieldLabel [for]="id">
+              <hlm-field class="flex-wrap gap-y-0">
+                <hlm-radio
+                  [inputId]="id"
+                  [value]="scope"
+                  [disabled]="count === 0"
+                  [aria-labelledby]="id + '-name'"
+                  [aria-describedby]="id + '-count'"
+                >
+                  <hlm-radio-indicator />
+                </hlm-radio>
+                <span [id]="id + '-name'">{{ texts().start.scopes[scope] }}</span>
+                <span
+                  class="ms-auto text-muted-foreground tabular-nums"
+                  [id]="id + '-count'"
+                >
+                  @if (count === 0) {
+                    {{ texts().start.noQuestions[scope] }}
+                  } @else {
+                    {{ texts().start.questions(count) }}
+                  }
+                </span>
+              </hlm-field>
+            </label>
+          }
+        </hlm-radio-group>
+      </fieldset>
+
+      @switch (scopes.scope()) {
+        @case ('random_draw') {
+          <hlm-field>
+            <label hlmFieldLabel for="practice-size">{{ texts().start.howMany }}</label>
+            <input
+              #size
+              hlmInput
+              id="practice-size"
+              class="w-21"
+              type="number"
+              min="1"
+              [max]="largestDraw()"
+              [value]="scopes.effectiveRandomQuestionCount()"
+              (change)="setQuestionCount(size)"
+            />
+          </hlm-field>
+        }
+        @case ('full_source') {
+          <hlm-field class="practice-select-field max-w-full">
+            <label hlmFieldLabel for="practice-source">{{ texts().start.source }}</label>
+            <select
+              #source
+              hlmNativeSelect
+              id="practice-source"
+              (change)="scopes.setSelectedSourceId(source.value)"
+            >
+              @for (option of scopes.wholeSources(); track option.id) {
+                <option
+                  [value]="option.id"
+                  [selected]="option.id === scopes.effectiveWholeSourceId()"
+                >
+                  {{
+                    texts().start.sourceOption(
+                      option.filename,
+                      scopes.questionCountForSource(option.id)
+                    )
+                  }}
+                </option>
+              }
+            </select>
+          </hlm-field>
+        }
+      }
+      @if (
+        scopes.scope() !== 'random_draw' &&
+        scopes.counts()[scopes.scope()] > questionLimit
+      ) {
+        <p class="text-muted-foreground">
+          {{ texts().start.limit(questionLimit) }}
+        </p>
+      }
+
+      @if (blocker(); as reason) {
+        <p id="practice-start-blocker" class="text-muted-foreground">
+          {{ reason() }}
+        </p>
+      }
+      <button
+        appButton
+        variant="main"
+        type="submit"
+        [attr.aria-describedby]="blocker() ? 'practice-start-blocker' : null"
+        [busy]="operations.isBusyFor('session')"
+        [disabled]="blocker() !== null"
+      >
+        {{ texts().start.start }}
+      </button>
+    </form>
+  } @else if (hasNoQuestions()) {
+    <div class="grid justify-items-start gap-2">
+      <p>{{ texts().start.empty }}</p>
+      <a class="workbench-link" routerLink="/sources">
+        {{ texts().start.openSources }}
+      </a>
+    </div>
+  }
+</section>

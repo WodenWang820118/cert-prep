@@ -81,24 +81,20 @@ export async function openCapture(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/sources\/capture$/);
 }
 
-export async function openWholeSource(page: Page): Promise<void> {
+/** To the choice of the next practice, also from the result of the last one. */
+export async function openPractice(page: Page): Promise<void> {
   await openDestination(page, 'Practice');
-  await page.getByRole('button', { name: 'Whole source', exact: true }).click();
-  await expect(
-    page.getByRole('heading', { name: 'Whole source' }),
-  ).toBeVisible();
+  const start = page.getByRole('heading', {
+    name: 'What will you practise today?',
+  });
+  const again = page.getByRole('button', { name: 'Practise again' });
+  await expect(start.or(again)).toBeVisible();
+  if (await again.isVisible()) await again.click();
+  await expect(start).toBeVisible();
 }
 
-export async function openRandomDraw(page: Page): Promise<void> {
-  await openDestination(page, 'Practice');
-  await page.getByRole('button', { name: 'Random draw', exact: true }).click();
-  await expectRandomDraw(page);
-}
-
-export async function expectRandomDraw(page: Page): Promise<void> {
-  await expect(
-    page.getByRole('heading', { name: 'Random draw', level: 1 }),
-  ).toBeVisible();
+export function answerSheet(page: Page): Locator {
+  return page.getByRole('group', { name: 'Answer sheet' });
 }
 
 export async function openMistakes(page: Page): Promise<void> {

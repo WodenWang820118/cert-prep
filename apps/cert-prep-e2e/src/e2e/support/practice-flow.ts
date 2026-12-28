@@ -6,13 +6,12 @@ import type {
   MockCertPrepApi,
 } from './mock-api';
 import {
+  answerSheet,
   createProject,
-  expectRandomDraw,
   openMistakes,
   openMistakesSummary,
-  openRandomDraw,
+  openPractice,
   openSources,
-  openWholeSource,
   selectProject,
 } from './app-shell';
 
@@ -93,12 +92,13 @@ export async function startRandomDraw(
   api: MockCertPrepApi,
   questionCount = api.playableQuestions.length,
 ): Promise<void> {
-  await openRandomDraw(page);
+  await openPractice(page);
   await expectRandomDrawAvailableCount(page, api.playableQuestions.length);
+  await page.getByRole('radio', { name: 'All questions' }).check();
   await page
-    .getByRole('spinbutton', { name: 'Random draw size' })
+    .getByRole('spinbutton', { name: 'Number of questions' })
     .fill(String(questionCount));
-  await page.getByRole('button', { name: 'Start random draw' }).click();
+  await page.getByRole('button', { name: 'Start practice' }).click();
   await expectCurrentSessionVisible(page, api);
 }
 
@@ -107,20 +107,11 @@ export async function startWholeSource(
   api: MockCertPrepApi,
   source = api.wholeSource,
 ): Promise<void> {
-  const questionCount = api.playableQuestionsForSource(source.id).length;
-
-  await openWholeSource(page);
-  const sourceSelect = page
-    .getByRole('region', { name: 'Source', exact: true })
-    .getByRole('combobox');
-  await expect(
-    sourceSelect.locator(`option[value="${source.id}"]`),
-  ).toHaveCount(1);
-  await sourceSelect.selectOption(source.id);
-  await expect(
-    page.getByText(`${countOfQuestions(questionCount)} in selected source`),
-  ).toBeVisible();
-  await page.getByRole('button', { name: 'Start whole source' }).click();
+  await expectWholeSourceOptions(page, api);
+  await page
+    .getByRole('combobox', { name: 'Source', exact: true })
+    .selectOption(source.id);
+  await page.getByRole('button', { name: 'Start practice' }).click();
   await expectCurrentSessionVisible(page, api);
 }
 
@@ -274,27 +265,32 @@ function countOfQuestions(count: number): string {
   return `${count} ${count === 1 ? 'question' : 'questions'}`;
 }
 
+/** How many questions the practice page has in all. */
 export async function expectRandomDrawAvailableCount(
   page: Page,
   count: number,
 ): Promise<void> {
-  await expect(page.getByText(`${countOfQuestions(count)} available`)).toBeVisible();
+  await expect(
+    page.getByRole('radio', { name: 'All questions' }),
+  ).toHaveAccessibleDescription(countOfQuestions(count));
 }
 
 export async function expectWholeSourceOptions(
   page: Page,
   api: MockCertPrepApi,
 ): Promise<void> {
-  await openWholeSource(page);
-  const sourceSelect = page
-    .getByRole('region', { name: 'Source', exact: true })
-    .getByRole('combobox');
+  await openPractice(page);
+  await page.getByRole('radio', { name: 'One source' }).check();
+  const sourceSelect = page.getByRole('combobox', {
+    name: 'Source',
+    exact: true,
+  });
   const selectedSourceQuestionCount = api.playableQuestionsForSource(
     api.wholeSource.id,
   ).length;
   await expect(
     sourceSelect.locator('option', {
-      hasText: `${api.wholeSource.filename} - ${countOfQuestions(selectedSourceQuestionCount)}`,
+      hasText: `${api.wholeSource.filename} (${countOfQuestions(selectedSourceQuestionCount)})`,
     }),
   ).toHaveCount(1);
 
@@ -315,22 +311,42 @@ export async function completePracticeQuestions(
   answerForQuestion: (question: CompleteQuestion) => string,
 ): Promise<void> {
   const initialAttemptCount = api.attempts().length;
+  let right = 0;
 
   for (const [index, question] of questions.entries()) {
-    await expect(page.getByText(question.question)).toBeVisible();
-    await page.getByRole('radio', { name: answerForQuestion(question) }).check();
+    const answer = answerForQuestion(question);
+    const isRight = answer === question.answer;
+    right += Number(isRight);
+    await expect(
+      page.getByRole('heading', { name: question.question, level: 1 }),
+    ).toBeVisible();
+    await page.getByRole('radio', { name: answer }).check();
     await page.getByRole('button', { name: 'Submit answer' }).click();
 
-    const answeredCount = index + 1;
-    await expectSessionProgress(page, answeredCount, questions.length);
+    // The same question stays, with its grade and its explanation.
+    await expect(page.getByRole('status')).toHaveText(
+      isRight ? 'Correct' : 'Not correct',
+    );
+    await expect(
+      answerSheet(page).getByRole('button', {
+        name: `Question ${index + 1}, ${isRight ? 'correct' : 'not correct'}`,
+        exact: true,
+      }),
+    ).toHaveAttribute('aria-current', 'true');
+    await expect(page.getByText(question.rationale)).toBeVisible();
+    await page
+      .getByRole('button', {
+        name: index + 1 < questions.length ? 'Next question' : 'See the result',
+      })
+      .click();
   }
 
   await expect(
-    page.getByText(
-      'Practice set complete. Correct answers are removed from the wrong-answer list after submission.',
-    ),
+    page.getByRole('heading', {
+      name: `${right} of ${questions.length} correct`,
+      level: 1,
+    }),
   ).toBeVisible();
-  await expect(page.getByText('100%')).toBeVisible();
   expect(api.attempts()).toHaveLength(initialAttemptCount + questions.length);
 }
 
@@ -352,7 +368,7 @@ export async function retryWrongAnswerAndClearReview(
     .getByRole('button', { name: 'Retry' })
     .click();
 
-  await expectRandomDraw(page);
+  await expect(answerSheet(page)).toBeVisible();
   await expect
     .poll(() => api.practiceSessionPayload())
     .toMatchObject({
@@ -394,7 +410,7 @@ export async function startRetryForAllWrongAnswersAndClearReview(
   await expect(page.getByText(`${questions.length} recorded`)).toBeVisible();
   await page.getByRole('button', { name: 'Start wrong-answer retry' }).click();
 
-  await expectRandomDraw(page);
+  await expect(answerSheet(page)).toBeVisible();
   await expect
     .poll(() => api.practiceSessionPayload())
     .toMatchObject({
@@ -472,7 +488,7 @@ export async function startWrongAnswerSummaryWeakAreaRetry(
     .filter({ hasText: `Page ${area.citationPage}` })
     .getByRole('button', { name: 'Retry 1 question' })
     .click();
-  await expectRandomDraw(page);
+  await expect(answerSheet(page)).toBeVisible();
   await expect
     .poll(() => api.practiceSessionPayload())
     .toMatchObject({
@@ -562,20 +578,9 @@ async function expectCurrentSessionVisible(
   await expect.poll(() => api.currentSession()?.id ?? null).not.toBeNull();
   const session = api.currentSession();
   expect(session).not.toBeNull();
-  await expect(
-    // Session details show a short id; the full id is the element's title.
-    page.locator(`[title="${session?.id ?? ''}"]`),
-  ).toBeVisible();
-}
-
-async function expectSessionProgress(
-  page: Page,
-  answeredCount: number,
-  total: number,
-): Promise<void> {
-  await expect(
-    page.getByLabel('Session details').getByText(`${answeredCount} of ${total}`),
-  ).toBeVisible();
+  await expect(answerSheet(page).getByRole('button')).toHaveCount(
+    session?.question_ids.length ?? 0,
+  );
 }
 
 async function expectWrongAnswerExplanation(

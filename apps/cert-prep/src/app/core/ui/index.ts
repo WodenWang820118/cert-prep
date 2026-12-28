@@ -1,3 +1,4 @@
+export * from './action-bar.component';
 export * from './button.component';
 export * from './ai-inferred-answer-badge.component';
 export * from './app-icon.component';

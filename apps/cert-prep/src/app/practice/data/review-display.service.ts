@@ -44,6 +44,20 @@ export class ReviewDisplayService {
     return this.pageLabel(citation.citation_page);
   }
 
+  /** The source and the place in it, as far as they are known. */
+  citedPlace(
+    source: string | null,
+    citation: QuestionCitation | null,
+  ): string | null {
+    const hasPlace =
+      citation !== null &&
+      (citation.citation_page !== null || citation.citation_start_ms != null);
+    const place = hasPlace ? this.citationLabel(citation) : null;
+    return source !== null && place !== null
+      ? this.texts().session.citation(source, place)
+      : (source ?? place);
+  }
+
   reviewDateLabel(value: string | null): string {
     return value === null ? this.texts().noDate : value.slice(0, 10);
   }

@@ -105,8 +105,8 @@
 | 練習         | `PracticeSession`         | 一次作答；模式有整份、隨機抽題、錯題重練                           |
 | 練習狀態     | `PracticeSessionStatus`   | 進行中、完成（每題都答過）、放棄                                   |
 | 練習模式     | `PracticeSessionMode`     | 隨機抽題、整份教材（`full_source`）、錯題重練                                       |
-| 整份教材 | Whole source | `/practice` 的一種練習，使用一份教材的所有可練習題目 |
-| 隨機抽題 | Random draw | `/practice` 的一種練習，從可練習題目中隨機抽題 |
+| 題目範圍 | Questions from（`PracticeScopeStore`） | `/practice` 開始練習前的選擇：全部題目（All questions，`random_draw`）、一份教材（One source，`full_source`）、只練錯題（Mistakes only，`review_retry`） |
+| 答案卡 | Answer sheet（`AnswerSheetColumn`） | 練習時下緣的一排題號，每題一欄、每個選項一格：選了是灰色，評分後是綠色或紅色 |
 | 錯題重練 | Wrong-answer retry | `/mistakes`，重練目前的錯題 |
 | 錯題總覽 | Wrong-answer summary | `/mistakes/summary`，顯示錯題統計與弱點 |
 | 練習題目     | `PracticeQuestion`        | 練習問的一題：開始時的快照，之後改題目不影響已開始的練習           |

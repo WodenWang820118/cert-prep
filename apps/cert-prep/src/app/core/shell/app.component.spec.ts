@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { of, throwError } from 'rxjs';
+import { NEVER, of, throwError } from 'rxjs';
 import { provideRouter, Router, TitleStrategy } from '@angular/router';
 import { App } from './app.component';
 import { appRoutes } from './app-routes.constants';
@@ -39,6 +39,24 @@ describe('App', () => {
     });
   });
 
+  it('leaves the page where it is while an answer is on its way', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.autoDetectChanges();
+    const strip = () =>
+      (fixture.nativeElement as HTMLElement).querySelector('.workbench-message-strip');
+    await vi.waitFor(() => expect(strip()).toBeNull());
+    const operations = TestBed.inject(OperationStore);
+
+    const answer = operations.run('attempt', 'Done', () => NEVER).subscribe();
+    TestBed.tick();
+    expect(strip()).toBeNull();
+    answer.unsubscribe();
+    const start = operations.run('session', 'Done', () => NEVER).subscribe();
+    TestBed.tick();
+    expect(strip()?.textContent).toContain('Working');
+    start.unsubscribe();
+  });
+
   it('leads to every page and marks its destination', async () => {
     TestBed.overrideProvider(CaptureRuntimePreflightStore, {
       useValue: fakeCaptureRuntimePreflightStore(),
@@ -52,7 +70,7 @@ describe('App', () => {
     const pages: readonly (readonly [string, string, string, string])[] = [
       ['/sources', '/sources', 'Sources', 'Source files'],
       ['/sources/capture', '/sources', 'Capture Workbench', 'Capture Runtime'],
-      ['/practice', '/practice', 'Random draw', 'Start random draw'],
+      ['/practice', '/practice', 'What will you practise today?', 'Start practice'],
       ['/mistakes', '/mistakes', 'Wrong-answer retry', '0 recorded'],
       ['/mistakes/summary', '/mistakes', 'Wrong-answer summary', 'Project weakness analysis'],
       ['/settings', '/settings', 'Settings', 'Python backend'],
@@ -163,7 +181,7 @@ describe('App', () => {
     await vi.waitFor(() => {
       fixture.detectChanges();
       TestBed.tick();
-      expect(compiled.querySelector('main h1')?.textContent).toBe('Random draw');
+      expect(compiled.querySelector('main h1')?.textContent).toBe('What will you practise today?');
     });
     expect(compiled.querySelector<HTMLSelectElement>('header select')?.value).toBe(appProject.id);
     expect(document.activeElement).toBe(compiled.querySelector('main'));
@@ -187,7 +205,7 @@ describe('App', () => {
     await vi.waitFor(() => {
       fixture.detectChanges();
       TestBed.tick();
-      expect(compiled.querySelector('main h1')?.textContent).toBe('Random draw');
+      expect(compiled.querySelector('main h1')?.textContent).toBe('What will you practise today?');
     });
     expect(TestBed.inject(ProjectStore).selectedProjectId()).toBe(appProject.id);
   });

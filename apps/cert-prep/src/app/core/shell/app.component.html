@@ -17,7 +17,7 @@
       <app-icon name="lucideCircleAlert" />
       <span>{{ error }}</span>
     </section>
-  } @else if (operations.busy()) {
+  } @else if (operations.busy() && operations.busy() !== 'attempt') {
     <section class="workbench-message-strip" aria-live="polite">
       <app-icon name="lucideLoaderCircle" [busy]="true" />
       <span>{{ texts().working }}</span>

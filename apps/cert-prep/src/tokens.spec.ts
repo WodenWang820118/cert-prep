@@ -24,10 +24,13 @@ const TEXT_ON = {
   'graded-wrong': ['graded-wrong-soft'],
 } as const;
 
-/** What has to be seen without being read: a field's edge and the focus ring. */
+/** What has to be seen without being read: edges, the focus ring, the bubbles of the answer sheet. */
 const EDGE_ON = {
   input: ['background'],
   primary: ['background', 'muted', 'selected'],
+  'answer-chosen': ['background', 'muted'],
+  'graded-right': ['background', 'muted'],
+  'graded-wrong': ['background', 'muted'],
 } as const;
 
 describe('colour tokens', () => {

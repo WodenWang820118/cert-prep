@@ -749,7 +749,14 @@ export async function installMockCertPrepApi(
       method === 'GET' &&
       path === `/projects/${projectId}/practice-sessions`
     ) {
-      const body = { items: [] } satisfies PracticeSessionList;
+      const session = projectState.currentSession;
+      const isActive =
+        session !== null &&
+        session.status === 'active' &&
+        session.attempts.length < session.question_ids.length;
+      const body = {
+        items: isActive ? [session] : [],
+      } satisfies PracticeSessionList;
       await fulfillJson(route, 200, body);
       return;
     }
@@ -796,6 +803,12 @@ export async function installMockCertPrepApi(
       }
 
       if (method === 'GET' && suffix === undefined) {
+        await fulfillJson(route, 200, session);
+        return;
+      }
+
+      if (method === 'POST' && suffix === 'abandon') {
+        Object.assign(session, { status: 'abandoned' });
         await fulfillJson(route, 200, session);
         return;
       }

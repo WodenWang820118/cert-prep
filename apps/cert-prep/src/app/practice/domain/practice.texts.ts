@@ -1,4 +1,5 @@
 import { defineTexts } from '../../core/domain';
+import type { PracticeSessionMode } from './practice.contracts';
 
 /** An English count, such as `1 question` and `2 questions`. */
 function counted(count: number, one: string, many = `${one}s`): string {
@@ -7,9 +8,6 @@ function counted(count: number, one: string, many = `${one}s`): string {
 
 export const PRACTICE_TEXTS = defineTexts(
   {
-    wholeSource: 'Whole source',
-    randomDraw: 'Random draw',
-    practiceKind: 'Kind of practice',
     wrongAnswerRetry: 'Wrong-answer retry',
     wrongAnswerSummary: 'Wrong-answer summary',
     refresh: 'Refresh',
@@ -20,75 +18,73 @@ export const PRACTICE_TEXTS = defineTexts(
     page: (page: number) => `Page ${page}`,
     noDate: 'None',
     notSet: 'Not set',
-    session: {
-      selectedSourceQuestions: (count: number) =>
-        `${counted(count, 'question')} in selected source`,
-      availableQuestions: (count: number) =>
-        `${counted(count, 'question')} available`,
-      resumeTitle: 'Continue your unfinished practice?',
-      resumeDetail: (mode: string, id: string) =>
-        `${mode} session ${id} is still active. Resume restores answered questions and opens the next unanswered item.`,
-      abandonQuestion:
-        'Abandon this session? Answer history is retained, but it cannot be resumed.',
-      keep: 'Keep session',
-      confirmAbandon: 'Confirm abandon',
+    start: {
+      title: 'What will you practise today?',
+      position: (number: number, total: number) =>
+        `You stopped at question ${number} of ${total}`,
+      unfinished: 'You have an unfinished practice',
+      answersKept: 'Your answers so far are kept.',
+      abandonWarning: 'You cannot continue it afterwards.',
+      keep: 'Keep it',
+      confirmAbandon: 'Abandon practice',
       abandon: 'Abandon',
-      resume: 'Resume session',
+      resume: 'Continue practice',
+      scope: 'Questions from',
+      scopes: {
+        random_draw: 'All questions',
+        full_source: 'One source',
+        review_retry: 'Mistakes only',
+      } satisfies Record<PracticeSessionMode, string>,
       source: 'Source',
       sourceOption: (filename: string, count: number) =>
-        `${filename} - ${counted(count, 'question')}`,
-      drawSizeField: 'Random draw size',
-      startWholeSource: 'Start whole source',
-      startRandomDraw: 'Start random draw',
-      sources: 'Sources',
-      available: 'Available',
-      questions: 'Questions',
-      drawSize: 'Draw size',
-      progress: 'Progress',
+        `${filename} (${counted(count, 'question')})`,
+      questions: (count: number) => counted(count, 'question'),
+      noQuestions: {
+        random_draw: 'There are no questions yet.',
+        full_source: 'No source has questions yet.',
+        review_retry: 'There are no mistakes to practise.',
+      } satisfies Record<PracticeSessionMode, string>,
+      limit: (limit: number) => `One practice takes at most ${limit} questions.`,
+      howMany: 'Number of questions',
+      start: 'Start practice',
+      empty: 'There are no questions yet. Add a source to get some.',
+      openSources: 'Go to Sources',
+    },
+    session: {
       position: (number: number, total: number) =>
         `Question ${number} of ${total}`,
       choices: 'Choices',
-      clearSelection: 'Clear selection',
       submit: 'Submit answer',
-      complete:
-        'Practice set complete. Correct answers are removed from the wrong-answer list after submission.',
-      noQuestion: 'No active practice question.',
-      details: 'Session details',
-      id: 'Session ID',
-      status: 'Status',
-      answered: 'Answered',
-      answeredOf: (answered: number, total: number) => `${answered} of ${total}`,
-      navigator: 'Question navigator',
-      notStarted: 'Not started',
-      statuses: {
-        ready: 'Ready',
-        active: 'Active',
-        completed: 'Completed',
-        abandoned: 'Abandoned',
-        unknown: 'Unknown',
-      },
-      lastCorrect: 'Last answer: Correct',
-      lastWrong: 'Last answer: Needs review',
-      inferredKey: (verdict: string) =>
-        `${verdict} (answer key inferred automatically, not confirmed)`,
-      /** The service's name of a mode, as the resume card shows it. */
-      modes: {
-        full_source: 'full_source',
-        random_draw: 'random_draw',
-        review_retry: 'review_retry',
-      } as Readonly<Record<string, string>>,
+      next: 'Next question',
+      backTo: (number: number) => `Back to question ${number}`,
+      seeResult: 'See the result',
+      right: 'Correct',
+      wrong: 'Not correct',
+      correctAnswer: 'Correct answer',
+      yourAnswer: 'Your answer',
+      yourCorrectAnswer: 'Your answer, correct',
+      questionGone: 'This question is no longer available.',
+      citation: (source: string, place: string) => `${source}, ${place}`,
+    },
+    sheet: {
+      label: 'Answer sheet',
+      question: (number: number, state: 'right' | 'wrong' | 'open') =>
+        `Question ${number}, ${{ right: 'correct', wrong: 'not correct', open: 'not answered yet' }[state]}`,
+    },
+    result: {
+      score: (correct: number, total: number) => `${correct} of ${total} correct`,
+      mistakes:
+        'The ones you missed are now in Mistakes. Answer them correctly later to clear them.',
+      noMistakes: 'No mistakes this time.',
+      openMistakes: 'See mistakes',
+      again: 'Practise again',
     },
     messages: {
       dataNotLoaded:
         'Practice data could not be loaded. Try refreshing the project.',
       projectRequired: 'Select a project before starting practice.',
       sessionStillActive:
-        'Resume or abandon the active practice session before starting another.',
-      retryStillActive:
-        'Finish the active review retry before starting a new practice session.',
-      sourceRequired: 'Choose a parsed source with generated questions.',
-      questionRequired:
-        'Generate at least one question before starting a random draw.',
+        'Continue or abandon your unfinished practice before starting another.',
       projectRequiredForRetry:
         'Select a project before starting review practice.',
       wrongAnswerRequired: 'Choose at least one wrong answer to retry.',
@@ -164,9 +160,6 @@ export const PRACTICE_TEXTS = defineTexts(
     },
   },
   {
-    wholeSource: '整份教材',
-    randomDraw: '隨機抽題',
-    practiceKind: '練習方式',
     wrongAnswerRetry: '錯題重練',
     wrongAnswerSummary: '錯題總覽',
     refresh: '重新整理',
@@ -177,66 +170,71 @@ export const PRACTICE_TEXTS = defineTexts(
     page: (page: number) => `第 ${page} 頁`,
     noDate: '無',
     notSet: '尚未設定',
-    session: {
-      selectedSourceQuestions: (count: number) => `選擇的教材有 ${count} 題`,
-      availableQuestions: (count: number) => `有 ${count} 題可以練習`,
-      resumeTitle: '要繼續上次沒做完的練習嗎？',
-      resumeDetail: (mode: string) =>
-        `上次的「${mode}」還沒做完。繼續練習會保留答過的題目，並從下一題開始。`,
-      abandonQuestion: '要放棄這次練習嗎？作答紀錄會保留，但不能再繼續。',
+    start: {
+      title: '今天要練什麼',
+      position: (number: number, total: number) =>
+        `上次的練習停在第 ${number} 題，共 ${total} 題`,
+      unfinished: '上次的練習還沒做完',
+      answersKept: '答過的題目都已保留。',
+      abandonWarning: '放棄後就不能再繼續。',
       keep: '保留',
       confirmAbandon: '放棄練習',
       abandon: '放棄',
       resume: '繼續練習',
+      scope: '題目範圍',
+      scopes: {
+        random_draw: '全部題目',
+        full_source: '一份教材',
+        review_retry: '只練錯題',
+      },
       source: '教材',
       sourceOption: (filename: string, count: number) =>
         `${filename}（${count} 題）`,
-      drawSizeField: '抽幾題',
-      startWholeSource: '開始練習整份教材',
-      startRandomDraw: '開始隨機抽題',
-      sources: '教材',
-      available: '可練習的題目',
-      questions: '題目',
-      drawSize: '抽題數',
-      progress: '進度',
+      questions: (count: number) => `${count} 題`,
+      noQuestions: {
+        random_draw: '還沒有題目。',
+        full_source: '還沒有教材有題目。',
+        review_retry: '目前沒有錯題。',
+      },
+      limit: (limit: number) => `一次練習最多 ${limit} 題。`,
+      howMany: '題數',
+      start: '開始練習',
+      empty: '還沒有題目，請先加入教材。',
+      openSources: '前往教材',
+    },
+    session: {
       position: (number: number, total: number) =>
         `第 ${number} 題，共 ${total} 題`,
       choices: '選項',
-      clearSelection: '清除選擇',
       submit: '送出答案',
-      complete: '這次練習完成了。答對的題目會從錯題中移除。',
-      noQuestion: '目前沒有進行中的題目。',
-      details: '練習狀況',
-      id: '練習編號',
-      status: '狀態',
-      answered: '已作答',
-      answeredOf: (answered: number, total: number) => `${answered} / ${total}`,
-      navigator: '題號',
-      notStarted: '尚未開始',
-      statuses: {
-        ready: '可以開始',
-        active: '進行中',
-        completed: '已完成',
-        abandoned: '已放棄',
-        unknown: '不明',
-      },
-      lastCorrect: '上一題：答對了',
-      lastWrong: '上一題：答錯了',
-      inferredKey: (verdict: string) =>
-        `${verdict}（答案由系統推定，尚未經人確認）`,
-      modes: {
-        full_source: '整份教材',
-        random_draw: '隨機抽題',
-        review_retry: '錯題重練',
-      },
+      next: '下一題',
+      backTo: (number: number) => `回到第 ${number} 題`,
+      seeResult: '看結果',
+      right: '答對了',
+      wrong: '答錯了',
+      correctAnswer: '正確答案',
+      yourAnswer: '您的答案',
+      yourCorrectAnswer: '您的答案，正確',
+      questionGone: '這一題已經不在了。',
+      citation: (source: string, place: string) => `${source}，${place}`,
+    },
+    sheet: {
+      label: '答案卡',
+      question: (number: number, state: 'right' | 'wrong' | 'open') =>
+        `第 ${number} 題，${{ right: '答對了', wrong: '答錯了', open: '還沒作答' }[state]}`,
+    },
+    result: {
+      score: (correct: number, total: number) =>
+        `答對 ${correct} 題，共 ${total} 題`,
+      mistakes: '答錯的題目已放進「錯題」，之後答對就會移除。',
+      noMistakes: '這次沒有錯題。',
+      openMistakes: '看錯題',
+      again: '再練一次',
     },
     messages: {
       dataNotLoaded: '無法載入練習資料，請重新選擇專案再試。',
       projectRequired: '請先選擇專案，再開始練習。',
-      sessionStillActive: '請先繼續或放棄進行中的練習，再開始新的練習。',
-      retryStillActive: '請先完成進行中的錯題重練，再開始新的練習。',
-      sourceRequired: '請選擇已經有題目的教材。',
-      questionRequired: '請先產生至少一題，再開始隨機抽題。',
+      sessionStillActive: '請先繼續或放棄上次的練習，再開始新的練習。',
       projectRequiredForRetry: '請先選擇專案，再重練錯題。',
       wrongAnswerRequired: '請至少選擇一題錯題。',
       answerRequired: '請先選擇答案，再送出。',

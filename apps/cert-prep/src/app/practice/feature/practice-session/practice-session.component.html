@@ -1,0 +1,77 @@
+<div
+  class="practice-session-content"
+  appPracticeKeys
+  (choicePressed)="choose($event)"
+  (enterPressed)="submitOrGoOn()"
+>
+  @if (running.shownQuestion(); as shown) {
+    <app-practice-question
+      [shown]="shown"
+      [selectedAnswer]="running.selectedAnswer()"
+      [contentLanguage]="contentLanguage()"
+      [citation]="citation()"
+      (answerSelected)="running.selectAnswer($event)"
+    />
+  } @else if (running.result(); as result) {
+    <h1 class="text-2xl focus:outline-none" tabindex="-1">
+      {{ texts().result.score(result.correct, result.total) }}
+    </h1>
+    <p class="mt-2 text-muted-foreground">
+      {{
+        result.correct < result.total
+          ? texts().result.mistakes
+          : texts().result.noMistakes
+      }}
+    </p>
+    <div class="mt-6 flex flex-wrap gap-3">
+      @if (result.correct < result.total) {
+        <a appButton variant="main" routerLink="/mistakes">
+          {{ texts().result.openMistakes }}
+        </a>
+      }
+      <button
+        appButton
+        type="button"
+        [variant]="result.correct < result.total ? 'plain' : 'main'"
+        (click)="again.emit()"
+      >
+        {{ texts().result.again }}
+      </button>
+    </div>
+  }
+</div>
+
+<app-action-bar>
+  <app-answer-sheet
+    [columns]="running.answerSheet()"
+    (questionOpened)="running.showQuestion($event)"
+  />
+  <ng-container ngProjectAs="[barAction]">
+    @if (running.shownQuestion(); as shown) {
+      @if (shown.attempt) {
+        <button
+          #next
+          appButton
+          variant="main"
+          type="button"
+          class="max-[721px]:min-h-11"
+          (click)="goOn()"
+        >
+          {{ nextLabel() }}
+        </button>
+      } @else {
+        <button
+          appButton
+          variant="main"
+          type="button"
+          class="max-[721px]:min-h-11"
+          [busy]="operations.isBusyFor('attempt')"
+          [disabled]="running.selectedAnswer().length === 0"
+          (click)="practice.submitAnswer()"
+        >
+          {{ texts().session.submit }}
+        </button>
+      }
+    }
+  </ng-container>
+</app-action-bar>

@@ -1,6 +1,6 @@
 // Mocked browser regression: user journeys in the Angular app with every API
 // call answered by installMockCertPrepApi (no backend, no OCR, no LLM). It
-// covers upload queues and ordering, practice, Random draw, Whole source, review,
+// covers upload queues and ordering, practice, all questions, one source, review,
 // and project switching. Real OCR on a packaged app is
 // apps/cert-prep-desktop/scripts/acceptance-real.spec.mts.
 import { expect, test, type Page } from '@playwright/test';
@@ -34,7 +34,7 @@ import {
   openCapture,
   openMistakes,
   openMistakesSummary,
-  openRandomDraw,
+  openPractice,
   openSources,
   selectProject,
 } from '../support/app-shell';
@@ -93,7 +93,7 @@ test('observes manual question generation on the page of the sources', async ({ 
   await expect(page.getByTestId('question-card').filter({ hasText: api.question.question })).toBeVisible();
 });
 
-test('completes Random draw for every playable mocked question and records wrong answers', async ({
+test('practises every playable mocked question and records wrong answers', async ({
   page,
 }) => {
   const api = await installMockCertPrepApi(page);
@@ -121,7 +121,7 @@ test('completes Random draw for every playable mocked question and records wrong
   expect(api.seenPaths()).toEqual(expectedSeenPaths(api));
 });
 
-test('keeps Whole source sessions isolated to the selected PDF source', async ({
+test('keeps the practice of one source isolated to the selected PDF source', async ({
   page,
 }) => {
   const api = await installMockCertPrepApi(page);
@@ -131,7 +131,7 @@ test('keeps Whole source sessions isolated to the selected PDF source', async ({
   expect(api.practiceSessionPayloads()).toHaveLength(2);
 });
 
-test('uploads multiple PDFs in one batch and starts Whole source for the selected PDF', async ({
+test('uploads multiple PDFs in one batch and starts a practice of the selected PDF', async ({
   page,
 }) => {
   const api = await installMockCertPrepApi(page);
@@ -479,7 +479,6 @@ test('clears source question practice and review state when switching projects',
       .locator('.workbench-file-name')
       .getByText(api.source.filename, { exact: true }),
   ).toBeVisible();
-  await openRandomDraw(page);
   await startRandomDraw(page, api, 1);
   await completePracticeQuestions(page, api, [api.question], wrongChoiceForQuestion);
   await openMistakes(page);
@@ -508,16 +507,13 @@ test('clears source question practice and review state when switching projects',
   await expect(page.getByText(api.source.filename)).toBeHidden();
   await expect(page.getByText(api.question.question)).toBeHidden();
 
-  await openRandomDraw(page);
+  await openPractice(page);
   await expectRandomDrawAvailableCount(
     page,
     api.secondaryPlayableQuestions.length,
   );
-  await expect(
-    page.getByLabel('Session details').getByText('Not started'),
-  ).toBeVisible();
-  await page.getByRole('spinbutton', { name: 'Random draw size' }).fill('1');
-  await page.getByRole('button', { name: 'Start random draw' }).click();
+  await page.getByRole('spinbutton', { name: 'Number of questions' }).fill('1');
+  await page.getByRole('button', { name: 'Start practice' }).click();
   await expect
     .poll(() => api.practiceSessionPayload(api.secondaryProject.id))
     .toMatchObject({ mode: 'random_draw', question_count: 1 });
@@ -539,7 +535,7 @@ test('clears source question practice and review state when switching projects',
   ).toEqual([]);
 });
 
-test('excludes incomplete questions from Random draw and Whole source', async ({
+test('excludes incomplete questions from a practice of all questions and of one source', async ({
   page,
 }) => {
   const api = await installMockCertPrepApi(page);
@@ -548,21 +544,28 @@ test('excludes incomplete questions from Random draw and Whole source', async ({
 
   await createWorkspaceWithUploadedSource(page, api);
 
-  await openRandomDraw(page);
+  await openPractice(page);
   await expectRandomDrawAvailableCount(page, api.playableQuestions.length);
-  await page.getByRole('spinbutton', { name: 'Random draw size' }).fill('100');
-  await page.getByRole('button', { name: 'Start random draw' }).click();
+  await page.getByRole('spinbutton', { name: 'Number of questions' }).fill('100');
+  await page.getByRole('button', { name: 'Start practice' }).click();
   await expect.poll(() => api.practiceSessionPayload()).not.toBeNull();
   expect(api.practiceSessionPayload()).toMatchObject({
     mode: 'random_draw',
     question_count: api.playableQuestions.length,
   });
 
+  // One practice at a time: this one ends before the next can start.
+  await completePracticeQuestions(
+    page,
+    api,
+    api.playableQuestions,
+    (question) => question.answer,
+  );
   await expectWholeSourceOptions(page, api);
   await page
     .getByRole('combobox', { name: 'Source', exact: true })
     .selectOption(api.wholeSource.id);
-  await page.getByRole('button', { name: 'Start whole source' }).click();
+  await page.getByRole('button', { name: 'Start practice' }).click();
   await expect
     .poll(() => api.practiceSessionPayload())
     .toMatchObject({ mode: 'full_source' });

@@ -12,12 +12,14 @@ import {
 } from '../../core/testing';
 import { ProjectStore } from '../../projects/data';
 import { PracticeStore } from './practice.store';
+import { RunningPracticeStore } from './running-practice.store';
+import { UnfinishedPracticeStore } from './unfinished-practice.store';
 
 /** One session from its start or resume to its end, and what interrupts it. */
 describe('PracticeStore during a session', () => {
   const project = appProject;
   const session = sessionOf(['question-1', 'question-2']);
-  const unfinished = {
+  const summary = {
     id: session.id,
     project_id: project.id,
     mode: 'random_draw',
@@ -34,6 +36,8 @@ describe('PracticeStore during a session', () => {
     listWrongAnswers: vi.fn(),
   };
   let store: PracticeStore;
+  let running: RunningPracticeStore;
+  let unfinished: UnfinishedPracticeStore;
   let projects: ProjectStore;
   let operations: OperationStore;
 
@@ -53,6 +57,8 @@ describe('PracticeStore during a session', () => {
     projects.select(project.id);
     operations = TestBed.inject(OperationStore);
     store = TestBed.inject(PracticeStore);
+    running = TestBed.inject(RunningPracticeStore);
+    unfinished = TestBed.inject(UnfinishedPracticeStore);
   });
 
   /** Everything a request sets off, down to the last effect. */
@@ -62,8 +68,8 @@ describe('PracticeStore during a session', () => {
   }
 
   function offerUnfinished(): void {
-    api.listActivePracticeSessions.mockReturnValue(of({ items: [unfinished] }));
-    store.loadActiveSession(project.id);
+    api.listActivePracticeSessions.mockReturnValue(of({ items: [summary] }));
+    unfinished.load(project.id);
     settle();
   }
 
@@ -71,8 +77,8 @@ describe('PracticeStore during a session', () => {
     api.recordPracticeAttempt.mockReturnValue(
       of(attemptOf('question-1', 'B', false)),
     );
-    store.practiceSession.set(session);
-    store.selectAnswer('B');
+    running.open(session);
+    running.selectAnswer('B');
 
     store.submitAnswer();
     settle();
@@ -83,27 +89,35 @@ describe('PracticeStore during a session', () => {
       { question_id: 'question-1', selected_answer: 'B' },
       { signal: expect.any(AbortSignal) },
     );
-    expect(store.selectedAnswer()).toBe('');
-    expect(store.sessionComplete()).toBe(false);
+    expect(running.selectedAnswer()).toBe('');
+    // The question stays, now with its grade.
+    expect(running.shownQuestion()).toMatchObject({
+      number: 1,
+      question: { id: 'question-1' },
+      attempt: { selected_answer: 'B', is_correct: false },
+    });
+    expect(running.sessionComplete()).toBe(false);
     expect(api.listWrongAnswers).toHaveBeenCalledWith(project.id);
   });
 
   it('is complete once every question has an answer', () => {
-    store.practiceSession.set(session);
+    running.open(session);
     for (const id of session.question_ids) {
       api.recordPracticeAttempt.mockReturnValue(of(attemptOf(id, 'A', true)));
-      store.selectAnswer('A');
+      running.selectAnswer('A');
       store.submitAnswer();
       settle();
+      running.showNext();
     }
 
     expect(api.recordPracticeAttempt).toHaveBeenCalledTimes(2);
-    expect(store.sessionComplete()).toBe(true);
-    expect(store.activeQuestion()).toBeNull();
+    expect(running.sessionComplete()).toBe(true);
+    expect(running.shownQuestion()).toBeNull();
+    expect(running.result()).toEqual({ correct: 2, total: 2 });
   });
 
   it('asks for an answer before it sends one', () => {
-    store.practiceSession.set(session);
+    running.open(session);
     store.submitAnswer();
     settle();
 
@@ -115,26 +129,111 @@ describe('PracticeStore during a session', () => {
     api.recordPracticeAttempt.mockReturnValue(
       throwError(() => new Error('refused')),
     );
-    store.practiceSession.set(session);
-    store.selectAnswer('B');
+    running.open(session);
+    running.selectAnswer('B');
     store.submitAnswer();
     settle();
 
     expect(operations.error()).not.toBeNull();
-    expect(store.selectedAnswer()).toBe('B');
-    expect(store.activeQuestion()?.id).toBe('question-1');
+    expect(running.selectedAnswer()).toBe('B');
+    expect(running.shownQuestion()?.question?.id).toBe('question-1');
     expect(api.listWrongAnswers).not.toHaveBeenCalled();
   });
 
   it('keeps an unfinished practice until its abandoning is confirmed', () => {
     offerUnfinished();
-    store.requestAbandonActiveSession();
-    store.cancelAbandonActiveSession();
-    store.confirmAbandonActiveSession();
+    unfinished.requestAbandon();
+    unfinished.cancelAbandon();
+    unfinished.confirmAbandon();
     settle();
 
     expect(api.abandonPracticeSession).not.toHaveBeenCalled();
-    expect(store.resumableSession()?.id).toBe(session.id);
+    expect(unfinished.summary()?.id).toBe(session.id);
+  });
+
+  it('sends an answer once, however often it is asked to', () => {
+    const answer = new Subject<PracticeAttemptRead>();
+    api.recordPracticeAttempt.mockReturnValue(answer);
+    running.open(session);
+    running.selectAnswer('B');
+    store.submitAnswer();
+    settle();
+    store.submitAnswer();
+    settle();
+    answer.next(attemptOf('question-1', 'B', false));
+    settle();
+    store.submitAnswer();
+    settle();
+
+    expect(api.recordPracticeAttempt).toHaveBeenCalledTimes(1);
+    expect(operations.error()).toBeNull();
+  });
+
+  it('does not open a started practice in a project the learner has changed to', () => {
+    const created = new Subject<PracticeSessionRead>();
+    api.createPracticeSession.mockReturnValue(created);
+    let opened: boolean | null = null;
+    store
+      .createReviewRetrySession(['attempt-1'])
+      .subscribe((result) => (opened = result));
+    settle();
+
+    projects.select(secondAppProject.id);
+    store.reset();
+    created.next(session);
+    settle();
+
+    expect(opened).toBe(false);
+    expect(running.session()).toBeNull();
+  });
+
+  it('does not grade the practice of the next project with a late answer', () => {
+    const answer = new Subject<PracticeAttemptRead>();
+    api.recordPracticeAttempt.mockReturnValue(answer);
+    running.open(session);
+    running.selectAnswer('B');
+    store.submitAnswer();
+    settle();
+
+    projects.select(secondAppProject.id);
+    store.reset();
+    running.open({ ...session, id: 'session-2' });
+    running.selectAnswer('A');
+    answer.next(attemptOf('question-1', 'B', false));
+    settle();
+
+    expect(running.shownQuestion()?.attempt).toBeNull();
+    expect(running.selectedAnswer()).toBe('A');
+    expect(api.listWrongAnswers).not.toHaveBeenCalled();
+  });
+
+  it('says where the unfinished practice stopped once it is read', async () => {
+    const answer = new Subject<PracticeSessionRead>();
+    api.getPracticeSession.mockReturnValue(answer);
+    offerUnfinished();
+    expect(unfinished.summary()).not.toBeNull();
+    expect(unfinished.position()).toBeNull();
+
+    answer.next({
+      ...session,
+      attempts: [attemptOf('question-1', 'A', true)],
+    });
+    await vi.waitFor(() =>
+      expect(unfinished.position()).toEqual({ number: 2, total: 2 }),
+    );
+  });
+
+  it('offers the unfinished practice without numbers when it cannot be read', async () => {
+    api.getPracticeSession.mockReturnValue(
+      throwError(() => new Error('refused')),
+    );
+    offerUnfinished();
+    await Promise.resolve();
+    settle();
+
+    expect(unfinished.summary()?.id).toBe(session.id);
+    expect(unfinished.position()).toBeNull();
+    expect(operations.error()).toBeNull();
   });
 
   it('does not resume in a project the learner has left', () => {
@@ -149,25 +248,25 @@ describe('PracticeStore during a session', () => {
     answer.next(session);
     settle();
 
-    expect(store.practiceSession()).toBeNull();
+    expect(running.session()).toBeNull();
   });
 
   it('leaves the practice of the next project alone when an abandoning ends late', () => {
     offerUnfinished();
     const answer = new Subject<PracticeSessionRead>();
     api.abandonPracticeSession.mockReturnValue(answer);
-    store.requestAbandonActiveSession();
-    store.confirmAbandonActiveSession();
+    unfinished.requestAbandon();
+    unfinished.confirmAbandon();
     settle();
 
     projects.select(secondAppProject.id);
     store.reset();
     const other = { ...session, id: 'session-2' };
-    store.practiceSession.set(other);
+    running.open(other);
     answer.next({ ...session, status: 'abandoned' });
     settle();
 
-    expect(store.practiceSession()).toEqual(other);
+    expect(running.session()).toEqual(other);
   });
 });
 

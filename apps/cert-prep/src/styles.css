@@ -14,6 +14,11 @@
     scroll-padding-top: calc(var(--spacing) * 26);
   }
 
+  html:has(app-action-bar) {
+    /* The same for the bar at the lower edge. */
+    scroll-padding-bottom: calc(var(--spacing) * 40);
+  }
+
   body {
     margin: 0;
     background: var(--color-background);
@@ -85,7 +90,6 @@
 
   app-source-import-panel,
   app-questions-panel,
-  app-practice-panel,
   app-wrong-answer-retry {
     display: contents;
   }
@@ -102,6 +106,13 @@
     flex: 1;
     min-width: 0;
     padding: calc(var(--spacing) * 8) calc(var(--spacing) * 6);
+  }
+
+  /* A bar at the lower edge reaches from side to side. */
+  .app-main:has(app-action-bar) {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
   }
 
   .app-main:focus {

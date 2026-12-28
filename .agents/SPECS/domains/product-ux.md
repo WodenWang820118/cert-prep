@@ -4,9 +4,9 @@
 
 Cert Prep is a local-first Windows/Tauri certification-prep app. The core user
 journey is: create/select a project, upload a source, capture and
-review its extracted text, review editable questions, practice through Whole
-source or Random draw, and clear wrong answers through correct attempts in
-Wrong-answer retry.
+review its extracted text, review editable questions, practise all
+questions, one source or the mistakes alone, and clear wrong answers through
+correct attempts.
 
 The production acceptance path is deterministic/manual first. AI reasoning is
 optional enrichment and must not block capture review, manual question creation,
@@ -78,19 +78,20 @@ practice, or review flows after a source has been captured.
   dialog over the page. A page that needs the local service leads there while the
   service is missing.
 - Runtime status can be healthy while practice is still blocked by missing
-  playable questions. Questions, Whole source, and Random draw must surface the
-  practice-blocking reason when generated questions exist but are not selectable.
+  playable questions. Questions and the start of a practice must say why when
+  generated questions exist but cannot be practised.
 - Source import uses `language_hint`; `auto` remains the default, while QA uses
   `ja` for the JLPT production PDF.
 - Capture Workbench progress uses authenticated replayable SSE with
   `Last-Event-ID`; normal capture progress never polls. Bounded polling remains
   limited to unrelated host-owned readiness and reconciliation workflows.
 - Manual answer/rationale entry is a production fallback, not a debug-only path.
-- Whole source and Random draw consume playable editable questions.
+- A practice of all questions or of one source takes playable editable
+  questions. The service takes at most 100 into one practice.
 - A playable question requires question text, at least two
   nonempty choices, an answer present in the choices, rationale, and either a
   citation page or source excerpt.
-- Source files, Questions, and Whole source share an explicit active source
+- Source files, Questions, and the practice of one source share an explicit active source
   selection. Questions defaults to active-source questions and shows active
   counts against the project total.
 - Source import accepts PDF, PNG, JPEG/JPG, static WebP, MP3, WAV, and M4A files
@@ -142,6 +143,9 @@ practice, or review flows after a source has been captured.
 - Wrong-answer responses carry `source_id` for per-source grouping. Filenames
   remain client-derived from loaded sources instead of duplicating filename
   metadata on the wrong-answer DTO.
+- A project has one practice at a time. An unfinished one is offered on the
+  practice page with the question it stopped at; another can start after it is
+  continued to its end or abandoned.
 - `Mark for review` is removed from the practice runner until there is a real
   persisted user flag.
 
@@ -151,7 +155,7 @@ practice, or review flows after a source has been captured.
 | ------------------- | ------------------------------------------------------------------------------------- |
 | `/sources`          | Source files and their questions, side by side                                        |
 | `/sources/capture`  | Capture Workbench                                                                     |
-| `/practice`         | Practice, with a switch between Random draw and Whole source; also the start page     |
+| `/practice`         | Practice: the choice of the questions, then the running practice; also the start page |
 | `/mistakes`         | Wrong-answer retry                                                                    |
 | `/mistakes/summary` | Wrong-answer summary                                                                  |
 | `/settings`         | Language, the local service and its devices, the version and the documents            |
@@ -191,11 +195,26 @@ Page requirements:
 
 - Sources: show the workspace banner and the two-column Source files / Questions
   workbench.
-- Whole source: show a source selector, `Start whole source`, compact
-  source/question/session metrics, stable choice rows, `Submit answer`, and
-  a right-side session details / question navigator rail when useful.
-- Random draw: reuse Whole source runner language and density, with random-draw
-  question count controls.
+- Practice, before the start: the unfinished practice, "Questions from" (All
+  questions with their number, One source with its select, Mistakes only) and
+  `Start practice`. A choice without questions cannot be chosen and says why.
+  Without any question there is one sentence and the way to Sources.
+- Practice, one question at a time: the question stays after `Submit answer` and
+  shows the grade in words and colour, the explanation, and the source with its
+  page or time range and excerpt. What is missing is left out without a word.
+  `Next question` goes on, after the last one `See the result`.
+- The answer sheet along the lower edge has a column for each question and a
+  bubble for each choice: grey for the chosen one, green or red once graded. It
+  opens graded questions and the next open one, never a later one.
+- The result keeps the sheet and leads to the mistakes and to the next practice.
+- Practice by keyboard: 1 to 9 choose, Enter submits and goes on, except in a
+  field, a list or a dialog and with a modifier key. A held Enter does nothing.
+  The focus follows: to `Next question` after the grade, then to the question.
+- Leaving the page keeps the question and the chosen answer. Session numbers and
+  metrics are not shown.
+- The parts for a question are shared and hold no store: `practice/ui` (choices,
+  explanation, source quote, answer sheet, keys) and `app-action-bar` in
+  `core/ui`.
 - Settings: the language select, Manage runtime with the Python Backend, LLM
   Runtime and Reasoning Model rows and their install, refresh and cancel
   controls, and the version with its notes and the packaged documents. Capture
