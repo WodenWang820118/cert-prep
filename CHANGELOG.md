@@ -29,6 +29,20 @@
   questions can be practised, 100 at a time, instead of being refused. Session
   numbers, metrics and the button that cleared a choice are gone.
 
+- A mistake is reviewed at growing distances: it leaves the list after right
+  answers on three days, 1, 3 and 7 days apart, instead of after one right
+  answer. A wrong answer starts over. Mistakes that were already cleared stay
+  cleared.
+
+- "Discuss mistake with AI" explains only from words the model did not write:
+  it is offered for questions whose explanation came from the reading dictionary
+  or the learner, answers in the language of the interface, and checks that the
+  words it quotes are in the question. When the model is unavailable it says so
+  instead of showing a substitute. Where an explanation comes from is now stored;
+  for existing questions it counts as the model's unless the reading dictionary
+  wrote it. The fixed sentences that stood in for a missing explanation are gone,
+  and a question without one can be practised.
+
 - Adopt Capture Runtime 0.15.0. A source imported while Capture Runtime
   re-checks an unchanged engine after an update fails retryably with "Capture
   Runtime is checking the installed ... engine after an update. Try again in a

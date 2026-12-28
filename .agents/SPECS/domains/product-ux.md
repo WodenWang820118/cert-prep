@@ -6,7 +6,7 @@ Cert Prep is a local-first Windows/Tauri certification-prep app. The core user
 journey is: create/select a project, upload a source, capture and
 review its extracted text, review editable questions, practise all
 questions, one source or the mistakes alone, and clear wrong answers through
-correct attempts.
+correct answers on three days.
 
 The production acceptance path is deterministic/manual first. AI reasoning is
 optional enrichment and must not block capture review, manual question creation,
@@ -86,11 +86,16 @@ practice, or review flows after a source has been captured.
   `Last-Event-ID`; normal capture progress never polls. Bounded polling remains
   limited to unrelated host-owned readiness and reconciliation workflows.
 - Manual answer/rationale entry is a production fallback, not a debug-only path.
+- A mistake leaves after right answers on three days: 1 day after the last wrong
+  answer, then 3 and 7 days after the right answer counted before. A wrong answer
+  starts over; a right answer too early or with a choice removed does not count
+  and does no harm. The days are the learner's calendar days. The rule is said
+  where mistakes are listed, and no date it depends on is hidden.
 - A practice of all questions or of one source takes playable editable
   questions. The service takes at most 100 into one practice.
 - A playable question requires question text, at least two
-  nonempty choices, an answer present in the choices, rationale, and either a
-  citation page or source excerpt.
+  nonempty choices, an answer present in the choices, and either a
+  citation page or source excerpt. An explanation is left out when there is none.
 - Source files, Questions, and the practice of one source share an explicit active source
   selection. Questions defaults to active-source questions and shows active
   counts against the project total.
@@ -126,9 +131,13 @@ practice, or review flows after a source has been captured.
   does not retain the uncropped image, crop coordinates, or a re-edit history.
   No endpoint, DTO, database, OCR-provider, Retry, concurrency, partial-success,
   or active-source contract changes for this feature.
-- Wrong-answer AI help is a per-card, single grounded explanation. Provider
-  failures fall back to deterministic copy and must not block refresh, manual
-  review, or clearing by a later correct attempt.
+- Wrong-answer AI help is a per-card, single explanation on request, in the
+  language of the interface. It is offered only when the question's own
+  explanation came from the dictionary or the learner: the model may not lean on
+  words it wrote itself. It has the words of the question that decide the answer
+  (left out when the model misquotes them), why the answer is right, and what to
+  look at next time. A failure shows its reason and nothing in its place, and
+  must not block refresh, manual review, or later answers.
 - Practice sessions persist the selected playable question fields at session
   creation. Attempts and wrong-answer review grade/read from that session-time
   snapshot, with a live-question fallback only for older sessions.
@@ -138,7 +147,7 @@ practice, or review flows after a source has been captured.
   the existing practice runner and use session-time question snapshots.
 - Wrong-answer summary shows compact weak-area metrics from the backend summary:
   current and cleared counts, last wrong date, repeated misses, and source page
-  clusters. The summary remains project-scoped and distinguishes current wrong
+  clusters. A question is cleared when its review is done. The summary remains project-scoped and distinguishes current wrong
   answers from cleared history.
 - Wrong-answer responses carry `source_id` for per-source grouping. Filenames
   remain client-derived from loaded sources instead of duplicating filename

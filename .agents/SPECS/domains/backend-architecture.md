@@ -49,23 +49,64 @@ and practice.
   generated client contracts stable unless the spec explicitly says otherwise.
 - Practice session selection and attempt lookup share the backend playable
   predicate: question text, at least two nonempty choices, answer in
-  choices, rationale, and source evidence from citation page or source excerpt.
-- Practice sessions persist selected question snapshots when the session is
-  created. Attempt grading and wrong-answer review prefer the immutable
+  choices, and source evidence from citation page or source excerpt. An
+  explanation (`rationale`) is not needed.
+- Every stored explanation has its origin, `rationale_origin`: `model`,
+  `dictionary` (the reading dictionary) or `learner`; without an explanation it
+  is null. The question writers set it, a question written through the API is the
+  learner's, and an edit makes it the learner's only when the words change.
+  `RationaleOrigin` is in `cert_prep_contracts.questions`. A writer that gets no
+  explanation from the model stores none; no fixed sentence stands in for it.
+- A mistake is cleared by right answers on three days: at least 1 day after the
+  last wrong answer, then at least 3 and 7 days after the right answer counted
+  before. A wrong answer starts over. A right answer before the day is due, or
+  with a choice removed, does not count. `practice/domain/spaced_review.py`
+  computes this from the attempts on every read; only `choice_removed` of an
+  attempt is stored for it.
+- `choice_removed` is null for attempts from before migration 38. A right answer
+  among them clears its mistake at once, as it did then, so what was cleared
+  stays cleared. New attempts always have a value.
+- A review day is a calendar day in the time zone of the computer the service
+  runs on, which is the learner's. Attempts are stored in UTC and converted when
+  they are read, so a change of the time zone applies to all of them, with the
+  next start of the app. Attempts are ordered as they were written, not by time,
+  and a question whose last counted day lies in the future (the clock was ahead)
+  is due.
+- Practice sessions persist selected question snapshots, with the explanation and
+  its origin, when the session is created. Attempt grading and wrong-answer review prefer the immutable
   snapshot and fall back to the live question only for sessions created before the
   snapshot table exists.
 - Wrong-answer explanation API is
-  `POST /projects/{project_id}/wrong-answers/{attempt_id}/explanation`.
-  It must re-resolve the attempt as a current wrong answer in the same project
-  before returning grounded fields, provider/model metadata, and fallback state.
+  `POST /projects/{project_id}/wrong-answers/{attempt_id}/explanation` with the
+  `language` of the interface (`zh-Hant` or `en`). It takes any wrong answer of
+  the project, also one whose mistake is cleared, and answers with `clue`,
+  `why_correct`, `check_next_time`, provider and model. It refuses with 409
+  `rationale_written_by_model` or `rationale_missing` unless the explanation
+  shown with the question came from the dictionary or the learner, and answers
+  503 `provider_unavailable` when the model cannot be used or its reply is
+  incomplete; there is no fallback text. The prompt is the measured one
+  (`.agents/RESEARCH/mistake-analysis-local-model-2026-12-28.md`), which a test
+  compares word by word; the English variant was not measured. The program checks
+  that the quoted `clue` stands in the question and leaves it out otherwise.
 - Practice sessions support `review_retry` mode. `PracticeSessionCreate` accepts
   optional `wrong_attempt_ids`; omitted means all current wrong answers for the
   project, while a provided list narrows retry to those current wrong-answer
-  attempts.
+  attempts, whether they are due or not.
+- `GET /projects/{project_id}/practice-sessions/{session_id}/questions/{question_id}/same-passage`
+  names one more playable question of the same source and page (of the same time
+  range for a recording) that the session does not ask yet: one never answered,
+  else the one answered longest ago. A null `question_id` is a normal answer.
+  `POST` to the same path puts it right after the question and returns the
+  session, unchanged when there is none; a completed session becomes active
+  again, unless another one is active (409 `active_session_exists`).
 - `PracticeSessionRead` includes `questions`, a session snapshot DTO with
-  question text, choices, answer, rationale, citation page, a recording
+  question text, choices, answer, rationale and its origin, citation page, a recording
   question's time range (`citation_start_ms`, `citation_end_ms`), source excerpt,
   and nullable `source_id`. `question_ids` remains for compatibility.
+- `WrongAnswerRead` is one mistake with the attempt of its last wrong answer, so
+  `attempt_id` and `selected_answer` stay the same during its review. It carries
+  `miss_count`, `review_days_done` (0 to 2), `next_review_on` (a local date) and
+  `is_due`.
 - `WrongAnswerRead` includes nullable `source_id` and the time range, and the
   project-scoped wrong-answer summary endpoint is
   `GET /projects/{project_id}/wrong-answers/summary`; its repeated misses carry
