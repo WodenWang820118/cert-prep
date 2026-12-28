@@ -14,8 +14,9 @@
 | ---------------- | ----------------------------- | --------------------------------------------------------------- |
 | 題目         | `Question`               | 由段落產生或手動建立、可以編修的選擇題                          |
 | 手寫題目         | `NewQuestion`            | 學習者自己寫的題目；引用出處時教材與段落要一起給                |
-| 題目編修         | `QuestionEdit`                   | 學習者對題目的修正；只改有給的欄位，出處不變              |
+| 題目編修         | `QuestionEdit`                   | 學習者對題目的修正；只改有給的欄位，出處不變。題目解說的文字改了，來源才變成學習者 |
 | 答案來源         | `AnswerKeySource`             | 答案由學習者給、教材上的答案，或模型推論                        |
+| 題目解說的來源   | `RationaleOrigin`             | 題目解說是模型、讀音詞典或學習者寫的；沒有題目解說時是空值        |
 | 題目來源段落     | `SourceChunk`                 | 交給題目編寫器的一段教材文字、頁碼與內容類型                      |
 | 題目建議         | `QuestionSuggestion`             | 題目編寫器寫出、尚未儲存的一題                                |
 | 待檢查的解析題   | `UnavailableQuestionBlock`       | 解析到但沒能補完答案的題目，保留下來讓學習者檢查                |
@@ -51,6 +52,8 @@ classDiagram
     choices
     answer
     answer_key_source
+    rationale
+    rationale_origin
     edited(edit, now) Question
   }
   class NewQuestion {
@@ -176,7 +179,7 @@ sequenceDiagram
 
 純規則去掉選項的半形／全形數字前綴與空白（含 U+3000），並將片假名轉成平假名。任一選項正規化後少於兩字、沒有選項匹配，或多個選項匹配時均棄答；多個片段符合同一選項仍算唯一解，依原文與讀音排序以固定解說。不依賴 PDF 底線或指定的目標詞。
 
-成功時保留候選題的原始選項與來源資訊，答案直接使用該選項的完整文字、信心為 1.0，解說為 `「{surface}」的讀音是「{reading}」，所以答案是 {n}。`。答案來源仍是 `ai_inferred`，學習者可沿用既有的標示與修正。`dictionary_generated` 只在內部題目建議傳遞，不進入序列化、HTTP 或資料表；純字典結果的工作／作業 `effective_provider`、`effective_model` 留空，混合結果保留實際模型歸屬。
+成功時保留候選題的原始選項與來源資訊，答案直接使用該選項的完整文字、信心為 1.0，解說為 `「{surface}」的讀音是「{reading}」，所以答案是 {n}。`。答案來源仍是 `ai_inferred`，學習者可沿用既有的標示與修正。題目解說的來源（`rationale_origin`）是 `dictionary`；純字典結果的工作／作業 `effective_provider`、`effective_model` 留空，混合結果保留實際模型歸屬。
 
 ### PDF 匯入的出題順序（混合策略）
 

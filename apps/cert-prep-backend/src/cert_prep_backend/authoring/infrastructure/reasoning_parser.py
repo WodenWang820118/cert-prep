@@ -139,7 +139,7 @@ def admit_reasoning_item(
         choices=choices,
         answer=answer,
         answer_key_source=answer_key_source,
-        rationale=rationale or "Selected from the extracted JLPT source.",
+        rationale=rationale,
         citation_page=chunk.page_number,
         source_excerpt=source_excerpt,
         confidence=confidence,

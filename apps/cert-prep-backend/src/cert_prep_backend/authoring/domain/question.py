@@ -18,6 +18,7 @@ from cert_prep_backend.source_library.domain.exam_content import (
     QuestionItemKind,
     QuestionItemKindValue,
 )
+from cert_prep_contracts.questions import RationaleOrigin
 
 __all__ = ["QuestionEdit", "NewQuestion", "Question"]
 
@@ -44,6 +45,10 @@ class NewQuestion:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "choices", tuple(self.choices))
+
+    @property
+    def rationale_origin(self) -> RationaleOrigin | None:
+        return RationaleOrigin.LEARNER if (self.rationale or "").strip() else None
 
     @property
     def cites_a_source(self) -> bool:
@@ -109,6 +114,7 @@ class Question:
     answer: str | None
     answer_key_source: AnswerKeySourceValue
     rationale: str | None
+    rationale_origin: RationaleOrigin | None
     citation_page: int | None
     citation_locator_kind: str
     citation_start_ms: int | None
@@ -131,4 +137,14 @@ class Question:
             for field in _EDITABLE_FIELDS
             if getattr(edit, field) is not None
         }
+        if edit.rationale is not None:
+            changes["rationale_origin"] = self._origin_of(edit.rationale)
         return replace(self, **changes, updated_at=now)
+
+    def _origin_of(self, rationale: str) -> RationaleOrigin | None:
+        """An explanation sent back as it was keeps its origin; the editor sends every field."""
+
+        text = rationale.strip()
+        if not text:
+            return None
+        return self.rationale_origin if text == (self.rationale or "").strip() else RationaleOrigin.LEARNER

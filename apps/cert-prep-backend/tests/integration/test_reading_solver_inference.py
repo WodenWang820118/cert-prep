@@ -13,6 +13,7 @@ from cert_prep_backend.authoring.infrastructure.question_jobs import _generation
 from cert_prep_backend.authoring.infrastructure.sudachi_reading_lexicon import SudachiReadingLexicon
 from cert_prep_backend.platform.config import Settings
 from cert_prep_backend.bootstrap.study_projects import authoring_projects
+from cert_prep_contracts.questions import RationaleOrigin
 
 
 READING_INSTRUCTION = "問題1 漢字の読み方を四つの候補から選びなさい。"
@@ -87,9 +88,10 @@ def test_inference_paths_and_saved_attribution(tmp_path, path, enabled, text, ca
             )
             attribution = _generation_attribution(
                 provider, generated=bool(suggestions),
-                dictionary_only=all(item.dictionary_generated for item in suggestions),
+                dictionary_only=all(
+                    item.rationale_origin is RationaleOrigin.DICTIONARY for item in suggestions
+                ),
             )
-            assert "dictionary_generated" not in suggestions[0].to_serialized()
             assert "section_instruction" not in suggestions[0].to_serialized()
         else:
             if path == "background":
@@ -110,6 +112,7 @@ def test_inference_paths_and_saved_attribution(tmp_path, path, enabled, text, ca
         if calls == 0:
             assert suggestion.answer == "2 ぜっきょう"
             assert suggestion.rationale == "「絶叫」的讀音是「ぜっきょう」，所以答案是 2。"
+            assert suggestion.rationale_origin is RationaleOrigin.DICTIONARY
             if path == "batch":
                 assert suggestion.confidence == 1.0
             assert attribution.effective_provider is None
@@ -117,6 +120,7 @@ def test_inference_paths_and_saved_attribution(tmp_path, path, enabled, text, ca
             assert provider.generation_attribution().effective_model is None
         else:
             assert suggestion.rationale == "模型解說。"
+            assert suggestion.rationale_origin is RationaleOrigin.MODEL
             assert attribution.effective_provider == "ollama"
             assert attribution.effective_model == "qwen3.5:4b"
     assert len(fake_client.chat_calls) == calls
@@ -163,11 +167,12 @@ def test_mixed_generation_keeps_actual_model_attribution(dictionary_first) -> No
         2, QuestionGenerationStrategy.HYBRID_REASONING, reading_lexicon=SudachiReadingLexicon(),
     )
     assert len(suggestions) == 2
-    assert sum(suggestion.dictionary_generated for suggestion in suggestions) == 1
+    origins = [suggestion.rationale_origin for suggestion in suggestions]
+    assert sorted(origins) == [RationaleOrigin.DICTIONARY, RationaleOrigin.MODEL]
     assert len(fake_client.chat_calls) == 1
     attribution = _generation_attribution(
         provider, generated=bool(suggestions),
-        dictionary_only=all(suggestion.dictionary_generated for suggestion in suggestions),
+        dictionary_only=all(origin is RationaleOrigin.DICTIONARY for origin in origins),
     )
     assert attribution.effective_model == "qwen3.5:4b"
     # Even if a provider still has attribution from a prior model call, a

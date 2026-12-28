@@ -2075,6 +2075,70 @@ MIGRATIONS: Final[tuple[tuple[int, str], ...]] = (
             );
         """,
     ),
+    (
+        38,
+        # Attempts stored before this migration keep a null choice_removed, which marks them as
+        # made when one right answer cleared a mistake.
+        #
+        # Explanations: two fixed sentences stood where the model had written none, and are
+        # removed. The others count as the model's, unless a dictionary wrote them: they have the
+        # one sentence it writes, and the work that generated them used no model (a succeeded job
+        # with questions and no provider). That a learner wrote one cannot be told from the data.
+        # A session's copy has the origin of the question while both have the same words.
+        """
+        ALTER TABLE practice_attempts ADD COLUMN choice_removed INTEGER
+            CHECK (choice_removed IN (0, 1));
+        ALTER TABLE questions ADD COLUMN rationale_origin TEXT
+            CHECK (rationale_origin IN ('model', 'dictionary', 'learner'));
+        ALTER TABLE practice_session_questions ADD COLUMN rationale_origin TEXT
+            CHECK (rationale_origin IN ('model', 'dictionary', 'learner'));
+
+        UPDATE questions SET rationale = NULL
+        WHERE rationale IN (
+            'Selected from the extracted JLPT source.',
+            'Qwen inferred the answer from the visible stem and choices.'
+        );
+        UPDATE practice_session_questions SET rationale = NULL
+        WHERE rationale IN (
+            'Selected from the extracted JLPT source.',
+            'Qwen inferred the answer from the visible stem and choices.'
+        );
+
+        UPDATE questions
+        SET rationale_origin = CASE
+            WHEN rationale LIKE '「%」的讀音是「%」，所以答案是 %。'
+                AND (
+                    EXISTS (
+                        SELECT 1 FROM question_generation_jobs AS job
+                        WHERE job.source_chunk_id = questions.chunk_id
+                            AND job.status = 'succeeded' AND job.generated_count > 0
+                            AND job.effective_provider IS NULL
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM manual_question_generations AS generation
+                        WHERE generation.source_id = questions.source_id
+                            AND generation.status = 'succeeded'
+                            AND generation.generated_count > 0
+                            AND generation.effective_provider IS NULL
+                    )
+                )
+            THEN 'dictionary'
+            ELSE 'model'
+        END
+        WHERE trim(COALESCE(rationale, '')) != '';
+        UPDATE practice_session_questions
+        SET rationale_origin = COALESCE(
+            (
+                SELECT questions.rationale_origin FROM questions
+                WHERE questions.id = practice_session_questions.question_id
+                    AND questions.project_id = practice_session_questions.project_id
+                    AND questions.rationale = practice_session_questions.rationale
+            ),
+            'model'
+        )
+        WHERE trim(COALESCE(rationale, '')) != '';
+        """,
+    ),
 )
 
 

@@ -59,7 +59,7 @@ def as_editable_question(suggestion: QuestionSuggestion) -> QuestionSuggestion:
         item_kind=suggestion.item_kind,
         group_key=suggestion.group_key,
         group_prompt=suggestion.group_prompt,
-        dictionary_generated=suggestion.dictionary_generated,
+        rationale_origin=suggestion.rationale_origin,
         section_instruction=suggestion.section_instruction,
     )
 

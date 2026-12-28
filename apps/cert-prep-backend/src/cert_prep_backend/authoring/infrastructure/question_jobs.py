@@ -40,6 +40,7 @@ from cert_prep_backend.authoring.domain.ports import (
     ReasoningQuestionWriter,
 )
 from cert_prep_contracts.llm import GenerationAttribution
+from cert_prep_contracts.questions import RationaleOrigin
 from cert_prep_backend.authoring.domain.generation import (
     QuestionGenerationJob,
     QuestionGenerationJobStatus,
@@ -276,7 +277,8 @@ class QuestionJobScheduler:
                 self._provider,
                 generated=bool(suggestions),
                 dictionary_only=bool(suggestions) and all(
-                    suggestion.dictionary_generated for suggestion in suggestions
+                    suggestion.rationale_origin is RationaleOrigin.DICTIONARY
+                    for suggestion in suggestions
                 ),
             )
             question_generation_jobs.begin_commit(db, job_id)
@@ -398,7 +400,8 @@ class QuestionJobScheduler:
                 self._provider,
                 generated=bool(suggestions),
                 dictionary_only=bool(suggestions) and all(
-                    suggestion.dictionary_generated for suggestion in suggestions
+                    suggestion.rationale_origin is RationaleOrigin.DICTIONARY
+                    for suggestion in suggestions
                 ),
             )
             manual_operations.begin_commit(db, operation_id)

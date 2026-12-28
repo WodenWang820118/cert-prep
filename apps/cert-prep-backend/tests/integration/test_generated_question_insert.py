@@ -113,6 +113,7 @@ def test_generated_question_insert_persists_every_column(client, auth_headers, c
         "answer": "B two",
         "answer_key_source": "source",
         "rationale": "Because B.",
+        "rationale_origin": "model",
         "citation_page": chunk["page_number"],
         "source_excerpt": "excerpt text",
         "confidence": 0.75,
