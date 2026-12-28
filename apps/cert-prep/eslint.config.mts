@@ -1,6 +1,7 @@
 import nx from '@nx/eslint-plugin';
 import sheriff from '@softarc/eslint-plugin-sheriff';
 import baseConfig from '../../eslint.config.mts';
+import { colourTokensOnly } from '../../tools/eslint-colour-tokens.mts';
 
 export default [
   ...nx.configs['flat/angular'],
@@ -35,6 +36,7 @@ export default [
     // Override or add rules here
     rules: {},
   },
+  ...colourTokensOnly,
   {
     // Architecture rules (sheriff.config.ts); tests may import any layer.
     ...sheriff.configs.all,

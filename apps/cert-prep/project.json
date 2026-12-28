@@ -92,7 +92,31 @@
         }
       }
     },
+    "lint-styles": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "metadata": {
+        "description": "Stylelint: the stylesheets take every colour from src/tokens.css. Runs before lint."
+      },
+      "inputs": [
+        "{projectRoot}/src/**/*.css",
+        "{workspaceRoot}/stylelint.config.mjs",
+        {
+          "externalDependencies": ["stylelint"]
+        }
+      ],
+      "options": {
+        "command": "stylelint \"apps/cert-prep/src/**/*.css\""
+      }
+    },
     "lint": {
+      "dependsOn": [
+        "lint-styles",
+        {
+          "projects": ["ui-helm"],
+          "target": "lint"
+        }
+      ],
       "inputs": [
         "default",
         "^default",
@@ -100,6 +124,7 @@
         "{workspaceRoot}/.eslintignore",
         "{workspaceRoot}/eslint.config.mts",
         "{workspaceRoot}/tools/eslint-rules/**/*",
+        "{workspaceRoot}/tools/eslint-colour-tokens.mts",
         {
           "externalDependencies": ["eslint"]
         }

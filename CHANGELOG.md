@@ -2,6 +2,12 @@
 
 ## 0.1.0-alpha.1 - Unreleased
 
+- The interface is available in Traditional Chinese and English. It starts in
+  the system's language, a select in the header switches it while the app runs,
+  and the choice is kept on this computer. The controls share one look, with
+  green and red kept for graded answers, and the Settings and Account buttons
+  that did nothing are gone.
+
 - Adopt Capture Runtime 0.15.0. A source imported while Capture Runtime
   re-checks an unchanged engine after an update fails retryably with "Capture
   Runtime is checking the installed ... engine after an update. Try again in a

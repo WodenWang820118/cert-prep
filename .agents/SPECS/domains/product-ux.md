@@ -22,10 +22,43 @@ practice, or review flows after a source has been captured.
   into `libs/ui` (import alias `@spartan-ng/helm/*`) and is this project's own
   code; add more with `pnpm nx g @spartan-ng/cli:ui <name>`. Do not add
   PrimeNG: its releases from version 22 need a commercial licence.
-- Draw icons with Lucide through `app-icon`; `components/ui/app-icons.ts`
-  lists the icons the app ships.
-- Use Tailwind CSS 4 through `@tailwindcss/postcss`. The colours the spartan
-  components read are set in `styles.css` from the workbench palette.
+- Draw icons with Lucide through `app-icon`; `core/ui/app-icons.ts` lists the
+  icons the app ships.
+- Use Tailwind CSS 4 through `@tailwindcss/postcss`. Colours, type sizes, radius
+  and fonts are tokens in `apps/cert-prep/src/tokens.css` and nowhere else:
+  Tailwind makes the utilities from them and own styles read the same names as
+  variables. Tailwind's palette is dropped from the theme. `cert-prep:lint`
+  rejects a literal colour and a palette class (ESLint in templates and class
+  lists, Stylelint in stylesheets), and `tokens.spec.ts` keeps text at a
+  contrast of at least 4.5:1. The app has a light appearance only.
+- Green and red mark a graded answer and nothing else. An error, a warning and
+  an action that cannot be undone share the `attention` colour, and its words
+  say which it is.
+- One component per control: `appButton` (main, plain, link, danger; busy),
+  `hlmInput`, `hlmTextarea`, `hlmNativeSelect`, `appRadioRow`, `hlmBadge` for a
+  status or tag, `hlmAlert` for a message, `hlmEmpty`, `hlmProgress` and
+  `app-page-head`. A target to press is at least 38 px high.
+- The interface is in Traditional Chinese and English. Each context keeps its
+  texts for both languages in one file, `<context>/domain/<context>.texts.ts`,
+  built with `defineTexts` of `core/domain`: the English texts set the shape, so
+  a key that one language lacks does not compile. `injectTexts` gives them as a
+  signal, and a message a store keeps is a function, so what is on screen
+  follows a switch without a restart. This is a small catalogue of our own
+  because it meets the needs with about sixty lines and no dependency. Angular's
+  own localisation builds one app per language and cannot switch while it runs.
+  Transloco 8.4.1 and ngx-translate 18.2.0 switch, but look keys up by string
+  (a missing key shows only when the text is drawn, unless more tooling checks
+  it), usually load their files over HTTP, and add a pipe or service layer
+  the app does not need.
+- The app uses the language the learner chose, else the system's: `zh-Hant`,
+  `zh-TW`, `zh-HK` and `zh-MO` give Chinese, everything else English. The choice
+  is kept in the browser storage of this computer (`certPrepLanguage`), and
+  `<html lang>` follows it. A source's own text carries the `lang` of the source,
+  so Japanese and Chinese glyphs keep their shapes.
+- The local service and the desktop host word their messages in English. The
+  Chinese interface words them from the error or state code where there is one
+  (`requestErrors` in `core.texts.ts`, the state tables in `runtime.texts.ts`
+  and `capture.texts.ts`) and shows the original where there is none.
 - Keep standalone Angular components and signal stores. Import UI components
   per component instead of centralizing every UI dependency in the root app.
 - Use Angular `httpResource` for stable signal-driven reads. The generated
@@ -109,8 +142,7 @@ practice, or review flows after a source has been captured.
   remain client-derived from loaded sources instead of duplicating filename
   metadata on the wrong-answer DTO.
 - `Mark for review` is removed from the practice runner until there is a real
-  persisted user flag. Settings, Account, and footer links remain disabled
-  design-parity placeholders.
+  persisted user flag.
 
 ## Workbench Screen Contract
 
@@ -123,9 +155,8 @@ structure and keeps only mode-specific random-draw controls.
 
 Shared workbench rules:
 
-- Use Inter typography, JetBrains Mono for technical data, neutral surfaces,
-  Info Blue primary actions, flat 1px outlines, 8px radius, and a 4px spacing
-  rhythm.
+- Use the system fonts, neutral surfaces, blue primary actions, flat 1px rules,
+  a 6px radius, and a 4px spacing rhythm, all from the tokens.
 - Keep the application as a workbench: compact controls, dense readable zones,
   no gradients, no decorative shadows, and no nested decorative card shells.
 - Reserve global strips for blocking errors or active work. Routine ready or
@@ -167,7 +198,6 @@ Page requirements:
 
 - Large source text previews can make review/edit surfaces tall; a collapsible
   chunk preview or focus mode may be worth a later UX slice.
-- Copy/i18n cleanup remains separate from current parsing/reasoning gates.
 - The Angular initial bundle budget warning is known.
 - Session/debug replay for random seeds should stay backend-testable so UI
   failures can be reproduced without fragile manual clicks.

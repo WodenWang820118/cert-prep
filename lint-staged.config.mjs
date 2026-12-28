@@ -4,11 +4,15 @@
 // these functions only with staged paths.
 // ESLint is cert-prep:lint: apps/cert-prep/eslint.config.mts, including
 // Angular HTML templates, with --no-warn-ignored so ignored files stay ignored.
+// Stylelint is cert-prep:lint-styles, on the app's stylesheets.
 // Ruff check --force-exclude covers the Python trees the CI lint targets pass
 // to Ruff (backend, contracts src and tests, ollama src and tests).
 import { relative, sep } from 'node:path';
 
 const ESLINT = 'node ./node_modules/eslint/bin/eslint.js --no-warn-ignored';
+
+const STYLELINT = 'node ./node_modules/stylelint/bin/stylelint.mjs';
+const STYLELINT_PREFIX = 'apps/cert-prep/src/';
 
 const ESLINT_EXTENSIONS = new Set([
   'ts',
@@ -79,6 +83,15 @@ function eslintTask(files) {
   return commands;
 }
 
+function stylelintTask(files) {
+  if (files.length === 0) return STYLELINT;
+  const selected = files.filter((file) =>
+    repoPath(file).startsWith(STYLELINT_PREFIX),
+  );
+  if (selected.length === 0) return [];
+  return `${STYLELINT} -- ${quoted(selected)}`;
+}
+
 function ruffOwned(repoRelative) {
   return RUFF_PREFIXES.some((prefix) => repoRelative.startsWith(prefix));
 }
@@ -92,5 +105,6 @@ function ruffTask(files) {
 
 export default {
   '*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,html}': eslintTask,
+  '*.css': stylelintTask,
   '*.py': ruffTask,
 };
