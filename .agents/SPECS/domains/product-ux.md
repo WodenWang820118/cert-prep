@@ -16,8 +16,8 @@ practice, or review flows after a source has been captured.
 
 - Projects own sources, parsed chunks, editable question records,
   practice sessions, and wrong-answer review state.
-- The Angular UI keeps workflow panels for projects, source import, question
-  review/editing, practice, and wrong-answer review.
+- A bar at the top holds the project select and the four destinations: Sources,
+  Practice, Mistakes and Settings. There is no sidebar, footer or brand line.
 - Use spartan-ng components with Angular 22. Their styled layer is copied
   into `libs/ui` (import alias `@spartan-ng/helm/*`) and is this project's own
   code; add more with `pnpm nx g @spartan-ng/cli:ui <name>`. Do not add
@@ -74,8 +74,9 @@ practice, or review flows after a source has been captured.
   mutations may update a writable resource immediately and reload when server
   reconciliation is needed; query `load`/`refresh` methods are synchronous
   reload triggers.
-- Runtime status is compact: header chips plus a Manage runtime drawer, not a
-  large first-screen checklist.
+- Runtime status is a part of Settings, not a first-screen checklist and not a
+  dialog over the page. A page that needs the local service leads there while the
+  service is missing.
 - Runtime status can be healthy while practice is still blocked by missing
   playable questions. Questions, Whole source, and Random draw must surface the
   practice-blocking reason when generated questions exist but are not selectable.
@@ -146,12 +147,33 @@ practice, or review flows after a source has been captured.
 
 ## Workbench Screen Contract
 
-The workbench screens are Questions at `/questions`, Whole source at `/whole-source`,
-Random draw at `/random-draw`, Wrong-answer retry at `/wrong-answer-retry`,
-Wrong-answer summary at `/wrong-answers/summary`, Capture Workbench at
-`/capture`, and the Manage Runtime modal opened from the app topbar (`/runtime`
-is the matching unguarded route). Random draw inherits the Whole source runner
-structure and keeps only mode-specific random-draw controls.
+| Address             | Page                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------- |
+| `/sources`          | Source files and their questions, side by side                                        |
+| `/sources/capture`  | Capture Workbench                                                                     |
+| `/practice`         | Practice, with a switch between Random draw and Whole source; also the start page     |
+| `/mistakes`         | Wrong-answer retry                                                                    |
+| `/mistakes/summary` | Wrong-answer summary                                                                  |
+| `/settings`         | Language, the local service and its devices, the version and the documents            |
+
+An unknown address opens `/practice`; the app has no bookmarks, so a removed
+address is not redirected.
+
+The bar at the top stays in view:
+
+- The project select stands first. Its last entry, "New project", opens the form
+  in a small dialog, and the focus returns to the select.
+- Sources carries the number of sources, Mistakes the number of open mistakes; a
+  number of zero is not shown. `aria-current="page"` marks the destination, also
+  on its second page and while a practice runs.
+- A destination with two pages links them in its page head, by the name of the
+  other page.
+- At 720 px and below, the destinations wrap under the select when they do not
+  fit beside it, and every target is at least 44 px high.
+
+Without a project the page holds the form for the first one and nothing else.
+Without the local service, Sources, Practice and Mistakes lead to Settings, which
+needs neither the service nor a project.
 
 Shared workbench rules:
 
@@ -165,17 +187,17 @@ Shared workbench rules:
 
 Page requirements:
 
-- Questions: show `Cert Prep`, runtime chips in the page header, the workspace
-  banner, and the two-column Source files / Questions workbench.
+- Sources: show the workspace banner and the two-column Source files / Questions
+  workbench.
 - Whole source: show a source selector, `Start whole source`, compact
   source/question/session metrics, stable choice rows, `Submit answer`, and
   a right-side session details / question navigator rail when useful.
 - Random draw: reuse Whole source runner language and density, with random-draw
   question count controls.
-- Manage Runtime: expose Python Backend, LLM Runtime, and Reasoning Model rows
-  plus refresh, cancel, and close controls. Capture Workbench owns Capture
-  Runtime setup. `/runtime` remains a matching
-  unguarded recovery/deep-link route.
+- Settings: the language select, Manage runtime with the Python Backend, LLM
+  Runtime and Reasoning Model rows and their install, refresh and cancel
+  controls, and the version with its notes and the packaged documents. Capture
+  Workbench owns Capture Runtime setup.
 - Wrong-answer retry: show recorded count, refresh, question cards, page chips,
   side-by-side answer panels, rationale/source metadata, and compact footer
   guidance.

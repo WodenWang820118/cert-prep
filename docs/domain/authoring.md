@@ -267,4 +267,4 @@ flowchart TD
 - 手動產生或重試完成，以及背景產生工作的事件串流報告進度時。
 - 練習的 `PracticeStore` 與練習面板需要最新的題目時。
 
-題目 store 在 app 啟動時由 `WorkspaceFacade` 建立，在每一頁都監看教材活動：在其他頁切換專案時，最新的教材變成目前的教材，題目也會再查一次；回到 `/questions` 時不再重新查詢。`/questions` 頁（`core/shell` 的 `QuestionsPage`）只排版教材來源的匯入面板與題目面板，沒有狀態也沒有邏輯。題目重新載入的路由測試 以真的路由、殼層與 store 對 `HttpTestingController` 記錄每個請求與事件串流的順序：打開 `/questions`、第一次查詢回空之後才完成的上傳、選另一份教材、再選同一份、切換專案。
+題目 store 在 app 啟動時由 `WorkspaceFacade` 建立，在每一頁都監看教材活動：在其他頁切換專案時，最新的教材變成目前的教材，題目也會再查一次；回到 `/sources` 時不再重新查詢。教材頁（`/sources`，`core/shell` 的 `SourcesPage`）只排版教材來源的匯入面板與題目面板，沒有狀態也沒有邏輯。題目重新載入的路由測試 以真的路由、殼層與 store 對 `HttpTestingController` 記錄每個請求與事件串流的順序：打開 `/sources`、第一次查詢回空之後才完成的上傳、選另一份教材、再選同一份、切換專案。

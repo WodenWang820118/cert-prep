@@ -8,24 +8,27 @@ import {
   installMockCertPrepApi,
 } from '../support/mock-api';
 import {
-  closeRuntimeSettings,
   createProject,
   expectRuntimeSettings,
   expectSelectedProject,
   installMockDesktopHost,
-  openAbout,
   openCapture,
   openMistakes,
   openMistakesSummary,
+  openProjectForm,
   openRandomDraw,
-  openRuntimeSettings,
+  openSettings,
   openSources,
   openWholeSource,
+  projectSelect,
   selectProject,
 } from '../support/app-shell';
 import {
+  completePracticeQuestions,
   seedMockApiConfig,
+  startRandomDraw,
   uploadSourceAndExpectQuestion,
+  wrongChoiceForQuestion,
 } from '../support/practice-flow';
 
 test('keeps the chosen project over pages and a restart', async ({ page }) => {
@@ -77,12 +80,9 @@ test('reaches every page and function', async ({ page }) => {
   await openMistakesSummary(page);
   await expect(page.getByText('No weakness data yet.')).toBeVisible();
 
-  await openRuntimeSettings(page);
+  await openSettings(page);
   await expect(page.getByText('Python backend')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Refresh all' })).toBeEnabled();
-  await closeRuntimeSettings(page);
-
-  await openAbout(page);
   await expect(
     page.getByRole('heading', { name: /^Cert Prep \d+\.\d+\.\d+/ }),
   ).toBeVisible();
@@ -120,15 +120,111 @@ test('says what failed until a later request works', async ({ page }) => {
     await route.fallback();
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Create project' }).click();
-  await page.getByLabel('Name').fill(api.project.name);
-  await page.getByRole('button', { name: 'Create project' }).click();
+  const form = await openProjectForm(page);
+  await form.getByLabel('Name').fill(api.project.name);
+  await form.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByRole('alert')).toContainText('The disk is full.');
-  await expect(page.getByLabel('Name')).toHaveValue(api.project.name);
+  await expect(form.getByLabel('Name')).toHaveValue(api.project.name);
 
-  await page.getByRole('button', { name: 'Create project' }).click();
+  await form.getByRole('button', { name: 'Create project' }).click();
   await expectSelectedProject(page, api.project);
   await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('has only the form until there is a project', async ({ page }) => {
+  const api = await installMockCertPrepApi(page);
+  await seedMockApiConfig(page, apiBaseUrl, devToken);
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/practice$/);
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading')).toHaveText(['Create project']);
+  await expect(main.getByRole('button')).toHaveText(['Create project']);
+  await expect(projectSelect(page)).toHaveCount(0);
+
+  // The keyboard alone: name, description, button.
+  await main.getByLabel('Name').press('Tab');
+  await expect(main.getByLabel('Description')).toBeFocused();
+  await main.getByLabel('Name').fill(api.project.name);
+  await main.getByLabel('Name').press('Enter');
+  await expectSelectedProject(page, api.project);
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Random draw');
+  await expect(main).toBeFocused();
+});
+
+test('gives the focus back to the project select after its form', async ({
+  page,
+}) => {
+  const api = await installMockCertPrepApi(page);
+  await seedMockApiConfig(page, apiBaseUrl, devToken);
+  await page.route(`${apiBaseUrl}/projects`, async (route) => {
+    const body = route.request().postData() ?? '';
+    if (!body.includes('Refused')) return route.fallback();
+    await route.fulfill({
+      status: 500,
+      headers: { 'access-control-allow-origin': '*' },
+      json: { code: 'storage_failed', message: 'The disk is full.' },
+    });
+  });
+  await page.goto('/');
+  await createProject(page, api.project);
+
+  await projectSelect(page).focus();
+  const form = await openProjectForm(page);
+  await expect(form.getByLabel('Name')).toBeFocused();
+  // The list entry is a command, no project.
+  await expect(
+    page.locator('select[aria-label="Project"]'),
+  ).toHaveValue(api.project.id);
+  await page.keyboard.press('Escape');
+  await expect(form).toBeHidden();
+  await expect(projectSelect(page)).toBeFocused();
+
+  await openProjectForm(page);
+  await form.getByLabel('Name').fill('Refused');
+  await form.getByLabel('Name').press('Enter');
+  await expect(form.getByRole('alert')).toHaveText('The disk is full.');
+  await form.getByLabel('Name').fill(api.secondaryProject.name);
+  await form.getByLabel('Name').press('Enter');
+  await expect(form).toBeHidden();
+  await expectSelectedProject(page, api.secondaryProject);
+  await expect(projectSelect(page)).toBeFocused();
+});
+
+test('counts the sources and the open mistakes beside their names', async ({
+  page,
+}) => {
+  const api = await installMockCertPrepApi(page);
+  await seedMockApiConfig(page, apiBaseUrl, devToken);
+  await page.goto('/');
+  await createProject(page, api.project);
+  const links = page
+    .getByRole('navigation', { name: 'Main pages' })
+    .getByRole('link');
+  await expect(links).toHaveText(['Sources', 'Practice', 'Mistakes', 'Settings']);
+
+  await openSources(page);
+  await uploadSourceAndExpectQuestion(page, api);
+  await startRandomDraw(page, api, 1);
+  await expect(links.nth(1)).toHaveAttribute('aria-current', 'page');
+  await completePracticeQuestions(page, api, [api.question], wrongChoiceForQuestion);
+  await expect(links).toHaveText([/^\s*Sources\s*1\s*$/, 'Practice', /^\s*Mistakes\s*1\s*$/, 'Settings']);
+});
+
+test('keeps every target large enough in a narrow window', async ({ page }) => {
+  const api = await installMockCertPrepApi(page);
+  await seedMockApiConfig(page, apiBaseUrl, devToken);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/');
+  await createProject(page, api.project);
+  const header = page.getByRole('banner');
+  for (const target of await header.locator('a, select').all()) {
+    const box = await target.boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(360);
+  }
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
 });
 
 test.describe('in the desktop host', () => {

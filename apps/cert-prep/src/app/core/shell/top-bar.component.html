@@ -1,0 +1,17 @@
+<header>
+  <app-project-select (projectSelected)="projectSelected.emit($event)" />
+  <nav [attr.aria-label]="texts().mainPages">
+    @for (destination of destinations(); track destination.id) {
+      <a
+        [routerLink]="'/' + destination.id"
+        routerLinkActive
+        ariaCurrentWhenActive="page"
+      >
+        {{ texts().destinations[destination.id] }}
+        @if (destination.count > 0) {
+          <span>{{ destination.count }}</span>
+        }
+      </a>
+    }
+  </nav>
+</header>

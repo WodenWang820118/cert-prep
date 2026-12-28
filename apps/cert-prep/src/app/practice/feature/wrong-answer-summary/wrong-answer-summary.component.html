@@ -6,6 +6,9 @@
       texts().summaryPage.analysis(projects.selectedProject()?.name ?? null)
     "
   >
+    <a class="workbench-link" routerLink="/mistakes">
+      {{ texts().wrongAnswerRetry }}
+    </a>
     <button
       appButton
       type="button"
@@ -31,7 +34,7 @@
     <section class="summary-grid" [attr.aria-label]="texts().summaryPage.details">
       <article class="weak-area-list">
         <header>
-          <h3>{{ texts().summaryPage.bySource }}</h3>
+          <h2>{{ texts().summaryPage.bySource }}</h2>
           <p>{{ texts().summaryPage.bySourceDetail }}</p>
         </header>
 
@@ -75,14 +78,14 @@
 
       <article>
         <header>
-          <h3>{{ texts().summaryPage.repeated }}</h3>
+          <h2>{{ texts().summaryPage.repeated }}</h2>
           <p>{{ texts().summaryPage.repeatedDetail }}</p>
         </header>
 
         @for (miss of repeatedMisses(); track miss.questionId) {
           <section class="repeated-row">
             <div class="min-w-0">
-              <h4>{{ miss.question }}</h4>
+              <h3>{{ miss.question }}</h3>
               <p class="text-sm text-muted-foreground">
                 {{ miss.sourceLabel }} - {{ miss.citationLabel }} -
                 {{ texts().summaryPage.misses(miss.missCount) }} - {{ miss.lastWrongLabel }}
@@ -114,7 +117,7 @@
 
       <article>
         <header>
-          <h3>{{ texts().summaryPage.patterns }}</h3>
+          <h2>{{ texts().summaryPage.patterns }}</h2>
           <p>{{ texts().summaryPage.patternsDetail }}</p>
         </header>
 
@@ -141,7 +144,7 @@
     </section>
   } @else {
     <article hlmEmpty>
-      <h3>{{ texts().summaryPage.emptyTitle }}</h3>
+      <h2>{{ texts().summaryPage.emptyTitle }}</h2>
       <p>{{ texts().summaryPage.emptyDetail }}</p>
     </article>
   }

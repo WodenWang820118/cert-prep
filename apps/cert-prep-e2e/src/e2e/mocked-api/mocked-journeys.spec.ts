@@ -39,7 +39,7 @@ import {
   selectProject,
 } from '../support/app-shell';
 
-test('opens the Capture Workbench from the Questions page', async ({ page }) => {
+test('opens the Capture Workbench from the sources', async ({ page }) => {
   const api = await installMockCertPrepApi(page);
   await seedMockApiConfig(page, apiBaseUrl, devToken);
   await page.goto('/');
@@ -51,11 +51,11 @@ test('opens the Capture Workbench from the Questions page', async ({ page }) => 
   ).toBeVisible();
 });
 
-test('observes manual question generation on the Questions page', async ({ page }) => {
+test('observes manual question generation on the page of the sources', async ({ page }) => {
   const api = await installMockCertPrepApi(page);
   await seedMockApiConfig(page, apiBaseUrl, devToken);
   await createWorkspaceWithUploadedSource(page, api);
-  await expect(page).toHaveURL(/\/questions$/);
+  await expect(page).toHaveURL(/\/sources$/);
   const requests: string[] = [];
   page.on('request', (request) => {
     requests.push(`${request.method()} ${new URL(request.url()).pathname}`);
@@ -574,7 +574,7 @@ test('excludes incomplete questions from Random draw and Whole source', async ({
   });
 });
 
-test('opens the runtime manager before project creation', async ({ page }) => {
+test('opens the settings before project creation', async ({ page }) => {
   await installMockCertPrepApi(page);
   await seedMockApiConfig(page, apiBaseUrl, devToken);
 
@@ -584,10 +584,10 @@ test('opens the runtime manager before project creation', async ({ page }) => {
     page.getByRole('heading', { name: 'Manage runtime' }),
   ).toBeVisible();
   await expect(page.getByText('Python backend')).toBeVisible();
-  await expect(page.getByText('Select or create a project.')).toBeHidden();
+  await expect(page.getByTestId('project-create-form')).toBeHidden();
 });
 
-test('runtime manager displays verified computing device and adapter option', async ({
+test('the settings display verified computing device and adapter option', async ({
   page,
 }) => {
   await installMockCertPrepApi(page, {
@@ -637,7 +637,7 @@ test('runtime manager displays verified computing device and adapter option', as
   await expect(checkedRadio).toHaveValue('nv4090');
 });
 
-test('runtime manager displays mismatch device status line', async ({
+test('the settings display mismatch device status line', async ({
   page,
 }) => {
   await installMockCertPrepApi(page, {
@@ -683,7 +683,7 @@ test('runtime manager displays mismatch device status line', async ({
   ).toBeVisible();
 });
 
-test('runtime manager displays external Ollama guidance note and status', async ({
+test('the settings display external Ollama guidance note and status', async ({
   page,
 }) => {
   const api = await installMockCertPrepApi(page, {
@@ -725,7 +725,7 @@ test('runtime manager displays external Ollama guidance note and status', async 
     .poll(() => api.devicePreferenceUpdates())
     .toEqual([{ mode: 'cpu' }]);
   await expect(page.locator('input[value="cpu"]')).toBeChecked();
-  await expect(page.getByRole('note')).toContainText('Ollama already runs outside Cert Prep');
+  await expect(page.getByRole('tabpanel').getByRole('note')).toContainText('Ollama already runs outside Cert Prep');
   await expect(
     page.getByText('The choice is saved and applies when Cert Prep starts Ollama itself'),
   ).toBeVisible();
@@ -819,7 +819,7 @@ test('one Refresh all replaces external server guidance with owned server status
   await seedMockApiConfig(page, apiBaseUrl, devToken);
   await gotoRuntimeSettings(page);
   await page.getByRole('tab', { name: 'Computing device' }).click();
-  await expect(page.getByRole('note')).toContainText('Ollama already runs outside Cert Prep');
+  await expect(page.getByRole('tabpanel').getByRole('note')).toContainText('Ollama already runs outside Cert Prep');
   api.setDeviceState(
     {
       server: 'owned',
@@ -844,7 +844,7 @@ test('one Refresh all replaces external server guidance with owned server status
   const marker = api.markRequestLog();
   await page.getByRole('button', { name: 'Refresh all' }).click();
   await expect(page.getByText('In use: CPU')).toBeVisible();
-  await expect(page.getByRole('note')).toBeHidden();
+  await expect(page.getByRole('tabpanel').getByRole('note')).toBeHidden();
   expect(
     api
       .requestLogSince(marker)
@@ -852,7 +852,7 @@ test('one Refresh all replaces external server guidance with owned server status
   ).toHaveLength(1);
 });
 
-test('runtime manager displays missing adapter as disabled selected option with note', async ({
+test('the settings display missing adapter as disabled selected option with note', async ({
   page,
 }) => {
   const api = await installMockCertPrepApi(page, {

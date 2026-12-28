@@ -297,7 +297,7 @@ describe('QuestionsPanelComponent', () => {
     expect(text).not.toContain('active-question');
   });
 
-  it('shows the save result and a clear random-draw next step', () => {
+  it('shows the save result and a clear next step to the practice', () => {
     const projects = TestBed.inject(ProjectStore);
     const sourceImport = TestBed.inject(SourceImportStore);
     const questionsStore = TestBed.inject(QuestionsStore);
@@ -319,7 +319,7 @@ describe('QuestionsPanelComponent', () => {
       '[data-testid="question-practice-link"]',
     ) as HTMLAnchorElement;
     expect(practiceLink.textContent).toContain('Practice questions');
-    expect(practiceLink.getAttribute('href')).toBe('/random-draw');
+    expect(practiceLink.getAttribute('href')).toBe('/practice');
   });
 });
 

@@ -1,0 +1,58 @@
+<section class="app-page">
+  <app-page-head [heading]="texts().pageTitles.settings" />
+
+  <section class="grid max-w-3xl justify-items-start gap-3">
+    <h2 id="language-label" class="text-lg">語言 / Language</h2>
+    <select
+      hlmNativeSelect
+      class="w-auto"
+      aria-labelledby="language-label"
+      [value]="language.language()"
+      (change)="chooseLanguage($any($event.target).value)"
+    >
+      @for (option of languages; track option.value) {
+        <option
+          [value]="option.value"
+          [selected]="option.value === language.language()"
+          [attr.lang]="option.value"
+        >
+          {{ option.name }}
+        </option>
+      }
+    </select>
+  </section>
+
+  <app-runtime-settings class="max-w-3xl" />
+
+  <section class="grid max-w-3xl gap-3" aria-labelledby="about-title">
+    <div>
+      <h2 id="about-title" class="text-lg">Cert Prep 0.1.0-alpha.1</h2>
+      <p class="text-muted-foreground">{{ texts().about.channel }}</p>
+    </div>
+    <p hlmAlert variant="attention" role="note">
+      {{ texts().about.unsignedNote }}
+    </p>
+    <p>{{ texts().about.localDataNote }}</p>
+    <nav
+      class="flex flex-wrap gap-x-6"
+      [attr.aria-label]="texts().about.links"
+    >
+      <a class="workbench-link" href="legal/README.md" target="_blank" rel="noopener">
+        {{ texts().about.documentation }}
+      </a>
+      <a class="workbench-link" href="legal/PRIVACY.md" target="_blank" rel="noopener">
+        {{ texts().about.privacyPolicy }}
+      </a>
+      <a class="workbench-link" href="legal/LICENSE" target="_blank" rel="noopener">
+        {{ texts().about.license }}
+      </a>
+      <a class="workbench-link" href="legal/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">
+        {{ texts().about.thirdPartyNotices }}
+      </a>
+      <a class="workbench-link" href="legal/CHANGELOG.md" target="_blank" rel="noopener">
+        {{ texts().about.changelog }}
+      </a>
+    </nav>
+    <p class="text-sm text-muted-foreground">{{ texts().about.copyright }}</p>
+  </section>
+</section>

@@ -1,10 +1,8 @@
-import { CdkTrapFocus } from '@angular/cdk/a11y';
 import {
   Component,
-  ElementRef,
   OnDestroy,
   OnInit,
-  ViewChild,
+  computed,
   effect,
   inject,
   signal,
@@ -14,55 +12,46 @@ import {
   NavigationEnd,
   Router,
   RouterLink,
-  RouterLinkActive,
   RouterOutlet,
 } from '@angular/router';
 import { Subscription } from 'rxjs';
-import { RuntimeConsentDialogsComponent } from '../../runtime/feature';
-import { RuntimeUpdateNoticeComponent } from '../../runtime/feature';
-import { ProjectRailComponent } from '../../projects/feature';
 import {
-  BACKEND_READINESS_POLL_LIMIT,
-  STUDY_NAVIGATION_GROUPS,
-} from './app.constants';
-import { RuntimeManagerPage } from '../../runtime/feature';
+  RuntimeConsentDialogsComponent,
+  RuntimeUpdateNoticeComponent,
+} from '../../runtime/feature';
+import { ProjectCreateFormComponent } from '../../projects/feature';
+import { BACKEND_READINESS_POLL_LIMIT } from './app.constants';
+import { CAPTURE_PATH, SETTINGS_PATH } from './app-routes.constants';
 import { LanguageStore, OperationStore } from '../data';
 import { ProjectStore } from '../../projects/data';
 import { DesktopRuntimeStore } from '../../runtime/data';
+import { TopBarComponent } from './top-bar.component';
 import { WorkspaceFacade } from './workspace.facade';
-import {
-  CORE_TEXTS,
-  injectTexts,
-  LANGUAGES,
-  LAST_PROJECT_STORAGE_KEY,
-  type Language,
-} from '../domain';
-import { AppIconComponent, ButtonComponent } from '../ui';
-import { HlmAlert } from '@spartan-ng/helm/alert';
+import { CORE_TEXTS, injectTexts, LAST_PROJECT_STORAGE_KEY } from '../domain';
+import { AppIconComponent, ButtonComponent, PageHeadComponent } from '../ui';
 import { HlmEmpty } from '@spartan-ng/helm/empty';
-import { HlmNativeSelect } from '@spartan-ng/helm/native-select';
+
+/** What the main area holds: the page of the address, or what it waits for. */
+type MainArea =
+  | 'page'
+  | 'service-missing'
+  | 'projects-loading'
+  | 'projects-failed'
+  | 'first-project';
 
 @Component({
-  imports: [CdkTrapFocus, ProjectRailComponent, RuntimeManagerPage, RuntimeConsentDialogsComponent, RuntimeUpdateNoticeComponent, RouterLink, RouterLinkActive, RouterOutlet, AppIconComponent, ButtonComponent, HlmAlert, HlmEmpty, HlmNativeSelect],
+  imports: [TopBarComponent, ProjectCreateFormComponent, RuntimeConsentDialogsComponent, RuntimeUpdateNoticeComponent, RouterLink, RouterOutlet, AppIconComponent, ButtonComponent, PageHeadComponent, HlmEmpty],
   selector: 'app-root',
   templateUrl: './app.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class App implements OnInit, OnDestroy {
-  @ViewChild('runtimeManagerDialog')
-  private runtimeManagerDialog?: ElementRef<HTMLElement>;
-
-  protected readonly title = 'Cert Prep';
   protected readonly texts = injectTexts(CORE_TEXTS);
-  protected readonly language = inject(LanguageStore);
-  protected readonly languages = LANGUAGES;
-  protected readonly studyNavigationGroups = STUDY_NAVIGATION_GROUPS;
   protected readonly desktopRuntime = inject(DesktopRuntimeStore);
   protected readonly operations = inject(OperationStore);
   protected readonly projects = inject(ProjectStore);
-  protected readonly currentPath = signal('');
-  protected readonly runtimeManagerOpen = signal(false);
-  protected readonly aboutDialogOpen = signal(false);
+  protected readonly settingsPath = SETTINGS_PATH;
+  private readonly currentPath = signal('');
   private readonly router = inject(Router);
   private readonly workspace = inject(WorkspaceFacade);
   private readonly startupProjectId = this.readLastProjectId();
@@ -72,13 +61,26 @@ export class App implements OnInit, OnDestroy {
   private readonly loadingStartupState = signal(false);
   private backendReadinessPollAttempts = 0;
   private backendReadinessPollTimer: ReturnType<typeof setTimeout> | null = null;
-  private runtimeManagerRestoreFocus: HTMLElement | null = null;
-  private runtimeManagerFocusTimer: ReturnType<typeof setTimeout> | null = null;
-  private runtimeManagerRestoreFocusTimer: ReturnType<typeof setTimeout> | null =
-    null;
   private readonly routerEventsSubscription: Subscription;
 
+  protected readonly mainArea = computed<MainArea>(() => {
+    const path = this.currentPath();
+    if (path === SETTINGS_PATH) return 'page';
+    if (!this.desktopRuntime.isBackendReady()) {
+      return path === CAPTURE_PATH ? 'page' : 'service-missing';
+    }
+    if (this.projects.selectedProject() !== null) return 'page';
+    const status = this.projects.projectsResource.status();
+    if (status === 'error') return 'projects-failed';
+    return ['resolved', 'local'].includes(status) &&
+      this.projects.projects().length === 0
+      ? 'first-project'
+      : 'projects-loading';
+  });
+
   constructor() {
+    // Shows the saved language, or the system's, from the first page on.
+    inject(LanguageStore);
     this.currentPath.set(this.urlPath(this.router.url));
     this.routerEventsSubscription = this.router.events.subscribe((event) => {
       if (event instanceof NavigationEnd) {
@@ -123,7 +125,7 @@ export class App implements OnInit, OnDestroy {
         !backendStateLoaded ||
         this.loadingStartupState() ||
         this.hasAppliedStartupProjectSelection() ||
-        !['resolved', 'local', 'error'].includes(projectStatus)
+        !['resolved', 'local'].includes(projectStatus)
       ) {
         return;
       }
@@ -141,15 +143,19 @@ export class App implements OnInit, OnDestroy {
     this.scheduleBackendReadinessPoll();
   }
 
-  /** The project rail's selection: the facade resets and reloads every context. */
+  /** The facade resets and reloads every context. */
   protected selectProject(projectId: string): void {
     this.workspace.selectProject(projectId);
   }
 
+  /** The form that had the focus gives way to the page the learner came for. */
+  protected openFirstProject(projectId: string, main: HTMLElement): void {
+    this.selectProject(projectId);
+    main.focus();
+  }
+
   ngOnDestroy(): void {
     this.routerEventsSubscription.unsubscribe();
-    this.clearRuntimeManagerFocusTimer();
-    this.clearRuntimeManagerRestoreFocusTimer();
     this.clearBackendReadinessPollTimer();
   }
 
@@ -224,9 +230,7 @@ export class App implements OnInit, OnDestroy {
     const projects = this.projects.projects();
     if (projects.length === 0) {
       if (
-        ['idle', 'loading', 'reloading'].includes(
-          this.projects.projectsResource.status(),
-        )
+        !['resolved', 'local'].includes(this.projects.projectsResource.status())
       ) {
         return;
       }
@@ -279,82 +283,7 @@ export class App implements OnInit, OnDestroy {
     }
   }
 
-  protected isBackendIndependentRoute(): boolean {
-    return ['/runtime', '/capture'].includes(this.currentPath());
-  }
-
-  protected chooseLanguage(language: Language): void {
-    this.language.choose(language);
-  }
-
-  protected openRuntimeManager(): void {
-    this.clearRuntimeManagerRestoreFocusTimer();
-    this.runtimeManagerRestoreFocus = this.activeElement();
-    this.runtimeManagerOpen.set(true);
-    this.runtimeManagerFocusTimer = setTimeout(() => {
-      this.runtimeManagerFocusTimer = null;
-      this.focusRuntimeManagerDialog();
-    });
-  }
-
-  protected openAboutDialog(): void {
-    this.aboutDialogOpen.set(true);
-  }
-
-  protected closeAboutDialog(): void {
-    this.aboutDialogOpen.set(false);
-  }
-
-  protected closeRuntimeManager(): void {
-    if (!this.runtimeManagerOpen()) {
-      return;
-    }
-
-    this.clearRuntimeManagerFocusTimer();
-    this.runtimeManagerOpen.set(false);
-    const restoreFocus = this.runtimeManagerRestoreFocus;
-    this.runtimeManagerRestoreFocus = null;
-    if (restoreFocus?.isConnected) {
-      this.runtimeManagerRestoreFocusTimer = setTimeout(() => {
-        this.runtimeManagerRestoreFocusTimer = null;
-        restoreFocus.focus();
-      });
-    }
-  }
-
   private urlPath(url: string): string {
     return url.split(/[?#]/, 1)[0];
-  }
-
-  private focusRuntimeManagerDialog(): void {
-    const dialog = this.runtimeManagerDialog?.nativeElement;
-    if (!this.runtimeManagerOpen() || dialog === undefined) {
-      return;
-    }
-
-    (
-      // The dialog's first button closes it.
-      dialog.querySelector<HTMLElement>('button:not([disabled])') ?? dialog
-    ).focus();
-  }
-
-  private clearRuntimeManagerFocusTimer(): void {
-    if (this.runtimeManagerFocusTimer !== null) {
-      clearTimeout(this.runtimeManagerFocusTimer);
-      this.runtimeManagerFocusTimer = null;
-    }
-  }
-
-  private clearRuntimeManagerRestoreFocusTimer(): void {
-    if (this.runtimeManagerRestoreFocusTimer !== null) {
-      clearTimeout(this.runtimeManagerRestoreFocusTimer);
-      this.runtimeManagerRestoreFocusTimer = null;
-    }
-  }
-
-  private activeElement(): HTMLElement | null {
-    return document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null;
   }
 }

@@ -12,7 +12,7 @@ Capture Runtime from the Capture Workbench page when they want to capture.
   and schema (`capture_runtime_bundled` in the package QA resource contract);
   the version comes from `tools/capture-runtime-version.mts`.
 - Tauri startup does not launch Capture Runtime, and a missing, removed or
-  tampered bundled runtime does not prevent the Angular shell, `/runtime` or
+  tampered bundled runtime does not prevent the Angular shell, `/settings` or
   other non-capture workflows from opening.
 - The packaged Python backend may start with no `CERT_PREP_CAPTURE_RUNTIME_*`
   environment values; capture endpoints then fail closed through their

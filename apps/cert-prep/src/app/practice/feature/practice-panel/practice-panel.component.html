@@ -11,9 +11,9 @@
       aria-labelledby="practice-resume-title"
     >
       <div class="min-w-0 flex-[1_1_288px]">
-        <h3 id="practice-resume-title" class="text-lg">
+        <h2 id="practice-resume-title" class="text-lg">
           {{ texts().session.resumeTitle }}
-        </h3>
+        </h2>
         <p class="text-muted-foreground">
           {{
             texts().session.resumeDetail(
@@ -72,9 +72,9 @@
   <section class="practice-setup-card" aria-labelledby="practice-setup-title">
     <div class="practice-setup-main">
       <div>
-        <h3 class="pb-1" id="practice-setup-title">
+        <h2 class="pb-1" id="practice-setup-title">
           {{ sessionMode() === 'full_source' ? texts().session.source : texts().randomDraw }}
-        </h3>
+        </h2>
         @if (sessionMode() === 'full_source') {
           <label class="practice-select-field">
             <select
@@ -169,9 +169,9 @@
       class="grid min-w-0 gap-4"
       aria-labelledby="practice-runner-title"
     >
-      <h3 id="practice-runner-title" class="text-muted-foreground">
+      <h2 id="practice-runner-title" class="text-muted-foreground">
         {{ texts().session.position(activeQuestionNumber(), sessionTotal()) }}
-      </h3>
+      </h2>
 
       @if (practice.activeQuestion(); as question) {
         <article class="practice-question-card">
@@ -242,7 +242,7 @@
 
     <aside class="practice-session-rail" [attr.aria-label]="texts().session.details">
       <section>
-        <h3>{{ texts().session.details }}</h3>
+        <h2>{{ texts().session.details }}</h2>
         <dl>
           <div>
             <dt>{{ texts().session.id }}</dt>
@@ -262,7 +262,7 @@
       </section>
 
       <section>
-        <h3>{{ texts().session.navigator }}</h3>
+        <h2>{{ texts().session.navigator }}</h2>
         <div class="practice-question-nav">
           @for (item of questionNavigatorItems(); track item.number) {
             <span

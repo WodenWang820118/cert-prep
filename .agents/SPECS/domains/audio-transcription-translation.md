@@ -38,5 +38,5 @@ Backend coordinator tests cover audio routing, raw provenance, cancellation,
 retry, timeout, unavailable runtime and translation mapping. A real run must use
 the published Capture Runtime and check source-language transcript retention and the
 Traditional Chinese translation separately. The installed-app
-transcription journey, through the Questions page's source-library import, passed on
+transcription journey, through the Sources page's source-library import, passed on
 2026-12-13 ([record](../../TODOS/packaged-capture-smoke.md)).

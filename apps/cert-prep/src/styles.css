@@ -9,6 +9,11 @@
     overflow-x: clip;
   }
 
+  html {
+    /* What the keyboard reaches stays clear of the bar at the top. */
+    scroll-padding-top: calc(var(--spacing) * 26);
+  }
+
   body {
     margin: 0;
     background: var(--color-background);
@@ -78,7 +83,6 @@
     display: block;
   }
 
-  app-project-rail,
   app-source-import-panel,
   app-questions-panel,
   app-practice-panel,
@@ -88,51 +92,20 @@
 }
 
 @layer components {
-  .workbench-shell {
-    display: grid;
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
   }
 
-  .workbench-topbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: calc(var(--spacing) * 3) calc(var(--spacing) * 6);
-    min-height: 54px;
-    padding: calc(var(--spacing) * 2) calc(var(--spacing) * 6);
-    border-bottom: 1px solid var(--color-border);
-  }
-
-  .workbench-brand,
-  .workbench-topbar-actions {
-    display: flex;
-    align-items: center;
-    gap: calc(var(--spacing) * 3);
+  .app-main {
+    flex: 1;
     min-width: 0;
+    padding: calc(var(--spacing) * 8) calc(var(--spacing) * 6);
   }
 
-  .workbench-topbar-actions {
-    flex-wrap: wrap;
-  }
-
-  .workbench-brand h1 {
-    font-size: var(--text-xl);
-    line-height: var(--text-xl--line-height);
-  }
-
-  .workbench-brand app-icon {
-    color: var(--color-primary);
-    font-size: var(--text-xl);
-  }
-
-  .workbench-language {
-    display: flex;
-    align-items: center;
-    gap: calc(var(--spacing) * 2);
-    color: var(--color-muted-foreground);
-    font-size: var(--text-sm);
-    white-space: nowrap;
+  .app-main:focus {
+    outline: none;
   }
 
   .workbench-message-strip {
@@ -147,65 +120,6 @@
   .workbench-message-strip.is-error {
     background: var(--color-attention-soft);
     color: var(--color-attention);
-  }
-
-  .workbench-body {
-    display: grid;
-    grid-template-columns: 300px minmax(0, 1fr);
-    min-height: 0;
-  }
-
-  .workbench-sidebar {
-    display: grid;
-    align-content: start;
-    gap: calc(var(--spacing) * 6);
-    min-width: 0;
-    padding: calc(var(--spacing) * 6);
-    border-right: 1px solid var(--color-border);
-    overflow: auto;
-  }
-
-  .workbench-section-label {
-    padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3) var(--spacing);
-    color: var(--color-muted-foreground);
-    font-size: var(--text-sm);
-    font-weight: 600;
-  }
-
-  .workbench-nav,
-  .workbench-nav-group {
-    display: grid;
-    gap: var(--spacing);
-  }
-
-  .workbench-nav-link {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: calc(var(--spacing) * 3);
-    min-height: 38px;
-    padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3);
-    border-radius: var(--radius-md);
-  }
-
-  .workbench-nav-link:hover {
-    background: var(--color-muted);
-  }
-
-  .workbench-nav-link:active {
-    background: var(--color-pressed);
-  }
-
-  .workbench-nav-link.is-active {
-    background: var(--color-selected);
-    font-weight: 600;
-  }
-
-  .workbench-main {
-    min-width: 0;
-    min-height: 0;
-    padding: calc(var(--spacing) * 8) calc(var(--spacing) * 6);
-    overflow: auto;
   }
 
   .app-page {
@@ -407,27 +321,6 @@
     font-size: var(--text-sm);
   }
 
-  .workbench-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: calc(var(--spacing) * 2) calc(var(--spacing) * 4);
-    padding: calc(var(--spacing) * 2) calc(var(--spacing) * 6);
-    border-top: 1px solid var(--color-border);
-    background: var(--color-muted);
-    color: var(--color-muted-foreground);
-    font-size: var(--text-sm);
-  }
-
-  .workbench-footer nav,
-  .about-alpha-card nav {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: calc(var(--spacing) * 2) calc(var(--spacing) * 6);
-  }
-
   .workbench-link {
     display: inline-flex;
     align-items: center;
@@ -442,81 +335,14 @@
     color: var(--color-primary-pressed);
   }
 
-  .runtime-manager-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 80;
-    display: grid;
-    place-items: center;
-    padding: calc(var(--spacing) * 6);
-    overflow: auto;
-  }
-
-  .runtime-manager-backdrop {
-    position: fixed;
-    inset: 0;
-    background: var(--color-scrim);
-    cursor: default;
-  }
-
-  .runtime-manager-overlay app-runtime-manager-page {
-    position: relative;
-    z-index: 1;
-    display: block;
-    width: min(100%, 768px);
-  }
-
-  .about-alpha-card {
-    position: relative;
-    z-index: 1;
-    display: grid;
-    gap: calc(var(--spacing) * 4);
-    width: min(100%, 608px);
-    padding: calc(var(--spacing) * 6);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-background);
-  }
-
-  .about-alpha-card header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: calc(var(--spacing) * 4);
-  }
-
-  .about-alpha-card h2 {
-    font-size: var(--text-xl);
-    line-height: var(--text-xl--line-height);
-  }
-
-  .about-alpha-channel {
-    color: var(--color-muted-foreground);
-    font-size: var(--text-sm);
-  }
-
   @media (max-width: 1100px) {
-    .workbench-body,
     .questions-grid {
       grid-template-columns: minmax(0, 1fr);
     }
-
-    .workbench-sidebar {
-      border-right: 0;
-      border-bottom: 1px solid var(--color-border);
-      overflow: visible;
-    }
-
-    .workbench-nav {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
   }
 
-  @media (max-width: 680px) {
-    .workbench-topbar,
-    .workbench-sidebar,
-    .workbench-main,
-    .workbench-footer {
+  @media (max-width: 720px) {
+    .app-main {
       padding-inline: calc(var(--spacing) * 3);
     }
 

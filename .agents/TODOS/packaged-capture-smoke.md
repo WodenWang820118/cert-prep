@@ -9,7 +9,7 @@ The smoke's order (native Start success, dependency-negative cases before the
 OCR install, preflight refresh before the picker) passed on an installed app
 on 2026-11-25.
 
-A packaged transcription through the Questions page's source-library import
+A packaged transcription through the Sources page's source-library import
 passed on an installed app on 2026-12-13 (Capture Runtime 0.13.0): a synthetic
 dialogue reached `ready` with its transcript, player and translation, recognized
 by `tea-asr-1.1` on `cuda`. The speech engine's files were already in place, so

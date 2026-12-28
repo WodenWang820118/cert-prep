@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { CURRENT_LANGUAGE } from '../../../core/domain';
 import { computed, signal } from '@angular/core';
 import type { SourceRead } from '@cert-prep/api';
@@ -40,6 +41,7 @@ describe('CaptureWorkbenchPage', () => {
     TestBed.configureTestingModule({
       imports: [CaptureWorkbenchPage],
       providers: [
+        provideRouter([]),
         {
           provide: CertPrepCaptureClient,
           useValue: captureClient,
@@ -141,7 +143,7 @@ describe('CaptureWorkbenchPage', () => {
       locale: 'zh-TW',
       labels: { confirmReview: '確認並儲存' },
     });
-    expect(fixture.nativeElement.querySelector('h2').textContent).toBe(
+    expect(fixture.nativeElement.querySelector('h1').textContent).toBe(
       '擷取教材',
     );
   });
@@ -165,7 +167,7 @@ describe('CaptureWorkbenchPage', () => {
       '.capture-status',
     ) as HTMLElement;
     expect(status.textContent).toContain('Capture Workbench is ready.');
-    expect(status.textContent).toContain('Import recordings on the Questions page.');
+    expect(status.textContent).toContain('Import recordings on the Sources page.');
   });
 
   it('waits for the custom element view before configuring a defined component', async () => {

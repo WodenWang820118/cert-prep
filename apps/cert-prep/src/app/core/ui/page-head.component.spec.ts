@@ -11,7 +11,7 @@ describe('PageHeadComponent', () => {
     fixture.componentRef.setInput('headingId', headingId);
     fixture.detectChanges();
 
-    const heading = (fixture.nativeElement as HTMLElement).querySelector('h2');
+    const heading = (fixture.nativeElement as HTMLElement).querySelector('h1');
     expect(heading?.getAttribute('id')).toBe(id);
   });
 });

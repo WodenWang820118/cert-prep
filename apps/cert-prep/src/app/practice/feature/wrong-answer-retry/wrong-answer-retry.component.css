@@ -9,7 +9,7 @@
 }
 
 dt,
-h4 {
+h3 {
   color: var(--color-muted-foreground);
   font-size: var(--text-sm);
 }
@@ -48,7 +48,7 @@ dd {
   background: var(--color-graded-wrong-soft);
 }
 
-.answer-panel.is-selected h4 {
+.answer-panel.is-selected h3 {
   color: var(--color-graded-wrong);
 }
 
@@ -56,7 +56,7 @@ dd {
   background: var(--color-graded-right-soft);
 }
 
-.answer-panel.is-correct h4 {
+.answer-panel.is-correct h3 {
   color: var(--color-graded-right);
 }
 
@@ -79,6 +79,6 @@ dd {
   background: var(--color-attention-soft);
 }
 
-.ai-explanation.is-fallback h4 {
+.ai-explanation.is-fallback h3 {
   color: var(--color-attention);
 }

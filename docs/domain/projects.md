@@ -89,11 +89,11 @@ sequenceDiagram
 
 程式：`apps/cert-prep/src/app/projects`（C7 第一部分）。規則在 `sheriff.config.ts`：每一層是一個 Sheriff 模組，標上 `context:projects` 與 `type:<層>`，別的模組只能經它的 `index.ts` 引用。
 
-| 層        | 公開（`index.ts`）     | 內容                                                                                                                                    |
-| --------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `data`    | `ProjectStore`         | 專案清單（`/projects` 的 HTTP resource）、目前選的專案、建立專案表單的狀態與 `createFromForm`；`providedIn: 'root'`                     |
-| `feature` | `ProjectRailComponent` | 側欄的專案清單與建立專案表單（`app-project-rail`）；使用者點選或建立專案時送出 `projectSelected`（專案 id），建立時先送出事件再關閉表單 |
+| 層        | 公開（`index.ts`） | 內容 |
+| --------- | --- | --- |
+| `data`    | `ProjectStore` | 專案清單（`/projects` 的 HTTP resource）、目前選的專案、建立專案表單的狀態與 `createFromForm`；`providedIn: 'root'` |
+| `feature` | `ProjectSelectComponent`、`ProjectCreateFormComponent` | 上方列的專案選單（`app-project-select`），最後一項「新增專案」在對話框裡打開建立專案表單（`app-project-create-form`）；使用者選擇或建立專案時送出 `projectSelected`（專案 id），建立時先送出事件再關閉對話框。還沒有專案時，殼層直接在頁面放同一份表單 |
 
-沒有 `ui` 與 `domain`：專案的型別（`ProjectRead`）是產生的 API 型別，放在 `core/domain`。
+`domain` 只有介面文字，沒有 `ui`：專案的型別（`ProjectRead`）是產生的 API 型別，放在 `core/domain`。
 
 學習專案是最上游的上下文：`projects` 只引用自己與 `core`（`core/data` 的 `CERT_PREP_API`、`CertPrepHttpResourceClient`、`OperationStore`，`core/domain` 的型別，`core/ui` 的圖示）。它不知道下游：殼層（`core/shell` 的 `App`）接住 `projectSelected`，交給 `WorkspaceFacade.selectProject`，由它重設並載入教材來源、題目編寫與練習的資料。其他上下文經 `projects/data` 讀 `ProjectStore.selectedProjectId` 等狀態。

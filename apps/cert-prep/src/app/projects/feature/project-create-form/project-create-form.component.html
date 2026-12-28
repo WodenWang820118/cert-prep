@@ -1,0 +1,42 @@
+<form
+  class="grid gap-3"
+  data-testid="project-create-form"
+  (ngSubmit)="createProject()"
+>
+  <label class="workbench-field" for="projectName">
+    <span>{{ texts().name }}</span>
+    <input
+      hlmInput
+      id="projectName"
+      name="projectName"
+      type="text"
+      autocomplete="off"
+      [ngModel]="projects.projectName()"
+      (ngModelChange)="projects.setProjectName($event)"
+    />
+  </label>
+  <label class="workbench-field" for="projectDescription">
+    <span>{{ texts().description }}</span>
+    <textarea
+      hlmTextarea
+      id="projectDescription"
+      name="projectDescription"
+      rows="3"
+      [ngModel]="projects.projectDescription()"
+      (ngModelChange)="projects.setProjectDescription($event)"
+    ></textarea>
+  </label>
+  @if (failure(); as message) {
+    <p hlmAlert variant="attention" role="alert">{{ message }}</p>
+  }
+  <button
+    appButton
+    variant="main"
+    class="justify-self-start"
+    type="submit"
+    [busy]="operations.isBusyFor('project')"
+    [disabled]="projects.projectName().trim().length === 0"
+  >
+    {{ texts().create }}
+  </button>
+</form>

@@ -33,7 +33,7 @@ import { appRoutes } from './app-routes.constants';
  * questions (DDD step C7, part 4). It drives the real route, shell and stores
  * against `HttpTestingController` and records every HTTP request and
  * server-sent event stream in the order they are issued. Moving the reload
- * from the Questions page into Question Authoring's store must not change these
+ * from the page of the sources into Question Authoring's store must not change these
  * logs.
  */
 const otherSource: SourceRead = {
@@ -59,7 +59,7 @@ interface FakeServer {
   questions: Record<string, QuestionRead[]>;
 }
 
-describe('Questions route reloads', () => {
+describe('Sources route reloads', () => {
   let fixture: ComponentFixture<App>;
   let http: HttpTestingController;
   let log: string[];
@@ -119,7 +119,7 @@ describe('Questions route reloads', () => {
   async function openQuestions(): Promise<void> {
     fixture = TestBed.createComponent(App);
     fixture.autoDetectChanges();
-    await TestBed.inject(Router).navigateByUrl('/questions');
+    await TestBed.inject(Router).navigateByUrl('/sources');
     await drain();
   }
 
@@ -251,11 +251,10 @@ describe('Questions route reloads', () => {
     );
   }
 
-  function selectProject(name: string): Promise<TestRequest[]> {
-    buttonByText(
-      fixture.nativeElement.querySelector('app-project-rail'),
-      name,
-    )?.click();
+  function selectProject(id: string): Promise<TestRequest[]> {
+    const select = fixture.nativeElement.querySelector('header select');
+    select.value = id;
+    select.dispatchEvent(new Event('change'));
     return drain();
   }
 
@@ -356,7 +355,7 @@ describe('Questions route reloads', () => {
     await openQuestions();
     log = [];
 
-    await selectProject(secondAppProject.name);
+    await selectProject(secondAppProject.id);
 
     expect(log).toEqual([
       'GET /projects/project-2/sources',

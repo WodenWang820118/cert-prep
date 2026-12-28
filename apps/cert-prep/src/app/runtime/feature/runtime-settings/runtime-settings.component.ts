@@ -1,9 +1,6 @@
 import {
   Component,
-  EventEmitter,
-  Input,
   afterNextRender,
-  Output,
   computed,
   inject,
   ChangeDetectionStrategy,
@@ -30,8 +27,9 @@ import { ButtonComponent } from '../../../core/ui';
 import { HlmProgressImports } from '@spartan-ng/helm/progress';
 import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 
+/** The state of the local service, the engine and the model, and the device they use. */
 @Component({
-  selector: 'app-runtime-manager-page',
+  selector: 'app-runtime-settings',
   imports: [
     NgTemplateOutlet,
     RuntimeStatusRowComponent,
@@ -40,19 +38,14 @@ import { HlmTabsImports } from '@spartan-ng/helm/tabs';
     HlmProgressImports,
     HlmTabsImports,
   ],
-  templateUrl: './runtime-manager.page.html',
+  templateUrl: './runtime-settings.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  styleUrl: './runtime-manager.page.css',
+  styleUrl: './runtime-settings.component.css',
+  host: { class: 'block' },
 })
-export class RuntimeManagerPage {
-  private static nextInstanceId = 0;
-  protected readonly instanceId = `runtime-manager-${RuntimeManagerPage.nextInstanceId++}`;
-  protected readonly runtimeTabKey = `${this.instanceId}-runtime`;
-  protected readonly deviceTabKey = `${this.instanceId}-device`;
-
-  @Input() modal = false;
-  @Input() titleId = 'runtime-manager-route-title';
-  @Output() readonly closeRequested = new EventEmitter<void>();
+export class RuntimeSettingsComponent {
+  protected readonly runtimeTabKey = 'runtime-settings-runtime';
+  protected readonly deviceTabKey = 'runtime-settings-device';
 
   protected readonly texts = injectTexts(RUNTIME_TEXTS);
   protected readonly selectedTab = signal<string>(this.runtimeTabKey);
@@ -75,23 +68,17 @@ export class RuntimeManagerPage {
     ),
   );
 
-  // The store counts its consumers, so this instance opens it at most once and
-  // closes it only if it opened it (a screen can be destroyed before its first render).
-  private preferenceUse: 'idle' | 'open' | 'closed' = 'idle';
-
   constructor() {
+    // The store counts its consumers, so a screen that is destroyed before its
+    // first render must not close what it never opened.
+    let opened = false;
     afterNextRender(() => {
-      if (this.preferenceUse === 'idle') {
-        this.preferenceUse = 'open';
-        this.devicePreference.open();
-      }
+      opened = true;
+      this.devicePreference.open();
     });
-    inject(DestroyRef).onDestroy(() => this.closePreference());
-  }
-
-  private closePreference(): void {
-    if (this.preferenceUse === 'open') this.devicePreference.close();
-    this.preferenceUse = 'closed';
+    inject(DestroyRef).onDestroy(() => {
+      if (opened) this.devicePreference.close();
+    });
   }
 
   protected readonly modelDownloadActionLabel = computed(() =>
@@ -115,12 +102,5 @@ export class RuntimeManagerPage {
       return;
     }
     this.desktopRuntime.load().subscribe();
-  }
-
-  protected close(): void {
-    if (this.modal) {
-      this.closePreference();
-      this.closeRequested.emit();
-    }
   }
 }

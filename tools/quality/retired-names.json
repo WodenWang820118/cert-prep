@@ -6892,5 +6892,53 @@
     "match": "word",
     "replacement": "citation-chip",
     "allowed": []
+  },
+  {
+    "name": "RuntimeManagerPage",
+    "match": "substring",
+    "replacement": "RuntimeSettingsComponent",
+    "allowed": []
+  },
+  {
+    "name": "app-runtime-manager-page",
+    "match": "substring",
+    "replacement": "app-runtime-settings",
+    "allowed": []
+  },
+  {
+    "name": "runtime-manager.page",
+    "match": "substring",
+    "replacement": "runtime-settings.component",
+    "allowed": []
+  },
+  {
+    "name": "ProjectRail",
+    "match": "substring",
+    "replacement": "ProjectSelect",
+    "allowed": []
+  },
+  {
+    "name": "project-rail",
+    "match": "substring",
+    "replacement": "project-select",
+    "allowed": []
+  },
+  {
+    "name": "QuestionsPage",
+    "match": "substring",
+    "replacement": "SourcesPage",
+    "allowed": []
+  },
+  {
+    "name": "questions.page",
+    "match": "substring",
+    "replacement": "sources.page",
+    "allowed": []
+  },
+  {
+    "name": "openRuntimeDrawer",
+    "match": "substring",
+    "replacement": "openRuntimeSettings",
+    "allowed": []
   }
 ]

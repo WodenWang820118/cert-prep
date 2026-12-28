@@ -5,64 +5,50 @@ import { BackendRuntimeReadyGuard } from './runtime-ready.guard';
 /** A route whose title is one of the texts' page titles (`PageTitleStrategy`). */
 type AppRoute = Route & { readonly title?: PageTitleKey };
 
+export const SETTINGS_PATH = '/settings';
+export const CAPTURE_PATH = '/sources/capture';
+
 export const appRoutes: AppRoute[] = [
-  { path: '', pathMatch: 'full', redirectTo: 'questions' },
+  { path: '', pathMatch: 'full', redirectTo: 'practice' },
   {
-    path: 'capture',
+    path: 'sources',
+    pathMatch: 'full',
+    canActivate: [BackendRuntimeReadyGuard],
+    loadComponent: () => import('./sources.page').then((m) => m.SourcesPage),
+    title: 'sources',
+  },
+  {
+    path: 'sources/capture',
     loadComponent: () =>
       import('../../capture/feature').then((m) => m.CaptureWorkbenchPage),
     title: 'capture',
   },
   {
-    path: 'questions',
+    path: 'practice',
     canActivate: [BackendRuntimeReadyGuard],
     loadComponent: () =>
-      import('./questions.page').then((m) => m.QuestionsPage),
-    title: 'questions',
+      import('../../practice/feature').then((m) => m.PracticePage),
+    title: 'practice',
   },
   {
-    path: 'whole-source',
+    path: 'mistakes',
+    pathMatch: 'full',
     canActivate: [BackendRuntimeReadyGuard],
     loadComponent: () =>
-      import('../../practice/feature').then(
-        (m) => m.WholeSourcePage,
-      ),
-    title: 'wholeSource',
+      import('../../practice/feature').then((m) => m.WrongAnswerRetryPage),
+    title: 'wrongAnswerRetry',
   },
   {
-    path: 'random-draw',
+    path: 'mistakes/summary',
     canActivate: [BackendRuntimeReadyGuard],
     loadComponent: () =>
-      import('../../practice/feature').then(
-        (m) => m.RandomDrawPage,
-      ),
-    title: 'randomDraw',
-  },
-  {
-    path: 'wrong-answers/summary',
-    canActivate: [BackendRuntimeReadyGuard],
-    loadComponent: () =>
-      import('../../practice/feature').then(
-        (m) => m.WrongAnswerSummaryPage,
-      ),
+      import('../../practice/feature').then((m) => m.WrongAnswerSummaryPage),
     title: 'wrongAnswerSummary',
   },
   {
-    path: 'runtime',
-    loadComponent: () =>
-      import('../../runtime/feature').then(
-        (m) => m.RuntimeManagerPage,
-      ),
-    title: 'runtime',
+    path: 'settings',
+    loadComponent: () => import('./settings.page').then((m) => m.SettingsPage),
+    title: 'settings',
   },
-  {
-    path: 'wrong-answer-retry',
-    canActivate: [BackendRuntimeReadyGuard],
-    loadComponent: () =>
-      import('../../practice/feature').then(
-        (m) => m.WrongAnswerRetryPage,
-      ),
-    title: 'wrongAnswerRetry',
-  },
-  { path: '**', redirectTo: 'questions' },
+  { path: '**', redirectTo: 'practice' },
 ];

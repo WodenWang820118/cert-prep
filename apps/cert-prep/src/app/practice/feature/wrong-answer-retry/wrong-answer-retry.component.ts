@@ -5,6 +5,7 @@ import {
   signal,
   ChangeDetectionStrategy,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import {
   contentLanguage,
   injectTexts,
@@ -34,7 +35,7 @@ import { HlmEmpty } from '@spartan-ng/helm/empty';
 
 @Component({
   selector: 'app-wrong-answer-retry',
-  imports: [AiInferredAnswerBadgeComponent, AppIconComponent, ButtonComponent, PageHeadComponent, RadioRowDirective, HlmAlert, HlmBadge, HlmEmpty],
+  imports: [RouterLink, AiInferredAnswerBadgeComponent, AppIconComponent, ButtonComponent, PageHeadComponent, RadioRowDirective, HlmAlert, HlmBadge, HlmEmpty],
   templateUrl: './wrong-answer-retry.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './wrong-answer-retry.component.css',

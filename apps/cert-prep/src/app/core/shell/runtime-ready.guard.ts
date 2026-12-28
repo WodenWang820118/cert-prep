@@ -14,7 +14,7 @@ export class BackendRuntimeReadyGuard implements CanActivate {
         map(() =>
           this.desktopRuntime.isBackendReady()
             ? true
-            : this.router.parseUrl('/runtime'),
+            : this.router.parseUrl('/settings'),
         ),
       );
     }
@@ -23,6 +23,6 @@ export class BackendRuntimeReadyGuard implements CanActivate {
       return true;
     }
 
-    return this.router.parseUrl('/runtime');
+    return this.router.parseUrl('/settings');
   }
 }

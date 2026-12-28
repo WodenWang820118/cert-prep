@@ -20,16 +20,17 @@ test.describe('in Traditional Chinese', () => {
     await seedMockApiConfig(page, apiBaseUrl, devToken, 'zh-Hant');
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hant');
-    await expect(page).toHaveTitle('題目 - Cert Prep');
+    await expect(page).toHaveTitle('練習 - Cert Prep');
 
-    await page.getByRole('button', { name: '建立專案' }).click();
     await page.getByLabel('名稱').fill(api.project.name);
     await page.getByLabel('說明').fill(api.project.description);
     await page.getByRole('button', { name: '建立專案' }).click();
     await expect(
-      page.getByRole('button', { name: new RegExp(api.project.name) }),
-    ).toBeVisible();
+      page.getByRole('combobox', { name: '專案', exact: true }),
+    ).toHaveValue(api.project.id);
 
+    await page.getByRole('link', { name: '教材', exact: true }).click();
+    await expect(page).toHaveTitle('教材 - Cert Prep');
     await page.getByLabel('教材檔案', { exact: true }).setInputFiles({
       name: api.source.filename,
       mimeType: 'application/pdf',
@@ -47,8 +48,10 @@ test.describe('in Traditional Chinese', () => {
       card.getByRole('heading', { name: api.question.question }),
     ).toHaveAttribute('lang', 'ja');
 
-    await page.getByRole('link', { name: '隨機抽題' }).click();
-    await expect(page).toHaveTitle('隨機抽題 - Cert Prep');
+    await page.getByRole('link', { name: '練習', exact: true }).click();
+    await expect(
+      page.getByRole('heading', { name: '隨機抽題', level: 1 }),
+    ).toBeVisible();
     await page.getByRole('spinbutton', { name: '抽幾題' }).fill('1');
     await page.getByRole('button', { name: '開始隨機抽題' }).click();
     await page
@@ -57,7 +60,7 @@ test.describe('in Traditional Chinese', () => {
     await page.getByRole('button', { name: '送出答案' }).click();
     await expect(page.getByText('上一題：答錯了')).toBeVisible();
 
-    await page.getByRole('link', { name: '錯題重練' }).click();
+    await page.getByRole('link', { name: /^錯題 1$/ }).click();
     const mistake = page
       .getByRole('article')
       .filter({ hasText: api.question.question });
@@ -88,14 +91,16 @@ test.describe('in Traditional Chinese', () => {
         page.getByRole('button', { name: '建立專案' }),
       ).toBeVisible();
 
+      await page.getByRole('link', { name: '設定' }).click();
       await page
         .getByRole('combobox', { name: '語言 / Language' })
         .selectOption('en');
       await expect(
-        page.getByRole('button', { name: 'Create project' }),
+        page.getByRole('heading', { name: 'Settings', level: 1 }),
       ).toBeVisible();
 
       await page.reload();
+      await page.getByRole('link', { name: 'Practice' }).click();
       await expect(
         page.getByRole('button', { name: 'Create project' }),
       ).toBeVisible();

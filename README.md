@@ -9,9 +9,9 @@ The main user journey is:
 1. Create or select a study project.
 2. Import PDFs, images, or recordings.
 3. Review the captured text and source evidence.
-4. Edit multiple-choice questions on the **Questions** page (`/questions`).
-5. Practice with Whole source or Random draw sessions.
-6. Review wrong answers and retry weak areas.
+4. Edit multiple-choice questions on the **Sources** page (`/sources`).
+5. Practice with Whole source or Random draw sessions (`/practice`).
+6. Review wrong answers and retry weak areas (`/mistakes`).
 
 ## Architecture
 

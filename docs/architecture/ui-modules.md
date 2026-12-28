@@ -140,8 +140,10 @@ flowchart LR
   n_apps_cert_prep_src_app_projects_feature --> n_apps_cert_prep_src_app_core_ui
   n_apps_cert_prep_src_app_projects_feature --> n_apps_cert_prep_src_app_projects_data
   n_apps_cert_prep_src_app_projects_feature --> n_apps_cert_prep_src_app_projects_domain
-  n_apps_cert_prep_src_app_projects_feature --> n_libs_ui_empty_src
+  n_apps_cert_prep_src_app_projects_feature --> n_libs_ui_alert_src
+  n_apps_cert_prep_src_app_projects_feature --> n_libs_ui_dialog_src
   n_apps_cert_prep_src_app_projects_feature --> n_libs_ui_input_src
+  n_apps_cert_prep_src_app_projects_feature --> n_libs_ui_native_select_src
   n_apps_cert_prep_src_app_projects_feature --> n_libs_ui_textarea_src
   n_apps_cert_prep_src_app_runtime_data --> n_apps_cert_prep_src_app_core_data
   n_apps_cert_prep_src_app_runtime_data --> n_apps_cert_prep_src_app_core_domain

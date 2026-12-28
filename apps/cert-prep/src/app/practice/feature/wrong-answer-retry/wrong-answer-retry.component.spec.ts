@@ -333,7 +333,7 @@ describe('WrongAnswerRetryComponent', () => {
       },
       { signal: expect.any(AbortSignal) },
     );
-    expect(navigateByUrl).toHaveBeenCalledWith('/random-draw');
+    expect(navigateByUrl).toHaveBeenCalledWith('/practice');
   });
 
   it('starts a retry session for one wrong answer card', () => {
