@@ -152,12 +152,29 @@ practice, or review flows after a source has been captured.
   mistakes that are due today, "Review only this one" the chosen one, due or not.
   Both open the practice page and use session-time question snapshots. "Mistakes
   only" on the practice page still takes all of them.
+- In such a practice one wrong choice can be taken away before the answer: never
+  the right one, never the one chosen last time, once for a question, and only
+  while two others are left. Which one goes follows from the practice and the
+  question, not from the order of the choices, which would give the answer away.
+  The page says beforehand that a right answer then does not count. The service
+  learns of it with the answer. Until then the interface keeps it on this
+  computer, with the practice and the question, so that leaving the page or the
+  app neither brings the choice back nor takes a second one. It is offered for
+  mistakes alone: a question that is none has no review day to lose.
+- What an answer did to the review comes from the service with the answer. The
+  interface words it, with the date and never with "today", which would become
+  wrong on a page left open.
+- "One more from the same passage" puts a question of the same page (the same
+  part of a recording) right after the graded one. It is an ordinary question of
+  the practice, and is only offered when the service has one.
 - The mistakes have one page. It shows no statistics: the counts of cleared
   questions and repeated misses and the grouping by chosen answer are gone, since
   none of them says what to do next. How often a question and its page were
   missed is said beside them.
 - The learner can correct the answer of any mistake whose question still exists.
-  The explanation goes with the answer it argued for, and the form says so.
+  The explanation goes with the answer it argued for, and the form says so; an
+  AI explanation asked for before goes, too. How a correction ends is said with
+  its own question.
 - Wrong-answer responses carry `source_id` for per-source grouping. Filenames
   remain client-derived from loaded sources instead of duplicating filename
   metadata on the wrong-answer DTO.
@@ -231,6 +248,15 @@ Page requirements:
   bubble for each choice: grey for the chosen one, green or red once graded. It
   opens graded questions and the next open one, never a later one.
 - The result keeps the sheet and leads to the mistakes and to the next practice.
+- A practice of mistakes adds, before the answer, `Remove one wrong choice` with
+  what it costs; the choice stays in its place, struck out and marked "Removed",
+  and no key, click or screen reader chooses it. After the answer it adds, from
+  the top: what the answer did and the next date, said with the grade; after a
+  right answer the wrong one of last time beside the right one (after a wrong one
+  the choices show both); below the explanation `Ask the AI to explain` and `One
+  more from the same passage`, each only where there is one. Its end lists every
+  question with its next day or that it has left the mistakes, and leads back to
+  them. An ordinary practice shows none of this.
 - Practice by keyboard: 1 to 9 choose, Enter submits and goes on, except in a
   field, a list or a dialog and with a modifier key. A held Enter does nothing,
   and Enter on a button, such as the folded explanation, is that button's.
@@ -238,7 +264,8 @@ Page requirements:
 - Leaving the page keeps the question and the chosen answer. Session numbers and
   metrics are not shown.
 - The parts for a question are shared and hold no store: `practice/ui` (choices,
-  grade, source quote, explanation by its origin, answer sheet, keys) and `app-action-bar` in
+  grade, source quote, explanation by its origin, last wrong answer beside the
+  right one, answer sheet, keys) and `app-action-bar` in
   `core/ui`.
 - Settings: the language select, Manage runtime with the Python Backend, LLM
   Runtime and Reasoning Model rows and their install, refresh and cancel
@@ -250,6 +277,9 @@ Page requirements:
   Practice. While a practice is unfinished, `Continue practice` stands in place of
   `Start review`, with the reason. The list is loaded again when the page opens
   and when the learner comes back to the window, because the day may have changed.
+  A failure to load it stands alone, never beside "There are no mistakes", and
+  stays with its button until a load succeeds.
+- Mistakes, the heading of a source that is no longer there is "Removed source".
 - Mistakes, the list: by source, then by page or part of the recording, each
   question with `Today` or its next day. It is one group of radio buttons that
   scrolls in itself: one stop of the Tab key, the arrows choose. The first

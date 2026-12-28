@@ -41,6 +41,20 @@
   correction of a wrong answer, now for every question. The wrong-answer summary
   with its statistics is gone.
 
+- The review of a mistake asks it again first. One wrong choice can be removed
+  before the answer, never the right one nor the one chosen last time; a right
+  answer then does not count, and the page says so beforehand. The choice stays
+  removed when the learner leaves and comes back. After the answer stand the last
+  wrong answer beside the right one, whether the answer counted and why not, and
+  the next date. One more question from the same page can follow, and the end
+  lists the next day of every question.
+
+- A source that is no longer there is named "Removed source" among the mistakes,
+  not by its internal id. Several faults of the page of the mistakes are gone:
+  corrections of two questions no longer mix, loading again after a failure keeps
+  the focus and does not say that there are no mistakes, an AI explanation does
+  not outlast the answer it explained, and no empty choice is marked as correct.
+
 - After an answer and among the mistakes, the words of the source come before the
   explanation. An explanation the model wrote is folded under "Explanation
   written by AI" and opens on request; those of the reading dictionary and of the
