@@ -109,8 +109,10 @@
 | 練習模式     | `PracticeSessionMode`     | 隨機抽題、整份教材（`full_source`）、錯題重練                                       |
 | 題目範圍 | Questions from（`PracticeScopeStore`） | `/practice` 開始練習前的選擇：全部題目（All questions，`random_draw`）、一份教材（One source，`full_source`）、只練錯題（Mistakes only，`review_retry`） |
 | 答案卡 | Answer sheet（`AnswerSheetColumn`） | 練習時下緣的一排題號，每題一欄、每個選項一格：選了是灰色，評分後是綠色或紅色 |
-| 錯題重練 | Wrong-answer retry | `/mistakes`，重練目前的錯題 |
-| 錯題總覽 | Wrong-answer summary | `/mistakes/summary`，顯示錯題統計與弱點 |
+| 錯題頁 | Mistakes（`MistakesPage`） | `/mistakes`，今天要複習幾題、依教材與頁碼排列的全部錯題，以及所選的一題 |
+| 開始複習 | Start review | 在錯題頁開始只有今天到期的錯題的練習（`review_retry`） |
+| 複習日 | `ReviewDay` | 一題錯題要答對的三天之一：已答對、下次或之後；只有下次的日期是已知的 |
+| 更正答案 | Correct the answer（`AnswerKeyCorrectionStore`） | 學習者替題目選另一個正確答案；題目解說一併移除，並重評每次作答 |
 | 練習題目     | `PracticeQuestion`        | 練習問的一題：開始時的快照，之後改題目不影響已開始的練習           |
 | 選題         | `QuestionSelection`       | 新練習問哪些題、題數，以及隨機抽題的種子                           |
 | 作答         | `PracticeAttempt`         | 對一題的一次作答與對錯，以及作答前是否刪去過選項                   |
@@ -126,7 +128,7 @@
 | 錯題分組     | `WrongAnswerCluster`      | 依教材與頁碼分組的錯題與已訂正題數                                 |
 | 練習規則違反 | `PracticeRuleViolation`   | 作答或開始練習違反規則，例如選項不在題目裡                         |
 | 練習狀態衝突 | `PracticeSessionConflict` | 練習的狀態不允許這個要求，例如已放棄的練習不能再作答               |
-| AI 解說      | explanation               | 學習者要求時，由 LLM 依題目與題目解說說明錯題的文字；題目解說來自詞典或學習者時才有 |
+| AI 解說      | explanation               | 學習者要求時，由 LLM 依題目與題目解說說明錯題的文字；題目解說來自詞典或學習者時才有，目前只在中文介面提供 |
 | 解說被拒     | `ExplanationRefused`      | 題目解說由模型撰寫（`rationale_written_by_model`）或不存在（`rationale_missing`），因此不請 AI 解說 |
 
 ## AI 供應

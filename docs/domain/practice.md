@@ -102,7 +102,7 @@ stateDiagram-v2
 | 作答       | `answer_question`      | 評分並記錄作答，每題都答過時完成練習                         |
 | 重評作答   | `regrade_question`     | 用題目目前的答案重評這個專案裡該題的每一次作答               |
 | 列出錯題   | `list_wrong_answers`   | 目前的錯題，由新到舊                                         |
-| 錯題總覽   | `review_wrong_answers` | 目前錯題、已訂正、重複答錯與依頁分組                         |
+| 錯題總覽   | `review_wrong_answers` | 目前錯題、已訂正、重複答錯與依頁分組；畫面已不使用           |
 | 找同段的另一題 | `find_same_passage_question` | 練習中某一題的同段另一題；沒有也是正常結果 |
 | 加入同段的另一題 | `add_same_passage_question` | 把它排在那一題之後；沒有時練習不變，已有其他進行中的練習時衝突 |
 | 請求解說   | `request_explanation`  | 依題目與題目解說，用 LLM 解說一次答錯的作答；題目解說來自模型或不存在時拒絕，LLM 無法使用時回報錯誤 |
@@ -150,11 +150,11 @@ sequenceDiagram
 
 | 層        | 公開 API（`index.ts`）                                                                                                                                                      | 負責                                                                                                                               |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `domain`  | 全部型別與常數（`export *`） | 練習模式與題數上限、建立練習的 payload、畫面上的題目、答案卡（`answerSheet`）、錯題總覽 view model、解說與答案訂正狀態、教材標籤與初始狀態 |
-| `data`    | `PracticeStore`、`RunningPracticeStore`、`PracticeScopeStore`、`UnfinishedPracticeStore`、`WrongAnswerRetryStore`、`ReviewRetryNavigationService`、`ReviewDisplayService` | 開始、繼續練習與送出答案（`PracticeStore`）；畫面上的題目、評分與結果（`RunningPracticeStore`）；題目範圍與題數（`PracticeScopeStore`）；沒做完的練習停在哪一題與放棄（`UnfinishedPracticeStore`）；錯題、解說與答案訂正；重練導覽與顯示標籤 |
-| `ui`      | `ChoiceListComponent`、`AnswerExplanationComponent`、`SourceQuoteComponent`、`RationaleComponent`、`AnswerSheetComponent`、`PracticeKeysDirective` | 練習與錯題共用的展示元件，只有輸入與輸出，不注入 store：選項、解說、教材出處、答案卡、鍵盤 |
-| `feature` | `PracticePage`、`WrongAnswerSummaryPage`、`WrongAnswerRetryPage` | 三個路由頁面與它們的容器 |
+| `domain`  | 全部型別與常數（`export *`） | 練習模式與題數上限、建立練習的 payload、畫面上的題目、答案卡（`answerSheet`）、依教材與頁碼排列的錯題（`mistakesBySource`）、複習日（`reviewDays`、`calendarDayLabel`）、AI 能不能解說（`aiCanExplain`）、解說與答案更正狀態、教材標籤與初始狀態 |
+| `data`    | `PracticeStore`、`RunningPracticeStore`、`PracticeScopeStore`、`UnfinishedPracticeStore`、`WrongAnswersStore`、`WrongAnswerExplanationStore`、`AnswerKeyCorrectionStore`、`ReviewRetryNavigationService`、`ReviewDisplayService` | 開始、繼續練習與送出答案（`PracticeStore`）；畫面上的題目、評分與結果（`RunningPracticeStore`）；題目範圍與題數（`PracticeScopeStore`）；沒做完的練習停在哪一題與放棄（`UnfinishedPracticeStore`）；錯題與今天到期的錯題（`WrongAnswersStore`）、AI 解說（`WrongAnswerExplanationStore`）、更正答案（`AnswerKeyCorrectionStore`）；複習導覽與顯示標籤 |
+| `ui`      | `ChoiceListComponent`、`AnswerExplanationComponent`、`SourceQuoteComponent`、`RationaleComponent`、`AnswerSheetComponent`、`MistakeListComponent`、`ReviewDaysComponent`、`PracticeKeysDirective` | 練習與錯題共用的展示元件，只有輸入與輸出，不注入 store：選項、解說、教材出處、答案卡、錯題清單、複習日、鍵盤 |
+| `feature` | `PracticePage`、`MistakesPage` | 兩個路由頁面與它們的容器 |
 
 練習只經上游的公開 API 使用題目編寫（`authoring/data` 的 題目 store、`authoring/domain` 的 `displayChoice`）、教材來源（`source-library/data` 的 `SourceImportStore`）、學習專案（`projects/data` 的 `ProjectStore`）及 `core` 的 API、作業狀態、型別與展示元件。沒有反向呼叫，也沒有新增架構例外。
 
-殼層的 `loadComponent` 改經 `practice/feature` 公開 API；頁面路由為 `/practice`（選擇題目範圍，練習時在同一頁一次一題）、`/mistakes`（錯題重練）與 `/mistakes/summary`（錯題總覽）。執行環境健康（`RuntimeHealthViewModel*`）與「管理執行環境」屬於 `runtime` 上下文（見[語言模型佈建](llm_provisioning.md)）；`api`、`utils`、`testing` 不搬移。
+殼層的 `loadComponent` 改經 `practice/feature` 公開 API；頁面路由為 `/practice`（選擇題目範圍，練習時在同一頁一次一題）與 `/mistakes`（錯題：今天到期的、全部的，以及所選的一題）。執行環境健康（`RuntimeHealthViewModel*`）與「管理執行環境」屬於 `runtime` 上下文（見[語言模型佈建](llm_provisioning.md)）；`api`、`utils`、`testing` 不搬移。
