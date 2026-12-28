@@ -326,7 +326,7 @@ describe('WrongAnswerSummaryComponent', () => {
       '.repeated-row',
       'Which cleared item should stay visible?',
     );
-    expect(clearedMissRow?.classList.contains('repeated-row')).toBe(true);
+    expect(clearedMissRow).not.toBeNull();
     expect(clearedMissRow?.textContent).toContain('Cleared');
     expect(buttonByText(clearedMissRow, 'Cleared')?.disabled).toBe(true);
   });
@@ -427,7 +427,7 @@ describe('WrongAnswerSummaryComponent', () => {
   }
 
   function refreshButton(element: HTMLElement): HTMLButtonElement | null {
-    return element.querySelector<HTMLButtonElement>('.summary-refresh-button');
+    return buttonByText(element, 'Refresh');
   }
 
   function buttonByText(

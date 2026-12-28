@@ -5,108 +5,23 @@ import { HlmBadge } from '@spartan-ng/helm/badge';
 @Component({
   selector: 'app-runtime-status-row',
   imports: [HlmBadge],
+  host: { class: 'block border-border py-4 not-last:border-b' },
   template: `
-    <div
-      class="runtime-status-row"
-    >
-      <div class="runtime-status-row-copy">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="runtime-status-row-copy min-w-0 flex-1 basis-60">
         <h3>{{ section.title }}</h3>
-        <p>
+        <p class="text-muted-foreground">
           {{ section.detail }}
         </p>
       </div>
-      <span hlmBadge class="runtime-status-row-tag" [variant]="section.severity">{{ section.statusLabel }}</span>
-      <div class="runtime-status-row-actions">
+      <span hlmBadge [variant]="section.tone">{{ section.statusLabel }}</span>
+      <div class="flex flex-wrap justify-end gap-2 empty:hidden">
         <ng-content select="[actions]" />
       </div>
-      <ng-content select="[progress]" />
     </div>
+    <ng-content select="[progress]" />
   `,
   changeDetection: ChangeDetectionStrategy.Eager,
-  styles: [
-    `
-      .runtime-status-row {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto minmax(5.5rem, auto);
-        align-items: center;
-        gap: 1rem;
-        border-bottom: 1px solid var(--color-border);
-        background: var(--color-background);
-        padding: 1rem;
-      }
-
-      .runtime-status-row:hover {
-        background: var(--color-muted);
-      }
-
-      .runtime-status-row:first-child {
-        border-top-left-radius: 8px;
-        border-top-right-radius: 8px;
-      }
-
-      .runtime-status-row:last-child {
-        border-bottom: 0;
-        border-bottom-right-radius: 8px;
-        border-bottom-left-radius: 8px;
-      }
-
-      .runtime-status-row-copy {
-        min-width: 0;
-      }
-
-      .runtime-status-row-copy h3,
-      .runtime-status-row-copy p {
-        margin: 0;
-      }
-
-      .runtime-status-row-copy h3 {
-        color: var(--color-foreground);
-        font-size: 0.875rem;
-        font-weight: 800;
-        line-height: 1.25rem;
-      }
-
-      .runtime-status-row-copy p {
-        margin-top: 0.25rem;
-        color: var(--color-muted-foreground);
-        font-size: 0.8125rem;
-        line-height: 1.25rem;
-      }
-
-      .runtime-status-row-actions {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: 0.5rem;
-      }
-
-      :host ::ng-deep .runtime-status-row-tag {
-        border-radius: 6px;
-        font-size: 0.6875rem;
-        font-weight: 800;
-        letter-spacing: 0;
-        text-transform: uppercase;
-      }
-
-      ::ng-deep .runtime-status-row-actions [hlmBtn] {
-        min-height: 2rem;
-        padding: 0.375rem 0.625rem;
-        font-size: 0.75rem;
-        font-weight: 800;
-      }
-
-      @media (max-width: 680px) {
-        .runtime-status-row {
-          grid-template-columns: 1fr;
-          align-items: start;
-        }
-
-        .runtime-status-row-actions {
-          justify-content: flex-start;
-        }
-      }
-    `,
-  ],
 })
 export class RuntimeStatusRowComponent {
   @Input({ required: true }) section!: RuntimeStatusSectionView;

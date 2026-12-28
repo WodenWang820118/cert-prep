@@ -13,8 +13,10 @@ import type {
   SourceStatusViewModel,
   SourceImportAction,
 } from '../../domain';
-import { AppIconComponent } from '../../../core/ui';
-import { HlmBadge } from '@spartan-ng/helm/badge';
+import { ButtonComponent } from '../../../core/ui';
+import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmBadge, type BadgeVariants } from '@spartan-ng/helm/badge';
+import { HlmNativeSelect } from '@spartan-ng/helm/native-select';
 
 // Only extraction and recording failures explain themselves. A source that completed
 // without text, and a source that became ready again, may still carry an earlier message.
@@ -25,7 +27,7 @@ const FAILURE_STATUSES: ReadonlySet<string> = new Set([
 
 @Component({
   selector: 'app-source-status',
-  imports: [AppIconComponent, HlmBadge],
+  imports: [ButtonComponent, HlmAlert, HlmBadge, HlmNativeSelect],
   templateUrl: './source-status.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
 })
@@ -69,21 +71,16 @@ export class SourceStatusComponent {
     }
   }
 
-  protected sourceStatusSeverity(): 'success' | 'info' | 'warn' | 'danger' {
-    const source = this.model().source;
-    if (this.readyForReview()) {
-      return 'success';
+  protected sourceStatusVariant(): BadgeVariants['variant'] {
+    switch (this.model().source?.status) {
+      case 'processing':
+        return 'active';
+      case 'extraction_failed':
+      case 'transcription_failed':
+        return 'attention';
+      default:
+        return 'plain';
     }
-    if (source?.status === 'processing' || source?.status === 'no_text_detected') {
-      return 'info';
-    }
-    if (
-      source?.status === 'extraction_failed' ||
-      source?.status === 'transcription_failed'
-    ) {
-      return 'danger';
-    }
-    return 'warn';
   }
 
   protected statusGuidance(): string {

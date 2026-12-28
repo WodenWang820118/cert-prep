@@ -1,14 +1,15 @@
 import { Component, ChangeDetectionStrategy } from '@angular/core';
 import { QuestionsPanelComponent } from '../../authoring/feature';
-import { AppIconComponent } from '../ui';
+import { AppIconComponent, PageHeadComponent } from '../ui';
+import { HlmAlert } from '@spartan-ng/helm/alert';
 import { SourceImportPanelComponent } from '../../source-library/feature';
 
 @Component({
   selector: 'app-questions-page',
-  imports: [QuestionsPanelComponent, SourceImportPanelComponent, AppIconComponent],
+  imports: [QuestionsPanelComponent, SourceImportPanelComponent, AppIconComponent, PageHeadComponent, HlmAlert],
   templateUrl: './questions.page.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  styleUrl: './questions.page.css',
+  host: { class: 'block' },
 })
 export class QuestionsPage {
   // A layout of the two panels with no state or logic: Question Authoring's

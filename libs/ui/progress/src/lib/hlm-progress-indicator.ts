@@ -21,7 +21,8 @@ export class HlmProgressIndicator {
   // Offset the indicator by the unfilled remainder. In RTL the bar fills from the inline-start
   // (visually the right), so translate the opposite way to keep the fill on the correct side.
   protected readonly _transform = computed(() => {
-    const offset = 100 - (this._progress.value() ?? 100);
+    const max = this._progress.max();
+    const offset = 100 - ((this._progress.value() ?? max) / max) * 100;
     return `translateX(${this._dir.valueSignal() === 'rtl' ? '' : '-'}${offset}%)`;
   });
   protected readonly _indeterminate = computed(

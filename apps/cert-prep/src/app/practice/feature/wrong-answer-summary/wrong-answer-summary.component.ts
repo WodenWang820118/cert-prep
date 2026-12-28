@@ -14,11 +14,17 @@ import type {
   WrongAnswerCluster,
   WrongAnswerRepeatedMiss,
 } from '../../domain';
-import { AppIconComponent } from '../../../core/ui';
+import {
+  AppIconComponent,
+  ButtonComponent,
+  PageHeadComponent,
+} from '../../../core/ui';
+import { HlmBadge } from '@spartan-ng/helm/badge';
+import { HlmEmpty } from '@spartan-ng/helm/empty';
 
 @Component({
   selector: 'app-wrong-answer-summary',
-  imports: [AppIconComponent],
+  imports: [AppIconComponent, ButtonComponent, PageHeadComponent, HlmBadge, HlmEmpty],
   templateUrl: './wrong-answer-summary.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './wrong-answer-summary.component.css',
@@ -39,27 +45,22 @@ export class WrongAnswerSummaryComponent {
       {
         label: 'Current Wrong',
         value: String(summary?.current_wrong_count ?? 0),
-        tone: 'attention',
       },
       {
         label: 'Cleared',
         value: String(summary?.cleared_count ?? 0),
-        tone: 'progress',
       },
       {
         label: 'Repeated Misses',
         value: String(summary?.repeated_misses.length ?? 0),
-        tone: 'attention',
       },
       {
         label: 'Weak Areas',
         value: String(summary?.clusters.length ?? 0),
-        tone: 'neutral',
       },
       {
         label: 'Last Wrong',
         value: this.display.reviewDateLabel(summary?.last_wrong_date ?? null),
-        tone: 'neutral',
       },
     ];
   });

@@ -330,9 +330,7 @@ describe('RuntimeDeviceSectionComponent', () => {
     expect(inputs.length).toBe(2);
     expect(inputs[0].id).not.toBe(inputs[1].id);
 
-    const labels = el.querySelectorAll<HTMLLabelElement>(
-      'label.runtime-device-option',
-    );
+    const labels = el.querySelectorAll<HTMLLabelElement>('label');
     expect(labels[0].getAttribute('for')).toBe(inputs[0].id);
     expect(labels[1].getAttribute('for')).toBe(inputs[1].id);
 

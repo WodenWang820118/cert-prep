@@ -467,7 +467,7 @@ describe('Runtime manager tabs', () => {
     expect(tabs.length).toBe(2);
 
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
-    const dot = tabs[1].querySelector('.runtime-tab-attention-dot');
+    const dot = tabs[1].querySelector('[data-testid="device-attention"]');
     expect(dot).not.toBeNull();
     expect(tabs[1].textContent).toContain('需要注意');
 
@@ -475,7 +475,7 @@ describe('Runtime manager tabs', () => {
     fixture.detectChanges();
 
     expect(tabs[1].getAttribute('aria-selected')).toBe('true');
-    expect(tabs[1].querySelector('.runtime-tab-attention-dot')).toBeNull();
+    expect(tabs[1].querySelector('[data-testid="device-attention"]')).toBeNull();
     fixture.destroy();
   });
 

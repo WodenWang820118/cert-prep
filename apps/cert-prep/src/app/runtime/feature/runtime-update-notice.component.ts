@@ -7,7 +7,8 @@ import {
 import { DesktopRuntimeStore } from '../data';
 import { DesktopRuntimeViewService } from '../data';
 import { RUNTIME_UPDATE_COPY } from '../domain';
-import { AppIconComponent } from '../../core/ui';
+import { AppIconComponent, ButtonComponent } from '../../core/ui';
+import { HlmProgressImports } from '@spartan-ng/helm/progress';
 
 /**
  * Shell strip for the one-time runtime refresh after an app update. In
@@ -16,7 +17,7 @@ import { AppIconComponent } from '../../core/ui';
  */
 @Component({
   selector: 'app-runtime-update-notice',
-  imports: [AppIconComponent],
+  imports: [AppIconComponent, ButtonComponent, HlmProgressImports],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (desktopRuntime.isDesktop()) {
@@ -24,7 +25,6 @@ import { AppIconComponent } from '../../core/ui';
         @if (notice(); as notice) {
           <section
             class="workbench-message-strip"
-            [class.is-success]="notice.phase === 'succeeded'"
             [class.is-error]="notice.phase === 'failed'"
             data-testid="runtime-update-notice"
             [attr.data-phase]="notice.phase"
@@ -39,24 +39,27 @@ import { AppIconComponent } from '../../core/ui';
             />
             <span>{{ message() }}</span>
             @if (notice.phase === 'applying' && notice.total > 0) {
-              <progress
-                [attr.max]="notice.total"
-                [attr.value]="notice.completed"
+              <hlm-progress
+                class="max-w-45"
+                [max]="notice.total"
+                [value]="notice.completed"
                 [attr.aria-label]="copy.progressLabel"
-              ></progress>
+              >
+                <hlm-progress-indicator />
+              </hlm-progress>
               @if (notice.total > 1) {
                 <span>{{ copy.progress(notice.completed, notice.total) }}</span>
               }
             }
             @if (notice.phase === 'failed') {
               <button
-                class="workbench-icon-button"
+                appButton
                 type="button"
+                size="icon"
+                icon="lucideX"
                 [attr.aria-label]="copy.dismiss"
                 (click)="desktopRuntime.dismissRuntimeUpdate()"
-              >
-                <app-icon name="lucideX" />
-              </button>
+              ></button>
             }
           </section>
         }

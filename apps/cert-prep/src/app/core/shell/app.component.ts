@@ -29,14 +29,15 @@ import { ProjectStore } from '../../projects/data';
 import { DesktopRuntimeStore } from '../../runtime/data';
 import { WorkspaceFacade } from './workspace.facade';
 import { LAST_PROJECT_STORAGE_KEY } from '../domain';
-import { AppIconComponent } from '../ui';
+import { AppIconComponent, ButtonComponent } from '../ui';
+import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmEmpty } from '@spartan-ng/helm/empty';
 
 @Component({
-  imports: [CdkTrapFocus, ProjectRailComponent, RuntimeManagerPage, RuntimeConsentDialogsComponent, RuntimeUpdateNoticeComponent, RouterLink, RouterLinkActive, RouterOutlet, AppIconComponent],
+  imports: [CdkTrapFocus, ProjectRailComponent, RuntimeManagerPage, RuntimeConsentDialogsComponent, RuntimeUpdateNoticeComponent, RouterLink, RouterLinkActive, RouterOutlet, AppIconComponent, ButtonComponent, HlmAlert, HlmEmpty],
   selector: 'app-root',
   templateUrl: './app.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  styleUrl: './app.component.css',
 })
 export class App implements OnInit, OnDestroy {
   @ViewChild('runtimeManagerDialog')

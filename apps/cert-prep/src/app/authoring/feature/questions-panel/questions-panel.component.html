@@ -2,35 +2,31 @@
   <header class="workbench-panel-header">
     <div class="min-w-0">
       <div class="workbench-panel-title">
-        <span class="workbench-panel-icon" aria-hidden="true">
-          <app-icon name="lucideSparkles" />
-        </span>
+        <app-icon name="lucideSparkles" />
         <h2 id="questions-heading">Questions</h2>
       </div>
       <p class="workbench-panel-subtitle">
         Review questions from the uploaded source, edit anything that needs
         attention, then practice.
       </p>
-
-      <app-question-generation-status
-        [model]="generationStatus()"
-        (action)="handleGenerationAction($event)"
-      />
-
-      @if (saveResult(); as result) {
-        <p
-          class="mt-2 rounded-md border border-border bg-selected p-3 text-base font-semibold text-foreground"
-          aria-live="polite"
-          data-testid="question-save-result"
-        >
-          {{ result }}
-        </p>
-      }
     </div>
+
+    <app-question-generation-status
+      class="w-full"
+      [model]="generationStatus()"
+      (action)="handleGenerationAction($event)"
+    />
+
+    @if (saveResult(); as result) {
+      <p hlmAlert aria-live="polite" data-testid="question-save-result">
+        <app-icon name="lucideCircleCheck" />
+        <span>{{ result }}</span>
+      </p>
+    }
   </header>
 
   <div class="workbench-panel-body">
-    <div class="grid gap-3 md:grid-cols-[10rem_minmax(0,1fr)] md:items-end">
+    <div class="grid gap-3 md:grid-cols-[120px_minmax(0,1fr)] md:items-end">
       <label class="workbench-field">
         <span>Question count</span>
         <input
@@ -43,7 +39,7 @@
           (ngModelChange)="questionsStore.setQuestionLimit($event)"
         />
       </label>
-      <span class="text-base text-muted-foreground">
+      <span class="text-sm text-muted-foreground">
         Only questions tied to a source item can be used for practice.
       </span>
     </div>
@@ -55,14 +51,14 @@
           (action)="handleQuestionAction(card, $event)"
         />
       } @empty {
-        <article class="workbench-question-card">
+        <article hlmEmpty>
           <h3>No questions are ready yet.</h3>
           <p>
             @if (sourceImport.canGenerateQuestions()) {
-            Generate questions to create practice items from this source.
+              Generate questions to create practice items from this source.
             } @else {
-            Add a source file with text, then generate questions when the source
-            is ready.
+              Add a source file with text, then generate questions when the
+              source is ready.
             }
           </p>
         </article>
@@ -71,17 +67,18 @@
 
     @if (hasPlayableQuestions()) {
       <aside
-        class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-selected p-4"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-md bg-selected p-4"
         data-testid="question-practice-next-step"
       >
         <div>
-          <strong class="block text-foreground">Next step: Practice</strong>
-          <span class="text-base text-foreground">
+          <strong class="block">Next step: Practice</strong>
+          <span class="text-muted-foreground">
             Your questions are ready for a random draw.
           </span>
         </div>
         <a
-          class="workbench-action-button"
+          appButton
+          variant="main"
           data-testid="question-practice-link"
           routerLink="/random-draw"
         >

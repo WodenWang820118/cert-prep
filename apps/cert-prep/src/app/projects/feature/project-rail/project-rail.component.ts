@@ -2,13 +2,14 @@ import { Component, inject, output, signal, ChangeDetectionStrategy } from '@ang
 import { FormsModule } from '@angular/forms';
 import { OperationStore } from '../../../core/data';
 import { ProjectStore } from '../../data';
-import { AppIconComponent } from '../../../core/ui';
+import { ButtonComponent } from '../../../core/ui';
+import { HlmEmpty } from '@spartan-ng/helm/empty';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 
 @Component({
   selector: 'app-project-rail',
-  imports: [FormsModule, AppIconComponent, HlmInput, HlmTextarea],
+  imports: [FormsModule, ButtonComponent, HlmEmpty, HlmInput, HlmTextarea],
   templateUrl: './project-rail.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './project-rail.component.css',

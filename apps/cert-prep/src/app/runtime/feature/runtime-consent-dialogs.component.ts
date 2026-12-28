@@ -2,11 +2,11 @@ import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { DesktopRuntimeStore } from '../data';
 import { HealthStore } from '../data';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
-import { ActionButtonComponent } from '../../core/ui';
+import { ButtonComponent } from '../../core/ui';
 
 @Component({
   selector: 'app-runtime-consent-dialogs',
-  imports: [ActionButtonComponent, HlmDialogImports],
+  imports: [ButtonComponent, HlmDialogImports],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <hlm-dialog
@@ -17,36 +17,39 @@ import { ActionButtonComponent } from '../../core/ui';
     >
       <hlm-dialog-content
         *hlmDialogPortal="let ctx"
-        class="w-[min(92vw,34rem)] max-w-none sm:max-w-none"
+        class="w-[min(92vw,544px)] max-w-none sm:max-w-none"
         [showCloseButton]="!desktopRuntime.installStarting()"
       >
         <hlm-dialog-header
-          ><h3 hlmDialogTitle class="text-lg font-semibold">
+          ><h3 hlmDialogTitle class="pe-10">
             Install Python backend runtime
           </h3></hlm-dialog-header
         >
         <div class="grid gap-3">
-          <p class="m-0 text-base leading-6 text-foreground">
-            Download the packaged Python backend runtime?
-          </p>
-          <p class="m-0 text-base leading-6 text-muted-foreground">
+          <p>Download the packaged Python backend runtime?</p>
+          <p class="text-muted-foreground">
             The app verifies the downloaded runtime before it is extracted under
             your user app data.
           </p>
           <div class="flex flex-wrap justify-end gap-2 pt-2">
-            <app-action-button
-              label="Cancel"
-              variant="outline"
+            <button
+              appButton
+              type="button"
               [disabled]="desktopRuntime.installStarting()"
-              (pressed)="desktopRuntime.cancelInstallConsent()"
-            />
-            <app-action-button
-              label="Install"
+              (click)="desktopRuntime.cancelInstallConsent()"
+            >
+              Cancel
+            </button>
+            <button
+              appButton
+              variant="main"
+              type="button"
               icon="lucideDownload"
-              variant="warn"
-              [loading]="desktopRuntime.installStarting()"
-              (pressed)="desktopRuntime.confirmPythonRuntimeInstallation()"
-            />
+              [busy]="desktopRuntime.installStarting()"
+              (click)="desktopRuntime.confirmPythonRuntimeInstallation()"
+            >
+              Install
+            </button>
           </div>
         </div>
       </hlm-dialog-content>
@@ -60,35 +63,40 @@ import { ActionButtonComponent } from '../../core/ui';
     >
       <hlm-dialog-content
         *hlmDialogPortal="let ctx"
-        class="w-[min(92vw,32rem)] max-w-none sm:max-w-none"
+        class="w-[min(92vw,512px)] max-w-none sm:max-w-none"
         [showCloseButton]="!health.modelDownloadStarting()"
       >
         <hlm-dialog-header
-          ><h3 hlmDialogTitle class="text-lg font-semibold">Download reasoning model</h3></hlm-dialog-header
+          ><h3 hlmDialogTitle class="pe-10">Download reasoning model</h3></hlm-dialog-header
         >
         <div class="grid gap-3">
-          <p class="m-0 text-base leading-6 text-foreground">
+          <p>
             Download {{ health.configuredModelName() }} with
             {{ health.llmProviderLabel() }}?
           </p>
-          <p class="m-0 text-base leading-6 text-muted-foreground">
+          <p class="text-muted-foreground">
             This starts a background download and can take several minutes on a
             slower connection.
           </p>
           <div class="flex flex-wrap justify-end gap-2 pt-2">
-            <app-action-button
-              label="Cancel"
-              variant="outline"
+            <button
+              appButton
+              type="button"
               [disabled]="health.modelDownloadStarting()"
-              (pressed)="health.cancelModelDownloadConsent()"
-            />
-            <app-action-button
-              label="Download"
+              (click)="health.cancelModelDownloadConsent()"
+            >
+              Cancel
+            </button>
+            <button
+              appButton
+              variant="main"
+              type="button"
               icon="lucideDownload"
-              variant="warn"
-              [loading]="health.modelDownloadStarting()"
-              (pressed)="health.confirmModelDownload()"
-            />
+              [busy]="health.modelDownloadStarting()"
+              (click)="health.confirmModelDownload()"
+            >
+              Download
+            </button>
           </div>
         </div>
       </hlm-dialog-content>
@@ -102,34 +110,37 @@ import { ActionButtonComponent } from '../../core/ui';
     >
       <hlm-dialog-content
         *hlmDialogPortal="let ctx"
-        class="w-[min(92vw,34rem)] max-w-none sm:max-w-none"
+        class="w-[min(92vw,544px)] max-w-none sm:max-w-none"
         [showCloseButton]="!health.llmEngineInstallStarting()"
       >
         <hlm-dialog-header
-          ><h3 hlmDialogTitle class="text-lg font-semibold">Install Ollama</h3></hlm-dialog-header
+          ><h3 hlmDialogTitle class="pe-10">Install Ollama</h3></hlm-dialog-header
         >
         <div class="grid gap-3">
-          <p class="m-0 text-base leading-6 text-foreground">
-            Install Ollama for local AI generation?
-          </p>
-          <p class="m-0 text-base leading-6 text-muted-foreground">
+          <p>Install Ollama for local AI generation?</p>
+          <p class="text-muted-foreground">
             This starts the official Windows installer. Return here and refresh
             the status if Windows asks for confirmation.
           </p>
           <div class="flex flex-wrap justify-end gap-2 pt-2">
-            <app-action-button
-              label="Cancel"
-              variant="outline"
+            <button
+              appButton
+              type="button"
               [disabled]="health.llmEngineInstallStarting()"
-              (pressed)="health.cancelLLMEngineInstallConsent()"
-            />
-            <app-action-button
-              label="Install"
+              (click)="health.cancelLLMEngineInstallConsent()"
+            >
+              Cancel
+            </button>
+            <button
+              appButton
+              variant="main"
+              type="button"
               icon="lucideDownload"
-              variant="warn"
-              [loading]="health.llmEngineInstallStarting()"
-              (pressed)="health.confirmLLMEngineInstallation()"
-            />
+              [busy]="health.llmEngineInstallStarting()"
+              (click)="health.confirmLLMEngineInstallation()"
+            >
+              Install
+            </button>
           </div>
         </div>
       </hlm-dialog-content>

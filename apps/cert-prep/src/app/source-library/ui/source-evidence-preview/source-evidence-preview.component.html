@@ -5,26 +5,30 @@
         <h3 id="source-evidence-heading">Source evidence</h3>
         @if (source.source_kind === 'recording') {
           <button
-            class="workbench-secondary-button"
+            appButton
             type="button"
+            icon="lucideLanguages"
             [disabled]="model().transcriptMutationBusy"
             (click)="translateStaleTranscript()"
           >
-            <app-icon name="lucideLanguages" />
-            <span>Translate unfinished segments</span>
+            Translate unfinished segments
           </button>
         }
       </div>
 
       @if (source.source_kind === 'recording') {
-        <div class="rounded-md border border-border bg-muted p-3">
+        <div class="grid justify-items-start gap-2 border-b border-border p-4">
           @if (model().audio.loading) {
-            <p class="m-0 text-base font-semibold text-muted-foreground">Loading recording...</p>
+            <p class="text-muted-foreground">Loading recording...</p>
           } @else if (model().audio.error; as audioError) {
-            <p class="m-0 text-base font-semibold text-attention" role="alert">{{ audioError }}</p>
-            <button class="workbench-secondary-button mt-2" type="button" (click)="retryAudio()">
-              <app-icon name="lucideRefreshCw" />
-              <span>Retry recording playback</span>
+            <p class="text-attention" role="alert">{{ audioError }}</p>
+            <button
+              appButton
+              type="button"
+              icon="lucideRefreshCw"
+              (click)="retryAudio()"
+            >
+              Retry recording playback
             </button>
           } @else if (model().audio.url; as audioUrl) {
             <audio
@@ -42,7 +46,7 @@
       <div class="workbench-preview-list">
         @for (chunk of model().chunks; track chunk.id) {
           <article class="workbench-preview-chunk">
-            <strong>
+            <strong class="text-sm text-muted-foreground">
               @if (chunk.locator_kind === 'time') {
                 {{ timeRange(chunk.start_ms, chunk.end_ms) }}
               } @else {
@@ -52,49 +56,50 @@
 
             @if (chunk.locator_kind === 'time') {
               <button
-                class="workbench-secondary-button mt-2"
+                appButton
                 type="button"
+                icon="lucidePlay"
                 [disabled]="model().audio.url === null"
                 [attr.aria-label]="segmentPlaybackLabel(chunk)"
                 (click)="playTranscriptChunk(chunk)"
               >
-                <app-icon name="lucidePlay" />
-                <span>Play this segment</span>
+                Play this segment
               </button>
-              <label class="workbench-field mt-2">
+              <label class="workbench-field">
                 <span>Transcript</span>
                 <textarea
                   #transcriptText
+                  hlmTextarea
                   rows="3"
                   [value]="chunk.text"
                 ></textarea>
               </label>
-              <div class="mt-2 flex flex-wrap gap-2">
+              <div class="flex flex-wrap gap-2">
                 <button
-                  class="workbench-secondary-button"
+                  appButton
                   type="button"
+                  icon="lucideSave"
                   [disabled]="model().transcriptMutationBusy"
                   (click)="updateTranscript(chunk.id, transcriptText.value)"
                 >
-                  <app-icon name="lucideSave" />
-                  <span>Save transcript</span>
+                  Save transcript
                 </button>
                 <button
-                  class="workbench-secondary-button"
+                  appButton
                   type="button"
+                  icon="lucideLanguages"
                   [disabled]="model().transcriptMutationBusy"
                   (click)="translateTranscript(chunk.id)"
                 >
-                  <app-icon name="lucideLanguages" />
-                  <span>Translate</span>
+                  Translate
                 </button>
               </div>
-              <p class="mt-3 whitespace-pre-wrap">
+              <p class="whitespace-pre-wrap">
                 <strong>Traditional Chinese translation</strong><br />
                 {{ chunk.translated_text || 'Translation is not available yet.' }}
               </p>
               @if (chunk.translation_stale) {
-                <p class="text-base font-semibold text-attention">Translation needs updating.</p>
+                <p class="text-sm text-attention">Translation needs updating.</p>
               }
             } @else {
               <p class="whitespace-pre-wrap">{{ chunk.text }}</p>
@@ -102,23 +107,23 @@
           </article>
         }
         @if (model().hiddenChunkCount > 0) {
-          <div class="flex flex-wrap items-center justify-between gap-2 p-3">
-            <p class="m-0 text-base text-muted-foreground">More source evidence is available.</p>
-            <button class="workbench-secondary-button" type="button" (click)="showMoreEvidence()">
-              <app-icon name="lucideChevronDown" />
-              <span>Show more</span>
+          <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border py-3">
+            <p class="text-muted-foreground">More source evidence is available.</p>
+            <button
+              appButton
+              type="button"
+              icon="lucideChevronDown"
+              (click)="showMoreEvidence()"
+            >
+              Show more
             </button>
           </div>
         }
       </div>
     </section>
   } @else {
-    <p class="m-0 rounded-md border border-dashed border-border bg-background p-3 text-base text-muted-foreground">
-      No source evidence is available yet.
-    </p>
+    <p hlmEmpty>No source evidence is available yet.</p>
   }
 } @else {
-  <p class="m-0 rounded-md border border-dashed border-border bg-background p-3 text-base text-muted-foreground">
-    Select a source to inspect its evidence.
-  </p>
+  <p hlmEmpty>Select a source to inspect its evidence.</p>
 }

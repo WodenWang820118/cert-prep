@@ -24,11 +24,18 @@ import { SourceImportStore } from '../../../source-library/data';
 import { CertPrepCaptureClient } from '../../data';
 import { DesktopRuntimeStore } from '../../../runtime/data';
 import { CaptureRuntimePreflightStore } from '../../data';
-import { AppIconComponent } from '../../../core/ui';
+import {
+  AppIconComponent,
+  ButtonComponent,
+  PageHeadComponent,
+} from '../../../core/ui';
+import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmBadge } from '@spartan-ng/helm/badge';
+import { HlmEmpty } from '@spartan-ng/helm/empty';
 
 @Component({
   selector: 'app-capture-page',
-  imports: [AppIconComponent],
+  imports: [AppIconComponent, ButtonComponent, PageHeadComponent, HlmAlert, HlmBadge, HlmEmpty],
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   templateUrl: './capture-workbench.page.html',
   styleUrl: './capture-workbench.page.css',

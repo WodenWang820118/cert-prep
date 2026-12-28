@@ -1,14 +1,12 @@
 <section aria-labelledby="source-files-heading">
   <header class="workbench-panel-header">
     <div class="workbench-panel-title">
-      <span class="workbench-panel-icon" aria-hidden="true">
-        <app-icon name="lucideFile" />
-      </span>
+      <app-icon name="lucideFile" />
       <h2 id="source-files-heading">Step 01: Source files</h2>
     </div>
     <label
       #chooseFilesControl
-      class="workbench-secondary-button"
+      [class]="chooseFilesClass"
       tabindex="-1"
       [attr.for]="model().fileSelectionBlocked ? null : 'sourceFiles'"
       [attr.aria-disabled]="model().fileSelectionBlocked"
@@ -31,8 +29,9 @@
     />
 
     @if (model().operationError; as operationError) {
-      <p class="m-0 rounded-md border border-attention bg-attention-soft p-3 text-base font-semibold text-attention" role="alert">
-        {{ operationError }}
+      <p hlmAlert variant="attention" role="alert">
+        <app-icon name="lucideCircleAlert" />
+        <span>{{ operationError }}</span>
       </p>
     }
 
@@ -41,42 +40,44 @@
         <app-icon name="lucideFile" />
         <span>{{ model().selectedFileLabel }}</span>
       </div>
-      <span class="workbench-tag">
+      <span hlmBadge>
         {{ model().items.length > 0 ? 'Selected' : 'Waiting for a source' }}
       </span>
     </div>
 
     @if (model().items.length > 0) {
-      <div class="grid gap-2" aria-label="Selected source file upload status">
+      <div class="grid" aria-label="Selected source file upload status">
         @for (item of model().items; track item.id) {
-          <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-background p-3">
+          <div
+            class="flex flex-wrap items-center justify-between gap-2 border-t border-border py-3"
+          >
             <div class="min-w-0 flex-1">
-              <p class="m-0 truncate text-base font-semibold text-foreground">{{ item.file.name }}</p>
+              <p class="truncate">{{ item.file.name }}</p>
               @if (item.error; as error) {
-                <p class="m-0 mt-1 text-sm font-semibold text-attention">{{ error }}</p>
+                <p class="text-sm text-attention">{{ error }}</p>
               }
             </div>
-            <span hlmBadge [variant]="uploadStatusSeverity(item.status)">{{ uploadStatusLabel(item.status) }}</span>
+            <span hlmBadge [variant]="uploadStatusVariant(item.status)">{{ uploadStatusLabel(item.status) }}</span>
             @if (canCancel(item)) {
               <button
-                class="workbench-secondary-button"
+                appButton
                 type="button"
+                icon="lucideX"
                 [disabled]="item.status === 'cancel_requested'"
                 (click)="cancelUpload(item.id)"
               >
-                <app-icon name="lucideX" />
-                <span>{{ item.status === 'cancel_requested' ? 'Canceling' : 'Cancel' }}</span>
+                {{ item.status === 'cancel_requested' ? 'Canceling' : 'Cancel' }}
               </button>
             }
             @if (canRetry(item)) {
               <button
-                class="workbench-secondary-button"
+                appButton
                 type="button"
+                icon="lucideRefreshCw"
                 [attr.aria-label]="'Retry upload of ' + item.file.name"
                 (click)="retryUpload(item.id)"
               >
-                <app-icon name="lucideRefreshCw" />
-                <span>Retry</span>
+                Retry
               </button>
             }
           </div>
@@ -87,6 +88,7 @@
     <label class="workbench-field">
       <span>Source language</span>
       <select
+        hlmNativeSelect
         aria-label="Source language"
         [ngModel]="model().languageHint"
         (ngModelChange)="setLanguage($event)"
@@ -98,29 +100,29 @@
       <small>Choose the language used to parse this source.</small>
     </label>
 
-    <details class="rounded-md border border-border bg-muted p-3">
-      <summary class="cursor-pointer text-base font-semibold text-foreground">Advanced settings</summary>
-      <div class="mt-3">
-        <div class="flex items-center justify-between gap-3 rounded-md border border-border bg-background p-3">
-          <div>
-            <label id="crop-images-label" class="text-base font-semibold text-foreground" for="cropImagesBeforeUpload">
-              Crop images before upload (optional)
-            </label>
-            <p class="m-0 mt-1 text-sm leading-5 text-muted-foreground">Review supported images one at a time. PDF files stay unchanged.</p>
-          </div>
-          <hlm-switch inputId="cropImagesBeforeUpload" aria-labelledby="crop-images-label" [checked]="model().cropImagesBeforeUpload" [disabled]="model().uploadBusy" (checkedChange)="setCropImagesBeforeUpload($event)" />
+    <details class="rounded-md border border-border px-4">
+      <summary class="cursor-pointer py-2">Advanced settings</summary>
+      <div class="flex items-center justify-between gap-3 border-t border-border py-3">
+        <div>
+          <label id="crop-images-label" for="cropImagesBeforeUpload">
+            Crop images before upload (optional)
+          </label>
+          <p class="text-sm text-muted-foreground">Review supported images one at a time. PDF files stay unchanged.</p>
         </div>
+        <hlm-switch inputId="cropImagesBeforeUpload" aria-labelledby="crop-images-label" [checked]="model().cropImagesBeforeUpload" [disabled]="model().uploadBusy" (checkedChange)="setCropImagesBeforeUpload($event)" />
       </div>
     </details>
 
     <button
-      class="workbench-action-button"
+      appButton
+      variant="main"
       type="button"
-      [disabled]="model().uploadBusy || !model().canUpload"
+      icon="lucideUpload"
+      [busy]="model().uploadBusy"
+      [disabled]="!model().canUpload"
       (click)="upload()"
     >
-      <app-icon name="lucideUpload" [busy]="model().uploadBusy" />
-      <span>Upload files</span>
+      Upload files
     </button>
   </div>
 </section>

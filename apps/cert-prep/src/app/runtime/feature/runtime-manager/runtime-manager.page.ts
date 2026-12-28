@@ -25,8 +25,7 @@ import {
   RuntimeStatusRowComponent,
 } from '../../ui';
 import { OperationStore } from '../../../core/data';
-import { ActionButtonComponent } from '../../../core/ui';
-import { AppIconComponent } from '../../../core/ui';
+import { ButtonComponent } from '../../../core/ui';
 import { HlmProgressImports } from '@spartan-ng/helm/progress';
 import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 
@@ -36,8 +35,7 @@ import { HlmTabsImports } from '@spartan-ng/helm/tabs';
     NgTemplateOutlet,
     RuntimeStatusRowComponent,
     RuntimeDeviceSectionComponent,
-    ActionButtonComponent,
-    AppIconComponent,
+    ButtonComponent,
     HlmProgressImports,
     HlmTabsImports,
   ],

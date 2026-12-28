@@ -8,11 +8,11 @@ import type {
   QuestionGenerationAction,
   QuestionGenerationStatusViewModel,
 } from '../../domain';
-import { AppIconComponent } from '../../../core/ui';
+import { ButtonComponent } from '../../../core/ui';
 
 @Component({
   selector: 'app-question-generation-status',
-  imports: [AppIconComponent],
+  imports: [ButtonComponent],
   templateUrl: './question-generation-status.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
 })

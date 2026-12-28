@@ -18,14 +18,23 @@ import { SourceImportStore } from '../../../source-library/data';
 import type { QuestionNavigatorItem } from '../../domain';
 import { ChoiceKeyService } from '../../data';
 import { displayChoice } from '../../../authoring/domain';
-import { AppIconComponent } from '../../../core/ui';
+import {
+  ButtonComponent,
+  PageHeadComponent,
+  RadioRowDirective,
+} from '../../../core/ui';
+import { HlmBadge } from '@spartan-ng/helm/badge';
+import { HlmEmpty } from '@spartan-ng/helm/empty';
+import { HlmInput } from '@spartan-ng/helm/input';
+import { HlmNativeSelect } from '@spartan-ng/helm/native-select';
+import { HlmProgressImports } from '@spartan-ng/helm/progress';
 
 @Component({
   selector: 'app-practice-panel',
-  imports: [FormsModule, AppIconComponent],
+  imports: [FormsModule, ButtonComponent, PageHeadComponent, RadioRowDirective, HlmBadge, HlmEmpty, HlmInput, HlmNativeSelect, HlmProgressImports],
   templateUrl: './practice-panel.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  styleUrls: ['./practice-panel.component.css', './practice-panel-session.component.css'],
+  styleUrl: './practice-panel.component.css',
 })
 export class PracticePanelComponent implements OnInit {
   readonly sessionMode = input<PracticeSessionMode>('random_draw');

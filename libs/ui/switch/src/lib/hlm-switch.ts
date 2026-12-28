@@ -56,7 +56,7 @@ export class HlmSwitch implements ControlValueAccessor {
   public readonly userClass = input<ClassValue>('', { alias: 'class' });
   protected readonly _computedClass = computed(() =>
     hlm(
-      'data-checked:bg-primary data-unchecked:bg-input focus-visible:border-primary focus-visible:ring-primary data-[matches-spartan-invalid=true]:ring-attention/20 dark:data-[matches-spartan-invalid=true]:ring-attention/40 data-[matches-spartan-invalid=true]:border-attention dark:data-[matches-spartan-invalid=true]:border-attention/50 dark:data-unchecked:bg-input/80 rounded-full border border-transparent shadow-xs focus-visible:ring-3 data-[matches-spartan-invalid=true]:ring-3 data-[size=default]:h-[18.4px] data-[size=default]:w-[32px] data-[size=sm]:h-[14px] data-[size=sm]:w-[24px] group/switch inline-flex shrink-0 items-center transition-all outline-none data-disabled:cursor-not-allowed data-disabled:opacity-50',
+      'inline-flex h-5 w-8.5 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors data-checked:bg-primary data-disabled:cursor-not-allowed data-disabled:bg-pressed data-unchecked:bg-input',
       this.userClass(),
     ),
   );

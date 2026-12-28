@@ -21,15 +21,16 @@ import {
   cloneQuestionEdit,
   formatQuestionGenerationMessage,
 } from '../../domain';
-import { AppIconComponent } from '../../../core/ui';
+import { AppIconComponent, ButtonComponent } from '../../../core/ui';
+import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmEmpty } from '@spartan-ng/helm/empty';
 import { HlmInput } from '@spartan-ng/helm/input';
 
 @Component({
   selector: 'app-questions-panel',
-  imports: [QuestionGenerationStatusComponent, QuestionEditorCardComponent, FormsModule, RouterLink, AppIconComponent, HlmInput],
+  imports: [QuestionGenerationStatusComponent, QuestionEditorCardComponent, FormsModule, RouterLink, AppIconComponent, ButtonComponent, HlmAlert, HlmEmpty, HlmInput],
   templateUrl: './questions-panel.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  styleUrl: './questions-panel.component.css',
 })
 export class QuestionsPanelComponent {
   protected readonly questionsStore = inject(QuestionsStore);

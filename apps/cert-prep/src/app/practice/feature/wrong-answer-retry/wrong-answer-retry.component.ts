@@ -14,12 +14,20 @@ import { ReviewRetryNavigationService } from '../../data';
 import { ProjectStore } from '../../../projects/data';
 import { SourceImportStore } from '../../../source-library/data';
 import { WrongAnswerRetryStore } from '../../data';
-import { AiInferredAnswerBadgeComponent } from '../../../core/ui';
-import { AppIconComponent } from '../../../core/ui';
+import {
+  AiInferredAnswerBadgeComponent,
+  AppIconComponent,
+  ButtonComponent,
+  PageHeadComponent,
+  RadioRowDirective,
+} from '../../../core/ui';
+import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmBadge } from '@spartan-ng/helm/badge';
+import { HlmEmpty } from '@spartan-ng/helm/empty';
 
 @Component({
   selector: 'app-wrong-answer-retry',
-  imports: [AiInferredAnswerBadgeComponent, AppIconComponent],
+  imports: [AiInferredAnswerBadgeComponent, AppIconComponent, ButtonComponent, PageHeadComponent, RadioRowDirective, HlmAlert, HlmBadge, HlmEmpty],
   templateUrl: './wrong-answer-retry.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './wrong-answer-retry.component.css',

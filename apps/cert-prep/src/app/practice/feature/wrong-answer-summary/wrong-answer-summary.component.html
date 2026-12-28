@@ -1,32 +1,27 @@
-<section class="wrong-answer-summary" aria-labelledby="summary-heading">
-  <header class="summary-header">
-    <div>
-      <h2 id="summary-heading">Wrong-answer summary</h2>
-      <p>
-        Project weakness analysis —
-        {{ projects.selectedProject()?.name ?? 'Select a project' }}
-      </p>
-    </div>
-
+<section class="grid gap-6" aria-labelledby="summary-heading">
+  <app-page-head
+    heading="Wrong-answer summary"
+    headingId="summary-heading"
+    [description]="
+      'Project weakness analysis: ' +
+      (projects.selectedProject()?.name ?? 'Select a project')
+    "
+  >
     <button
-      class="workbench-secondary-button summary-refresh-button"
+      appButton
       type="button"
-      [disabled]="
-        operations.isBusyFor(busyActions) || projects.selectedProject() === null
-      "
+      icon="lucideRefreshCw"
+      [busy]="operations.isBusyFor(busyActions)"
+      [disabled]="projects.selectedProject() === null"
       (click)="refresh()"
     >
-      <app-icon
-        name="lucideRefreshCw"
-        [busy]="operations.isBusyFor(busyActions)"
-      />
-      <span>Refresh</span>
+      Refresh
     </button>
-  </header>
+  </app-page-head>
 
   <dl class="summary-kpis" aria-label="Weakness summary">
     @for (metric of metrics(); track metric.label) {
-      <div [class]="'is-' + metric.tone">
+      <div>
         <dt>{{ metric.label }}</dt>
         <dd>{{ metric.value }}</dd>
       </div>
@@ -35,137 +30,118 @@
 
   @if (hasSummaryData()) {
     <section class="summary-grid" aria-label="Weakness details">
-      <article class="summary-panel weak-area-panel">
+      <article class="weak-area-list">
         <header>
-          <div>
-            <h3>Weak areas by source</h3>
-            <p>
-              Current and cleared mistakes grouped by source and page.
-            </p>
-          </div>
+          <h3>Weak areas by source</h3>
+          <p>Current and cleared mistakes grouped by source and page.</p>
         </header>
 
-        <div class="weak-area-list">
-          @for (area of weakAreas(); track area.key) {
-            <section class="weak-area-row">
-              <div class="weak-area-source">
-                <span>{{ area.sourceLabel }}</span>
-                <strong>{{ area.pageLabel }}</strong>
-              </div>
-              <div class="weak-area-counts">
-                <span>
-                  <strong>{{ area.currentWrongCount }}</strong>
-                  current
-                </span>
-                <span>
-                  <strong>{{ area.clearedCount }}</strong>
-                  cleared
-                </span>
-                <span>{{ area.lastWrongLabel }}</span>
-              </div>
-              <button
-                class="workbench-secondary-button summary-retry-button"
-                type="button"
-                [disabled]="
-                  area.attemptIds.length === 0 ||
-                  operations.isBusyFor(busyActions)
-                "
-                (click)="retryAttemptIds(area.attemptIds)"
-              >
-                <app-icon name="lucideRefreshCw" />
-                <span>
-                  {{
-                    area.attemptIds.length === 0
-                      ? 'Cleared'
-                      : retryLabel(area.attemptIds)
-                  }}
-                </span>
-              </button>
-            </section>
-          } @empty {
-            <p class="summary-muted">No source clusters yet.</p>
-          }
-        </div>
+        @for (area of weakAreas(); track area.key) {
+          <section class="weak-area-row">
+            <div class="min-w-0">
+              <p class="truncate">{{ area.sourceLabel }}</p>
+              <strong class="text-sm text-muted-foreground">{{ area.pageLabel }}</strong>
+            </div>
+            <div class="weak-area-counts">
+              <span>
+                <strong>{{ area.currentWrongCount }}</strong>
+                current
+              </span>
+              <span>
+                <strong>{{ area.clearedCount }}</strong>
+                cleared
+              </span>
+              <span>{{ area.lastWrongLabel }}</span>
+            </div>
+            <button
+              appButton
+              type="button"
+              icon="lucideRefreshCw"
+              [disabled]="
+                area.attemptIds.length === 0 || operations.isBusyFor(busyActions)
+              "
+              (click)="retryAttemptIds(area.attemptIds)"
+            >
+              {{
+                area.attemptIds.length === 0
+                  ? 'Cleared'
+                  : retryLabel(area.attemptIds)
+              }}
+            </button>
+          </section>
+        } @empty {
+          <p hlmEmpty>No source clusters yet.</p>
+        }
       </article>
 
-      <article class="summary-panel repeated-panel">
+      <article>
         <header>
-          <div>
-            <h3>Repeated misses</h3>
-            <p>Questions that have missed more than once.</p>
-          </div>
+          <h3>Repeated misses</h3>
+          <p>Questions that have missed more than once.</p>
         </header>
 
-        <div class="repeated-list">
-          @for (miss of repeatedMisses(); track miss.questionId) {
-            <section class="repeated-row">
-              <div>
-                <p class="repeated-meta">
-                  {{ miss.sourceLabel }} - {{ miss.citationLabel }} -
-                  {{ miss.missCount }} misses - {{ miss.lastWrongLabel }}
-                </p>
-                <h4>{{ miss.question }}</h4>
-                @if (miss.sourceExcerpt) {
-                  <p class="repeated-source">{{ miss.sourceExcerpt }}</p>
-                }
-              </div>
-              <button
-                class="workbench-secondary-button summary-retry-button"
-                type="button"
-                [disabled]="
-                  miss.attemptIds.length === 0 ||
-                  operations.isBusyFor(busyActions)
-                "
-                (click)="retryAttemptIds(miss.attemptIds)"
-              >
-                <app-icon name="lucideRefreshCw" />
-                <span>
-                  {{
-                    miss.attemptIds.length === 0
-                      ? 'Cleared'
-                      : retryLabel(miss.attemptIds)
-                  }}
-                </span>
-              </button>
-            </section>
-          } @empty {
-            <p class="summary-muted">No repeated misses yet.</p>
-          }
-        </div>
+        @for (miss of repeatedMisses(); track miss.questionId) {
+          <section class="repeated-row">
+            <div class="min-w-0">
+              <h4>{{ miss.question }}</h4>
+              <p class="text-sm text-muted-foreground">
+                {{ miss.sourceLabel }} - {{ miss.citationLabel }} -
+                {{ miss.missCount }} misses - {{ miss.lastWrongLabel }}
+              </p>
+              @if (miss.sourceExcerpt) {
+                <p>{{ miss.sourceExcerpt }}</p>
+              }
+            </div>
+            <button
+              appButton
+              type="button"
+              icon="lucideRefreshCw"
+              [disabled]="
+                miss.attemptIds.length === 0 || operations.isBusyFor(busyActions)
+              "
+              (click)="retryAttemptIds(miss.attemptIds)"
+            >
+              {{
+                miss.attemptIds.length === 0
+                  ? 'Cleared'
+                  : retryLabel(miss.attemptIds)
+              }}
+            </button>
+          </section>
+        } @empty {
+          <p hlmEmpty>No repeated misses yet.</p>
+        }
       </article>
 
-      <article class="summary-panel answer-pattern-panel">
+      <article>
         <header>
-          <div>
-            <h3>Answer patterns</h3>
-            <p>Current wrong answers grouped by selected and correct answer.</p>
-          </div>
+          <h3>Answer patterns</h3>
+          <p>Current wrong answers grouped by selected and correct answer.</p>
         </header>
 
-        <div class="answer-pattern-list">
-          @for (pattern of answerPatterns(); track pattern.key) {
-            <section class="answer-pattern-row">
-              <div class="answer-pattern-flow">
+        @for (pattern of answerPatterns(); track pattern.key) {
+          <section class="answer-pattern-row">
+            <div class="min-w-0">
+              <p class="answer-pattern-flow">
                 <span>{{ pattern.selectedAnswer }}</span>
                 <app-icon name="lucideArrowRight" />
                 <strong>{{ pattern.correctAnswer }}</strong>
-              </div>
-              <span class="answer-pattern-count">{{ pattern.count }}</span>
-              <ul>
+              </p>
+              <ul class="text-sm text-muted-foreground">
                 @for (sample of pattern.samples; track $index) {
                   <li>{{ sample }}</li>
                 }
               </ul>
-            </section>
-          } @empty {
-            <p class="summary-muted">No current wrong-answer patterns.</p>
-          }
-        </div>
+            </div>
+            <span hlmBadge>{{ pattern.count }}</span>
+          </section>
+        } @empty {
+          <p hlmEmpty>No current wrong-answer patterns.</p>
+        }
       </article>
     </section>
   } @else {
-    <article class="summary-empty-state">
-      <app-icon name="lucideChartColumn" />
+    <article hlmEmpty>
       <h3>No weakness data yet.</h3>
       <p>
         Practice questions in this project first. Missed answers will appear

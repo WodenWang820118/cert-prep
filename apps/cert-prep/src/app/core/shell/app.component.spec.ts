@@ -164,7 +164,7 @@ describe('App', () => {
     expect(buttonByLabel(compiled, 'Account')?.disabled).toBe(true);
 
     const footerLinks = Array.from(
-      compiled.querySelectorAll<HTMLAnchorElement>('.workbench-footer-link'),
+      compiled.querySelectorAll<HTMLAnchorElement>('footer nav a'),
     );
     expect(footerLinks.map((link) => link.textContent?.trim())).toEqual([
       'Documentation',

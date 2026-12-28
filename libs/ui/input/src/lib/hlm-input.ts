@@ -15,7 +15,7 @@ export class HlmInput {
   constructor() {
     classes(
       () =>
-        'dark:bg-input/30 border-input focus-visible:border-primary focus-visible:ring-primary data-[matches-spartan-invalid=true]:ring-attention/20 dark:data-[matches-spartan-invalid=true]:ring-attention/40 data-[matches-spartan-invalid=true]:border-attention dark:data-[matches-spartan-invalid=true]:border-attention/50 h-9 rounded-md border bg-transparent px-2.5 py-1 text-base shadow-xs transition-[color,box-shadow] file:h-7 file:text-base file:font-medium focus-visible:ring-3 data-[matches-spartan-invalid=true]:ring-3 md:text-base file:text-foreground placeholder:text-muted-foreground w-full min-w-0 outline-none file:inline-flex file:border-0 file:bg-transparent disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50',
+        'min-h-9.5 w-full min-w-0 rounded-md border border-input bg-background px-3 text-base text-foreground placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:border-border disabled:bg-muted disabled:text-muted-foreground data-[matches-spartan-invalid=true]:border-attention',
     );
   }
 }

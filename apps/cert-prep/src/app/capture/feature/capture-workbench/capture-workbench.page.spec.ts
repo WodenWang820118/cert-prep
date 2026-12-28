@@ -73,7 +73,7 @@ describe('CaptureWorkbenchPage', () => {
     page.registrationState.set(state);
     fixture.detectChanges();
 
-    const badge = fixture.nativeElement.querySelector('.capture-badge') as HTMLElement;
+    const badge = fixture.nativeElement.querySelector('[data-state]') as HTMLElement;
     expect(badge.textContent?.trim()).toBe(expected);
     expect(badge.textContent?.trim()).not.toBe(state);
     expect(badge.textContent).not.toContain('_');

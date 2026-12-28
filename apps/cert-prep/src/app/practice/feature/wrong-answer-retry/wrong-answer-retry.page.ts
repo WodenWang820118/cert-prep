@@ -6,6 +6,6 @@ import { WrongAnswerRetryComponent } from './wrong-answer-retry.component';
   imports: [WrongAnswerRetryComponent],
   templateUrl: './wrong-answer-retry.page.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  styleUrl: './wrong-answer-retry.page.css',
+  host: { class: 'block' },
 })
 export class WrongAnswerRetryPage {}

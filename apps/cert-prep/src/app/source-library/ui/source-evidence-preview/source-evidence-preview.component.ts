@@ -12,11 +12,13 @@ import {
   type ChunkRead,
 } from '../../../core/domain';
 import type { SourceEvidenceViewModel, SourceImportAction } from '../../domain';
-import { AppIconComponent } from '../../../core/ui';
+import { ButtonComponent } from '../../../core/ui';
+import { HlmEmpty } from '@spartan-ng/helm/empty';
+import { HlmTextarea } from '@spartan-ng/helm/textarea';
 
 @Component({
   selector: 'app-source-evidence-preview',
-  imports: [AppIconComponent],
+  imports: [ButtonComponent, HlmEmpty, HlmTextarea],
   templateUrl: './source-evidence-preview.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
 })

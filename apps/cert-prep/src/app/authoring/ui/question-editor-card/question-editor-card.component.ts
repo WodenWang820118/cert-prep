@@ -10,13 +10,18 @@ import type {
 } from '../../domain';
 import { formatChoiceKey } from '../../domain';
 import { displayChoice } from '../../domain';
-import { AiInferredAnswerBadgeComponent } from '../../../core/ui';
-import { AppIconComponent } from '../../../core/ui';
+import {
+  AiInferredAnswerBadgeComponent,
+  AppIconComponent,
+  ButtonComponent,
+} from '../../../core/ui';
 import { HlmInput } from '@spartan-ng/helm/input';
+import { HlmNativeSelect } from '@spartan-ng/helm/native-select';
+import { HlmTextarea } from '@spartan-ng/helm/textarea';
 
 @Component({
   selector: 'app-question-editor-card',
-  imports: [AiInferredAnswerBadgeComponent, AppIconComponent, HlmInput],
+  imports: [AiInferredAnswerBadgeComponent, AppIconComponent, ButtonComponent, HlmInput, HlmNativeSelect, HlmTextarea],
   templateUrl: './question-editor-card.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
 })

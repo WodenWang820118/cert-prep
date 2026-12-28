@@ -7,7 +7,6 @@ export type WrongAnswerRepeatedMiss =
 export interface WrongAnswerSummaryMetric {
   readonly label: string;
   readonly value: string;
-  readonly tone: 'attention' | 'progress' | 'neutral';
 }
 
 export interface WeakAreaView {

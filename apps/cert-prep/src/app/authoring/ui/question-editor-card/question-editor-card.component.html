@@ -19,12 +19,12 @@
           />
         </label>
 
-        <fieldset class="m-0 grid gap-2 border-0 p-0">
-          <legend class="pb-1 text-base font-bold text-muted-foreground">
-            Choices
-          </legend>
+        <fieldset class="grid justify-items-start gap-2">
+          <legend class="pb-1 font-semibold">Choices</legend>
           @for (choice of edit.choices; track $index) {
-            <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+            <div
+              class="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2"
+            >
               <input
                 hlmInput
                 [name]="model().fieldPrefix + '-choice-' + $index"
@@ -38,29 +38,30 @@
                 "
               />
               <button
-                class="workbench-secondary-button"
+                appButton
                 type="button"
+                size="icon"
+                icon="lucideX"
                 [attr.aria-label]="'Remove choice ' + ($index + 1)"
                 [disabled]="edit.choices.length <= 2"
                 (click)="emit({ type: 'remove-choice', index: $index })"
-              >
-                <app-icon name="lucideX" />
-              </button>
+              ></button>
             </div>
           }
           <button
-            class="workbench-secondary-button"
+            appButton
             type="button"
+            icon="lucidePlus"
             (click)="emit({ type: 'add-choice' })"
           >
-            <app-icon name="lucidePlus" />
-            <span>Add choice</span>
+            Add choice
           </button>
         </fieldset>
 
         <label class="workbench-field">
           <span>Answer</span>
           <select
+            hlmNativeSelect
             [name]="model().fieldPrefix + '-answer'"
             [value]="edit.answer"
             (change)="emit({ type: 'set-answer', value: valueFrom($event) })"
@@ -77,6 +78,7 @@
         <label class="workbench-field">
           <span>Rationale</span>
           <textarea
+            hlmTextarea
             [name]="model().fieldPrefix + '-rationale'"
             [value]="edit.rationale"
             (input)="emit({ type: 'set-rationale', value: valueFrom($event) })"
@@ -86,7 +88,7 @@
     }
   } @else {
     <h3>{{ model().question }}</h3>
-    <ol class="workbench-choice-list" aria-label="Choices">
+    <ol class="grid gap-1" aria-label="Choices">
       @for (choice of model().choices; track $index) {
         <li
           class="workbench-choice"
@@ -115,7 +117,7 @@
     </div>
   }
 
-  <div class="workbench-rationale">
+  <div class="workbench-rationale rounded-md bg-muted p-3">
     <strong>Source evidence</strong>
     @if (model().sourceExcerpt) {
       <p>{{ model().sourceExcerpt }}</p>
@@ -127,7 +129,7 @@
   <div class="flex flex-wrap justify-end gap-2">
     @if (model().isEditing) {
       <button
-        class="workbench-secondary-button"
+        appButton
         type="button"
         [disabled]="model().saveBusy"
         (click)="emit({ type: 'cancel-edit' })"
@@ -135,22 +137,23 @@
         Cancel
       </button>
       <button
-        class="workbench-action-button"
+        appButton
+        variant="main"
         type="button"
-        [disabled]="model().saveBusy"
+        icon="lucideSave"
+        [busy]="model().saveBusy"
         (click)="emit({ type: 'save' })"
       >
-        <app-icon name="lucideSave" [busy]="model().saveBusy" />
-        <span>Save</span>
+        Save
       </button>
     } @else {
       <button
-        class="workbench-secondary-button"
+        appButton
         type="button"
+        icon="lucidePencil"
         (click)="emit({ type: 'start-edit' })"
       >
-        <app-icon name="lucidePencil" />
-        <span>Edit</span>
+        Edit
       </button>
     }
   </div>

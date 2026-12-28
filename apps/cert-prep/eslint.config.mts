@@ -19,11 +19,11 @@ export default [
       ],
       '@angular-eslint/component-selector': [
         'error',
-        {
-          type: 'element',
-          prefix: 'app',
-          style: 'kebab-case',
-        },
+        [
+          { type: 'element', prefix: 'app', style: 'kebab-case' },
+          // A component on a native element, such as `button[appButton]`.
+          { type: 'attribute', prefix: 'app', style: 'camelCase' },
+        ],
       ],
       // Enabled by the Angular ESLint v22 preset; preserve the Angular v22 migration's
       // explicit Eager strategy rather than changing existing component behavior.

@@ -6,6 +6,6 @@ import { PracticePanelComponent } from '../practice-panel/practice-panel.compone
   imports: [PracticePanelComponent],
   templateUrl: './random-draw.page.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  styleUrl: './random-draw.page.css',
+  host: { class: 'block' },
 })
 export class RandomDrawPage {}

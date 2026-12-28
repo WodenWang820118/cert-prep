@@ -540,7 +540,7 @@ export async function verifyMarkdownExport(run: SmokeRunState): Promise<void> {
   await screenshot(run, 'capture-workbench-result');
 
   const exportControl = page
-    .locator('button.capture-download-button:visible')
+    .getByRole('button', { name: 'Download Markdown', exact: true })
     .first();
   await exportControl.waitFor({ state: 'visible', timeout: 120_000 });
 

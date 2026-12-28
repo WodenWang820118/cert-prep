@@ -5,32 +5,30 @@
 >
   <hlm-dialog-content
     *hlmDialogPortal="let ctx"
-    class="w-[min(94vw,58rem)] max-w-none sm:max-w-none"
+    class="w-[min(94vw,928px)] max-w-none sm:max-w-none"
     [showCloseButton]="false"
   >
     <hlm-dialog-header
-      ><h3 hlmDialogTitle class="text-lg font-semibold">{{ dialogHeader() }}</h3></hlm-dialog-header
+      ><h3 hlmDialogTitle>{{ dialogHeader() }}</h3></hlm-dialog-header
     >
     <div class="grid gap-4">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p
             #reviewStatus
-            class="m-0 text-base font-semibold text-foreground"
+            class="font-semibold"
             aria-label="Crop review status"
             tabindex="-1"
           >
             Image {{ position() }} of {{ total() }}
           </p>
-          <p class="m-0 mt-1 text-sm leading-5 text-muted-foreground">
+          <p class="text-muted-foreground">
             Drag across the preview to redraw the crop, or enter exact pixel
             bounds.
           </p>
         </div>
         @if (imageReady()) {
-          <span
-            class="rounded-md border border-border bg-muted px-2 py-1 tabular-nums text-sm text-muted-foreground"
-          >
+          <span hlmBadge>
             {{ sourceWidth() }} × {{ sourceHeight() }} px
           </span>
         }
@@ -76,6 +74,7 @@
           <label class="workbench-field">
             <span>Left (px)</span>
             <input
+              hlmInput
               type="number"
               aria-label="Crop left"
               inputmode="numeric"
@@ -90,6 +89,7 @@
           <label class="workbench-field">
             <span>Top (px)</span>
             <input
+              hlmInput
               type="number"
               aria-label="Crop top"
               inputmode="numeric"
@@ -104,6 +104,7 @@
           <label class="workbench-field">
             <span>Width (px)</span>
             <input
+              hlmInput
               type="number"
               aria-label="Crop width"
               inputmode="numeric"
@@ -118,6 +119,7 @@
           <label class="workbench-field">
             <span>Height (px)</span>
             <input
+              hlmInput
               type="number"
               aria-label="Crop height"
               inputmode="numeric"
@@ -131,45 +133,49 @@
           </label>
         </div>
 
-        <p
-          class="m-0 rounded-md border border-border bg-muted p-3 tabular-nums text-sm text-muted-foreground"
-          aria-live="polite"
-        >
+        <p class="text-sm text-muted-foreground" aria-live="polite">
           {{ cropAnnouncement() }}
         </p>
       }
 
       @if (loadError() || encodeError(); as errorMessage) {
-        <p
-          class="m-0 rounded-md border border-attention bg-attention-soft p-3 text-base font-semibold text-attention"
-          role="alert"
-        >
-          {{ errorMessage }}
+        <p hlmAlert variant="attention" role="alert">
+          <app-icon name="lucideCircleAlert" />
+          <span>{{ errorMessage }}</span>
         </p>
       }
 
-      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-        <app-action-button
-          label="Reset"
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <button
+          appButton
+          variant="link"
+          type="button"
           icon="lucideRefreshCw"
-          variant="ghost"
           [disabled]="!imageReady() || encoding()"
-          (pressed)="resetCrop()"
-        />
+          (click)="resetCrop()"
+        >
+          Reset
+        </button>
         <div class="flex flex-wrap justify-end gap-2">
-          <app-action-button
-            label="Keep original"
-            variant="outline"
+          <button
+            appButton
+            type="button"
             [disabled]="encoding()"
-            (pressed)="keepOriginal()"
-          />
-          <app-action-button
-            label="Apply crop"
+            (click)="keepOriginal()"
+          >
+            Keep original
+          </button>
+          <button
+            appButton
+            variant="main"
+            type="button"
             icon="lucideCheck"
-            [loading]="encoding()"
+            [busy]="encoding()"
             [disabled]="!canApplyCrop()"
-            (pressed)="applyCrop()"
-          />
+            (click)="applyCrop()"
+          >
+            Apply crop
+          </button>
         </div>
       </div>
     </div>

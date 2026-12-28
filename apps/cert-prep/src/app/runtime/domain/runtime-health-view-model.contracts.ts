@@ -1,26 +1,16 @@
 import type { HealthResponse, LLMHealthRead } from '../../core/domain';
 import type { LLMProviderSelectionRead } from './health-runtime.contracts';
 
-/**
- * Badge colours used by the health/runtime status UI.
- */
-export type HealthStatusSeverity = 'success' | 'danger' | 'info' | 'warn';
+/** How a status is drawn: `active` while work runs, `attention` when it needs the user. */
+type RuntimeStatusTone = 'plain' | 'active' | 'attention';
 
 /**
- * Compact status chip rendered in the health toolbar.
- */
-export interface RuntimeStatusChipView {
-  readonly label: string;
-  readonly severity: HealthStatusSeverity;
-}
-
-/**
- * Status text and severity for one row in the runtime manager drawer.
+ * Status text and tone for one row in the runtime manager drawer.
  */
 export interface RuntimeStatusSectionView {
   readonly title: string;
   readonly statusLabel: string;
-  readonly severity: HealthStatusSeverity;
+  readonly tone: RuntimeStatusTone;
   readonly detail: string;
 }
 
@@ -32,10 +22,9 @@ export interface ProviderSelectionSummaryView {
 }
 
 /**
- * Complete presentation model for the runtime toolbar and manager rows.
+ * Complete presentation model for the runtime manager rows.
  */
 export interface RuntimeHealthViewModel {
-  readonly chips: readonly RuntimeStatusChipView[];
   readonly providerSelection: ProviderSelectionSummaryView | null;
   readonly python: RuntimeStatusSectionView;
   readonly ollama: RuntimeStatusSectionView;
@@ -49,7 +38,7 @@ export interface RuntimeStatusView {
 }
 
 /**
- * Raw store state needed to derive labels, details, and status severities
+ * Raw store state needed to derive labels, details, and status tones
  * without coupling the stores to UI copy.
  */
 export interface RuntimeHealthViewState {

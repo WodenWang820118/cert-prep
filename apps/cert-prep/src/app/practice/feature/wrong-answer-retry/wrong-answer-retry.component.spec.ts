@@ -195,9 +195,7 @@ describe('WrongAnswerRetryComponent', () => {
     fixture.detectChanges();
 
     const element = fixture.nativeElement as HTMLElement;
-    const refreshButton = element.querySelector<HTMLButtonElement>(
-      '.review-refresh-button',
-    );
+    const refresh = refreshButton(element);
     expect(element.textContent).toContain('1 recorded');
     expect(element.textContent).toContain('Page 3');
     expect(element.textContent).toContain('security.pdf');
@@ -214,7 +212,7 @@ describe('WrongAnswerRetryComponent', () => {
     );
     expect(element.textContent).toContain('Retry');
     expect(element.textContent).toContain('Discuss mistake with AI');
-    expect(refreshButton?.disabled).toBe(true);
+    expect(refresh?.disabled).toBe(true);
   });
 
   it('cites a recording question by its time range and an unplaced question as before', () => {
@@ -237,7 +235,9 @@ describe('WrongAnswerRetryComponent', () => {
     fixture.detectChanges();
 
     const chips = Array.from(
-      (fixture.nativeElement as HTMLElement).querySelectorAll('.citation-chip'),
+      (fixture.nativeElement as HTMLElement).querySelectorAll(
+        '.wrong-answer-card [data-slot="badge"]:first-child',
+      ),
       (chip) => chip.textContent?.trim(),
     );
     expect(chips).toEqual(['3:12 – 3:40', 'Page n/a']);
@@ -605,11 +605,11 @@ describe('WrongAnswerRetryComponent', () => {
   }
 
   function clickAiButton(element: HTMLElement): void {
-    element.querySelector<HTMLButtonElement>('.ai-discuss-button')?.click();
+    buttonByText(element, 'Discuss mistake with AI')?.click();
   }
 
   function refreshButton(element: HTMLElement): HTMLButtonElement | null {
-    return element.querySelector<HTMLButtonElement>('.review-refresh-button');
+    return buttonByText(element, 'Refresh');
   }
 
   function summaryMetric(root: ParentNode, label: string): string | null {

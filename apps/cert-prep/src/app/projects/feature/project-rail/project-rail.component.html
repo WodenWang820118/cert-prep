@@ -1,25 +1,19 @@
-<div class="project-rail">
-  <div class="project-rail-heading">
-    <div class="project-rail-icon" aria-hidden="true">
-      <app-icon name="lucideFolder" />
-    </div>
-    <div>
-      <h2>Projects</h2>
-    </div>
-  </div>
+<div class="grid min-w-0 gap-4">
+  <h2 class="text-xl">Projects</h2>
 
   @if (!createFormOpen()) {
     <button
-      class="project-create-toggle"
+      appButton
+      variant="main"
       type="button"
+      icon="lucidePlus"
       (click)="openCreateForm()"
     >
-      <app-icon name="lucidePlus" />
-      <span>Create project</span>
+      Create project
     </button>
   } @else {
     <form
-      class="project-create-form"
+      class="grid gap-3"
       data-testid="project-create-form"
       (ngSubmit)="createProject()"
     >
@@ -47,18 +41,20 @@
         ></textarea>
       </label>
       <button
-        class="project-create-toggle"
+        appButton
+        variant="main"
         type="submit"
-        [disabled]="operations.isBusyFor('project') || projects.projectName().trim().length === 0"
+        icon="lucidePlus"
+        [busy]="operations.isBusyFor('project')"
+        [disabled]="projects.projectName().trim().length === 0"
       >
-        <app-icon name="lucidePlus" [busy]="operations.isBusyFor('project')" />
-        <span>Create project</span>
+        Create project
       </button>
     </form>
   }
 
-  <section class="project-list-section" aria-label="Project list">
-    <p class="project-list-label">Recent projects</p>
+  <section class="grid gap-1" aria-label="Project list">
+    <p class="workbench-section-label">Recent projects</p>
     @for (project of projects.projects(); track project.id) {
       <button
         type="button"
@@ -72,7 +68,7 @@
         }
       </button>
     } @empty {
-      <p class="project-empty-state">No projects yet.</p>
+      <p hlmEmpty>No projects yet.</p>
     }
   </section>
 </div>

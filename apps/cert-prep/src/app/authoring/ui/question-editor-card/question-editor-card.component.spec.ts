@@ -70,7 +70,7 @@ describe('QuestionEditorCardComponent', () => {
     });
     fixture.detectChanges();
 
-    const choices = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.workbench-choice-list li'));
+    const choices = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('ol li'));
     expect(choices.map((choice) => choice.textContent?.replace(/\s+/g, ''))).toEqual(['Aからかって', 'Bためらって']);
     expect(fixture.nativeElement.textContent).not.toContain('１ からかって');
     expect(fixture.nativeElement.querySelector('.is-answer app-icon')).not.toBeNull();

@@ -43,8 +43,8 @@ type HlmDialogContentContext = {
     @if (showCloseButton()) {
       <button
         hlmBtn
-        variant="ghost"
-        size="icon-sm"
+        type="button"
+        size="icon"
         class="absolute end-4 top-4"
         hlmDialogClose
       >
@@ -77,7 +77,7 @@ export class HlmDialogContent {
 
   constructor() {
     classes(() => [
-      'bg-background text-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 ring-primary grid max-w-[calc(100%-2rem)] gap-6 rounded-md p-6 text-base ring-1 duration-100 sm:max-w-md relative mx-auto w-full outline-none sm:mx-0',
+      'relative mx-auto grid w-full max-w-[calc(100%-2rem)] gap-6 rounded-md border border-border bg-background p-6 text-base text-foreground outline-none sm:mx-0 sm:max-w-md',
       this._dynamicComponentClass,
     ]);
   }

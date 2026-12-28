@@ -18,11 +18,14 @@ import type {
 import { SourceImageCropService } from './source-image-crop.service';
 import type { SourceImportAction } from '../../domain';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
-import { ActionButtonComponent } from '../../../core/ui';
+import { AppIconComponent, ButtonComponent } from '../../../core/ui';
+import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmBadge } from '@spartan-ng/helm/badge';
+import { HlmInput } from '@spartan-ng/helm/input';
 
 @Component({
   selector: 'app-source-image-crop-dialog',
-  imports: [ActionButtonComponent, HlmDialogImports],
+  imports: [AppIconComponent, ButtonComponent, HlmAlert, HlmBadge, HlmDialogImports, HlmInput],
   templateUrl: './source-image-crop-dialog.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './source-image-crop-dialog.component.css',
