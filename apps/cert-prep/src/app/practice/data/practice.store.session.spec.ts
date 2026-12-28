@@ -393,5 +393,6 @@ function attemptOf(
     is_correct: isCorrect,
     created_at: '2026-06-17T00:01:00Z',
     choice_removed: false,
+    review: null,
   };
 }

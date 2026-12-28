@@ -20,6 +20,8 @@ export type {
   ProjectRead,
   QuestionRead,
   QuestionUpdate,
+  ReviewedAnswerRead,
+  SamePassageQuestionRead,
   LLMInstallationRead,
   LLMRequirementKind,
   LLMRequirementRead,

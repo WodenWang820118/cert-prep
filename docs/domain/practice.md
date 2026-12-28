@@ -19,6 +19,7 @@
 | 作答紀錄 | `AnsweredQuestion`   | 一次作答與當時問的題目                                   |
 | 錯題     | `WrongAnswer`        | 答錯過、間隔複習還沒完成的題目                           |
 | 間隔複習 | `SpacedReview`  | 一題錯題的答錯次數、已答對的天數與下次複習日             |
+| 作答對複習的影響 | `ReviewedAnswer` | 一次作答是否計入複習、為什麼，以及下次複習日 |
 | 錯題總覽 | `WrongAnswerSummary` | 目前錯題、已訂正與重複答錯的題目，依教材頁碼分組         |
 
 完整對照見 [glossary](glossary.md)；API 的列舉值對應到[概念集](../../packages/cert-prep-contracts/vocabulary/cert-prep-vocabulary-v1.json)。
@@ -57,6 +58,14 @@ classDiagram
     due_on
     review_after(attempts, day_of)$
   }
+  class ReviewedAnswer {
+    effect: ReviewEffect
+    days_done
+    next_day
+    is_due
+    last_miss: PracticeAttempt
+    reviewed_answers(attempts, day_of)$
+  }
   class WrongAnswerSummary {
     current_wrong_count
     cleared_count
@@ -67,6 +76,7 @@ classDiagram
   PracticeSession *-- PracticeQuestion : 題目快照
   PracticeSession ..> PracticeAttempt : 作答
   SpacedReview ..> PracticeAttempt : 由作答紀錄算出
+  ReviewedAnswer ..> PracticeAttempt : 由作答紀錄算出
   WrongAnswerSummary ..> SpacedReview : 目前的錯題與已訂正
 ```
 
@@ -77,6 +87,7 @@ classDiagram
 - 每一題都有作答後，進行中的練習變成完成；已完成的練習不能放棄，已放棄的再放棄維持原樣。
 - 答錯的題目成為錯題，隔 1 天、再隔 3 天、再隔 7 天各答對一次才訂正（`review_after`）。間隔從上一次計入的作答算起；答錯就重新開始；還沒到期的答對與刪去過選項的答對都不計入，也沒有壞處。
 - 複習進度每次都由作答紀錄算出，不另外儲存；只多記錄每次作答前是否刪去過選項（`choice_removed`）。間隔複習之前的作答沒有這項紀錄：那時答對一次就訂正，已訂正的題目因此保持已訂正。
+- 每次作答都帶著它對複習的影響（`reviewed_answers`，API 的 `PracticeAttemptRead.review`）：當天的結果，之後的作答不會改變它；重評答案後才會重算。答對一題不是錯題的題目沒有影響，是空值。畫面只轉述它，不自行計算。
 - 「天」是學習者的日曆日（`LearnerCalendar`）。作答時間以 UTC 儲存，讀取時換算成這台電腦的時區；服務在學習者自己的電腦上執行，所以就是學習者的時區。換了時區，所有作答都用新的時區重算；Windows 在程式啟動時決定時區，所以下次啟動 App 時生效。
 - 作答依寫入順序排列，不依時間：電腦時鐘可能曾經調快。上一次計入的日期晚於今天時，這題視為到期。
 - 同段的另一題（`same_passage_question`）與錯題同教材同頁，錄音則是同一時間區間；加入正在進行的練習時排在那一題之後。已完成的練習加題後恢復進行中，全部答過後再次完成。
@@ -123,7 +134,9 @@ sequenceDiagram
   UC->>Repo: answered_question_ids(session)
   UC->>UC: session.complete_if_all_answered(...)
   UC->>Repo: save_status(completed)（每題都答過時）
-  UC-->>API: PracticeAttempt
+  UC->>Repo: attempts_for_question(question_id)
+  UC->>UC: reviewed_answers(...) → ReviewedAnswer
+  UC-->>API: GradedAnswer（作答與它對複習的影響）
 ```
 
 `create_app` 建立 `SqlitePracticeStore` 放在 `app.state.practice_store`，並接上 `bind_practice_reads` 與 `practice_sources`；router 只依 `PracticeStore` 這個 port 呼叫用例。寫入的用例在同一個 `BEGIN IMMEDIATE` 交易裡讀、判斷、寫，兩個請求同時開始練習時只有一個成功。這個交易裡對專案與題目的讀取用同一條連線。確認教材（`require_source`）在寫入交易之前，用自己的連線。

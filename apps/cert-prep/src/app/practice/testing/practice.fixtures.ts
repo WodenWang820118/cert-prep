@@ -1,6 +1,7 @@
 import type {
   PracticeAttemptRead,
   PracticeSessionRead,
+  ReviewedAnswerRead,
   WrongAnswerRead,
 } from '../../core/domain';
 import type { PracticeSessionQuestion } from '../domain';
@@ -50,6 +51,7 @@ export function practiceSession(
 export function practiceAttempt(
   questionId: string,
   answer: string,
+  review: PracticeAttemptRead['review'] = null,
 ): PracticeAttemptRead {
   return {
     id: `attempt-${questionId}`,
@@ -60,6 +62,22 @@ export function practiceAttempt(
     is_correct: answer === 'A',
     created_at: '2026-06-17T00:01:00Z',
     choice_removed: false,
+    review,
+  };
+}
+
+/** The first of the three review days is done; the last miss was B, long ago. */
+export function reviewedAnswer(
+  overrides: Partial<ReviewedAnswerRead> = {},
+): ReviewedAnswerRead {
+  return {
+    effect: 'counted',
+    review_days_done: 1,
+    next_review_on: '2026-12-31',
+    is_due: false,
+    last_miss_attempt_id: 'attempt-missed',
+    last_miss_answer: 'B',
+    ...overrides,
   };
 }
 

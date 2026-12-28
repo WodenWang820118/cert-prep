@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 import secrets
 from uuid import uuid4
@@ -14,7 +14,7 @@ from cert_prep_backend.practice.application.explanations import (
     WrongAnswerExplanation,
     explain_wrong_answer,
 )
-from cert_prep_backend.practice.application.learner_calendar import learner_calendar
+from cert_prep_backend.practice.application.learner_calendar import learner_calendar, local_day
 from cert_prep_backend.practice.application.ports import PracticeRepository, PracticeStore
 from cert_prep_backend.practice.domain.attempt import PracticeAttempt
 from cert_prep_backend.practice.domain.exceptions import (
@@ -29,6 +29,7 @@ from cert_prep_backend.practice.domain.session import (
     PracticeSessionMode,
     select_questions,
 )
+from cert_prep_backend.practice.domain.spaced_review import ReviewedAnswer, reviewed_answers
 from cert_prep_backend.practice.domain.wrong_answer import (
     WrongAnswer,
     WrongAnswerSummary,
@@ -52,10 +53,19 @@ __all__ = [
 
 @dataclass(frozen=True, slots=True)
 class PracticeSessionDetails:
-    """A session with the attempts made in it."""
+    """A session with the attempts made in it, and by their ids what they did to the reviews."""
 
     session: PracticeSession
     attempts: tuple[PracticeAttempt, ...]
+    reviews: Mapping[str, ReviewedAnswer]
+
+
+@dataclass(frozen=True, slots=True)
+class GradedAnswer:
+    """An attempt just made, and what it did to the review of its question, if that is a mistake."""
+
+    attempt: PracticeAttempt
+    review: ReviewedAnswer | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,7 +169,7 @@ def answer_question(
     answer: SubmittedAnswer,
     *,
     now: str,
-) -> PracticeAttempt:
+) -> GradedAnswer:
     attempt_id = str(uuid4())
     with store.writing() as practice:
         session = _session(practice, project_id, session_id)
@@ -181,7 +191,8 @@ def answer_question(
         completed = session.complete_if_all_answered(practice.answered_question_ids(session), now)
         if completed is not session:
             practice.save_status(completed)
-    return attempt
+        reviews = _reviews(practice, project_id, [question.id])
+    return GradedAnswer(attempt=attempt, review=reviews.get(attempt.id))
 
 
 def regrade_question(store: PracticeStore, project_id: str, question_id: str) -> QuestionRegrade:
@@ -315,7 +326,23 @@ def _session(practice: PracticeRepository, project_id: str, session_id: str) -> 
 
 def _details(practice: PracticeRepository, project_id: str, session_id: str) -> PracticeSessionDetails:
     session = _session(practice, project_id, session_id)
-    return PracticeSessionDetails(session=session, attempts=tuple(practice.attempts_of(session)))
+    attempts = tuple(practice.attempts_of(session))
+    answered_ids = dict.fromkeys(attempt.question_id for attempt in attempts)
+    return PracticeSessionDetails(
+        session=session,
+        attempts=attempts,
+        reviews=_reviews(practice, project_id, answered_ids),
+    )
+
+
+def _reviews(
+    practice: PracticeRepository, project_id: str, question_ids: Iterable[str]
+) -> dict[str, ReviewedAnswer]:
+    reviews: dict[str, ReviewedAnswer] = {}
+    for question_id in question_ids:
+        attempts = practice.attempts_for_question(project_id, question_id)
+        reviews.update(reviewed_answers(attempts, local_day))
+    return reviews
 
 
 def _playable_questions(

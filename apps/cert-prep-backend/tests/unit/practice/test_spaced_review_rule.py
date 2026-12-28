@@ -8,8 +8,10 @@ import pytest
 
 from cert_prep_backend.practice.domain import (
     PracticeAttempt,
+    ReviewedAnswer,
     SpacedReview,
     review_after,
+    reviewed_answers,
 )
 
 UTC = timezone.utc
@@ -185,3 +187,77 @@ def test_a_right_answer_from_before_reviews_were_spaced_cleared_the_mistake_at_o
     assert _state(_review(old_wrong, _right("2027-03-01"))) == (1, "2027-03-04")
     # Cleared then, and missed again since.
     assert _state(_review(old_wrong, old_right, _wrong("2027-03-01"))) == (0, "2027-03-02")
+
+
+def _effects(*attempts: PracticeAttempt, zone: timezone = UTC) -> list[tuple | None]:
+    """For each attempt: its effect, the days done, the next day and whether it is still due."""
+
+    reviewed = reviewed_answers(attempts, _day_in(zone))
+    return [_effect(reviewed.get(attempt.id)) for attempt in attempts]
+
+
+def _effect(answer: ReviewedAnswer | None) -> tuple | None:
+    if answer is None:
+        return None
+    next_day = None if answer.next_day is None else answer.next_day.isoformat()
+    return (answer.effect.value, answer.days_done, next_day, answer.is_due)
+
+
+def test_every_answer_says_what_it_did_to_the_review() -> None:
+    assert _effects(
+        _right("2027-02-28"),
+        _wrong("2027-03-01T08:00:00+00:00"),
+        _right("2027-03-01T09:00:00+00:00"),
+        _right("2027-03-02"),
+        _wrong("2027-03-05"),
+        _right("2027-03-06"),
+        _right("2027-03-09"),
+        _right("2027-03-16"),
+        _right("2027-03-17"),
+        _wrong("2027-03-18"),
+    ) == [
+        None,
+        ("new_mistake", 0, "2027-03-02", False),
+        ("not_due", 0, "2027-03-02", False),
+        ("counted", 1, "2027-03-05", False),
+        ("started_over", 0, "2027-03-06", False),
+        ("counted", 1, "2027-03-09", False),
+        ("counted", 2, "2027-03-16", False),
+        ("cleared", 3, None, False),
+        None,
+        ("new_mistake", 0, "2027-03-19", False),
+    ]
+
+
+def test_a_right_answer_with_a_choice_removed_leaves_the_question_due() -> None:
+    mistake = _wrong("2027-03-01")
+
+    # On the first day it is not due yet; from the next one it stays due, with its own day.
+    assert _effects(
+        mistake,
+        _right("2027-03-01T20:00:00+00:00", choice_removed=True),
+        _right("2027-03-04", choice_removed=True),
+    )[1:] == [
+        ("choice_removed", 0, "2027-03-02", False),
+        ("choice_removed", 0, "2027-03-02", True),
+    ]
+
+
+def test_an_answer_names_the_last_wrong_one_up_to_it() -> None:
+    first, second = _wrong("2027-03-01"), _wrong("2027-03-03")
+    between, after = _right("2027-03-02"), _right("2027-03-04")
+
+    reviewed = reviewed_answers([first, between, second, after], _day_in(UTC))
+
+    assert {attempt_id: answer.last_miss for attempt_id, answer in reviewed.items()} == {
+        first.id: first,
+        between.id: first,
+        second.id: second,
+        after.id: second,
+    }
+
+
+def test_an_old_right_answer_cleared_its_mistake() -> None:
+    assert _effects(
+        _wrong("2026-12-01", choice_removed=None), _right("2026-12-02", choice_removed=None)
+    ) == [("new_mistake", 0, "2026-12-02", False), ("cleared", 3, None, False)]

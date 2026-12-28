@@ -45,6 +45,48 @@
       "retired": false
     },
     {
+      "id": "practice.review-effect.new-mistake",
+      "label": "成為錯題",
+      "codeName": "ReviewEffect.NEW_MISTAKE",
+      "enum": { "enumId": "ReviewEffect", "value": "new_mistake" },
+      "retired": false
+    },
+    {
+      "id": "practice.review-effect.started-over",
+      "label": "重新開始",
+      "codeName": "ReviewEffect.STARTED_OVER",
+      "enum": { "enumId": "ReviewEffect", "value": "started_over" },
+      "retired": false
+    },
+    {
+      "id": "practice.review-effect.counted",
+      "label": "計入",
+      "codeName": "ReviewEffect.COUNTED",
+      "enum": { "enumId": "ReviewEffect", "value": "counted" },
+      "retired": false
+    },
+    {
+      "id": "practice.review-effect.cleared",
+      "label": "已訂正",
+      "codeName": "ReviewEffect.CLEARED",
+      "enum": { "enumId": "ReviewEffect", "value": "cleared" },
+      "retired": false
+    },
+    {
+      "id": "practice.review-effect.not-due",
+      "label": "還沒到期",
+      "codeName": "ReviewEffect.NOT_DUE",
+      "enum": { "enumId": "ReviewEffect", "value": "not_due" },
+      "retired": false
+    },
+    {
+      "id": "practice.review-effect.choice-removed",
+      "label": "刪去過選項",
+      "codeName": "ReviewEffect.CHOICE_REMOVED",
+      "enum": { "enumId": "ReviewEffect", "value": "choice_removed" },
+      "retired": false
+    },
+    {
       "id": "source-library.source-kind.document",
       "label": "文件",
       "codeName": "SourceKind.DOCUMENT",

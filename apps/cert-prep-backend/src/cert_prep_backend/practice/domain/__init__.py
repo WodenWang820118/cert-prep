@@ -21,8 +21,11 @@ from cert_prep_backend.practice.domain.session import (
 from cert_prep_backend.practice.domain.same_passage import same_passage_question
 from cert_prep_backend.practice.domain.spaced_review import (
     LearnerCalendar,
+    ReviewEffect,
+    ReviewedAnswer,
     SpacedReview,
     review_after,
+    reviewed_answers,
 )
 from cert_prep_backend.practice.domain.wrong_answer import (
     AnsweredQuestion,
@@ -50,6 +53,8 @@ __all__ = [
     "PracticeSessionStatus",
     "QuestionSelection",
     "RepeatedMiss",
+    "ReviewEffect",
+    "ReviewedAnswer",
     "WrongAnswer",
     "WrongAnswerCluster",
     "SpacedReview",
@@ -57,6 +62,7 @@ __all__ = [
     "answer_matches_key",
     "current_wrong_answers",
     "review_after",
+    "reviewed_answers",
     "same_passage_question",
     "select_questions",
 ]

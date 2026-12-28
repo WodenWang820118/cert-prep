@@ -115,6 +115,54 @@ def test_the_list_shows_every_date_until_the_third_right_answer(learner: Learner
     assert learner.mistakes(days=11) == []
 
 
+def test_an_answer_and_later_its_session_say_what_the_answer_did(learner: Learner) -> None:
+    question, other = learner.question("Which access model?"), learner.question("Never missed?")
+    first = learner.practise()
+    missed = learner.answer(first, question, WRONG)
+    unmarked = learner.answer(first, other, RIGHT)
+    assert unmarked["review"] is None
+    assert missed["review"] == {
+        "effect": "new_mistake",
+        "review_days_done": 0,
+        "next_review_on": _day(1),
+        "is_due": False,
+        "last_miss_attempt_id": missed["id"],
+        "last_miss_answer": WRONG,
+    }
+
+    session = learner.practise(mode="review_retry", wrong_attempt_ids=[missed["id"]])
+    helped = learner.answer(session, question, RIGHT, days=1, choice_removed=True)
+    counted = learner.answer(session, question, RIGHT, days=1)
+    assert helped["review"] == {
+        **missed["review"], "effect": "choice_removed", "is_due": True
+    }
+    assert counted["review"] == {
+        **missed["review"],
+        "effect": "counted",
+        "review_days_done": 1,
+        "next_review_on": _day(4),
+    }
+
+    learner.answer(session, question, RIGHT, days=4)
+    cleared = learner.answer(session, question, RIGHT, days=11)
+    assert (cleared["review"]["effect"], cleared["review"]["next_review_on"]) == ("cleared", None)
+
+    def attempts_of(asked: dict) -> dict[str, dict]:
+        read = learner.client.get(
+            f"/projects/{learner.project}/practice-sessions/{asked['id']}", headers=learner.headers
+        )
+        return {attempt["id"]: attempt for attempt in read.json()["attempts"]}
+
+    # What an answer did stays the same whatever came after it.
+    assert attempts_of(first) == {answer["id"]: answer for answer in (missed, unmarked)}
+    of_review = attempts_of(session)
+    assert [of_review[answer["id"]] for answer in (helped, counted, cleared)] == [
+        helped,
+        counted,
+        cleared,
+    ]
+
+
 def test_attempts_are_read_in_the_order_they_were_made_and_not_by_the_clock(learner: Learner) -> None:
     question = learner.question("Which access model?")
     session = learner.practise()
