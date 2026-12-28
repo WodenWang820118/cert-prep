@@ -98,7 +98,9 @@ export async function runSessionRestartScenario({
       new URL(response.url()).pathname === sessionPath,
     { timeout: timeoutMs },
   );
-  const resumeButton = page.getByRole('button', { name: /Resume session/i });
+  const resumeButton = page.getByRole('button', {
+    name: 'Continue practice',
+  });
   await resumeButton.waitFor({ state: 'visible', timeout: timeoutMs });
   await resumeButton.click();
   const resumeResponse = await resumeResponsePromise;

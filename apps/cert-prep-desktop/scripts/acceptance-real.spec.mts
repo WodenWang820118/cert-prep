@@ -123,9 +123,6 @@ test('real Cert Prep packaged PDF and JPEG acceptance journeys pass', async () =
               page.locator('[data-testid="source-elapsed-time"]'),
               page.locator('[data-testid="source-progress-metrics"]'),
               page.locator('[data-testid="source-progress-bar"]'),
-              // Practice sessions display a dynamic session ID in the
-              // session-details rail.
-              page.locator('aside.practice-session-rail dd').first(),
             ],
           });
         },
