@@ -27,6 +27,7 @@ import type {
 } from '@gx-capture/capture-workbench-ui';
 import type {
   CaptureRuntimeReady,
+  CaptureTexts,
   OcrAdapterClass,
   OcrComputePreflight,
   OcrComputeReasonCode,
@@ -789,12 +790,11 @@ function isSourceKind(value: string): value is CaptureSourceKind {
 
 export function assertCaptureRuntimeMinorCompatible(
   runtimeVersion: string,
+  texts: CaptureTexts,
 ): void {
   const expectedMinor = parseRuntimeMinor(CAPTURE_RUNTIME_VERSION);
   if (parseRuntimeMinor(runtimeVersion) !== expectedMinor) {
-    throw new Error(
-      `Capture runtime ${runtimeVersion} is incompatible with client runtime minor ${expectedMinor} while the client is on 0.x.`,
-    );
+    throw new Error(texts.versionIncompatible(runtimeVersion, expectedMinor));
   }
 }
 
@@ -816,19 +816,18 @@ class CaptureRequirementCheckingError extends Error {
   readonly code = 'requirement_unavailable';
   readonly retryable = true;
 
-  constructor(displayName: string) {
-    super(
-      `Capture Runtime is checking the installed ${displayName.toLowerCase()} engine after an update. Try again in a moment.`,
-    );
+  constructor(message: string) {
+    super(message);
     this.name = 'CaptureRequirementCheckingError';
   }
 }
 
 export function assertRequirementReady(
   requirements: readonly RuntimeRequirement[],
-  requirementId: RuntimeRequirement['requirementId'],
-  displayName: string,
+  requirementId: keyof CaptureTexts['requirements'],
+  texts: CaptureTexts,
 ): void {
+  const name = texts.requirements[requirementId];
   const requirement = requirements.find(
     (candidate) => candidate.requirementId === requirementId,
   );
@@ -837,10 +836,10 @@ export function assertRequirementReady(
     requirement?.status === 'installable' &&
     requirement.installKind === 'reuse'
   ) {
-    throw new CaptureRequirementCheckingError(displayName);
+    throw new CaptureRequirementCheckingError(texts.requirementChecking(name));
   }
-  const detail =
-    requirement?.detail ?? 'The runtime requirement is unavailable.';
-  throw new Error(`${displayName} is unavailable. ${detail}`);
+  throw new Error(
+    texts.requirementUnavailable(name, requirement?.detail ?? null),
+  );
 }
 

@@ -349,7 +349,7 @@ describe('App runtime update notice', () => {
     );
     expect(invoke).toHaveBeenCalledWith('runtime_update_status');
     expect(status?.textContent).toContain(
-      '正在套用更新：更新本機服務（約需 3 秒）',
+      'Applying the update: updating the local service (about 3 seconds)',
     );
     fixture.destroy();
   });
@@ -387,7 +387,7 @@ describe('Runtime manager tabs', () => {
     fixture.destroy();
   });
 
-  it('renders two tabs when device is present, defaulting to 執行環境 and switching to 運算裝置', async () => {
+  it('renders two tabs when device is present, defaulting to the runtime and switching to the device', async () => {
     apiClient.llmDevicePreference.mockReturnValue(
       of({
         mode: 'adapter',
@@ -412,8 +412,8 @@ describe('Runtime manager tabs', () => {
     const el = fixture.nativeElement as HTMLElement;
     const tabs = el.querySelectorAll<HTMLButtonElement>('[role="tab"]');
     expect(tabs.length).toBe(2);
-    expect(tabs[0].textContent).toContain('執行環境');
-    expect(tabs[1].textContent).toContain('運算裝置');
+    expect(tabs[0].textContent).toContain('Runtime');
+    expect(tabs[1].textContent).toContain('Computing device');
 
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
     expect(tabs[1].getAttribute('aria-selected')).toBe('false');
@@ -440,7 +440,7 @@ describe('Runtime manager tabs', () => {
     fixture.destroy();
   });
 
-  it('shows attention dot on 運算裝置 tab for pending status while on first tab and hides it on device tab', async () => {
+  it('shows attention dot on the device tab for pending status while on first tab and hides it on device tab', async () => {
     apiClient.llmDevicePreference.mockReturnValue(
       of({
         mode: 'adapter',
@@ -467,15 +467,15 @@ describe('Runtime manager tabs', () => {
     expect(tabs.length).toBe(2);
 
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
-    const dot = tabs[1].querySelector('.runtime-tab-attention-dot');
+    const dot = tabs[1].querySelector('[data-testid="device-attention"]');
     expect(dot).not.toBeNull();
-    expect(tabs[1].textContent).toContain('需要注意');
+    expect(tabs[1].textContent).toContain('Needs attention');
 
     tabs[1].click();
     fixture.detectChanges();
 
     expect(tabs[1].getAttribute('aria-selected')).toBe('true');
-    expect(tabs[1].querySelector('.runtime-tab-attention-dot')).toBeNull();
+    expect(tabs[1].querySelector('[data-testid="device-attention"]')).toBeNull();
     fixture.destroy();
   });
 

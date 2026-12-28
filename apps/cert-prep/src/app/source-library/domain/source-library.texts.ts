@@ -1,0 +1,278 @@
+import { defineTexts } from '../../core/domain';
+
+export const SOURCE_LIBRARY_TEXTS = defineTexts(
+  {
+    panel: 'Source import',
+    heading: 'Step 01: Source files',
+    chooseFiles: 'Choose files',
+    fileInput: 'Source files',
+    noFileSelected: 'No source file selected',
+    filesSelected: (count: number) =>
+      count === 1 ? '1 file selected' : `${count} files selected`,
+    selected: 'Selected',
+    waitingForSource: 'Waiting for a source',
+    uploadStatusList: 'Selected source file upload status',
+    uploadStatuses: {
+      queued: 'Waiting to upload',
+      uploading: 'Uploading',
+      uploaded: 'Uploaded',
+      cancel_requested: 'Canceling',
+      canceled: 'Canceled',
+      status_unavailable: 'Needs retry',
+      failed: 'Upload failed',
+    },
+    cancel: 'Cancel',
+    canceling: 'Canceling',
+    retry: 'Retry',
+    retryUploadOf: (filename: string) => `Retry upload of ${filename}`,
+    language: 'Source language',
+    languageHelp: 'Choose the language used to parse this source.',
+    languages: {
+      auto: 'Auto-detect',
+      ja: 'Japanese',
+      'zh-Hant': 'Traditional Chinese',
+      'zh-Hans': 'Simplified Chinese',
+      en: 'English',
+      mixed: 'Mixed languages',
+    },
+    advanced: 'Advanced settings',
+    cropBeforeUpload: 'Crop images before upload (optional)',
+    cropBeforeUploadHelp:
+      'Review supported images one at a time. PDF files stay unchanged.',
+    upload: 'Upload files',
+    library: 'Project source library',
+    status: {
+      none: 'No source selected',
+      readyToReview: 'Ready to review',
+      processing: 'Preparing source evidence',
+      stopping: 'Stopping source preparation',
+      canceled: 'Source preparation canceled',
+      noText: 'No text was recognized.',
+      unreadable: 'Source could not be read',
+      recordingFailed: 'Recording could not be processed',
+      attention: 'Source needs attention',
+      chooseFile: 'Choose a source file to check whether its evidence is ready.',
+      readyDetail:
+        'Source evidence is ready to inspect below. Continue to Questions when you are ready.',
+      partlyReady:
+        'Some source evidence is available below while preparation continues.',
+      noQuestions: 'No questions were generated from this source.',
+      notPrepared: 'This source could not be prepared for review.',
+      resolveIssue:
+        'Resolve the source issue or retry processing before reviewing evidence.',
+      retryProcessing: 'Retry source processing',
+      whyItFailed: 'Why it failed:',
+      notUpdated: 'We could not update the source status.',
+      retryStatus: 'Retry source status',
+    },
+    evidence: {
+      heading: 'Source evidence',
+      translateUnfinished: 'Translate unfinished segments',
+      loadingRecording: 'Loading recording...',
+      retryPlayback: 'Retry recording playback',
+      playback: 'Recording playback',
+      location: (page: number | null, position: number) =>
+        page === null
+          ? `Evidence ${position}`
+          : `Page ${page} · Evidence ${position}`,
+      playFrom: (time: string) => `Play recording from ${time}`,
+      playSegment: 'Play this segment',
+      transcript: 'Transcript',
+      saveTranscript: 'Save transcript',
+      translate: 'Translate',
+      translation: 'Traditional Chinese translation',
+      noTranslation: 'Translation is not available yet.',
+      staleTranslation: 'Translation needs updating.',
+      more: 'More source evidence is available.',
+      showMore: 'Show more',
+      empty: 'No source evidence is available yet.',
+      selectSource: 'Select a source to inspect its evidence.',
+      recordingNotLoaded: 'The recording could not be loaded.',
+      playbackUnavailable:
+        'Recording playback is unavailable in this environment.',
+    },
+    crop: {
+      title: (filename: string | undefined) =>
+        filename === undefined ? 'Crop image' : `Crop image: ${filename}`,
+      reviewStatus: 'Crop review status',
+      position: (number: number, total: number) => `Image ${number} of ${total}`,
+      help: 'Drag across the preview to redraw the crop, or enter exact pixel bounds.',
+      previewFor: (filename: string | undefined) =>
+        `Crop preview for ${filename ?? 'selected image'}`,
+      previewOf: (filename: string | undefined) =>
+        `Preview of ${filename ?? 'selected image'}`,
+      left: 'Left (px)',
+      top: 'Top (px)',
+      width: 'Width (px)',
+      height: 'Height (px)',
+      cropLeft: 'Crop left',
+      cropTop: 'Crop top',
+      cropWidth: 'Crop width',
+      cropHeight: 'Crop height',
+      loading: 'Loading image preview.',
+      announcement: (crop: CropBounds) =>
+        `Crop ${crop.width} by ${crop.height} pixels, starting at ${crop.x}, ${crop.y}.`,
+      reset: 'Reset',
+      keepOriginal: 'Keep original',
+      apply: 'Apply crop',
+      previewUnsupported: 'This browser cannot preview the selected image.',
+      previewFailed:
+        'The selected image could not be previewed. You can keep the original file.',
+      notCreated: 'The cropped image could not be created.',
+      noDimensions: 'The image dimensions are unavailable for cropping.',
+      unavailable: 'Image cropping is unavailable in this browser.',
+      notEncoded: 'The cropped image could not be encoded.',
+    },
+    messages: {
+      unnamedFile: '(unnamed file)',
+      unsupported: (count: number, filenames: string) =>
+        `${count === 1 ? 'Unsupported source file was skipped' : 'Unsupported source files were skipped'}: ${filenames}. Supported formats: PDF, PNG, JPEG, WebP, MP3, WAV, and M4A.`,
+      chooseProjectAndFiles:
+        'Choose a project and one or more source files before uploading.',
+      uploadsFailed: (count: number) =>
+        count === 1
+          ? '1 source file failed to upload.'
+          : `${count} source files failed to upload.`,
+      uploadIncomplete:
+        'The local cert prep service did not complete the upload.',
+      operationFailed: 'The source operation failed.',
+      cancelStatusUnavailable:
+        'Cancellation status is unavailable. Retry status check.',
+      uploadStatusUnavailable:
+        'Upload status is unavailable. Retry status check.',
+    },
+  },
+  {
+    panel: '加入教材',
+    heading: '步驟 1：教材檔案',
+    chooseFiles: '選擇檔案',
+    fileInput: '教材檔案',
+    noFileSelected: '還沒有選擇教材檔案',
+    filesSelected: (count: number) => `已選擇 ${count} 個檔案`,
+    selected: '已選擇',
+    waitingForSource: '等待加入教材',
+    uploadStatusList: '選擇的教材檔案與上傳狀態',
+    uploadStatuses: {
+      queued: '等待上傳',
+      uploading: '上傳中',
+      uploaded: '已上傳',
+      cancel_requested: '取消中',
+      canceled: '已取消',
+      status_unavailable: '需要重試',
+      failed: '上傳失敗',
+    },
+    cancel: '取消',
+    canceling: '取消中',
+    retry: '重試',
+    retryUploadOf: (filename: string) => `重新上傳 ${filename}`,
+    language: '教材語言',
+    languageHelp: '選擇這份教材使用的語言。',
+    languages: {
+      auto: '自動判斷',
+      ja: '日文',
+      'zh-Hant': '繁體中文',
+      'zh-Hans': '簡體中文',
+      en: '英文',
+      mixed: '多種語言',
+    },
+    advanced: '進階設定',
+    cropBeforeUpload: '上傳前裁切圖片（選用）',
+    cropBeforeUploadHelp: '逐張檢查可以裁切的圖片。PDF 檔案不會變動。',
+    upload: '上傳檔案',
+    library: '專案的教材',
+    status: {
+      none: '還沒有選擇教材',
+      readyToReview: '可以查看了',
+      processing: '正在處理教材',
+      stopping: '正在停止處理教材',
+      canceled: '已取消處理教材',
+      noText: '沒有辨識到文字。',
+      unreadable: '無法讀取教材',
+      recordingFailed: '無法處理錄音',
+      attention: '教材需要處理',
+      chooseFile: '選擇教材檔案，就能看到教材是否就緒。',
+      readyDetail: '可以在下方查看教材原文，準備好後再繼續產生題目。',
+      partlyReady: '處理還在進行，已完成的部分可以先在下方查看。',
+      noQuestions: '這份教材沒有產生題目。',
+      notPrepared: '這份教材無法處理。',
+      resolveIssue: '請先排除教材的問題，或重新處理，再查看原文。',
+      retryProcessing: '重新處理教材',
+      whyItFailed: '失敗原因：',
+      notUpdated: '無法更新教材狀態。',
+      retryStatus: '重新取得教材狀態',
+    },
+    evidence: {
+      heading: '教材原文',
+      translateUnfinished: '翻譯尚未完成的段落',
+      loadingRecording: '正在載入錄音…',
+      retryPlayback: '重新載入錄音',
+      playback: '播放錄音',
+      location: (page: number | null, position: number) =>
+        page === null ? `第 ${position} 段` : `第 ${page} 頁，第 ${position} 段`,
+      playFrom: (time: string) => `從 ${time} 開始播放錄音`,
+      playSegment: '播放這一段',
+      transcript: '逐字稿',
+      saveTranscript: '儲存逐字稿',
+      translate: '翻譯',
+      translation: '繁體中文翻譯',
+      noTranslation: '還沒有翻譯。',
+      staleTranslation: '原文已修改，翻譯需要更新。',
+      more: '還有更多教材原文。',
+      showMore: '顯示更多',
+      empty: '還沒有教材原文。',
+      selectSource: '選擇一份教材，就能查看原文。',
+      recordingNotLoaded: '無法載入錄音。',
+      playbackUnavailable: '這個環境無法播放錄音。',
+    },
+    crop: {
+      title: (filename: string | undefined) =>
+        filename === undefined ? '裁切圖片' : `裁切圖片：${filename}`,
+      reviewStatus: '裁切進度',
+      position: (number: number, total: number) =>
+        `第 ${number} 張，共 ${total} 張`,
+      help: '在預覽圖上拖曳來重新框選，或直接輸入像素範圍。',
+      previewFor: (filename: string | undefined) =>
+        `${filename ?? '選擇的圖片'}的裁切預覽`,
+      previewOf: (filename: string | undefined) =>
+        `${filename ?? '選擇的圖片'}的預覽`,
+      left: '左（像素）',
+      top: '上（像素）',
+      width: '寬（像素）',
+      height: '高（像素）',
+      cropLeft: '裁切範圍的左邊',
+      cropTop: '裁切範圍的上邊',
+      cropWidth: '裁切範圍的寬度',
+      cropHeight: '裁切範圍的高度',
+      loading: '正在載入圖片預覽。',
+      announcement: (crop: CropBounds) =>
+        `裁切範圍寬 ${crop.width}、高 ${crop.height} 像素，從（${crop.x}, ${crop.y}）開始。`,
+      reset: '重設',
+      keepOriginal: '保留原圖',
+      apply: '套用裁切',
+      previewUnsupported: '這個環境無法預覽選擇的圖片。',
+      previewFailed: '無法預覽選擇的圖片，可以保留原始檔案。',
+      notCreated: '無法裁切圖片。',
+      noDimensions: '無法取得圖片尺寸，不能裁切。',
+      unavailable: '這個環境無法裁切圖片。',
+      notEncoded: '無法儲存裁切後的圖片。',
+    },
+    messages: {
+      unnamedFile: '（沒有檔名）',
+      unsupported: (count: number, filenames: string) =>
+        `略過 ${count} 個不支援的檔案：${filenames}。支援的格式有 PDF、PNG、JPEG、WebP、MP3、WAV 與 M4A。`,
+      chooseProjectAndFiles: '請先選擇專案與至少一個教材檔案，再上傳。',
+      uploadsFailed: (count: number) => `有 ${count} 個教材檔案上傳失敗。`,
+      uploadIncomplete: '本機服務沒有完成上傳。',
+      operationFailed: '教材處理失敗。',
+      cancelStatusUnavailable: '無法確認是否已取消，請重試。',
+      uploadStatusUnavailable: '無法確認上傳狀態，請重試。',
+    },
+  },
+);
+
+interface CropBounds {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}

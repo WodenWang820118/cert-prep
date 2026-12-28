@@ -1,12 +1,14 @@
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { DesktopRuntimeStore } from '../data';
 import { HealthStore } from '../data';
+import { RUNTIME_TEXTS } from '../domain';
+import { injectTexts } from '../../core/domain';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
-import { ActionButtonComponent } from '../../core/ui';
+import { ButtonComponent } from '../../core/ui';
 
 @Component({
   selector: 'app-runtime-consent-dialogs',
-  imports: [ActionButtonComponent, HlmDialogImports],
+  imports: [ButtonComponent, HlmDialogImports],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <hlm-dialog
@@ -17,36 +19,37 @@ import { ActionButtonComponent } from '../../core/ui';
     >
       <hlm-dialog-content
         *hlmDialogPortal="let ctx"
-        class="w-[min(92vw,34rem)] max-w-none sm:max-w-none"
+        class="w-[min(92vw,544px)] max-w-none sm:max-w-none"
         [showCloseButton]="!desktopRuntime.installStarting()"
+        [closeLabel]="texts().consent.close"
       >
         <hlm-dialog-header
-          ><h3 hlmDialogTitle class="text-lg font-semibold">
-            Install Python backend runtime
-          </h3></hlm-dialog-header
+          ><h3 hlmDialogTitle class="pe-10">{{ texts().consent.backendTitle }}</h3></hlm-dialog-header
         >
         <div class="grid gap-3">
-          <p class="m-0 text-sm leading-6 text-foreground">
-            Download the packaged Python backend runtime?
-          </p>
-          <p class="m-0 text-sm leading-6 text-muted-foreground">
-            The app verifies the downloaded runtime before it is extracted under
-            your user app data.
+          <p>{{ texts().consent.backendQuestion }}</p>
+          <p class="text-muted-foreground">
+            {{ texts().consent.backendDetail }}
           </p>
           <div class="flex flex-wrap justify-end gap-2 pt-2">
-            <app-action-button
-              label="Cancel"
-              variant="outline"
+            <button
+              appButton
+              type="button"
               [disabled]="desktopRuntime.installStarting()"
-              (pressed)="desktopRuntime.cancelInstallConsent()"
-            />
-            <app-action-button
-              label="Install"
+              (click)="desktopRuntime.cancelInstallConsent()"
+            >
+              {{ texts().consent.cancel }}
+            </button>
+            <button
+              appButton
+              variant="main"
+              type="button"
               icon="lucideDownload"
-              variant="warn"
-              [loading]="desktopRuntime.installStarting()"
-              (pressed)="desktopRuntime.confirmPythonRuntimeInstallation()"
-            />
+              [busy]="desktopRuntime.installStarting()"
+              (click)="desktopRuntime.confirmPythonRuntimeInstallation()"
+            >
+              {{ texts().consent.install }}
+            </button>
           </div>
         </div>
       </hlm-dialog-content>
@@ -60,35 +63,44 @@ import { ActionButtonComponent } from '../../core/ui';
     >
       <hlm-dialog-content
         *hlmDialogPortal="let ctx"
-        class="w-[min(92vw,32rem)] max-w-none sm:max-w-none"
+        class="w-[min(92vw,512px)] max-w-none sm:max-w-none"
         [showCloseButton]="!health.modelDownloadStarting()"
+        [closeLabel]="texts().consent.close"
       >
         <hlm-dialog-header
-          ><h3 hlmDialogTitle class="text-lg font-semibold">Download reasoning model</h3></hlm-dialog-header
+          ><h3 hlmDialogTitle class="pe-10">{{ texts().consent.modelTitle }}</h3></hlm-dialog-header
         >
         <div class="grid gap-3">
-          <p class="m-0 text-sm leading-6 text-foreground">
-            Download {{ health.configuredModelName() }} with
-            {{ health.llmProviderLabel() }}?
+          <p>
+            {{
+              texts().consent.modelQuestion(
+                health.configuredModelName(),
+                health.llmProviderLabel()
+              )
+            }}
           </p>
-          <p class="m-0 text-sm leading-6 text-muted-foreground">
-            This starts a background download and can take several minutes on a
-            slower connection.
+          <p class="text-muted-foreground">
+            {{ texts().consent.modelDetail }}
           </p>
           <div class="flex flex-wrap justify-end gap-2 pt-2">
-            <app-action-button
-              label="Cancel"
-              variant="outline"
+            <button
+              appButton
+              type="button"
               [disabled]="health.modelDownloadStarting()"
-              (pressed)="health.cancelModelDownloadConsent()"
-            />
-            <app-action-button
-              label="Download"
+              (click)="health.cancelModelDownloadConsent()"
+            >
+              {{ texts().consent.cancel }}
+            </button>
+            <button
+              appButton
+              variant="main"
+              type="button"
               icon="lucideDownload"
-              variant="warn"
-              [loading]="health.modelDownloadStarting()"
-              (pressed)="health.confirmModelDownload()"
-            />
+              [busy]="health.modelDownloadStarting()"
+              (click)="health.confirmModelDownload()"
+            >
+              {{ texts().consent.download }}
+            </button>
           </div>
         </div>
       </hlm-dialog-content>
@@ -102,34 +114,37 @@ import { ActionButtonComponent } from '../../core/ui';
     >
       <hlm-dialog-content
         *hlmDialogPortal="let ctx"
-        class="w-[min(92vw,34rem)] max-w-none sm:max-w-none"
+        class="w-[min(92vw,544px)] max-w-none sm:max-w-none"
         [showCloseButton]="!health.llmEngineInstallStarting()"
+        [closeLabel]="texts().consent.close"
       >
         <hlm-dialog-header
-          ><h3 hlmDialogTitle class="text-lg font-semibold">Install Ollama</h3></hlm-dialog-header
+          ><h3 hlmDialogTitle class="pe-10">{{ texts().consent.ollamaTitle }}</h3></hlm-dialog-header
         >
         <div class="grid gap-3">
-          <p class="m-0 text-sm leading-6 text-foreground">
-            Install Ollama for local AI generation?
-          </p>
-          <p class="m-0 text-sm leading-6 text-muted-foreground">
-            This starts the official Windows installer. Return here and refresh
-            the status if Windows asks for confirmation.
+          <p>{{ texts().consent.ollamaQuestion }}</p>
+          <p class="text-muted-foreground">
+            {{ texts().consent.ollamaDetail }}
           </p>
           <div class="flex flex-wrap justify-end gap-2 pt-2">
-            <app-action-button
-              label="Cancel"
-              variant="outline"
+            <button
+              appButton
+              type="button"
               [disabled]="health.llmEngineInstallStarting()"
-              (pressed)="health.cancelLLMEngineInstallConsent()"
-            />
-            <app-action-button
-              label="Install"
+              (click)="health.cancelLLMEngineInstallConsent()"
+            >
+              {{ texts().consent.cancel }}
+            </button>
+            <button
+              appButton
+              variant="main"
+              type="button"
               icon="lucideDownload"
-              variant="warn"
-              [loading]="health.llmEngineInstallStarting()"
-              (pressed)="health.confirmLLMEngineInstallation()"
-            />
+              [busy]="health.llmEngineInstallStarting()"
+              (click)="health.confirmLLMEngineInstallation()"
+            >
+              {{ texts().consent.install }}
+            </button>
           </div>
         </div>
       </hlm-dialog-content>
@@ -137,6 +152,7 @@ import { ActionButtonComponent } from '../../core/ui';
   `,
 })
 export class RuntimeConsentDialogsComponent {
+  protected readonly texts = injectTexts(RUNTIME_TEXTS);
   protected readonly desktopRuntime = inject(DesktopRuntimeStore);
   protected readonly health = inject(HealthStore);
 }

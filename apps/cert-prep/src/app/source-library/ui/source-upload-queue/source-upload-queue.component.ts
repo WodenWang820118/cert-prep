@@ -7,27 +7,35 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { namedSourceLanguage } from '../../domain';
+import { SOURCE_LIBRARY_TEXTS } from '../../domain';
+import { injectTexts, messageText } from '../../../core/domain';
 import type {
   SourceImportAction,
   SourceUploadQueueViewModel,
 } from '../../domain';
-import { AppIconComponent } from '../../../core/ui';
-import { HlmBadge } from '@spartan-ng/helm/badge';
+import { AppIconComponent, ButtonComponent } from '../../../core/ui';
+import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmBadge, type BadgeVariants } from '@spartan-ng/helm/badge';
+import { buttonVariants } from '@spartan-ng/helm/button';
+import { HlmNativeSelect } from '@spartan-ng/helm/native-select';
 import { HlmSwitch } from '@spartan-ng/helm/switch';
 
 @Component({
   selector: 'app-source-upload-queue',
-  imports: [FormsModule, AppIconComponent, HlmBadge, HlmSwitch],
+  imports: [FormsModule, AppIconComponent, ButtonComponent, HlmAlert, HlmBadge, HlmNativeSelect, HlmSwitch],
   templateUrl: './source-upload-queue.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class SourceUploadQueueComponent {
   readonly model = input.required<SourceUploadQueueViewModel>();
   readonly action = output<SourceImportAction>();
+  protected readonly texts = injectTexts(SOURCE_LIBRARY_TEXTS);
+  protected readonly errorText = messageText;
 
   private readonly chooseFilesControl =
     viewChild<ElementRef<HTMLLabelElement>>('chooseFilesControl');
+  /** The file input's label looks like a button; it cannot be one. */
+  protected readonly chooseFilesClass = `${buttonVariants()} aria-disabled:cursor-not-allowed aria-disabled:border-border aria-disabled:bg-muted aria-disabled:text-muted-foreground`;
 
   focusChooseFiles(): void {
     this.chooseFilesControl()?.nativeElement.focus();
@@ -53,12 +61,6 @@ export class SourceUploadQueueComponent {
     }
   }
 
-  protected languageLabel(language: string): string {
-    return language === 'mixed'
-      ? 'Mixed languages'
-      : (namedSourceLanguage(language) ?? 'Auto-detect');
-  }
-
   protected upload(): void {
     this.action.emit({ type: 'upload' });
   }
@@ -71,38 +73,16 @@ export class SourceUploadQueueComponent {
     this.action.emit({ type: 'retry-upload', itemId });
   }
 
-  protected uploadStatusLabel(status: string): string {
+  protected uploadStatusVariant(status: string): BadgeVariants['variant'] {
     switch (status) {
-      case 'queued':
-        return 'Waiting to upload';
       case 'uploading':
-        return 'Uploading';
-      case 'uploaded':
-        return 'Uploaded';
-      case 'cancel_requested':
-        return 'Canceling';
-      case 'canceled':
-        return 'Canceled';
+        return 'active';
+      case 'failed':
       case 'status_unavailable':
-        return 'Needs retry';
+        return 'attention';
       default:
-        return 'Upload failed';
+        return 'plain';
     }
-  }
-
-  protected uploadStatusSeverity(
-    status: string,
-  ): 'success' | 'info' | 'warn' | 'danger' {
-    if (status === 'uploaded') {
-      return 'success';
-    }
-    if (status === 'uploading') {
-      return 'info';
-    }
-    if (status === 'failed') {
-      return 'danger';
-    }
-    return 'warn';
   }
 
   protected canCancel(item: SourceUploadQueueViewModel['items'][number]): boolean {

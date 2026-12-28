@@ -1,5 +1,6 @@
 import { Component, computed, inject, ChangeDetectionStrategy } from '@angular/core';
-import type { WrongAnswerRead } from '../../../core/domain';
+import { injectTexts, type WrongAnswerRead } from '../../../core/domain';
+import { PRACTICE_TEXTS } from '../../domain';
 import { ReviewDisplayService } from '../../data';
 import { OperationStore } from '../../../core/data';
 import { ReviewRetryNavigationService } from '../../data';
@@ -14,16 +15,23 @@ import type {
   WrongAnswerCluster,
   WrongAnswerRepeatedMiss,
 } from '../../domain';
-import { AppIconComponent } from '../../../core/ui';
+import {
+  AppIconComponent,
+  ButtonComponent,
+  PageHeadComponent,
+} from '../../../core/ui';
+import { HlmBadge } from '@spartan-ng/helm/badge';
+import { HlmEmpty } from '@spartan-ng/helm/empty';
 
 @Component({
   selector: 'app-wrong-answer-summary',
-  imports: [AppIconComponent],
+  imports: [AppIconComponent, ButtonComponent, PageHeadComponent, HlmBadge, HlmEmpty],
   templateUrl: './wrong-answer-summary.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './wrong-answer-summary.component.css',
 })
 export class WrongAnswerSummaryComponent {
+  protected readonly texts = injectTexts(PRACTICE_TEXTS);
   protected readonly operations = inject(OperationStore);
   protected readonly projects = inject(ProjectStore);
   protected readonly review = inject(WrongAnswerRetryStore);
@@ -35,31 +43,32 @@ export class WrongAnswerSummaryComponent {
 
   protected readonly metrics = computed<WrongAnswerSummaryMetric[]>(() => {
     const summary = this.review.summary();
+    const texts = this.texts().summaryPage;
     return [
       {
-        label: 'Current Wrong',
+        id: 'current-wrong',
+        label: texts.currentWrong,
         value: String(summary?.current_wrong_count ?? 0),
-        tone: 'attention',
       },
       {
-        label: 'Cleared',
+        id: 'cleared',
+        label: texts.cleared,
         value: String(summary?.cleared_count ?? 0),
-        tone: 'progress',
       },
       {
-        label: 'Repeated Misses',
+        id: 'repeated-misses',
+        label: texts.repeatedMisses,
         value: String(summary?.repeated_misses.length ?? 0),
-        tone: 'attention',
       },
       {
-        label: 'Weak Areas',
+        id: 'weak-areas',
+        label: texts.weakAreas,
         value: String(summary?.clusters.length ?? 0),
-        tone: 'neutral',
       },
       {
-        label: 'Last Wrong',
+        id: 'last-wrong',
+        label: texts.lastWrong,
         value: this.display.reviewDateLabel(summary?.last_wrong_date ?? null),
-        tone: 'neutral',
       },
     ];
   });
@@ -118,14 +127,13 @@ export class WrongAnswerSummaryComponent {
   protected readonly answerPatterns = computed<AnswerPatternView[]>(() => {
     const patterns = new Map<string, AnswerPatternView>();
     for (const wrongAnswer of this.review.wrongAnswers()) {
-      const selectedAnswer = wrongAnswer.selected_answer || 'Blank answer';
-      const correctAnswer = wrongAnswer.correct_answer ?? 'Not set';
-      const key = `${selectedAnswer}\u0000${correctAnswer}`;
+      const { selected_answer: selected, correct_answer: correct } = wrongAnswer;
+      const key = JSON.stringify([selected, correct]);
       const current = patterns.get(key);
       patterns.set(key, {
         key,
-        selectedAnswer,
-        correctAnswer,
+        selectedAnswer: selected || this.texts().summaryPage.blankAnswer,
+        correctAnswer: correct ?? this.texts().notSet,
         count: (current?.count ?? 0) + 1,
         samples: [...(current?.samples ?? []), wrongAnswer.question].slice(0, 3),
       });
@@ -154,9 +162,7 @@ export class WrongAnswerSummaryComponent {
   }
 
   protected retryLabel(attemptIds: readonly string[]): string {
-    return attemptIds.length === 1
-      ? 'Retry 1 question'
-      : `Retry ${attemptIds.length} questions`;
+    return this.texts().summaryPage.retryQuestions(attemptIds.length);
   }
 
   private currentWrongAnswersForCluster(

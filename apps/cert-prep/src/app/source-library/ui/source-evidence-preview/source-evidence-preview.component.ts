@@ -7,22 +7,32 @@ import {
   viewChild,
 } from '@angular/core';
 import {
+  contentLanguage,
+  injectTexts,
   recordingTimeRange,
   recordingTimestamp,
   type ChunkRead,
 } from '../../../core/domain';
-import type { SourceEvidenceViewModel, SourceImportAction } from '../../domain';
-import { AppIconComponent } from '../../../core/ui';
+import {
+  SOURCE_LIBRARY_TEXTS,
+  type SourceEvidenceViewModel,
+  type SourceImportAction,
+} from '../../domain';
+import { ButtonComponent } from '../../../core/ui';
+import { HlmEmpty } from '@spartan-ng/helm/empty';
+import { HlmTextarea } from '@spartan-ng/helm/textarea';
 
 @Component({
   selector: 'app-source-evidence-preview',
-  imports: [AppIconComponent],
+  imports: [ButtonComponent, HlmEmpty, HlmTextarea],
   templateUrl: './source-evidence-preview.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class SourceEvidencePreviewComponent {
   readonly model = input.required<SourceEvidenceViewModel>();
   readonly action = output<SourceImportAction>();
+  protected readonly texts = injectTexts(SOURCE_LIBRARY_TEXTS);
+  protected readonly contentLanguage = contentLanguage;
 
   private readonly audioPlayer =
     viewChild<ElementRef<HTMLAudioElement>>('audioPlayer');
@@ -30,7 +40,7 @@ export class SourceEvidencePreviewComponent {
   protected readonly timeRange = recordingTimeRange;
 
   protected segmentPlaybackLabel(chunk: ChunkRead): string {
-    return `Play recording from ${recordingTimestamp(chunk.start_ms)}`;
+    return this.texts().evidence.playFrom(recordingTimestamp(chunk.start_ms));
   }
 
   protected playTranscriptChunk(chunk: ChunkRead): void {

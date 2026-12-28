@@ -285,8 +285,8 @@ describe('PracticePanelComponent', () => {
       compiled.querySelector<HTMLInputElement>('#practice-choice-1');
     expect(store.selectedAnswer()).toBe('Privilege sprawl');
     expect(
-      selectedChoice?.closest('.practice-choice-row')?.classList,
-    ).toContain('is-selected');
+      selectedChoice?.closest('label')?.getAttribute('data-selected'),
+    ).toBe('true');
     expect(buttonByText(compiled, 'Submit answer')?.disabled).toBe(false);
   });
 
@@ -413,9 +413,6 @@ describe('PracticePanelComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.textContent).not.toContain('Mark for review');
-    expect(
-      fixture.nativeElement.querySelector('.practice-flag-button'),
-    ).toBeNull();
   });
 });
 

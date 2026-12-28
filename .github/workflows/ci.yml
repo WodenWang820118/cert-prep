@@ -102,7 +102,7 @@ jobs:
 
       - name: Code size and complexity gate (TypeScript and Python)
         run: >-
-          node --test tools/code-complexity-gate.test.mts
+          node --test tools/code-complexity-gate.test.mts tools/eslint-colour-tokens.test.mts
           && node tools/code-complexity-gate.mts --ci --without clippy
 
       - name: Test architecture tools

@@ -19,14 +19,14 @@ import {
   HealthStore,
   RuntimeHealthViewModelFacade,
 } from '../../data';
-import { DEVICE_COPY } from '../../domain';
+import { RUNTIME_TEXTS } from '../../domain';
+import { injectTexts } from '../../../core/domain';
 import {
   RuntimeDeviceSectionComponent,
   RuntimeStatusRowComponent,
 } from '../../ui';
 import { OperationStore } from '../../../core/data';
-import { ActionButtonComponent } from '../../../core/ui';
-import { AppIconComponent } from '../../../core/ui';
+import { ButtonComponent } from '../../../core/ui';
 import { HlmProgressImports } from '@spartan-ng/helm/progress';
 import { HlmTabsImports } from '@spartan-ng/helm/tabs';
 
@@ -36,8 +36,7 @@ import { HlmTabsImports } from '@spartan-ng/helm/tabs';
     NgTemplateOutlet,
     RuntimeStatusRowComponent,
     RuntimeDeviceSectionComponent,
-    ActionButtonComponent,
-    AppIconComponent,
+    ButtonComponent,
     HlmProgressImports,
     HlmTabsImports,
   ],
@@ -55,7 +54,7 @@ export class RuntimeManagerPage {
   @Input() titleId = 'runtime-manager-route-title';
   @Output() readonly closeRequested = new EventEmitter<void>();
 
-  protected readonly copy = DEVICE_COPY;
+  protected readonly texts = injectTexts(RUNTIME_TEXTS);
   protected readonly selectedTab = signal<string>(this.runtimeTabKey);
 
   protected readonly desktopRuntime = inject(DesktopRuntimeStore);
@@ -97,8 +96,8 @@ export class RuntimeManagerPage {
 
   protected readonly modelDownloadActionLabel = computed(() =>
     this.health.modelDownload()?.phase === 'failed'
-      ? `Retry ${this.health.configuredModelName()}`
-      : `Download ${this.health.configuredModelName()}`,
+      ? this.texts().model.retry(this.health.configuredModelName())
+      : this.texts().model.download(this.health.configuredModelName()),
   );
 
   protected readonly hasLLMEngineInstallation = computed(() => {

@@ -18,18 +18,27 @@ import {
   Subscription,
 } from 'rxjs';
 import type { BusyAction, CommandResult } from '../domain';
-import { requestErrorMessage } from '../domain';
+import {
+  CORE_TEXTS,
+  injectTexts,
+  messageSignal,
+  requestErrorCode,
+  type Message,
+} from '../domain';
+import { RequestErrorWording } from './request-error-wording.service';
 
 @Injectable({ providedIn: 'root' })
 export class OperationStore {
   private readonly injector = inject(Injector);
+  private readonly requestErrors = inject(RequestErrorWording);
+  private readonly texts = injectTexts(CORE_TEXTS);
   private readonly runEpochs = new Map<BusyAction, number>();
   private readonly activeActionCounts = signal<ReadonlyMap<BusyAction, number>>(
     new Map(),
   );
   readonly busy = signal<BusyAction | null>(null);
   readonly status = signal('Ready');
-  readonly error = signal<string | null>(null);
+  readonly error = messageSignal();
   readonly errorCode = signal<string | null>(null);
 
   run<T>(
@@ -135,7 +144,7 @@ export class OperationStore {
             if (snapshot.kind === 'error') {
               if (isCurrent()) {
                 this.error.set(this.getErrorMessage(snapshot.error));
-                this.errorCode.set(this.getErrorCode(snapshot.error));
+                this.errorCode.set(requestErrorCode(snapshot.error));
               }
               release();
               subscriber.next(null);
@@ -159,7 +168,7 @@ export class OperationStore {
             const error = resource.error();
             if (isCurrent()) {
               this.error.set(this.getErrorMessage(error));
-              this.errorCode.set(this.getErrorCode(error));
+              this.errorCode.set(requestErrorCode(error));
             }
             release();
             subscriber.next(null);
@@ -173,7 +182,7 @@ export class OperationStore {
     });
   }
 
-  fail(message: string): void {
+  fail(message: Message): void {
     this.error.set(message);
   }
 
@@ -210,24 +219,7 @@ export class OperationStore {
     }
   }
 
-  private getErrorMessage(error: unknown): string {
-    return requestErrorMessage(
-      error,
-      'The local cert prep service did not complete the request.',
-    );
-  }
-
-  private getErrorCode(error: unknown): string | null {
-    const httpError = error as { error?: unknown };
-    if (
-      typeof httpError.error === 'object' &&
-      httpError.error !== null &&
-      'code' in httpError.error &&
-      typeof (httpError.error as { code?: unknown }).code === 'string'
-    ) {
-      return (httpError.error as { code: string }).code;
-    }
-
-    return null;
+  private getErrorMessage(error: unknown): Message {
+    return this.requestErrors.message(error, () => this.texts().requestFailed);
   }
 }

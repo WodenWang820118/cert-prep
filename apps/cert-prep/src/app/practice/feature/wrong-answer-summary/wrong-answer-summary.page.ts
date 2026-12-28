@@ -6,6 +6,6 @@ import { WrongAnswerSummaryComponent } from './wrong-answer-summary.component';
   imports: [WrongAnswerSummaryComponent],
   templateUrl: './wrong-answer-summary.page.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  styleUrl: './wrong-answer-summary.page.css',
+  host: { class: 'block' },
 })
 export class WrongAnswerSummaryPage {}

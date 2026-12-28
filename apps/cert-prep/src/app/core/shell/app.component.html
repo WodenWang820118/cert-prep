@@ -1,47 +1,48 @@
 <app-runtime-consent-dialogs />
 
-<main class="workbench-shell min-h-screen text-foreground">
+<main class="workbench-shell min-h-screen">
   <header class="workbench-topbar">
     <div class="workbench-brand">
-      <span class="workbench-brand-mark" aria-hidden="true">
-        <app-icon name="lucideBookOpen" />
-      </span>
+      <app-icon name="lucideBookOpen" />
       <h1>{{ title }}</h1>
     </div>
 
-    <div class="workbench-topbar-actions" aria-label="Application actions">
+    <div class="workbench-topbar-actions" [attr.aria-label]="texts().applicationActions">
       <button
-        class="workbench-runtime-button"
+        appButton
         type="button"
+        icon="lucideWrench"
         (click)="openRuntimeManager()"
       >
-        <app-icon name="lucideWrench" />
-        <span>Manage runtime</span>
+        {{ texts().manageRuntime }}
       </button>
       <button
-        class="workbench-icon-button"
+        appButton
         type="button"
-        aria-label="About Cert Prep"
+        size="icon"
+        icon="lucideInfo"
+        [attr.aria-label]="texts().about.open"
         (click)="openAboutDialog()"
-      >
-        <app-icon name="lucideInfo" />
-      </button>
-      <button
-        class="workbench-icon-button"
-        type="button"
-        aria-label="Settings"
-        disabled
-      >
-        <app-icon name="lucideSettings" />
-      </button>
-      <button
-        class="workbench-icon-button"
-        type="button"
-        aria-label="Account"
-        disabled
-      >
-        <app-icon name="lucideUser" />
-      </button>
+      ></button>
+      <div class="workbench-language">
+        <span id="language-label">語言 / Language</span>
+        <select
+          hlmNativeSelect
+          aria-labelledby="language-label"
+          [value]="language.language()"
+          (change)="chooseLanguage($any($event.target).value)"
+        >
+          @for (option of languages; track option.value) {
+            <option
+              [value]="option.value"
+              [selected]="option.value === language.language()"
+              [attr.lang]="option.value"
+            >
+              {{ option.name }}
+            </option>
+          }
+        </select>
+      </div>
     </div>
   </header>
 
@@ -59,16 +60,16 @@
   } @else if (operations.busy()) {
     <section class="workbench-message-strip" aria-live="polite">
       <app-icon name="lucideLoaderCircle" [busy]="true" />
-      <span>Working...</span>
+      <span>{{ texts().working }}</span>
     </section>
   }
 
   <div class="workbench-body">
-    <aside class="workbench-sidebar" aria-label="Workspace navigation">
+    <aside class="workbench-sidebar" [attr.aria-label]="texts().workspaceNavigation">
       <app-project-rail (projectSelected)="selectProject($event)" />
 
-      <nav class="workbench-nav" aria-label="Study pages">
-        <p class="workbench-section-label">Study mode</p>
+      <nav class="workbench-nav" [attr.aria-label]="texts().studyPages">
+        <p class="workbench-section-label">{{ texts().studyMode }}</p>
         @for (group of studyNavigationGroups; track group.id) {
           <div
             class="workbench-nav-group"
@@ -79,7 +80,7 @@
               class="workbench-section-label"
               [id]="'study-nav-group-' + group.id"
             >
-              {{ group.label }}
+              {{ texts().studyGroups[group.id] }}
             </p>
             @for (page of group.pages; track page.id) {
               <a
@@ -91,7 +92,7 @@
                 [attr.aria-current]="activePage.isActive ? 'page' : null"
               >
                 <app-icon [name]="page.icon" />
-                <span>{{ page.label }}</span>
+                <span>{{ texts().pageTitles[page.id] }}</span>
               </a>
             }
           </div>
@@ -99,40 +100,36 @@
       </nav>
     </aside>
 
-    <section class="workbench-main" aria-label="Study workspace">
+    <section class="workbench-main" [attr.aria-label]="texts().studyWorkspace">
       @if (isBackendIndependentRoute()) {
         <router-outlet />
       } @else if (!desktopRuntime.isBackendReady()) {
-        <section class="empty-workbench-state">
-          Install the Python backend runtime to open the local workspace.
-        </section>
+        <section hlmEmpty>{{ texts().installBackendFirst }}</section>
       } @else if (projects.selectedProject()) {
         <router-outlet />
       } @else {
-        <section class="empty-workbench-state">
-          Select or create a project.
-        </section>
+        <section hlmEmpty>{{ texts().selectProjectFirst }}</section>
       }
     </section>
   </div>
 
   <footer class="workbench-footer">
-    <span>&copy; 2026 Cert Prep contributors / Public Alpha</span>
-    <nav aria-label="Product links">
-      <a class="workbench-footer-link" href="legal/README.md" target="_blank" rel="noopener">
-        Documentation
+    <span>{{ texts().copyright }}</span>
+    <nav [attr.aria-label]="texts().productLinks">
+      <a class="workbench-link" href="legal/README.md" target="_blank" rel="noopener">
+        {{ texts().documents.documentation }}
       </a>
-      <a class="workbench-footer-link" href="legal/PRIVACY.md" target="_blank" rel="noopener">
-        Privacy Policy
+      <a class="workbench-link" href="legal/PRIVACY.md" target="_blank" rel="noopener">
+        {{ texts().documents.privacyPolicy }}
       </a>
-      <a class="workbench-footer-link" href="legal/LICENSE" target="_blank" rel="noopener">
-        License
+      <a class="workbench-link" href="legal/LICENSE" target="_blank" rel="noopener">
+        {{ texts().documents.license }}
       </a>
-      <a class="workbench-footer-link" href="legal/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">
-        Third-Party Notices
+      <a class="workbench-link" href="legal/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">
+        {{ texts().documents.thirdPartyNotices }}
       </a>
-      <a class="workbench-footer-link" href="legal/CHANGELOG.md" target="_blank" rel="noopener">
-        Changelog
+      <a class="workbench-link" href="legal/CHANGELOG.md" target="_blank" rel="noopener">
+        {{ texts().documents.changelog }}
       </a>
     </nav>
   </footer>
@@ -158,7 +155,7 @@
         class="runtime-manager-backdrop"
         type="button"
         tabindex="-1"
-        aria-label="Close runtime manager"
+        [attr.aria-label]="texts().closeRuntimeManager"
         aria-hidden="true"
         (click)="closeRuntimeManager()"
       ></button>
@@ -178,44 +175,37 @@
       <article class="about-alpha-card">
         <header>
           <div>
-            <p class="about-alpha-channel">unsigned_public_alpha</p>
+            <p class="about-alpha-channel">{{ texts().about.channel }}</p>
             <h2 id="about-alpha-title">Cert Prep 0.1.0-alpha.1</h2>
           </div>
           <button
-            class="workbench-icon-button"
+            appButton
             type="button"
-            aria-label="Close About Cert Prep"
+            size="icon"
+            icon="lucideX"
+            [attr.aria-label]="texts().about.close"
             (click)="closeAboutDialog()"
-          >
-            <app-icon name="lucideX" />
-          </button>
+          ></button>
         </header>
 
-        <p class="about-alpha-warning" role="note">
-          This Windows 11 x64 public alpha is not code-signed. Windows
-          SmartScreen may warn before installation. Compare the installer's
-          SHA-256 digest with the value published on the GitHub Release before
-          running it.
+        <p hlmAlert variant="attention" role="note">
+          {{ texts().about.unsignedNote }}
         </p>
-        <p>
-          Source files, generated questions, practice answers, and the database
-          remain on this device. Network access is limited to release, runtime,
-          and model downloads.
-        </p>
-        <nav aria-label="About Cert Prep links">
-          <a href="legal/PRIVACY.md" target="_blank" rel="noopener">Privacy</a>
-          <a href="legal/LICENSE" target="_blank" rel="noopener">License</a>
-          <a href="legal/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">
-            Third-party notices
+        <p>{{ texts().about.localDataNote }}</p>
+        <nav [attr.aria-label]="texts().about.links">
+          <a class="workbench-link" href="legal/PRIVACY.md" target="_blank" rel="noopener">{{ texts().about.privacy }}</a>
+          <a class="workbench-link" href="legal/LICENSE" target="_blank" rel="noopener">{{ texts().documents.license }}</a>
+          <a class="workbench-link" href="legal/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">
+            {{ texts().about.thirdPartyNotices }}
           </a>
-          <a href="legal/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+          <a class="workbench-link" href="legal/CHANGELOG.md" target="_blank" rel="noopener">{{ texts().documents.changelog }}</a>
         </nav>
       </article>
       <button
         class="runtime-manager-backdrop"
         type="button"
         tabindex="-1"
-        aria-label="Close About Cert Prep"
+        [attr.aria-label]="texts().about.close"
         aria-hidden="true"
         (click)="closeAboutDialog()"
       ></button>

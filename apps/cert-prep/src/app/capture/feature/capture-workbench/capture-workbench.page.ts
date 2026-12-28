@@ -14,21 +14,31 @@ import {
 import {
   CAPTURE_WORKBENCH_CUSTOM_EVENTS,
   defineCaptureWorkbenchElement,
-  resolveCaptureWorkbenchMessages,
   type CaptureCompletedEvent,
+  type CaptureWorkbenchConfig,
   type CaptureWorkbenchElement,
 } from '@gx-capture/capture-workbench-ui';
 import { Subscription } from 'rxjs';
 import { ProjectStore } from '../../../projects/data';
 import { SourceImportStore } from '../../../source-library/data';
-import { CertPrepCaptureClient } from '../../data';
+import { CaptureRuntimePreflightStore, CertPrepCaptureClient } from '../../data';
 import { DesktopRuntimeStore } from '../../../runtime/data';
-import { CaptureRuntimePreflightStore } from '../../data';
-import { AppIconComponent } from '../../../core/ui';
+import type { RuntimeStatus } from '../../../runtime/domain';
+import { CAPTURE_TEXTS, captureElementConfig } from '../../domain';
+import { CURRENT_LANGUAGE, injectTexts, messageSignal } from '../../../core/domain';
+import { RequestErrorWording } from '../../../core/data';
+import {
+  AppIconComponent,
+  ButtonComponent,
+  PageHeadComponent,
+} from '../../../core/ui';
+import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmBadge } from '@spartan-ng/helm/badge';
+import { HlmEmpty } from '@spartan-ng/helm/empty';
 
 @Component({
   selector: 'app-capture-page',
-  imports: [AppIconComponent],
+  imports: [AppIconComponent, ButtonComponent, PageHeadComponent, HlmAlert, HlmBadge, HlmEmpty],
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   templateUrl: './capture-workbench.page.html',
   styleUrl: './capture-workbench.page.css',
@@ -46,39 +56,33 @@ export class CaptureWorkbenchPage implements AfterViewInit, OnDestroy {
     this.configureElementWhenReady();
   }
 
+  protected readonly texts = injectTexts(CAPTURE_TEXTS);
+  private readonly language = inject(CURRENT_LANGUAGE);
+  private readonly requestErrors = inject(RequestErrorWording);
   protected readonly client = inject(CertPrepCaptureClient);
   private readonly projects = inject(ProjectStore);
   protected readonly sourceImport = inject(SourceImportStore);
   protected readonly registrationState = signal<
     'runtime_unavailable' | 'registering' | 'ready' | 'error'
   >('runtime_unavailable');
-  protected readonly registrationStatusLabel = computed(() => {
-    switch (this.registrationState()) {
-      case 'runtime_unavailable':
-        return 'Capture Runtime unavailable';
-      case 'registering':
-        return 'Registering Capture Workbench';
-      case 'ready':
-        return 'Element registered';
-      case 'error':
-        return 'Capture Workbench could not start';
-    }
-  });
+  protected readonly registrationStatusLabel = computed(
+    () => this.texts().registration[this.registrationState()],
+  );
   protected readonly desktopRuntime = inject(DesktopRuntimeStore);
   protected readonly ocrPreflight = inject(CaptureRuntimePreflightStore);
-  protected readonly status = signal(
-    'Choose a source to run through Capture Workbench and Capture Runtime.',
-  );
+  protected readonly status = messageSignal();
   protected readonly lastCompleted = signal<CaptureCompletedEvent | null>(null);
-  protected readonly registrationError = signal<string | null>(null);
+  protected readonly registrationError = messageSignal();
   protected readonly markdownDownloadState = signal<'idle' | 'downloading'>(
     'idle',
   );
-  protected readonly markdownDownloadError = signal<string | null>(null);
+  protected readonly markdownDownloadError = messageSignal();
   private readonly registration = new Subscription();
   private preflightLoadQueued = false;
 
   constructor() {
+    this.status.set(() => this.texts().chooseSource);
+    effect(() => this.followLanguage());
     effect(() => {
       if (!this.desktopRuntime.isCaptureRuntimeReady()) return;
       if (this.ocrPreflight.status() === 'idle' && !this.preflightLoadQueued) {
@@ -105,9 +109,17 @@ export class CaptureWorkbenchPage implements AfterViewInit, OnDestroy {
   ngAfterViewInit(): void {
     this.desktopRuntime.loadCaptureRuntime().subscribe((status) => {
       if (!status?.running) {
-        this.status.set(status?.detail ?? 'Capture Runtime is unavailable.');
+        this.status.set(() =>
+          status === null
+            ? this.texts().runtimeUnavailableDetail
+            : this.runtimeDetail(status),
+        );
       }
     });
+  }
+
+  protected runtimeDetail(status: RuntimeStatus): string {
+    return this.texts().runtimeStates[status.status] ?? status.detail;
   }
 
   protected installCaptureRuntime(): void {
@@ -166,26 +178,7 @@ export class CaptureWorkbenchPage implements AfterViewInit, OnDestroy {
       return;
     }
 
-    element.config = {
-      enabledSources: ['pdf', 'image'],
-      structuringMode: 'host',
-      outputMode: 'json',
-      multiple: false,
-      showRuntimeSetup: false,
-      hostStructuringOwner: 'component',
-      hostManagedHandshake: true,
-      reviewBeforeCommit: true,
-      reviewEditable: true,
-      labels: {
-        reviewTitle: 'Review capture text',
-        originalText: 'Original capture',
-        reviewedText: 'Reviewed text',
-        confirmReview: 'Confirm capture',
-      },
-      width: '100%',
-      height: 'min(620px, 70vh)',
-      density: 'comfortable',
-    };
+    element.config = this.elementConfig();
     element.client = this.client;
     element.structuringProvider = this.client;
     element.addEventListener(
@@ -193,9 +186,22 @@ export class CaptureWorkbenchPage implements AfterViewInit, OnDestroy {
       this.onCompleted,
     );
     this.registrationState.set('ready');
-    this.status.set(
-      'Capture Workbench is ready. Capture Runtime can process PDF and image sources after the explicit OCR consent step. Import recordings on the Questions page.',
-    );
+    this.status.set(() => this.texts().ready);
+  }
+
+  /** A new configuration only changes the element's texts; its work goes on. */
+  private followLanguage(): void {
+    const config = this.elementConfig();
+    if (
+      this.captureWorkbench?.nativeElement.config?.locale !== undefined &&
+      this.captureWorkbench.nativeElement.config.locale !== config.locale
+    ) {
+      this.captureWorkbench.nativeElement.config = config;
+    }
+  }
+
+  private elementConfig(): CaptureWorkbenchConfig {
+    return captureElementConfig(this.language(), this.texts().review);
   }
 
   private readonly onCompleted = (event: Event): void => {
@@ -214,10 +220,11 @@ export class CaptureWorkbenchPage implements AfterViewInit, OnDestroy {
       // can otherwise clear the just-completed active source.
       this.sourceImport.loadLatestSource(projectId);
     }
-    this.status.set(
-      completed.detail.document.blocks.length === 0
-        ? resolveCaptureWorkbenchMessages(undefined, undefined).noRecognizedText
-        : `Completed ${completed.detail.document.source.fileName}. Saved to your project.`,
+    const { blocks, source } = completed.detail.document;
+    this.status.set(() =>
+      blocks.length === 0
+        ? this.texts().noText
+        : this.texts().completed(source.fileName),
     );
   };
 
@@ -261,8 +268,11 @@ export class CaptureWorkbenchPage implements AfterViewInit, OnDestroy {
           this.markdownDownloadState.set('idle');
           this.markdownDownloadError.set(
             error instanceof Error
-              ? error.message
-              : 'Markdown download failed. Please try again.',
+              ? this.requestErrors.message(
+                  error,
+                  () => this.texts().result.markdownFailed,
+                )
+              : () => this.texts().result.markdownFailed,
           );
         },
       }),

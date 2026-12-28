@@ -16,13 +16,6 @@ export interface QuestionEdit {
   rationale: string;
 }
 
-export type QuestionJobSummarySeverity =
-  | 'secondary'
-  | 'info'
-  | 'success'
-  | 'warn'
-  | 'danger';
-
 export interface QuestionJobSummary {
   total: number;
   active: number;
@@ -30,7 +23,4 @@ export interface QuestionJobSummary {
   skipped: number;
   failed: number;
   generatedCount: number;
-  label: string;
-  detail: string;
-  severity: QuestionJobSummarySeverity;
 }

@@ -10,19 +10,18 @@ import {
   viewChild,
   ChangeDetectionStrategy
 } from '@angular/core';
-import type {
-  CropField,
-  ImageCropRect,
-  ImagePoint,
-} from '../../domain';
+import { SOURCE_LIBRARY_TEXTS, type CropField, type ImageCropRect, type ImagePoint, type SourceImportAction } from '../../domain';
+import { injectTexts, messageSignal, thrownErrorMessage } from '../../../core/domain';
 import { SourceImageCropService } from './source-image-crop.service';
-import type { SourceImportAction } from '../../domain';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
-import { ActionButtonComponent } from '../../../core/ui';
+import { AppIconComponent, ButtonComponent } from '../../../core/ui';
+import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmBadge } from '@spartan-ng/helm/badge';
+import { HlmInput } from '@spartan-ng/helm/input';
 
 @Component({
   selector: 'app-source-image-crop-dialog',
-  imports: [ActionButtonComponent, HlmDialogImports],
+  imports: [AppIconComponent, ButtonComponent, HlmAlert, HlmBadge, HlmDialogImports, HlmInput],
   templateUrl: './source-image-crop-dialog.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './source-image-crop-dialog.component.css',
@@ -32,6 +31,7 @@ export class SourceImageCropDialogComponent {
   readonly position = input(0);
   readonly total = input(0);
   readonly action = output<SourceImportAction>();
+  protected readonly texts = injectTexts(SOURCE_LIBRARY_TEXTS);
 
   private readonly cropService = inject(SourceImageCropService);
   private readonly cropSurface =
@@ -53,13 +53,12 @@ export class SourceImageCropDialogComponent {
     width: 0,
     height: 0,
   });
-  protected readonly loadError = signal<string | null>(null);
-  protected readonly encodeError = signal<string | null>(null);
+  protected readonly loadError = messageSignal();
+  protected readonly encodeError = messageSignal();
   protected readonly encoding = signal(false);
 
   protected readonly dialogHeader = computed(() => {
-    const filename = this.sourceFile()?.name;
-    return filename === undefined ? 'Crop image' : `Crop image: ${filename}`;
+    return this.texts().crop.title(this.sourceFile()?.name);
   });
   protected readonly canApplyCrop = computed(
     () =>
@@ -86,9 +85,9 @@ export class SourceImageCropDialogComponent {
   protected readonly cropAnnouncement = computed(() => {
     const crop = this.cropRect();
     if (!this.imageReady()) {
-      return 'Loading image preview.';
+      return this.texts().crop.loading;
     }
-    return `Crop ${crop.width} by ${crop.height} pixels, starting at ${crop.x}, ${crop.y}.`;
+    return this.texts().crop.announcement(crop);
   });
 
   constructor() {
@@ -101,7 +100,7 @@ export class SourceImageCropDialogComponent {
       }
       if (typeof URL.createObjectURL !== 'function') {
         this.previewUrl.set(null);
-        this.loadError.set('This browser cannot preview the selected image.');
+        this.loadError.set(() => this.texts().crop.previewUnsupported);
         return;
       }
 
@@ -134,9 +133,7 @@ export class SourceImageCropDialogComponent {
   protected failImageLoad(): void {
     this.sourceImage = null;
     this.imageReady.set(false);
-    this.loadError.set(
-      'The selected image could not be previewed. You can keep the original file.',
-    );
+    this.loadError.set(() => this.texts().crop.previewFailed);
   }
 
   protected updateCropField(
@@ -206,7 +203,7 @@ export class SourceImageCropDialogComponent {
       next: (croppedFile) =>
         this.action.emit({ type: 'crop-applied', file: croppedFile }),
       error: (error: unknown) => {
-        this.encodeError.set(error instanceof Error ? error.message : 'The cropped image could not be created.');
+        this.encodeError.set(thrownErrorMessage(error, () => this.texts().crop.notCreated));
         this.focusReviewStatus();
         this.encoding.set(false);
       },

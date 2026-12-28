@@ -28,7 +28,6 @@ describe('AiInferredAnswerBadgeComponent', () => {
     ) as HTMLElement | null;
     if (shown) {
       expect(badge?.textContent?.trim()).toBe('System-inferred answer');
-      expect(badge?.classList).toContain('workbench-tag');
       expect(badge?.getAttribute('aria-description')).toBe(
         AI_INFERRED_ANSWER_DESCRIPTION,
       );

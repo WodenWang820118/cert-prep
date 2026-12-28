@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { CertPrepRuntimeConfig } from '../../core/data';
+import { CURRENT_LANGUAGE } from '../../core/domain';
 import type { RuntimeUpdateNotice } from '../domain';
 import { DesktopRuntimeBridgeService } from '../data/desktop-runtime-bridge.service';
 import { DesktopRuntimeStore } from '../data';
@@ -21,6 +22,7 @@ describe('RuntimeUpdateNoticeComponent', () => {
         },
       ],
     });
+    TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
   });
 
   function render(notice: RuntimeUpdateNotice | null) {
@@ -59,9 +61,9 @@ describe('RuntimeUpdateNoticeComponent', () => {
       '正在套用更新：更新本機服務與辨識執行環境（約需 4 秒）',
     );
     expect(liveRegion.textContent).toContain('已完成 1/2');
-    const progress = liveRegion.querySelector('progress');
-    expect(progress?.getAttribute('max')).toBe('2');
-    expect(progress?.getAttribute('value')).toBe('1');
+    const progress = liveRegion.querySelector('[role="progressbar"]');
+    expect(progress?.getAttribute('aria-valuemax')).toBe('2');
+    expect(progress?.getAttribute('aria-valuenow')).toBe('1');
     expect(progress?.getAttribute('aria-label')).toBe('更新進度');
   });
 
@@ -75,9 +77,9 @@ describe('RuntimeUpdateNoticeComponent', () => {
       error: null,
     });
 
-    expect(strip?.classList.contains('is-success')).toBe(true);
+    expect(strip?.getAttribute('data-phase')).toBe('succeeded');
     expect(liveRegion.textContent).toContain('更新已套用完成。');
-    expect(liveRegion.querySelector('progress')).toBeNull();
+    expect(liveRegion.querySelector('[role="progressbar"]')).toBeNull();
   });
 
   it('announces a failure with the error and the kept runtime, and can be dismissed', () => {

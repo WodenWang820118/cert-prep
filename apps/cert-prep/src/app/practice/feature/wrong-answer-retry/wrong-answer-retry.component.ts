@@ -5,7 +5,14 @@ import {
   signal,
   ChangeDetectionStrategy,
 } from '@angular/core';
-import type { WrongAnswerRead } from '../../../core/domain';
+import {
+  contentLanguage,
+  injectTexts,
+  messageText,
+  type Message,
+  type WrongAnswerRead,
+} from '../../../core/domain';
+import { PRACTICE_TEXTS } from '../../domain';
 import { ReviewDisplayService } from '../../data';
 import { displayChoice } from '../../../authoring/domain';
 import { QuestionsStore } from '../../../authoring/data';
@@ -14,17 +21,26 @@ import { ReviewRetryNavigationService } from '../../data';
 import { ProjectStore } from '../../../projects/data';
 import { SourceImportStore } from '../../../source-library/data';
 import { WrongAnswerRetryStore } from '../../data';
-import { AiInferredAnswerBadgeComponent } from '../../../core/ui';
-import { AppIconComponent } from '../../../core/ui';
+import {
+  AiInferredAnswerBadgeComponent,
+  AppIconComponent,
+  ButtonComponent,
+  PageHeadComponent,
+  RadioRowDirective,
+} from '../../../core/ui';
+import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmBadge } from '@spartan-ng/helm/badge';
+import { HlmEmpty } from '@spartan-ng/helm/empty';
 
 @Component({
   selector: 'app-wrong-answer-retry',
-  imports: [AiInferredAnswerBadgeComponent, AppIconComponent],
+  imports: [AiInferredAnswerBadgeComponent, AppIconComponent, ButtonComponent, PageHeadComponent, RadioRowDirective, HlmAlert, HlmBadge, HlmEmpty],
   templateUrl: './wrong-answer-retry.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './wrong-answer-retry.component.css',
 })
 export class WrongAnswerRetryComponent {
+  protected readonly texts = injectTexts(PRACTICE_TEXTS);
   protected readonly operations = inject(OperationStore);
   protected readonly projects = inject(ProjectStore);
   protected readonly review = inject(WrongAnswerRetryStore);
@@ -64,6 +80,13 @@ export class WrongAnswerRetryComponent {
     return this.display.citationLabel(wrong);
   }
 
+  protected contentLanguage(wrong: WrongAnswerRead): string | null {
+    return contentLanguage(
+      this.sourceImport.sources().find((source) => source.id === wrong.source_id)
+        ?.language_hint,
+    );
+  }
+
   protected lastWrongDateLabel(value: string | null): string {
     return this.display.reviewDateLabel(value);
   }
@@ -86,12 +109,16 @@ export class WrongAnswerRetryComponent {
 
   protected correctionMessage(wrong: WrongAnswerRead): string | null {
     const correction = this.review.answerKeyCorrection();
-    return correction.questionId === wrong.question_id ? correction.message : null;
+    return correction.questionId === wrong.question_id
+      ? textOrNull(correction.message)
+      : null;
   }
 
   protected correctionError(wrong: WrongAnswerRead): string | null {
     const correction = this.review.answerKeyCorrection();
-    return correction.questionId === wrong.question_id ? correction.error : null;
+    return correction.questionId === wrong.question_id
+      ? textOrNull(correction.error)
+      : null;
   }
 
   protected clearedCorrectionMessage(): string | null {
@@ -102,7 +129,7 @@ export class WrongAnswerRetryComponent {
     const listed = this.review
       .wrongAnswers()
       .some((wrong) => wrong.question_id === correction.questionId);
-    return listed ? null : correction.message;
+    return listed ? null : messageText(correction.message);
   }
 
   protected beginAnswerKeyCorrection(questionId: string): void {
@@ -128,4 +155,8 @@ export class WrongAnswerRetryComponent {
   ): void {
     this.retryNavigation.start(attemptIds).subscribe();
   }
+}
+
+function textOrNull(message: Message | null): string | null {
+  return message === null ? null : messageText(message);
 }

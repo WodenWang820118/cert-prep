@@ -21,79 +21,42 @@ import { Subscription } from 'rxjs';
 import { RuntimeConsentDialogsComponent } from '../../runtime/feature';
 import { RuntimeUpdateNoticeComponent } from '../../runtime/feature';
 import { ProjectRailComponent } from '../../projects/feature';
-import { BACKEND_READINESS_POLL_LIMIT } from './app.constants';
-import type { StudyNavigationGroup } from './app.contracts';
+import {
+  BACKEND_READINESS_POLL_LIMIT,
+  STUDY_NAVIGATION_GROUPS,
+} from './app.constants';
 import { RuntimeManagerPage } from '../../runtime/feature';
-import { OperationStore } from '../data';
+import { LanguageStore, OperationStore } from '../data';
 import { ProjectStore } from '../../projects/data';
 import { DesktopRuntimeStore } from '../../runtime/data';
 import { WorkspaceFacade } from './workspace.facade';
-import { LAST_PROJECT_STORAGE_KEY } from '../domain';
-import { AppIconComponent } from '../ui';
+import {
+  CORE_TEXTS,
+  injectTexts,
+  LANGUAGES,
+  LAST_PROJECT_STORAGE_KEY,
+  type Language,
+} from '../domain';
+import { AppIconComponent, ButtonComponent } from '../ui';
+import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmEmpty } from '@spartan-ng/helm/empty';
+import { HlmNativeSelect } from '@spartan-ng/helm/native-select';
 
 @Component({
-  imports: [CdkTrapFocus, ProjectRailComponent, RuntimeManagerPage, RuntimeConsentDialogsComponent, RuntimeUpdateNoticeComponent, RouterLink, RouterLinkActive, RouterOutlet, AppIconComponent],
+  imports: [CdkTrapFocus, ProjectRailComponent, RuntimeManagerPage, RuntimeConsentDialogsComponent, RuntimeUpdateNoticeComponent, RouterLink, RouterLinkActive, RouterOutlet, AppIconComponent, ButtonComponent, HlmAlert, HlmEmpty, HlmNativeSelect],
   selector: 'app-root',
   templateUrl: './app.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  styleUrl: './app.component.css',
 })
 export class App implements OnInit, OnDestroy {
   @ViewChild('runtimeManagerDialog')
   private runtimeManagerDialog?: ElementRef<HTMLElement>;
 
   protected readonly title = 'Cert Prep';
-  protected readonly studyNavigationGroups: readonly StudyNavigationGroup[] = [
-    {
-      id: 'build',
-      label: 'Build',
-      pages: [
-        { id: 'questions', label: 'Questions', icon: 'lucideWrench', path: '/questions' },
-        {
-          id: 'capture_workbench',
-          label: 'Capture Workbench',
-          icon: 'lucideBox',
-          path: '/capture',
-        },
-      ],
-    },
-    {
-      id: 'practice',
-      label: 'Practice',
-      pages: [
-        {
-          id: 'whole_source',
-          label: 'Whole source',
-          icon: 'lucideFileCheck',
-          path: '/whole-source',
-        },
-        {
-          id: 'random_draw',
-          label: 'Random draw',
-          icon: 'lucideRefreshCcw',
-          path: '/random-draw',
-        },
-      ],
-    },
-    {
-      id: 'review',
-      label: 'Review',
-      pages: [
-        {
-          id: 'wrong_answer_summary',
-          label: 'Wrong-answer summary',
-          icon: 'lucideChartColumn',
-          path: '/wrong-answers/summary',
-        },
-        {
-          id: 'wrong_answer_retry',
-          label: 'Wrong-answer retry',
-          icon: 'lucideHistory',
-          path: '/wrong-answer-retry',
-        },
-      ],
-    },
-  ];
+  protected readonly texts = injectTexts(CORE_TEXTS);
+  protected readonly language = inject(LanguageStore);
+  protected readonly languages = LANGUAGES;
+  protected readonly studyNavigationGroups = STUDY_NAVIGATION_GROUPS;
   protected readonly desktopRuntime = inject(DesktopRuntimeStore);
   protected readonly operations = inject(OperationStore);
   protected readonly projects = inject(ProjectStore);
@@ -320,6 +283,10 @@ export class App implements OnInit, OnDestroy {
     return ['/runtime', '/capture'].includes(this.currentPath());
   }
 
+  protected chooseLanguage(language: Language): void {
+    this.language.choose(language);
+  }
+
   protected openRuntimeManager(): void {
     this.clearRuntimeManagerRestoreFocusTimer();
     this.runtimeManagerRestoreFocus = this.activeElement();
@@ -366,9 +333,8 @@ export class App implements OnInit, OnDestroy {
     }
 
     (
-      dialog.querySelector<HTMLElement>(
-        'button[aria-label="Close runtime manager"], button:not([disabled])',
-      ) ?? dialog
+      // The dialog's first button closes it.
+      dialog.querySelector<HTMLElement>('button:not([disabled])') ?? dialog
     ).focus();
   }
 

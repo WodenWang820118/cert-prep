@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { CURRENT_LANGUAGE } from '../../../core/domain';
 import { computed, signal } from '@angular/core';
 import type { SourceRead } from '@cert-prep/api';
 import { CAPTURE_RUNTIME_VERSION } from '@cert-prep/capture-runtime-version';
@@ -73,7 +74,7 @@ describe('CaptureWorkbenchPage', () => {
     page.registrationState.set(state);
     fixture.detectChanges();
 
-    const badge = fixture.nativeElement.querySelector('.capture-badge') as HTMLElement;
+    const badge = fixture.nativeElement.querySelector('[data-state]') as HTMLElement;
     expect(badge.textContent?.trim()).toBe(expected);
     expect(badge.textContent?.trim()).not.toBe(state);
     expect(badge.textContent).not.toContain('_');
@@ -118,6 +119,31 @@ describe('CaptureWorkbenchPage', () => {
       'OCR acceleration enabled (DirectML).',
     );
     expect(fixture.nativeElement.textContent).not.toContain('in-memory');
+  });
+
+  it('gives the element its language, and the new one after a switch', async () => {
+    const fixture = TestBed.createComponent(CaptureWorkbenchPage);
+    fixture.detectChanges();
+    const element = () =>
+      fixture.nativeElement.querySelector('capture-workbench');
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(element().config).toMatchObject({
+        locale: 'en',
+        labels: { confirmReview: 'Confirm capture' },
+      });
+    });
+
+    TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
+    fixture.detectChanges();
+
+    expect(element().config).toMatchObject({
+      locale: 'zh-TW',
+      labels: { confirmReview: '確認並儲存' },
+    });
+    expect(fixture.nativeElement.querySelector('h2').textContent).toBe(
+      '擷取教材',
+    );
   });
 
   it('offers no recordings because capture review accepts PDF and image only', async () => {
@@ -186,8 +212,11 @@ describe('CaptureWorkbenchPage', () => {
     const fixture = TestBed.createComponent(CaptureWorkbenchPage);
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.querySelector('[data-testid="ocr-compute-notice"]'))
-      .not.toBeNull();
+    expect(
+      fixture.nativeElement
+        .querySelector('[data-testid="ocr-compute-notice"]')
+        ?.getAttribute('data-variant'),
+    ).toBe('attention');
     expect(fixture.nativeElement.textContent).toContain(
       'no compatible GPU/DML, CPU may be slower',
     );
@@ -436,7 +465,7 @@ describe('CaptureWorkbenchPage', () => {
     fixture.detectChanges();
 
     const root: HTMLElement = fixture.nativeElement;
-    expect(root.querySelector('[role="status"]')?.textContent).toContain('沒有辨識到文字。');
+    expect(root.querySelector('[role="status"]')?.textContent).toContain('No text was recognized.');
     expect(root.querySelector('[data-testid="structuring-device"]')).toBeNull();
     expect(root.textContent).toContain('Cert Prep status');
     expect(root.textContent).not.toContain('Waiting for saved source refresh');

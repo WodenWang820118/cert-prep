@@ -1,30 +1,26 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-
-const AI_INFERRED_ANSWER_DESCRIPTION =
-  'The answer was inferred automatically, by the local AI model or a dictionary rule, and has not been confirmed. Check it against the source.';
+import { HlmBadge } from '@spartan-ng/helm/badge';
+import { CORE_TEXTS, injectTexts } from '../domain';
 
 /** Marks an answer key the local model inferred and nobody has confirmed. */
 @Component({
   selector: 'app-ai-inferred-answer-badge',
+  imports: [HlmBadge],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'contents' },
   template: `
     @if (source() === 'ai_inferred') {
       <span
-        class="workbench-tag"
+        hlmBadge
         data-testid="ai-inferred-answer"
-        [attr.aria-description]="description"
+        [attr.aria-description]="texts().aiInferredAnswerDescription"
       >
-        System-inferred answer
+        {{ texts().aiInferredAnswer }}
       </span>
-    }
-  `,
-  styles: `
-    :host {
-      display: contents;
     }
   `,
 })
 export class AiInferredAnswerBadgeComponent {
   readonly source = input<string | null | undefined>(null);
-  protected readonly description = AI_INFERRED_ANSWER_DESCRIPTION;
+  protected readonly texts = injectTexts(CORE_TEXTS);
 }

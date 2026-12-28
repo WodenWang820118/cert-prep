@@ -1,20 +1,24 @@
 import type { Route } from '@angular/router';
+import type { PageTitleKey } from '../domain';
 import { BackendRuntimeReadyGuard } from './runtime-ready.guard';
 
-export const appRoutes: Route[] = [
+/** A route whose title is one of the texts' page titles (`PageTitleStrategy`). */
+type AppRoute = Route & { readonly title?: PageTitleKey };
+
+export const appRoutes: AppRoute[] = [
   { path: '', pathMatch: 'full', redirectTo: 'questions' },
   {
     path: 'capture',
     loadComponent: () =>
       import('../../capture/feature').then((m) => m.CaptureWorkbenchPage),
-    title: 'Capture Workbench - Cert Prep',
+    title: 'capture',
   },
   {
     path: 'questions',
     canActivate: [BackendRuntimeReadyGuard],
     loadComponent: () =>
       import('./questions.page').then((m) => m.QuestionsPage),
-    title: 'Questions - Cert Prep',
+    title: 'questions',
   },
   {
     path: 'whole-source',
@@ -23,7 +27,7 @@ export const appRoutes: Route[] = [
       import('../../practice/feature').then(
         (m) => m.WholeSourcePage,
       ),
-    title: 'Whole source - Cert Prep',
+    title: 'wholeSource',
   },
   {
     path: 'random-draw',
@@ -32,7 +36,7 @@ export const appRoutes: Route[] = [
       import('../../practice/feature').then(
         (m) => m.RandomDrawPage,
       ),
-    title: 'Random draw - Cert Prep',
+    title: 'randomDraw',
   },
   {
     path: 'wrong-answers/summary',
@@ -41,7 +45,7 @@ export const appRoutes: Route[] = [
       import('../../practice/feature').then(
         (m) => m.WrongAnswerSummaryPage,
       ),
-    title: 'Wrong-answer summary - Cert Prep',
+    title: 'wrongAnswerSummary',
   },
   {
     path: 'runtime',
@@ -49,7 +53,7 @@ export const appRoutes: Route[] = [
       import('../../runtime/feature').then(
         (m) => m.RuntimeManagerPage,
       ),
-    title: 'Manage Runtime - Cert Prep',
+    title: 'runtime',
   },
   {
     path: 'wrong-answer-retry',
@@ -58,7 +62,7 @@ export const appRoutes: Route[] = [
       import('../../practice/feature').then(
         (m) => m.WrongAnswerRetryPage,
       ),
-    title: 'Wrong-answer retry - Cert Prep',
+    title: 'wrongAnswerRetry',
   },
   { path: '**', redirectTo: 'questions' },
 ];

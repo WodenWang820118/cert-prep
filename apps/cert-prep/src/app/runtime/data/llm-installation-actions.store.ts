@@ -1,4 +1,9 @@
-import type { LLMRequirementKind } from '../../core/domain';
+import {
+  injectTexts,
+  messageSignal,
+  type LLMRequirementKind,
+  type Message,
+} from '../../core/domain';
 import { computed, inject, Injectable, OnDestroy, signal } from '@angular/core';
 import { from, Subscription } from 'rxjs';
 import type {
@@ -6,7 +11,7 @@ import type {
   ModelDownloadView,
   LLMInstallationView,
 } from '../domain';
-import type { LLMInstallationActionContext } from '../domain';
+import { RUNTIME_TEXTS, type LLMInstallationActionContext } from '../domain';
 import { OperationStore } from '../../core/data';
 import { LLMApiClientsService } from './llm-api-clients.service';
 import { LLMJobViewService } from './llm-job-view.service';
@@ -14,6 +19,7 @@ import { LLMJobViewService } from './llm-job-view.service';
 @Injectable({ providedIn: 'root' })
 export class LLMInstallationActionsStore implements OnDestroy {
   private readonly operations = inject(OperationStore);
+  private readonly texts = injectTexts(RUNTIME_TEXTS);
   private readonly runtimeApi = inject(LLMApiClientsService);
   private readonly jobView = inject(LLMJobViewService);
   private modelDownloadStreamSubscription: Subscription | null = null;
@@ -23,12 +29,12 @@ export class LLMInstallationActionsStore implements OnDestroy {
   readonly modelDownloadStarting = signal(false);
   readonly modelDownloadCanceling = signal(false);
   readonly modelDownload = signal<ModelDownloadView | null>(null);
-  readonly modelDownloadStreamError = signal<string | null>(null);
+  readonly modelDownloadStreamError = messageSignal();
   readonly llmEngineInstallConsentKind = signal<LLMRequirementKind | null>(null);
   readonly llmEngineInstallStarting = signal(false);
   readonly llmEngineInstallCanceling = signal(false);
   readonly llmEngineInstall = signal<LLMInstallationView | null>(null);
-  readonly llmEngineInstallStreamError = signal<string | null>(null);
+  readonly llmEngineInstallStreamError = messageSignal();
 
   readonly isModelDownloadActive = computed(() => {
     const phase = this.modelDownload()?.phase;
@@ -209,9 +215,7 @@ export class LLMInstallationActionsStore implements OnDestroy {
         this.continueLLMEngineInstallation(status, context);
       },
       error: () => {
-        this.llmEngineInstallStreamError.set(
-          'Runtime installation status could not be refreshed. Retry refresh to reconnect.',
-        );
+        this.llmEngineInstallStreamError.set(() => this.texts().jobs.installStatusLost);
       },
     });
   }
@@ -233,9 +237,7 @@ export class LLMInstallationActionsStore implements OnDestroy {
         this.continueModelDownload(status, context);
       },
       error: () => {
-        this.modelDownloadStreamError.set(
-          'Model download status could not be refreshed. Retry refresh to reconnect.',
-        );
+        this.modelDownloadStreamError.set(() => this.texts().jobs.downloadStatusLost);
       },
     });
   }
@@ -310,7 +312,7 @@ export class LLMInstallationActionsStore implements OnDestroy {
     }
 
     if (status.phase === 'failed') {
-      this.operations.fail(status.error ?? status.message);
+      this.operations.fail(() => status.message);
       return;
     }
 
@@ -331,7 +333,7 @@ export class LLMInstallationActionsStore implements OnDestroy {
     }
 
     if (status.phase === 'failed') {
-      this.operations.fail(status.error ?? status.message);
+      this.operations.fail(() => status.message);
       return;
     }
 
@@ -371,16 +373,14 @@ export class LLMInstallationActionsStore implements OnDestroy {
             this.refreshHealthAfterLLMInstallation(context);
           } else if (next.phase === 'failed') {
             this.clearModelDownloadStream();
-            this.operations.fail(next.error ?? next.message);
+            this.operations.fail(() => next.message);
           } else if (next.phase === 'canceled') {
             this.clearModelDownloadStream();
           }
         },
         error: () => {
           this.modelDownloadStreamSubscription = null;
-          this.modelDownloadStreamError.set(
-            'Model download progress stream disconnected. Retry refresh to reconnect.',
-          );
+          this.modelDownloadStreamError.set(() => this.texts().jobs.downloadProgressLost);
         },
         complete: () => {
           this.modelDownloadStreamSubscription = null;
@@ -407,16 +407,14 @@ export class LLMInstallationActionsStore implements OnDestroy {
             this.refreshHealthAfterLLMInstallation(context);
           } else if (next.phase === 'failed') {
             this.clearLLMEngineInstallStream();
-            this.operations.fail(next.error ?? next.message);
+            this.operations.fail(() => next.message);
           } else if (next.phase === 'canceled') {
             this.clearLLMEngineInstallStream();
           }
         },
         error: () => {
           this.llmEngineInstallStreamSubscription = null;
-          this.llmEngineInstallStreamError.set(
-            'Runtime installation progress stream disconnected. Retry refresh to reconnect.',
-          );
+          this.llmEngineInstallStreamError.set(() => this.texts().jobs.installProgressLost);
         },
         complete: () => {
           this.llmEngineInstallStreamSubscription = null;
@@ -461,7 +459,7 @@ export class LLMInstallationActionsStore implements OnDestroy {
   }
 
   private failedDownload(
-    message: string,
+    message: Message,
     context: LLMInstallationActionContext,
   ): ModelDownloadView {
     return this.jobView.failedDownload(
@@ -473,7 +471,7 @@ export class LLMInstallationActionsStore implements OnDestroy {
 
   private failedLLMEngineInstall(
     kind: LLMRequirementKind,
-    message: string,
+    message: Message,
   ): LLMInstallationView {
     return this.jobView.failedLLMEngineInstall(
       kind,

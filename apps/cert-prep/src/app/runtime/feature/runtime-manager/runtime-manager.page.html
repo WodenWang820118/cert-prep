@@ -1,30 +1,30 @@
 <section class="runtime-modal-surface" [class.is-route-surface]="!modal">
   <header class="runtime-modal-header">
-    <h2 [id]="titleId">Manage runtime</h2>
+    <h2 class="text-xl" [id]="titleId">{{ texts().heading }}</h2>
     @if (modal) {
-    <button
-      class="runtime-modal-icon-button"
-      type="button"
-      aria-label="Close runtime manager"
-      (click)="close()"
-    >
-      <app-icon name="lucideX" />
-    </button>
+      <button
+        appButton
+        type="button"
+        size="icon"
+        icon="lucideX"
+        [attr.aria-label]="texts().close"
+        (click)="close()"
+      ></button>
     }
   </header>
 
   @if (deviceViewModel(); as deviceVm) {
-  <hlm-tabs class="runtime-tabs" [tab]="selectedTab()" (tabActivated)="selectedTab.set($event)">
-    <div class="runtime-tabs-bar">
-      <hlm-tabs-list class="runtime-tabs-list" aria-label="Runtime manager sections">
+  <hlm-tabs [tab]="selectedTab()" (tabActivated)="selectedTab.set($event)">
+    <div class="border-b border-border px-5">
+      <hlm-tabs-list [attr.aria-label]="texts().sections">
         <button [hlmTabsTrigger]="runtimeTabKey">
-          {{ copy.tabs.runtime }}
+          {{ texts().device.tabs.runtime }}
         </button>
         <button [hlmTabsTrigger]="deviceTabKey">
-          <span>{{ copy.tabs.device }}</span>
+          <span>{{ texts().device.tabs.device }}</span>
           @if (selectedTab() !== deviceTabKey && deviceVm.needsAttention) {
-          <span class="runtime-tab-attention-dot" aria-hidden="true"></span>
-          <span class="sr-only">{{ copy.tabs.attention }}</span>
+          <span class="size-2 rounded-full bg-attention" data-testid="device-attention" aria-hidden="true"></span>
+          <span class="sr-only">{{ texts().device.tabs.attention }}</span>
           }
         </button>
       </hlm-tabs-list>
@@ -35,12 +35,10 @@
     </div>
 
     <div [hlmTabsContent]="deviceTabKey">
-      <div class="runtime-grid">
-        <app-runtime-device-section
-          [viewModel]="deviceVm"
-          (choose)="chooseDevice($event)"
-        />
-      </div>
+      <app-runtime-device-section
+        [viewModel]="deviceVm"
+        (choose)="chooseDevice($event)"
+      />
     </div>
   </hlm-tabs>
   } @else {
@@ -50,65 +48,63 @@
   <ng-template #runtimeDetails>
     @if (viewModel().providerSelection; as selection) {
     <section
-      class="provider-selection-summary"
-      aria-label="LLM provider selection"
+      class="grid gap-3 border-b border-border p-5"
+      [attr.aria-label]="texts().provider.region"
       aria-live="polite"
     >
-      <div class="provider-selection-heading">
+      <h3>{{ texts().provider.policy(selection.preferenceLabel) }}</h3>
+      <dl class="flex flex-wrap gap-x-8 gap-y-3">
         <div>
-          <h3>LLM provider policy: {{ selection.preferenceLabel }} selection</h3>
-        </div>
-      </div>
-      <dl class="provider-selection-grid">
-        <div>
-          <dt>Selected</dt>
+          <dt class="text-sm text-muted-foreground">{{ texts().provider.selected }}</dt>
           <dd>{{ selection.selectedLabel }}</dd>
         </div>
         <div>
-          <dt>Effective</dt>
+          <dt class="text-sm text-muted-foreground">{{ texts().provider.effective }}</dt>
           <dd>{{ selection.effectiveLabel }}</dd>
         </div>
       </dl>
-      <p class="provider-selection-reason">{{ selection.selectionReason }}</p>
+      @if (selection.selectionReason; as reason) {
+        <p class="text-sm text-muted-foreground">{{ reason }}</p>
+      }
     </section>
     }
 
-    <section class="runtime-grid" aria-label="Runtime details">
+    <section class="runtime-grid" [attr.aria-label]="texts().details">
       <app-runtime-status-row [section]="viewModel().python">
         <ng-container actions>
           @if (desktopRuntime.canInstallPythonRuntime()) {
-          <app-action-button label="Install runtime" icon="lucideDownload" variant="outline-warn" [disabled]="desktopRuntime.installStarting()" (pressed)="desktopRuntime.openInstallConsent()" />
+          <button appButton variant="main" type="button" icon="lucideDownload" [disabled]="desktopRuntime.installStarting()" (click)="desktopRuntime.openInstallConsent()">{{ texts().backend.install }}</button>
           } @if (desktopRuntime.installation()) {
-          <app-action-button label="Refresh runtime" icon="lucideRefreshCw" variant="outline" [disabled]="desktopRuntime.installStarting()" (pressed)="desktopRuntime.refreshInstallation()" />
+          <button appButton type="button" icon="lucideRefreshCw" [disabled]="desktopRuntime.installStarting()" (click)="desktopRuntime.refreshInstallation()">{{ texts().backend.refresh }}</button>
           }
         </ng-container>
         @if (desktopRuntime.installProgress(); as progress) {
-        <hlm-progress progress class="sm:col-span-2" [value]="progress" aria-label="Progress"><hlm-progress-indicator /></hlm-progress>
+        <hlm-progress progress [value]="progress" [attr.aria-label]="texts().progress"><hlm-progress-indicator /></hlm-progress>
         }
       </app-runtime-status-row>
 
       <app-runtime-status-row [section]="viewModel().ollama">
         <ng-container actions>
           @if (desktopRuntime.isBackendReady() && health.canInstallOllama()) {
-          <app-action-button label="Install Ollama" icon="lucideDownload" variant="outline-warn" [disabled]="health.llmEngineInstallStarting()" (pressed)="health.openOllamaInstallConsent()" />
+          <button appButton variant="main" type="button" icon="lucideDownload" [disabled]="health.llmEngineInstallStarting()" (click)="health.openOllamaInstallConsent()">{{ texts().engine.installOllama }}</button>
           } @if (hasLLMEngineInstallation()) {
-          <app-action-button label="Refresh install" icon="lucideRefreshCw" variant="outline" [disabled]="health.llmEngineInstallStarting()" (pressed)="health.refreshLLMEngineInstallation()" />
+          <button appButton type="button" icon="lucideRefreshCw" [disabled]="health.llmEngineInstallStarting()" (click)="health.refreshLLMEngineInstallation()">{{ texts().engine.refreshInstall }}</button>
           } @if (hasLLMEngineInstallation() &&
           health.canCancelLLMEngineInstallation()) {
-          <app-action-button label="Cancel install" icon="lucideX" variant="outline-danger" [loading]="health.llmEngineInstallCanceling()" (pressed)="health.cancelLLMEngineInstallation()" />
+          <button appButton type="button" icon="lucideX" [busy]="health.llmEngineInstallCanceling()" (click)="health.cancelLLMEngineInstallation()">{{ texts().engine.cancelInstall }}</button>
           }
         </ng-container>
         @if (hasLLMEngineInstallation()) { @if (health.llmEngineInstall(); as
         install) {
-        <div progress class="grid gap-2 sm:col-span-2" aria-live="polite">
-          <p class="m-0 text-sm text-muted-foreground">{{ install.message }}</p>
+        <div progress class="grid gap-2" aria-live="polite">
+          <p class="text-muted-foreground">{{ install.message }}</p>
           @if (health.llmEngineInstallStreamError(); as streamError) {
-          <p class="m-0 text-sm text-red-500" role="status" aria-live="polite">
+          <p class="text-attention" role="status" aria-live="polite">
             {{ streamError }}
           </p>
           }
           @if (install.progress !== null) {
-          <hlm-progress [value]="install.progress" aria-label="Progress"><hlm-progress-indicator /></hlm-progress>
+          <hlm-progress [value]="install.progress" [attr.aria-label]="texts().progress"><hlm-progress-indicator /></hlm-progress>
           }
         </div>
         } }
@@ -117,23 +113,23 @@
       <app-runtime-status-row [section]="viewModel().model">
         <ng-container actions>
           @if (desktopRuntime.isBackendReady() && health.canDownloadModel()) {
-          <app-action-button [label]="modelDownloadActionLabel()" icon="lucideDownload" variant="outline-warn" [disabled]="health.modelDownloadStarting()" (pressed)="health.openModelDownloadConsent()" />
+          <button appButton variant="main" type="button" icon="lucideDownload" [disabled]="health.modelDownloadStarting()" (click)="health.openModelDownloadConsent()">{{ modelDownloadActionLabel() }}</button>
           } @if (health.modelDownload()) {
-          <app-action-button label="Refresh model" icon="lucideRefreshCw" variant="outline" [disabled]="health.modelDownloadStarting()" (pressed)="health.refreshModelDownload()" />
+          <button appButton type="button" icon="lucideRefreshCw" [disabled]="health.modelDownloadStarting()" (click)="health.refreshModelDownload()">{{ texts().model.refresh }}</button>
           } @if (health.canCancelModelDownload()) {
-          <app-action-button label="Cancel model" icon="lucideX" variant="outline-danger" [loading]="health.modelDownloadCanceling()" (pressed)="health.cancelModelDownload()" />
+          <button appButton type="button" icon="lucideX" [busy]="health.modelDownloadCanceling()" (click)="health.cancelModelDownload()">{{ texts().model.cancel }}</button>
           }
         </ng-container>
         @if (health.modelDownload(); as download) {
-        <div progress class="grid gap-2 sm:col-span-2" aria-live="polite">
-          <p class="m-0 text-sm text-muted-foreground">{{ download.message }}</p>
+        <div progress class="grid gap-2" aria-live="polite">
+          <p class="text-muted-foreground">{{ download.message }}</p>
           @if (health.modelDownloadStreamError(); as streamError) {
-          <p class="m-0 text-sm text-red-500" role="status" aria-live="polite">
+          <p class="text-attention" role="status" aria-live="polite">
             {{ streamError }}
           </p>
           }
           @if (download.progress !== null) {
-          <hlm-progress [value]="download.progress" aria-label="Progress"><hlm-progress-indicator /></hlm-progress>
+          <hlm-progress [value]="download.progress" [attr.aria-label]="texts().progress"><hlm-progress-indicator /></hlm-progress>
           }
         </div>
         }
@@ -143,18 +139,17 @@
 
   <footer class="runtime-modal-footer">
     @if (modal) {
-    <button class="runtime-modal-cancel" type="button" (click)="close()">
-      Cancel
-    </button>
+    <button appButton type="button" (click)="close()">{{ texts().cancel }}</button>
     }
     <button
-      class="runtime-modal-refresh"
+      appButton
+      variant="main"
       type="button"
-      [disabled]="operations.isBusyFor(['health', 'startup'])"
+      icon="lucideRefreshCw"
+      [busy]="operations.isBusyFor(['health', 'startup'])"
       (click)="refreshAll()"
     >
-      <app-icon name="lucideRefreshCw" [busy]="operations.isBusyFor(['health', 'startup'])" />
-      <span>Refresh all</span>
+      {{ texts().refreshAll }}
     </button>
   </footer>
 </section>

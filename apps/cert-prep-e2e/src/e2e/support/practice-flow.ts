@@ -10,13 +10,15 @@ export async function seedMockApiConfig(
   page: Page,
   baseUrl: string,
   token: string,
+  language: 'en' | 'zh-Hant' = 'en',
 ): Promise<void> {
   await page.addInitScript(
-    ([apiBaseUrl, devToken]) => {
+    ([apiBaseUrl, devToken, savedLanguage]) => {
       localStorage.setItem('certPrepApiBaseUrl', apiBaseUrl);
       localStorage.setItem('certPrepApiToken', devToken);
+      localStorage.setItem('certPrepLanguage', savedLanguage);
     },
-    [baseUrl, token],
+    [baseUrl, token, language],
   );
 }
 
@@ -125,7 +127,7 @@ export async function startWholeSource(
   ).toHaveCount(1);
   await sourceSelect.selectOption(source.id);
   await expect(
-    page.getByText(`${questionCount} questions in selected source`),
+    page.getByText(`${countOfQuestions(questionCount)} in selected source`),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Start whole source' }).click();
   await expectCurrentSessionVisible(page, api);
@@ -284,11 +286,15 @@ async function expectAiInferredPlayableQuestion(
   ]);
 }
 
+function countOfQuestions(count: number): string {
+  return `${count} ${count === 1 ? 'question' : 'questions'}`;
+}
+
 export async function expectRandomDrawAvailableCount(
   page: Page,
   count: number,
 ): Promise<void> {
-  await expect(page.getByText(`${count} questions available`)).toBeVisible();
+  await expect(page.getByText(`${countOfQuestions(count)} available`)).toBeVisible();
 }
 
 export async function expectWholeSourceOptions(
@@ -305,7 +311,7 @@ export async function expectWholeSourceOptions(
   ).length;
   await expect(
     sourceSelect.locator('option', {
-      hasText: `${api.wholeSource.filename} - ${selectedSourceQuestionCount} questions`,
+      hasText: `${api.wholeSource.filename} - ${countOfQuestions(selectedSourceQuestionCount)}`,
     }),
   ).toHaveCount(1);
 

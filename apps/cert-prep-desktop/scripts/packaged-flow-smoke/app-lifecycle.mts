@@ -20,6 +20,7 @@ import {
   resolve,
   sep,
 } from 'node:path';
+import type { Page } from 'playwright';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import {
@@ -766,6 +767,17 @@ export async function launchAppAndConnect(run: SmokeRunState): Promise<void> {
     60_000,
     'app shell loaded',
   );
+  await showEnglishInterface(run.page);
+}
+
+/**
+ * The journeys find controls by their English names, whatever language Windows
+ * has. The app keeps the choice in this run's own WebView2 profile.
+ */
+async function showEnglishInterface(page: Page): Promise<void> {
+  await page
+    .getByRole('combobox', { name: '語言 / Language' })
+    .selectOption('en', { timeout: 10_000 });
 }
 
 export function buildAppLaunchEnvironment(

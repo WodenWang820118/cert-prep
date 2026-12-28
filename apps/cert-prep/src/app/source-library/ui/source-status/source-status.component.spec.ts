@@ -64,7 +64,6 @@ describe('SourceStatusComponent', () => {
     expect(failedFixture.nativeElement.querySelector('h3')?.textContent?.trim()).toBe('Source could not be read');
     expect(failedFixture.nativeElement.textContent).toContain('Retry source processing');
     expect(failedFixture.nativeElement.textContent).toContain('Text recognition is unavailable.');
-    expect(failedFixture.nativeElement.textContent).not.toContain('Check the extracted text');
   });
 
   it.each([
@@ -99,7 +98,7 @@ describe('SourceStatusComponent', () => {
     });
 
     expect(empty.nativeElement.querySelector('[role="alert"]')).toBeNull();
-    expect(empty.nativeElement.textContent).toContain('沒有辨識到文字。');
+    expect(empty.nativeElement.textContent).toContain('No text was recognized.');
     expect(empty.nativeElement.textContent).not.toContain('Why it failed');
     expect(empty.nativeElement.textContent).not.toContain('No reviewable text');
     expect(readyAgain.nativeElement.textContent).toContain('Ready to review');
@@ -117,10 +116,43 @@ describe('SourceStatusComponent', () => {
       }),
     });
     const root: HTMLElement = fixture.nativeElement;
-    expect(root.textContent).toContain('沒有辨識到文字。');
+    expect(root.textContent).toContain('No text was recognized.');
     expect(root.textContent).toContain('No questions were generated');
     expect(root.textContent).not.toContain('Retry source processing');
     expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it.each([
+    [{ status: 'ready' }, 'Ready to review', 'plain'],
+    [{ status: 'processing' }, 'Preparing source evidence', 'active'],
+    [{ status: 'cancel_requested' }, 'Stopping source preparation', 'plain'],
+    [{ status: 'canceled' }, 'Source preparation canceled', 'plain'],
+    [{ status: 'no_text_detected' }, 'No text was recognized.', 'plain'],
+    [{ status: 'extraction_failed' }, 'Source could not be read', 'attention'],
+    [
+      { status: 'ready', has_text: false, chunks_count: 0 },
+      'Source needs attention',
+      'attention',
+    ],
+  ] as const)('marks %o as %s with the %s look', (overrides, label, variant) => {
+    const fixture = createFixture({ source: sourceRead(overrides) });
+    const badge = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-slot="badge"]',
+    );
+
+    expect(badge?.textContent?.trim()).toBe(label);
+    expect(badge?.getAttribute('data-variant')).toBe(variant);
+  });
+
+  it('shows the active source as chosen when it is not the first', () => {
+    const second = { ...appSource, id: 'source-2', filename: 'network.pdf' };
+    const fixture = createFixture({
+      sources: [appSource, second],
+      activeSourceId: second.id,
+      source: second,
+    });
+
+    expect(fixture.nativeElement.querySelector('select').value).toBe(second.id);
   });
 
   it('omits the retry action for a non-retryable capture failure', () => {
@@ -141,15 +173,19 @@ describe('SourceStatusComponent', () => {
       source: sourceRead({
         status: 'ready',
         extraction_warnings: 'Internal extraction warning',
+        transcription_warning: 'Internal transcription warning',
       }),
       streamError: 'SSE connection error: status=503',
     });
 
     const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('Check the extracted text before practice.');
     expect(text).toContain('We could not update the source status.');
     expect(text).toContain('Retry source status');
     expect(text).not.toContain('Internal extraction warning');
+    expect(text).not.toContain('Internal transcription warning');
+    // The app gives no opinion on the quality of what was recognized.
+    expect(text).not.toMatch(/before practice/i);
+    expect(fixture.nativeElement.querySelector('[data-slot="alert"]')).toBeNull();
     expect(text).not.toContain('SSE connection error');
   });
 });

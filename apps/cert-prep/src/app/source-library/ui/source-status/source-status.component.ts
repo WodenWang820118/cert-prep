@@ -7,14 +7,16 @@ import {
 } from '@angular/core';
 import {
   canRetrySourceProcessing,
-  NO_RECOGNIZED_TEXT_MESSAGE,
+  SOURCE_LIBRARY_TEXTS,
 } from '../../domain';
 import type {
   SourceStatusViewModel,
   SourceImportAction,
 } from '../../domain';
-import { AppIconComponent } from '../../../core/ui';
-import { HlmBadge } from '@spartan-ng/helm/badge';
+import { injectTexts } from '../../../core/domain';
+import { ButtonComponent } from '../../../core/ui';
+import { HlmBadge, type BadgeVariants } from '@spartan-ng/helm/badge';
+import { HlmNativeSelect } from '@spartan-ng/helm/native-select';
 
 // Only extraction and recording failures explain themselves. A source that completed
 // without text, and a source that became ready again, may still carry an earlier message.
@@ -25,13 +27,15 @@ const FAILURE_STATUSES: ReadonlySet<string> = new Set([
 
 @Component({
   selector: 'app-source-status',
-  imports: [AppIconComponent, HlmBadge],
+  imports: [ButtonComponent, HlmBadge, HlmNativeSelect],
   templateUrl: './source-status.component.html',
+  host: { class: 'grid gap-4' },
   changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class SourceStatusComponent {
   readonly model = input.required<SourceStatusViewModel>();
   readonly action = output<SourceImportAction>();
+  protected readonly texts = injectTexts(SOURCE_LIBRARY_TEXTS);
 
   protected readonly readyForReview = computed(() => {
     const source = this.model().source;
@@ -46,78 +50,64 @@ export class SourceStatusComponent {
   protected sourceStatusLabel(): string {
     const source = this.model().source;
     if (source === null) {
-      return 'No source selected';
+      return this.texts().status.none;
     }
     if (this.readyForReview()) {
-      return 'Ready to review';
+      return this.texts().status.readyToReview;
     }
     switch (source.status) {
       case 'processing':
-        return 'Preparing source evidence';
+        return this.texts().status.processing;
       case 'cancel_requested':
-        return 'Stopping source preparation';
+        return this.texts().status.stopping;
       case 'canceled':
-        return 'Source preparation canceled';
+        return this.texts().status.canceled;
       case 'no_text_detected':
-        return NO_RECOGNIZED_TEXT_MESSAGE;
+        return this.texts().status.noText;
       case 'extraction_failed':
-        return 'Source could not be read';
+        return this.texts().status.unreadable;
       case 'transcription_failed':
-        return 'Recording could not be processed';
+        return this.texts().status.recordingFailed;
       default:
-        return 'Source needs attention';
+        return this.texts().status.attention;
     }
   }
 
-  protected sourceStatusSeverity(): 'success' | 'info' | 'warn' | 'danger' {
+  protected sourceStatusVariant(): BadgeVariants['variant'] {
     const source = this.model().source;
-    if (this.readyForReview()) {
-      return 'success';
+    if (source === null || this.readyForReview()) {
+      return 'plain';
     }
-    if (source?.status === 'processing' || source?.status === 'no_text_detected') {
-      return 'info';
+    switch (source.status) {
+      case 'processing':
+        return 'active';
+      case 'cancel_requested':
+      case 'canceled':
+      case 'no_text_detected':
+        return 'plain';
+      default:
+        return 'attention';
     }
-    if (
-      source?.status === 'extraction_failed' ||
-      source?.status === 'transcription_failed'
-    ) {
-      return 'danger';
-    }
-    return 'warn';
   }
 
   protected statusGuidance(): string {
     const source = this.model().source;
     if (source === null) {
-      return 'Choose a source file to check whether its evidence is ready.';
+      return this.texts().status.chooseFile;
     }
     if (this.readyForReview()) {
-      return 'Source evidence is ready to inspect below. Continue to Questions when you are ready.';
+      return this.texts().status.readyDetail;
     }
     if (source.status === 'processing' && source.chunks_count > 0) {
-      return 'Some source evidence is available below while preparation continues.';
+      return this.texts().status.partlyReady;
     }
     if (source.status === 'no_text_detected') {
-      return 'No questions were generated from this source.';
+      return this.texts().status.noQuestions;
     }
     if (source.failure_retryable === false) {
-      return 'This source could not be prepared for review.';
+      return this.texts().status.notPrepared;
     }
-    return 'Resolve the source issue or retry processing before reviewing evidence.';
-  }
-
-  protected sourceWarning(): string | null {
-    const source = this.model().source;
-    if (
-      source?.transcription_warning !== null &&
-      source?.transcription_warning !== undefined
-    ) {
-      return 'Some recording segments need a quick review before practice.';
-    }
-    if (source?.status === 'ready' && source.extraction_warnings) {
-      return 'Check the extracted text before practice.';
-    }
-    return null;
+    return this.texts().status.resolveIssue;
   }
 
   protected failureMessage(): string | null {

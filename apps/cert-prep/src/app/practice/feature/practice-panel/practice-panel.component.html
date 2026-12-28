@@ -1,64 +1,68 @@
-<section class="practice-workbench">
-  <header class="practice-page-header">
-    <div>
-      <h2>{{ modeTitle() }}</h2>
-      <p>{{ modeSummary() }}</p>
-    </div>
+<section class="grid gap-6">
+  <app-page-head [heading]="modeTitle()" [description]="modeSummary()">
     @if (practice.practiceSession()) {
-      <span class="practice-status-chip">{{ sessionDetails().status }}</span>
+      <span hlmBadge variant="active">{{ sessionDetails().status }}</span>
     }
-  </header>
+  </app-page-head>
 
   @if (practice.resumableSession(); as resumable) {
     <section
-      class="practice-resume-card"
+      class="flex flex-wrap items-center justify-between gap-5 rounded-md bg-selected px-5 py-4"
       aria-labelledby="practice-resume-title"
     >
-      <div>
-        <h3 id="practice-resume-title">Continue your unfinished practice?</h3>
-        <p>
-          {{ resumable.mode }} session {{ resumable.id }} is still active.
-          Resume restores answered questions and opens the next unanswered item.
+      <div class="min-w-0 flex-[1_1_288px]">
+        <h3 id="practice-resume-title" class="text-lg">
+          {{ texts().session.resumeTitle }}
+        </h3>
+        <p class="text-muted-foreground">
+          {{
+            texts().session.resumeDetail(
+              texts().session.modes[resumable.mode] ?? resumable.mode,
+              resumable.id
+            )
+          }}
         </p>
       </div>
       @if (practice.abandonConfirmationPending()) {
-        <div class="practice-resume-confirm" role="alert">
-          <p>Abandon this session? Answer history is retained, but it cannot be resumed.</p>
-          <div>
+        <div class="grid max-w-sm gap-3" role="alert">
+          <p>{{ texts().session.abandonQuestion }}</p>
+          <div class="flex flex-wrap gap-3">
             <button
-              class="practice-secondary-button"
+              appButton
               type="button"
               (click)="practice.cancelAbandonActiveSession()"
             >
-              Keep session
+              {{ texts().session.keep }}
             </button>
             <button
-              class="practice-danger-button"
+              appButton
+              variant="danger"
               type="button"
               [disabled]="operations.isBusyFor('session')"
               (click)="practice.confirmAbandonActiveSession()"
             >
-              Confirm abandon
+              {{ texts().session.confirmAbandon }}
             </button>
           </div>
         </div>
       } @else {
-        <div class="practice-resume-actions">
+        <div class="flex flex-wrap gap-3">
           <button
-            class="practice-secondary-button"
+            appButton
             type="button"
             (click)="practice.requestAbandonActiveSession()"
           >
-            Abandon
+            {{ texts().session.abandon }}
           </button>
           <button
-            class="practice-primary-button"
+            appButton
+            variant="main"
             type="button"
+            icon="lucidePlay"
             [disabled]="operations.isBusyFor('session')"
             (click)="practice.resumeActiveSession()"
           >
-            <app-icon name="lucidePlay" />
-            Resume session
+            {{ texts().session.resume }}
           </button>
         </div>
       }
@@ -68,28 +72,35 @@
   <section class="practice-setup-card" aria-labelledby="practice-setup-title">
     <div class="practice-setup-main">
       <div>
-        <h3 class="practice-section-label" id="practice-setup-title">
-          {{ sessionMode() === 'full_source' ? 'Source' : 'Random draw' }}
+        <h3 class="pb-1" id="practice-setup-title">
+          {{ sessionMode() === 'full_source' ? texts().session.source : texts().randomDraw }}
         </h3>
         @if (sessionMode() === 'full_source') {
           <label class="practice-select-field">
-            <app-icon name="lucideFile" />
             <select
+              hlmNativeSelect
+              aria-labelledby="practice-setup-title"
               [ngModel]="practice.wholeSourceSelectValue()"
               (ngModelChange)="practice.setSelectedSourceId($event)"
             >
               @for (source of practice.wholeSources(); track source.id) {
                 <option [value]="source.id">
-                  {{ source.filename }} -
-                  {{ practice.questionCountForSource(source.id) }} questions
+                  {{
+                    texts().session.sourceOption(
+                      source.filename,
+                      practice.questionCountForSource(source.id)
+                    )
+                  }}
                 </option>
               }
             </select>
           </label>
         } @else {
-          <label class="practice-count-field">
-            <span>Random draw size</span>
+          <label class="workbench-field justify-items-start">
+            <span class="text-sm text-muted-foreground">{{ texts().session.drawSizeField }}</span>
             <input
+              hlmInput
+              class="max-w-24"
               name="sessionQuestionCount"
               type="number"
               min="1"
@@ -102,19 +113,21 @@
       </div>
 
       <button
-        class="practice-primary-button"
+        appButton
+        variant="main"
         type="button"
-        [disabled]="operations.isBusyFor('session') || !practice.canCreatePracticeSession(sessionMode())"
+        icon="lucidePlay"
+        [busy]="operations.isBusyFor('session')"
+        [disabled]="!practice.canCreatePracticeSession(sessionMode())"
         (click)="startPracticeSession()"
       >
-        <app-icon name="lucidePlay" [busy]="operations.isBusyFor('session')" />
-        <span>{{ startButtonLabel() }}</span>
+        {{ startButtonLabel() }}
       </button>
     </div>
 
     <dl class="practice-metrics">
       <div>
-        <dt>{{ sessionMode() === 'full_source' ? 'Sources' : 'Available' }}</dt>
+        <dt>{{ sessionMode() === 'full_source' ? texts().session.sources : texts().session.available }}</dt>
         <dd>
           {{
             sessionMode() === 'full_source'
@@ -124,7 +137,7 @@
         </dd>
       </div>
       <div>
-        <dt>{{ sessionMode() === 'full_source' ? 'Questions' : 'Draw size' }}</dt>
+        <dt>{{ sessionMode() === 'full_source' ? texts().session.questions : texts().session.drawSize }}</dt>
         <dd>
           {{
             sessionMode() === 'full_source'
@@ -134,45 +147,43 @@
         </dd>
       </div>
       <div>
-        <dt>Progress</dt>
-        <dd class="practice-progress-metric">
+        <dt>{{ texts().session.progress }}</dt>
+        <dd class="flex items-center gap-3">
           <span>{{ progressPercent() }}%</span>
-          <span class="practice-progress-track" aria-hidden="true">
-            <span
-              class="practice-progress-fill"
-              [style.width.%]="progressPercent()"
-            ></span>
-          </span>
+          <hlm-progress aria-hidden="true" [value]="progressPercent()">
+            <hlm-progress-indicator />
+          </hlm-progress>
         </dd>
       </div>
     </dl>
   </section>
 
   @if (!practice.canCreatePracticeSession(sessionMode())) {
-    <p class="practice-blocker">
+    <p hlmEmpty>
       {{ practice.sessionStartBlocker(sessionMode()) }}
     </p>
   }
 
   <div class="practice-runner-grid">
-    <section class="practice-runner-main" aria-labelledby="practice-runner-title">
-      <div class="practice-runner-header">
-        <h3 id="practice-runner-title">
-          <span>{{ activeQuestionNumber() }}</span>
-          Question {{ activeQuestionNumber() }} of {{ sessionTotal() }}
-        </h3>
-      </div>
+    <section
+      class="grid min-w-0 gap-4"
+      aria-labelledby="practice-runner-title"
+    >
+      <h3 id="practice-runner-title" class="text-muted-foreground">
+        {{ texts().session.position(activeQuestionNumber(), sessionTotal()) }}
+      </h3>
 
       @if (practice.activeQuestion(); as question) {
         <article class="practice-question-card">
-          <p class="practice-question-text">{{ question.question }}</p>
+          <p class="practice-question-text" [attr.lang]="activeContentLanguage()">{{ question.question }}</p>
 
-          <fieldset class="practice-choice-fieldset">
-            <legend>Choices</legend>
+          <fieldset class="grid gap-2">
+            <legend class="pb-2 text-sm text-muted-foreground">{{ texts().session.choices }}</legend>
             @for (choice of question.choices; track $index) {
               <label
-                class="practice-choice-row"
-                [class.is-selected]="practice.selectedAnswer() === choice"
+                appRadioRow
+                class="text-lg"
+                [selected]="practice.selectedAnswer() === choice"
                 [for]="'practice-choice-' + $index"
               >
                 <input
@@ -183,7 +194,7 @@
                   [ngModel]="practice.selectedAnswer()"
                   (ngModelChange)="practice.selectAnswer($event)"
                 />
-                <span>
+                <span [attr.lang]="activeContentLanguage()">
                   <strong>{{ choiceKey($index) }}.</strong>
                   {{ displayChoice(question.choices, choice) }}
                 </span>
@@ -193,31 +204,30 @@
 
           <div class="practice-question-actions">
             <button
-              class="practice-secondary-button"
+              appButton
               type="button"
               [disabled]="practice.selectedAnswer().length === 0"
               (click)="practice.selectAnswer('')"
             >
-              Clear selection
+              {{ texts().session.clearSelection }}
             </button>
             <button
-              class="practice-submit-button"
+              appButton
+              variant="main"
               type="button"
-              [disabled]="operations.isBusyFor('attempt') || practice.selectedAnswer().length === 0"
+              icon="lucideSend"
+              [busy]="operations.isBusyFor('attempt')"
+              [disabled]="practice.selectedAnswer().length === 0"
               (click)="practice.submitAnswer()"
             >
-              <app-icon name="lucideSend" [busy]="operations.isBusyFor('attempt')" />
-              <span>Submit answer</span>
+              {{ texts().session.submit }}
             </button>
           </div>
         </article>
       } @else if (practice.sessionComplete()) {
-        <p class="practice-empty-state">
-          Practice set complete. Correct answers are removed from the
-          wrong-answer list after submission.
-        </p>
+        <p hlmEmpty>{{ texts().session.complete }}</p>
       } @else {
-        <p class="practice-empty-state">No active practice question.</p>
+        <p hlmEmpty>{{ texts().session.noQuestion }}</p>
       }
 
       @if (practice.lastAttempt(); as attempt) {
@@ -230,29 +240,29 @@
       }
     </section>
 
-    <aside class="practice-session-rail" aria-label="Session details">
+    <aside class="practice-session-rail" [attr.aria-label]="texts().session.details">
       <section>
-        <h3>Session details</h3>
+        <h3>{{ texts().session.details }}</h3>
         <dl>
           <div>
-            <dt>Session ID</dt>
-            <dd class="practice-session-id" [attr.title]="sessionDetails().fullId">
+            <dt>{{ texts().session.id }}</dt>
+            <dd [attr.title]="sessionDetails().fullId">
               {{ sessionDetails().id }}
             </dd>
           </div>
           <div>
-            <dt>Status</dt>
+            <dt>{{ texts().session.status }}</dt>
             <dd>{{ sessionDetails().status }}</dd>
           </div>
           <div>
-            <dt>Answered</dt>
+            <dt>{{ texts().session.answered }}</dt>
             <dd>{{ sessionDetails().answered }}</dd>
           </div>
         </dl>
       </section>
 
       <section>
-        <h3>Question navigator</h3>
+        <h3>{{ texts().session.navigator }}</h3>
         <div class="practice-question-nav">
           @for (item of questionNavigatorItems(); track item.number) {
             <span

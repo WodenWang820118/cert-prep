@@ -3,44 +3,34 @@ import { classes } from '@spartan-ng/helm/utils';
 import { type VariantProps, cva } from 'class-variance-authority';
 
 const badgeVariants = cva(
-  'h-5 gap-1 rounded-4xl border border-transparent px-2 py-0.5 text-xs font-medium transition-all has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5 [&>ng-icon]:text-[length:--spacing(3)] group/badge focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 inline-flex w-fit shrink-0 items-center justify-center overflow-hidden whitespace-nowrap focus-visible:ring-[3px] [&>ng-icon]:pointer-events-none',
+  'inline-flex w-fit max-w-full shrink-0 items-center rounded-md border px-2 py-0.5 text-sm font-normal whitespace-nowrap',
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground [a]:hover:bg-primary/80',
-        secondary:
-          'bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80',
-        destructive:
-          'bg-destructive/10 [a]:hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 text-destructive dark:bg-destructive/20',
-        outline:
-          'border-border text-foreground [a]:hover:bg-muted [a]:hover:text-muted-foreground',
-        ghost:
-          'hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50',
-        link: 'text-primary underline-offset-4 hover:underline',
-        // Added for Cert Prep: status colours.
-        success: 'bg-green-100 text-green-700',
-        info: 'bg-sky-100 text-sky-700',
-        warn: 'bg-orange-100 text-orange-700',
-        danger: 'bg-red-100 text-red-700',
+        plain: 'border-border bg-background text-muted-foreground',
+        active: 'border-transparent bg-selected text-primary',
+        attention: 'border-transparent bg-attention-soft text-attention',
       },
     },
-    defaultVariants: {
-      variant: 'default',
-    },
+    defaultVariants: { variant: 'plain' },
   },
 );
 
 export type BadgeVariants = VariantProps<typeof badgeVariants>;
 
+/**
+ * A status text or a tag. The words carry the meaning; `active` marks work that
+ * runs or is in use, `attention` what the learner has to look at.
+ */
 @Directive({
-  selector: '[hlmBadge],hlm-badge',
+  selector: '[hlmBadge]',
   host: {
     'data-slot': 'badge',
     '[attr.data-variant]': 'variant()',
   },
 })
 export class HlmBadge {
-  public readonly variant = input<BadgeVariants['variant']>('default');
+  public readonly variant = input<BadgeVariants['variant']>('plain');
 
   constructor() {
     classes(() => badgeVariants({ variant: this.variant() }));

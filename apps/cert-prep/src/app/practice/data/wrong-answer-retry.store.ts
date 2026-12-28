@@ -1,23 +1,29 @@
 import { effect, inject, Injectable, signal } from '@angular/core';
 import { catchError, from, of, switchMap } from 'rxjs';
 import { CERT_PREP_API } from '../../core/data';
-import type {
-  WrongAnswerExplanationRead,
-  WrongAnswerRead,
-  WrongAnswerSummaryRead,
+import {
+  injectTexts,
+  messageText,
+  type Message,
+  type WrongAnswerExplanationRead,
+  type WrongAnswerRead,
+  type WrongAnswerSummaryRead,
 } from '../../core/domain';
 import { CertPrepHttpResourceClient } from '../../core/data';
-import { OperationStore } from '../../core/data';
+import { OperationStore, RequestErrorWording } from '../../core/data';
 import { ProjectStore } from '../../projects/data';
 import type { WrongAnswerExplanationState } from '../domain';
 import {
   EMPTY_ANSWER_KEY_CORRECTION,
   EMPTY_EXPLANATION_STATE,
+  PRACTICE_TEXTS,
 } from '../domain';
 
 @Injectable({ providedIn: 'root' })
 export class WrongAnswerRetryStore {
   private readonly api = inject(CERT_PREP_API);
+  private readonly requestErrors = inject(RequestErrorWording);
+  private readonly texts = injectTexts(PRACTICE_TEXTS);
   private readonly operations = inject(OperationStore);
   private readonly projects = inject(ProjectStore);
   private readonly resources = inject(CertPrepHttpResourceClient);
@@ -31,9 +37,9 @@ export class WrongAnswerRetryStore {
   );
   readonly wrongAnswers = signal<WrongAnswerRead[]>([]);
   readonly summary = signal<WrongAnswerSummaryRead | null>(null);
-  readonly explanations = signal<Record<string, WrongAnswerExplanationState>>(
-    {},
-  );
+  readonly explanations = signal<
+    Record<string, WrongAnswerExplanationState<Message>>
+  >({});
   readonly answerKeyCorrection = signal(EMPTY_ANSWER_KEY_CORRECTION);
   private readonly explanationSync = effect(() => {
     const status = this.wrongAnswersResource.status();
@@ -85,8 +91,7 @@ export class WrongAnswerRetryStore {
     this.operations
       .run(
         'review',
-        (result: { regraded_attempts: number }) =>
-          correctedAnswerKeyMessage(result.regraded_attempts),
+        'Answer key corrected',
         (signal) =>
           from(
             this.api.updateQuestion(
@@ -111,8 +116,8 @@ export class WrongAnswerRetryStore {
             saving: false,
             message: null,
             error:
-              this.operations.error() ??
-              'The answer key could not be corrected.',
+              this.operations.error.message() ??
+              (() => this.texts().retryPage.keyNotCorrected),
           });
           return;
         }
@@ -120,7 +125,8 @@ export class WrongAnswerRetryStore {
         this.answerKeyCorrection.set({
           questionId,
           saving: false,
-          message: correctedAnswerKeyMessage(result.regraded_attempts),
+          message: () =>
+            this.texts().retryPage.keyCorrected(result.regraded_attempts),
           error: null,
         });
         this.load(project.id);
@@ -130,7 +136,9 @@ export class WrongAnswerRetryStore {
   refresh(): void {
     const project = this.projects.selectedProject();
     if (project === null) {
-      this.operations.fail('Select a project before refreshing review.');
+      this.operations.fail(
+        () => this.texts().messages.projectRequiredForRefresh,
+      );
       return;
     }
 
@@ -145,7 +153,12 @@ export class WrongAnswerRetryStore {
   }
 
   explanationFor(attemptId: string): WrongAnswerExplanationState {
-    return this.explanations()[attemptId] ?? EMPTY_EXPLANATION_STATE;
+    const state = this.explanations()[attemptId] ?? EMPTY_EXPLANATION_STATE;
+    return {
+      ...state,
+      result: state.result === null ? null : messageText(state.result),
+      error: state.error === null ? null : messageText(state.error),
+    };
   }
 
   discussMistake(wrongAnswer: WrongAnswerRead): void {
@@ -153,7 +166,7 @@ export class WrongAnswerRetryStore {
     if (project === null) {
       this.setFallback(
         wrongAnswer,
-        'Select a project before requesting an AI explanation.',
+        () => this.texts().retryPage.projectRequiredForExplanation,
       );
       return;
     }
@@ -165,7 +178,7 @@ export class WrongAnswerRetryStore {
       fallback: false,
     });
 
-    let requestError: string | null = null;
+    let requestError: Message | null = null;
     this.operations
       .run(
         'review',
@@ -188,13 +201,16 @@ export class WrongAnswerRetryStore {
         if (response === null) {
           this.setFallback(
             wrongAnswer,
-            requestError ?? this.errorMessage(this.operations.error()),
+            requestError ?? (() => this.texts().retryPage.explanationUnavailable),
           );
           return;
         }
         const explanation = this.extractExplanation(response);
         if (explanation === null) {
-          this.setFallback(wrongAnswer, 'The AI explanation response was empty.');
+          this.setFallback(
+            wrongAnswer,
+            () => this.texts().retryPage.explanationEmpty,
+          );
           return;
         }
 
@@ -219,57 +235,35 @@ export class WrongAnswerRetryStore {
       : null;
   }
 
-  private setFallback(wrongAnswer: WrongAnswerRead, error: string): void {
+  private setFallback(wrongAnswer: WrongAnswerRead, error: Message): void {
     this.setExplanation(wrongAnswer.attempt_id, {
       loading: false,
-      result: this.fallbackExplanation(wrongAnswer),
+      result: () => this.fallbackExplanation(wrongAnswer),
       error,
       fallback: true,
     });
   }
 
   private fallbackExplanation(wrongAnswer: WrongAnswerRead): string {
-    const selected = wrongAnswer.selected_answer || 'the selected answer';
-    const correct = wrongAnswer.correct_answer || 'the recorded correct answer';
-    const rationale =
-      wrongAnswer.rationale ||
-      'The stored rationale was not provided for this attempt.';
-    const source =
-      wrongAnswer.source_excerpt ||
-      'No source excerpt was recorded for this attempt.';
-    const page =
-      wrongAnswer.citation_page === null
-        ? 'the cited source'
-        : `page ${wrongAnswer.citation_page}`;
-
-    return `You chose ${selected}, but the recorded correct answer is ${correct}. The rationale says: ${rationale} The source on ${page} says: ${source}`;
+    return this.texts().retryPage.fallback({
+      selected: wrongAnswer.selected_answer,
+      correct: wrongAnswer.correct_answer,
+      rationale: wrongAnswer.rationale,
+      source: wrongAnswer.source_excerpt,
+      page: wrongAnswer.citation_page,
+    });
   }
 
-  private errorMessage(error: unknown): string {
-    const httpError = error as { error?: unknown; message?: unknown };
-    if (
-      typeof httpError.error === 'object' &&
-      httpError.error !== null &&
-      'message' in httpError.error &&
-      typeof (httpError.error as { message?: unknown }).message === 'string'
-    ) {
-      return (httpError.error as { message: string }).message;
-    }
-
-    if (typeof httpError.error === 'string' && httpError.error.length > 0) {
-      return httpError.error;
-    }
-
-    if (typeof httpError.message === 'string' && httpError.message.length > 0) {
-      return httpError.message;
-    }
-
-    return 'AI explanation is unavailable right now.';
+  private errorMessage(error: unknown): Message {
+    return this.requestErrors.message(
+      error,
+      () => this.texts().retryPage.explanationUnavailable,
+    );
   }
 
   private setExplanation(
     attemptId: string,
-    state: WrongAnswerExplanationState,
+    state: WrongAnswerExplanationState<Message>,
   ): void {
     this.explanations.update((explanations) => ({
       ...explanations,
@@ -289,8 +283,4 @@ export class WrongAnswerRetryStore {
       ),
     );
   }
-}
-
-function correctedAnswerKeyMessage(regradedAttempts: number): string {
-  return `Answer key corrected. ${regradedAttempts} attempt(s) regraded.`;
 }

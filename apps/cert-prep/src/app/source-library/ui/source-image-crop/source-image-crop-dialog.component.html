@@ -5,32 +5,27 @@
 >
   <hlm-dialog-content
     *hlmDialogPortal="let ctx"
-    class="w-[min(94vw,58rem)] max-w-none sm:max-w-none"
+    class="w-[min(94vw,928px)] max-w-none sm:max-w-none"
     [showCloseButton]="false"
   >
     <hlm-dialog-header
-      ><h3 hlmDialogTitle class="text-lg font-semibold">{{ dialogHeader() }}</h3></hlm-dialog-header
+      ><h3 hlmDialogTitle>{{ dialogHeader() }}</h3></hlm-dialog-header
     >
     <div class="grid gap-4">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p
             #reviewStatus
-            class="m-0 text-sm font-semibold text-foreground"
-            aria-label="Crop review status"
+            class="font-semibold"
+            [attr.aria-label]="texts().crop.reviewStatus"
             tabindex="-1"
           >
-            Image {{ position() }} of {{ total() }}
+            {{ texts().crop.position(position(), total()) }}
           </p>
-          <p class="m-0 mt-1 text-xs leading-5 text-muted-foreground">
-            Drag across the preview to redraw the crop, or enter exact pixel
-            bounds.
-          </p>
+          <p class="text-muted-foreground">{{ texts().crop.help }}</p>
         </div>
         @if (imageReady()) {
-          <span
-            class="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-xs text-muted-foreground"
-          >
+          <span hlmBadge>
             {{ sourceWidth() }} × {{ sourceHeight() }} px
           </span>
         }
@@ -42,9 +37,7 @@
             #cropSurface
             class="crop-surface"
             role="img"
-            [attr.aria-label]="
-              'Crop preview for ' + (sourceFile()?.name ?? 'selected image')
-            "
+            [attr.aria-label]="texts().crop.previewFor(sourceFile()?.name)"
             (pointerdown)="startCropSelection($event)"
             (pointermove)="redrawCropSelection($event)"
             (pointerup)="finishCropSelection($event)"
@@ -52,7 +45,7 @@
           >
             <img
               [src]="imageUrl"
-              [alt]="'Preview of ' + (sourceFile()?.name ?? 'selected image')"
+              [alt]="texts().crop.previewOf(sourceFile()?.name)"
               draggable="false"
               (load)="loadImage($event)"
               (error)="failImageLoad()"
@@ -74,10 +67,11 @@
       @if (imageReady()) {
         <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
           <label class="workbench-field">
-            <span>Left (px)</span>
+            <span>{{ texts().crop.left }}</span>
             <input
+              hlmInput
               type="number"
-              aria-label="Crop left"
+              [attr.aria-label]="texts().crop.cropLeft"
               inputmode="numeric"
               min="0"
               [max]="cropXMaximum()"
@@ -88,10 +82,11 @@
             />
           </label>
           <label class="workbench-field">
-            <span>Top (px)</span>
+            <span>{{ texts().crop.top }}</span>
             <input
+              hlmInput
               type="number"
-              aria-label="Crop top"
+              [attr.aria-label]="texts().crop.cropTop"
               inputmode="numeric"
               min="0"
               [max]="cropYMaximum()"
@@ -102,10 +97,11 @@
             />
           </label>
           <label class="workbench-field">
-            <span>Width (px)</span>
+            <span>{{ texts().crop.width }}</span>
             <input
+              hlmInput
               type="number"
-              aria-label="Crop width"
+              [attr.aria-label]="texts().crop.cropWidth"
               inputmode="numeric"
               min="1"
               [max]="cropWidthMaximum()"
@@ -116,10 +112,11 @@
             />
           </label>
           <label class="workbench-field">
-            <span>Height (px)</span>
+            <span>{{ texts().crop.height }}</span>
             <input
+              hlmInput
               type="number"
-              aria-label="Crop height"
+              [attr.aria-label]="texts().crop.cropHeight"
               inputmode="numeric"
               min="1"
               [max]="cropHeightMaximum()"
@@ -131,45 +128,49 @@
           </label>
         </div>
 
-        <p
-          class="m-0 rounded-md border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-muted-foreground"
-          aria-live="polite"
-        >
+        <p class="text-sm text-muted-foreground" aria-live="polite">
           {{ cropAnnouncement() }}
         </p>
       }
 
       @if (loadError() || encodeError(); as errorMessage) {
-        <p
-          class="m-0 rounded-md border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-900"
-          role="alert"
-        >
-          {{ errorMessage }}
+        <p hlmAlert variant="attention" role="alert">
+          <app-icon name="lucideCircleAlert" />
+          <span>{{ errorMessage }}</span>
         </p>
       }
 
-      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-        <app-action-button
-          label="Reset"
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <button
+          appButton
+          variant="link"
+          type="button"
           icon="lucideRefreshCw"
-          variant="ghost"
           [disabled]="!imageReady() || encoding()"
-          (pressed)="resetCrop()"
-        />
+          (click)="resetCrop()"
+        >
+          {{ texts().crop.reset }}
+        </button>
         <div class="flex flex-wrap justify-end gap-2">
-          <app-action-button
-            label="Keep original"
-            variant="outline"
+          <button
+            appButton
+            type="button"
             [disabled]="encoding()"
-            (pressed)="keepOriginal()"
-          />
-          <app-action-button
-            label="Apply crop"
+            (click)="keepOriginal()"
+          >
+            {{ texts().crop.keepOriginal }}
+          </button>
+          <button
+            appButton
+            variant="main"
+            type="button"
             icon="lucideCheck"
-            [loading]="encoding()"
+            [busy]="encoding()"
             [disabled]="!canApplyCrop()"
-            (pressed)="applyCrop()"
-          />
+            (click)="applyCrop()"
+          >
+            {{ texts().crop.apply }}
+          </button>
         </div>
       </div>
     </div>

@@ -1,191 +1,194 @@
-<section class="capture-page" aria-labelledby="capture-title">
-  <header class="capture-header">
-    <div>
-      <h2 id="capture-title">Capture Workbench</h2>
-      <p class="capture-description">
-        Saved to project. Cert Prep installs and starts Capture Runtime only after
-        explicit user actions. PDF and image sources are processed by
-        <code>@gx-capture/capture-workbench-ui</code> after OCR is separately
-        consented in Capture Runtime. Recordings are imported on the Questions page.
-      </p>
-    </div>
-    <div class="capture-badge" [attr.data-state]="registrationState()">
-      {{ registrationStatusLabel() }}
-    </div>
-  </header>
-
-  <section class="capture-status" role="status" aria-live="polite">
-    <app-icon name="lucideZap" />
-    <span>{{ status() }}</span>
-  </section>
-
-  @if (registrationError(); as error) {
-  <p class="capture-error" role="alert">{{ error }}</p>
-  }
-
-  @if (!desktopRuntime.isCaptureRuntimeReady()) {
-  <section class="capture-runtime-unavailable" aria-live="polite">
-    <h3>Capture Runtime is unavailable</h3>
-    <p>{{ desktopRuntime.captureRuntimeStatus().detail }}</p>
-    @if (desktopRuntime.canInstallCaptureRuntime()) {
-    <button
-      type="button"
-      class="capture-download-button"
-      [disabled]="desktopRuntime.isCaptureRuntimeInstallActive()"
-      (click)="installCaptureRuntime()"
-    >
-      Install Capture Runtime
-    </button>
-    } @else if (desktopRuntime.canStartCaptureRuntime()) {
-    <button
-      type="button"
-      class="capture-download-button"
-      [disabled]="desktopRuntime.isCaptureRuntimeInstallActive()"
-      (click)="startCaptureRuntime()"
-    >
-      Start Capture Runtime
-    </button>
-    }
-  </section>
-  } @else if (
-    ocrPreflight.status() === 'idle' ||
-    ocrPreflight.status() === 'loading'
-  ) {
-  <section class="capture-preflight" role="status" aria-live="polite">
-    <app-icon name="lucideLoaderCircle" [busy]="true" />
-    <span>Checking OCR compute availability before import...</span>
-  </section>
-  } @else if (!ocrPreflight.canImport()) {
-  <section class="capture-runtime-unavailable" role="alert">
-    <h3>OCR preflight is unavailable</h3>
-    <p>{{ ocrPreflight.error() ?? 'Capture Runtime OCR preflight is unavailable.' }}</p>
-    <button
-      type="button"
-      class="capture-download-button"
-      [disabled]="ocrPreflight.isLoading()"
-      (click)="retryOcrPreflight()"
-    >
-      Retry OCR preflight
-    </button>
-  </section>
-  } @else {
-  @if (ocrPreflight.gpuAccelerationMessage(); as message) {
-  <section
-    class="capture-compute-status"
-    data-testid="ocr-compute-status"
-    role="status"
-    aria-live="polite"
+<section class="app-page" aria-labelledby="capture-title">
+  <app-page-head
+    [heading]="texts().heading"
+    headingId="capture-title"
+    [description]="texts().description"
   >
-    <app-icon name="lucideZap" />
-    <span>{{ message }}</span>
-  </section>
-  }
-  @if (ocrPreflight.cpuFallbackNotice(); as notice) {
+    <span
+      hlmBadge
+      [variant]="registrationState() === 'error' ? 'attention' : 'plain'"
+      [attr.data-state]="registrationState()"
+    >
+      {{ registrationStatusLabel() }}
+    </span>
+  </app-page-head>
+
   <section
-    class="capture-compute-notice"
-    data-testid="ocr-compute-notice"
+    hlmAlert
+    class="capture-status"
     role="status"
     aria-live="polite"
   >
     <app-icon name="lucideInfo" />
-    <span>{{ notice }}</span>
+    <span>{{ status() }}</span>
   </section>
+
+  @if (registrationError(); as error) {
+    <p hlmAlert variant="attention" role="alert">{{ error }}</p>
   }
-  <capture-workbench #captureWorkbench></capture-workbench>
+
+  @if (!desktopRuntime.isCaptureRuntimeReady()) {
+    <section hlmEmpty class="justify-items-start gap-3" aria-live="polite">
+      <h3>{{ texts().runtimeUnavailable }}</h3>
+      <p>{{ runtimeDetail(desktopRuntime.captureRuntimeStatus()) }}</p>
+      @if (desktopRuntime.canInstallCaptureRuntime()) {
+        <button
+          appButton
+          variant="main"
+          type="button"
+          [disabled]="desktopRuntime.isCaptureRuntimeInstallActive()"
+          (click)="installCaptureRuntime()"
+        >
+          {{ texts().installRuntime }}
+        </button>
+      } @else if (desktopRuntime.canStartCaptureRuntime()) {
+        <button
+          appButton
+          variant="main"
+          type="button"
+          [disabled]="desktopRuntime.isCaptureRuntimeInstallActive()"
+          (click)="startCaptureRuntime()"
+        >
+          {{ texts().startRuntime }}
+        </button>
+      }
+    </section>
+  } @else if (
+    ocrPreflight.status() === 'idle' || ocrPreflight.status() === 'loading'
+  ) {
+    <section hlmAlert role="status" aria-live="polite">
+      <app-icon name="lucideLoaderCircle" [busy]="true" />
+      <span>{{ texts().checkingRecognition }}</span>
+    </section>
+  } @else if (!ocrPreflight.canImport()) {
+    <section hlmEmpty class="justify-items-start gap-3" role="alert">
+      <h3>{{ texts().recognitionUnavailable }}</h3>
+      <p>{{ ocrPreflight.error() ?? texts().recognitionUnavailableDetail }}</p>
+      <button
+        appButton
+        variant="main"
+        type="button"
+        [disabled]="ocrPreflight.isLoading()"
+        (click)="retryOcrPreflight()"
+      >
+        {{ texts().retryRecognitionCheck }}
+      </button>
+    </section>
+  } @else {
+    @if (ocrPreflight.gpuAccelerationMessage(); as message) {
+      <section
+        hlmAlert
+        data-testid="ocr-compute-status"
+        role="status"
+        aria-live="polite"
+      >
+        <app-icon name="lucideZap" />
+        <span>{{ message }}</span>
+      </section>
+    }
+    @if (ocrPreflight.cpuFallbackNotice(); as notice) {
+      <section
+        hlmAlert
+        variant="attention"
+        data-testid="ocr-compute-notice"
+        role="status"
+        aria-live="polite"
+      >
+        <app-icon name="lucideInfo" />
+        <span>{{ notice }}</span>
+      </section>
+    }
+    <capture-workbench #captureWorkbench></capture-workbench>
   }
 
   @if (lastCompleted(); as completed) {
-  <section
-    class="capture-result"
-    aria-labelledby="capture-result-title"
-  >
-    <div>
-      <h3 id="capture-result-title">Capture document saved</h3>
-    </div>
-    <dl>
-      <div>
-        <dt>File</dt>
-        <dd>{{ completed.document.source.fileName }}</dd>
-      </div>
-      <div>
-        <dt>Bytes</dt>
-        <dd>{{ completed.document.source.bytes }}</dd>
-      </div>
-      <div>
-        <dt>Schema</dt>
-        <dd>CaptureDocumentV{{ completed.document.schemaVersion }}</dd>
-      </div>
-      <div>
-        <dt>Blocks</dt>
-        <dd>{{ completed.document.blocks.length }}</dd>
-      </div>
-      @if (completed.document.structuringEngine; as engine) {
-      <div>
-        <dt>Structuring device</dt>
-        <dd data-testid="structuring-device">
-          {{ engine.device ?? 'Unknown' }}
-          @if (engine.deviceName; as deviceName) {
-          <span>({{ deviceName }})</span>
+    <section class="capture-result" aria-labelledby="capture-result-title">
+      <h3 id="capture-result-title">{{ texts().result.heading }}</h3>
+      <dl>
+        <div>
+          <dt>{{ texts().result.file }}</dt>
+          <dd>{{ completed.document.source.fileName }}</dd>
+        </div>
+        <div>
+          <dt>{{ texts().result.bytes }}</dt>
+          <dd>{{ completed.document.source.bytes }}</dd>
+        </div>
+        <div>
+          <dt>{{ texts().result.schema }}</dt>
+          <dd>CaptureDocumentV{{ completed.document.schemaVersion }}</dd>
+        </div>
+        <div>
+          <dt>{{ texts().result.blocks }}</dt>
+          <dd>{{ completed.document.blocks.length }}</dd>
+        </div>
+        @if (completed.document.structuringEngine; as engine) {
+          <div>
+            <dt>{{ texts().result.structuringDevice }}</dt>
+            <dd data-testid="structuring-device">
+              {{ engine.device ?? texts().result.unknownDevice }}
+              @if (engine.deviceName; as deviceName) {
+                <span>({{ deviceName }})</span>
+              }
+            </dd>
+          </div>
+        }
+        @if (client.extractionProvenanceForSourceSha256(completed.document.source.sha256); as provenance) {
+          <div>
+            <dt>{{ texts().result.provenance }}</dt>
+            <dd>{{ texts().result.provenances[provenance.status] ?? provenance.status }}</dd>
+          </div>
+        }
+        @if (sourceImport.activeSource(); as savedSource) {
+          <div>
+            <dt>{{ texts().result.sourceStatus }}</dt>
+            <dd>{{ texts().result.sourceStatuses[savedSource.status] ?? savedSource.status }}</dd>
+          </div>
+          <div>
+            <dt>{{ texts().result.chunks }}</dt>
+            <dd>{{ savedSource.chunks_count }}</dd>
+          </div>
+          <div>
+            <dt>{{ texts().result.extraction }}</dt>
+            <dd>{{ texts().result.extractions[savedSource.extraction_method] ?? savedSource.extraction_method }}</dd>
+          </div>
+          @if (completed.document.blocks.length > 0 && savedSource.status === 'ready' && savedSource.chunks_count > 0) {
+            <div>
+              <dt>{{ texts().result.export }}</dt>
+              <dd>
+                <button
+                  appButton
+                  type="button"
+                  icon="lucideDownload"
+                  [busy]="markdownDownloadState() === 'downloading'"
+                  (click)="downloadMarkdown()"
+                >
+                  @if (markdownDownloadState() === 'downloading') {
+                    {{ texts().result.preparingMarkdown }}
+                  } @else {
+                    {{ texts().result.downloadMarkdown }}
+                  }
+                </button>
+              </dd>
+            </div>
           }
-        </dd>
-      </div>
+        } @else {
+          <div>
+            <dt>{{ texts().result.sourceStatus }}</dt>
+            <dd>{{ texts().result.waitingForSource }}</dd>
+          </div>
+          <div>
+            <dt>{{ texts().result.chunks }}</dt>
+            <dd>--</dd>
+          </div>
+          <div>
+            <dt>{{ texts().result.extraction }}</dt>
+            <dd>--</dd>
+          </div>
+        }
+      </dl>
+      @if (markdownDownloadError(); as error) {
+        <p hlmAlert variant="attention" role="alert">{{ error }}</p>
       }
-      @if (client.extractionProvenanceForSourceSha256(completed.document.source.sha256); as provenance) {
-      <div>
-        <dt>Extraction provenance</dt>
-        <dd>{{ provenance.status }}</dd>
-      </div>
-      }
-      @if (sourceImport.activeSource(); as savedSource) {
-      <div>
-        <dt>Cert Prep status</dt>
-        <dd>{{ savedSource.status }}</dd>
-      </div>
-      <div>
-        <dt>Source chunks</dt>
-        <dd>{{ savedSource.chunks_count }}</dd>
-      </div>
-      <div>
-        <dt>Extraction</dt>
-        <dd>{{ savedSource.extraction_method }}</dd>
-      </div>
-      @if (completed.document.blocks.length > 0 && savedSource.status === 'ready' && savedSource.chunks_count > 0) {
-      <div class="capture-download">
-        <dt>Export</dt>
-        <dd>
-          <button
-            type="button"
-            class="capture-download-button"
-            [disabled]="markdownDownloadState() === 'downloading'"
-            (click)="downloadMarkdown()"
-          >
-            @if (markdownDownloadState() === 'downloading') {
-            Preparing Markdown...
-            } @else {
-            Download Markdown
-            }
-          </button>
-        </dd>
-      </div>
-      }
-      } @else {
-      <div>
-        <dt>Cert Prep status</dt>
-        <dd>Waiting for saved source refresh</dd>
-      </div>
-      <div>
-        <dt>Source chunks</dt>
-        <dd>--</dd>
-      </div>
-      <div>
-        <dt>Extraction</dt>
-        <dd>--</dd>
-      </div>
-      }
-    </dl>
-    @if (markdownDownloadError(); as error) {
-    <p class="capture-error" role="alert">{{ error }}</p>
-    }
-  </section>
+    </section>
   }
 </section>

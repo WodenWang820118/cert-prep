@@ -1,19 +1,16 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { catchError, from, map, Observable, of, Subscription, tap, timer } from 'rxjs';
-import type {
-  RuntimeInstallation,
-  RuntimeStatus,
-  RuntimeUpdateNotice,
-} from '../domain';
-import { DesktopRuntimeBridgeService } from './desktop-runtime-bridge.service';
-import { DesktopRuntimeViewService } from './desktop-runtime-view.service';
-import { OperationStore } from '../../core/data';
 import {
   RUNTIME_INSTALL_POLL_INTERVAL_MS,
   RUNTIME_UPDATE_POLL_INTERVAL_MS,
   RUNTIME_UPDATE_SUCCESS_VISIBLE_MS,
+  type RuntimeInstallation,
+  type RuntimeStatus,
+  type RuntimeUpdateNotice,
 } from '../domain';
-import { CertPrepRuntimeConfig } from '../../core/data';
+import { DesktopRuntimeBridgeService } from './desktop-runtime-bridge.service';
+import { DesktopRuntimeViewService } from './desktop-runtime-view.service';
+import { CertPrepRuntimeConfig, OperationStore } from '../../core/data';
 
 @Injectable({ providedIn: 'root' })
 export class DesktopRuntimeStore {
@@ -175,19 +172,11 @@ export class DesktopRuntimeStore {
   }
 
   installCaptureRuntime(): void {
-    this.startCaptureRuntimeJob(
-      'install_capture_runtime',
-      'Installing Capture Runtime.',
-      'install',
-    );
+    this.startCaptureRuntimeJob('install_capture_runtime', 'install');
   }
 
   startCaptureRuntime(): void {
-    this.startCaptureRuntimeJob(
-      'start_capture_runtime',
-      'Starting Capture Runtime.',
-      'start',
-    );
+    this.startCaptureRuntimeJob('start_capture_runtime', 'start');
   }
 
   openInstallConsent(): void {
@@ -217,19 +206,7 @@ export class DesktopRuntimeStore {
 
     this.clearInstallPollTimer();
     this.installStarting.set(true);
-    this.installation.set({
-      id: '',
-      kind: 'python_backend',
-      provider: 'pyinstaller',
-      artifact: 'cert-prep-backend',
-      status: 'running',
-      detail: 'Starting Python backend runtime installation.',
-      completed: null,
-      total: null,
-      createdAt: '',
-      updatedAt: '',
-      error: null,
-    });
+    this.installation.set(this.view.startingInstallation());
 
     from(this.bridge
       .invoke<RuntimeInstallation>('start_python_runtime_installation'))
@@ -304,7 +281,6 @@ export class DesktopRuntimeStore {
 
   private startCaptureRuntimeJob(
     command: string,
-    detail: string,
     action: 'install' | 'start',
   ): void {
     const permitted =
@@ -317,19 +293,12 @@ export class DesktopRuntimeStore {
     this.clearCaptureRuntimePollTimer();
     this.captureRuntimeAction = action;
     this.captureRuntimeInstallStarting.set(true);
-    this.captureRuntimeInstallation.set({
-      id: '',
-      kind: 'capture_runtime',
-      provider: 'bundled-release',
-      artifact: this.view.captureRuntimeArtifact(this.captureRuntimeStatus()),
-      status: 'running',
-      detail,
-      completed: null,
-      total: null,
-      createdAt: '',
-      updatedAt: '',
-      error: null,
-    });
+    this.captureRuntimeInstallation.set(
+      this.view.startingCaptureRuntimeInstallation(
+        action,
+        this.captureRuntimeStatus(),
+      ),
+    );
     from(this.bridge.invoke<RuntimeInstallation>(command))
       .pipe(
         tap((response) => {

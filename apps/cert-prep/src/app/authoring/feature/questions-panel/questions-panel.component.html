@@ -2,37 +2,32 @@
   <header class="workbench-panel-header">
     <div class="min-w-0">
       <div class="workbench-panel-title">
-        <span class="workbench-panel-icon" aria-hidden="true">
-          <app-icon name="lucideSparkles" />
-        </span>
-        <h2 id="questions-heading">Questions</h2>
+        <app-icon name="lucideSparkles" />
+        <h2 id="questions-heading">{{ texts().heading }}</h2>
       </div>
       <p class="workbench-panel-subtitle">
-        Review questions from the uploaded source, edit anything that needs
-        attention, then practice.
+        {{ texts().summary }}
       </p>
-
-      <app-question-generation-status
-        [model]="generationStatus()"
-        (action)="handleGenerationAction($event)"
-      />
-
-      @if (saveResult(); as result) {
-        <p
-          class="mt-2 rounded-md border border-green-200 bg-green-50 p-3 text-sm font-semibold text-green-900"
-          aria-live="polite"
-          data-testid="question-save-result"
-        >
-          {{ result }}
-        </p>
-      }
     </div>
+
+    <app-question-generation-status
+      class="w-full"
+      [model]="generationStatus()"
+      (action)="handleGenerationAction($event)"
+    />
+
+    @if (saveResult(); as result) {
+      <p hlmAlert aria-live="polite" data-testid="question-save-result">
+        <app-icon name="lucideCircleCheck" />
+        <span>{{ result }}</span>
+      </p>
+    }
   </header>
 
   <div class="workbench-panel-body">
-    <div class="grid gap-3 md:grid-cols-[10rem_minmax(0,1fr)] md:items-end">
+    <div class="grid gap-3 md:grid-cols-[120px_minmax(0,1fr)] md:items-end">
       <label class="workbench-field">
-        <span>Question count</span>
+        <span>{{ texts().questionCount }}</span>
         <input
           hlmInput
           name="questionLimit"
@@ -44,7 +39,7 @@
         />
       </label>
       <span class="text-sm text-muted-foreground">
-        Only questions tied to a source item can be used for practice.
+        {{ texts().practiceRequirement }}
       </span>
     </div>
 
@@ -55,14 +50,13 @@
           (action)="handleQuestionAction(card, $event)"
         />
       } @empty {
-        <article class="workbench-question-card">
-          <h3>No questions are ready yet.</h3>
+        <article hlmEmpty>
+          <h3>{{ texts().emptyTitle }}</h3>
           <p>
             @if (sourceImport.canGenerateQuestions()) {
-            Generate questions to create practice items from this source.
+              {{ texts().emptyCanGenerate }}
             } @else {
-            Add a source file with text, then generate questions when the source
-            is ready.
+              {{ texts().emptyNeedsSource }}
             }
           </p>
         </article>
@@ -71,21 +65,22 @@
 
     @if (hasPlayableQuestions()) {
       <aside
-        class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-blue-200 bg-blue-50 p-4"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-md bg-selected p-4"
         data-testid="question-practice-next-step"
       >
         <div>
-          <strong class="block text-blue-950">Next step: Practice</strong>
-          <span class="text-sm text-blue-900">
-            Your questions are ready for a random draw.
+          <strong class="block">{{ texts().nextStep }}</strong>
+          <span class="text-muted-foreground">
+            {{ texts().nextStepDetail }}
           </span>
         </div>
         <a
-          class="workbench-action-button"
+          appButton
+          variant="main"
           data-testid="question-practice-link"
           routerLink="/random-draw"
         >
-          Practice questions
+          {{ texts().practiceQuestions }}
         </a>
       </aside>
     }

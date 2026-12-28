@@ -1,3 +1,4 @@
+import type { AuthoringTexts } from './authoring.texts';
 import type {
   QuestionEditValuesLike,
   QuestionGenerationMessage,
@@ -6,68 +7,67 @@ import type {
 } from './questions-panel.contracts';
 
 export function formatQuestionGenerationMessage(
+  texts: AuthoringTexts['generation'],
   input: QuestionGenerationMessageInput,
 ): QuestionGenerationMessage {
   if (!input.sourceReady) {
     return {
-      message: 'Add a source file with text before generating questions.',
+      message: texts.needsSource,
       tone: 'neutral',
     };
   }
 
   if (input.hasGenerationError && input.hasQuestions) {
     return {
-      message:
-        'Questions are ready to edit. Retry to prepare any missing questions.',
+      message: texts.partlyFailed,
       tone: 'warning',
     };
   }
 
   if (input.hasGenerationError) {
     return {
-      message: 'Could not prepare questions. Retry.',
+      message: texts.failed,
       tone: 'danger',
     };
   }
 
   if (input.isPreparing) {
     return {
-      message: 'Preparing questions...',
+      message: texts.preparing,
       tone: 'info',
     };
   }
 
   if (input.zeroQuestionsGenerated) {
     return {
-      message:
-        'No questions were generated from this source. It has no recognizable multiple-choice questions, for example a listening transcript whose choices are spoken.',
+      message: texts.noneFound,
       tone: 'info',
     };
   }
 
   if (input.hasQuestions && input.hasReviewEvidence) {
     return {
-      message: 'Questions are ready to edit. Check the source evidence below.',
+      message: texts.readyWithEvidence,
       tone: 'warning',
     };
   }
 
   if (input.hasQuestions) {
     return {
-      message: 'Questions are ready to edit.',
+      message: texts.ready,
       tone: 'success',
     };
   }
 
   if (input.sourceProcessing) {
     return {
-      message: 'Preparing source content...',
+      message: texts.preparingSource,
       tone: 'info',
     };
   }
 
   return {
-    message: 'Source is ready. Generate questions when you are ready.',
+    message: texts.sourceReady,
     tone: 'neutral',
   };
 }

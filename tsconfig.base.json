@@ -25,7 +25,12 @@
       "@spartan-ng/helm/dialog": ["./libs/ui/dialog/src/index.ts"],
       "@spartan-ng/helm/switch": ["./libs/ui/switch/src/index.ts"],
       "@spartan-ng/helm/progress": ["./libs/ui/progress/src/index.ts"],
-      "@spartan-ng/helm/tabs": ["./libs/ui/tabs/src/index.ts"]
+      "@spartan-ng/helm/tabs": ["./libs/ui/tabs/src/index.ts"],
+      "@spartan-ng/helm/alert": ["./libs/ui/alert/src/index.ts"],
+      "@spartan-ng/helm/empty": ["./libs/ui/empty/src/index.ts"],
+      "@spartan-ng/helm/native-select": [
+        "./libs/ui/native-select/src/index.ts"
+      ]
     },
     "strict": false,
     "noUncheckedSideEffectImports": false,

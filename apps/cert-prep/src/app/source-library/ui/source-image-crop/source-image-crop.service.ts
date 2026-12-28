@@ -1,14 +1,18 @@
 import { Injectable } from '@angular/core';
 import { defer, map, Observable } from 'rxjs';
-import type { ImageCropRect } from '../../domain';
+import { injectTexts, withMessages } from '../../../core/domain';
 import {
   CROPPABLE_EXTENSIONS,
   CROPPABLE_MIME_TYPES,
   MIME_EXTENSION,
+  SOURCE_LIBRARY_TEXTS,
+  type ImageCropRect,
 } from '../../domain';
 
 @Injectable({ providedIn: 'root' })
 export class SourceImageCropService {
+  private readonly texts = injectTexts(SOURCE_LIBRARY_TEXTS);
+
   isCroppableImageFile(file: File): boolean {
     const mimeType = file.type.trim().toLowerCase();
     if (CROPPABLE_MIME_TYPES.has(mimeType)) {
@@ -68,12 +72,12 @@ export class SourceImageCropService {
   ): Observable<File> {
     return defer(() => {
       const rect = this.clampImageCropRect(cropRect, sourceImage.naturalWidth, sourceImage.naturalHeight);
-      if (rect.width === 0 || rect.height === 0) throw new Error('The image dimensions are unavailable for cropping.');
+      if (rect.width === 0 || rect.height === 0) throw this.cropError('noDimensions');
       const canvas = document.createElement('canvas');
       canvas.width = rect.width;
       canvas.height = rect.height;
       const context = canvas.getContext('2d');
-      if (context === null) throw new Error('Image cropping is unavailable in this browser.');
+      if (context === null) throw this.cropError('unavailable');
       context.drawImage(sourceImage, rect.x, rect.y, rect.width, rect.height, 0, 0, rect.width, rect.height);
       const preferredMimeType = this.preferredCropMimeType(sourceFile);
       return this.canvasBlob(canvas, preferredMimeType).pipe(map((blob) => {
@@ -104,7 +108,7 @@ export class SourceImageCropService {
     canvas.toBlob(
       (blob) => {
         if (blob === null) {
-          subscriber.error(new Error('The cropped image could not be encoded.'));
+          subscriber.error(this.cropError('notEncoded'));
           return;
         }
         subscriber.next(blob);
@@ -114,6 +118,14 @@ export class SourceImageCropService {
       quality,
     );
   });
+  }
+
+  private cropError(
+    reason: 'noDimensions' | 'unavailable' | 'notEncoded',
+  ): Error {
+    return withMessages(new Error(), {
+      message: () => this.texts().crop[reason],
+    });
   }
 
   private positiveInteger(value: number): number {

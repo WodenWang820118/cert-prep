@@ -1,45 +1,46 @@
 <section
-  class="mt-2 rounded-md border border-slate-200 bg-slate-50 p-3"
+  class="grid gap-3 rounded-md bg-muted p-3"
   aria-live="polite"
   data-testid="question-generation-status"
 >
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <p class="text-sm font-semibold text-slate-900">{{ model().message }}</p>
+    <p>{{ model().message }}</p>
     <div class="flex flex-wrap gap-2">
       @if (model().canGenerate) {
         <button
-          class="workbench-action-button"
+          appButton
+          variant="main"
           type="button"
+          icon="lucideSparkles"
           data-testid="question-generate"
-          [disabled]="model().generateBusy"
+          [busy]="model().generateBusy"
           (click)="emit({ type: 'generate' })"
         >
-          <app-icon name="lucideSparkles" [busy]="model().generateBusy" />
-          <span>Generate questions</span>
+          {{ texts().generate }}
         </button>
       }
       @if (model().canRetry) {
         <button
-          class="workbench-secondary-button"
+          appButton
           type="button"
+          icon="lucideRefreshCw"
           data-testid="question-retry"
-          [disabled]="model().retryBusy"
+          [busy]="model().retryBusy"
           (click)="emit({ type: 'retry' })"
         >
-          <app-icon name="lucideRefreshCw" [busy]="model().retryBusy" />
-          <span>Retry</span>
+          {{ texts().retry }}
         </button>
       }
       @if (model().canCancel) {
         <button
-          class="workbench-secondary-button"
+          appButton
           type="button"
+          icon="lucideX"
           data-testid="question-cancel"
-          [disabled]="model().cancelBusy"
+          [busy]="model().cancelBusy"
           (click)="emit({ type: 'cancel' })"
         >
-          <app-icon name="lucideX" [busy]="model().cancelBusy" />
-          <span>Cancel</span>
+          {{ texts().cancel }}
         </button>
       }
     </div>
@@ -47,14 +48,16 @@
 
   @if (model().reviewEvidence.length > 0) {
     <div
-      class="mt-3 rounded-md border border-orange-200 bg-orange-50 p-3 text-sm text-orange-950"
+      class="grid gap-2 rounded-md bg-attention-soft p-3"
       data-testid="questions-evidence"
     >
-      <strong>Some source items need review</strong>
+      <strong class="text-attention">{{ texts().itemsNeedReview }}</strong>
       @for (evidence of model().reviewEvidence; track $index) {
-        <div class="mt-2">
+        <div>
           @if (evidence.citationPage !== null) {
-            <span class="font-semibold">Page {{ evidence.citationPage }}</span>
+            <span class="text-sm text-muted-foreground">
+              {{ texts().page(evidence.citationPage) }}
+            </span>
           }
           @if (evidence.sourceExcerpt) {
             <p>{{ evidence.sourceExcerpt }}</p>

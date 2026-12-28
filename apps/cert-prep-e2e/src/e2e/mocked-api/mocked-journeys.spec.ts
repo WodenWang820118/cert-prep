@@ -555,7 +555,9 @@ test('excludes incomplete questions from Random draw and Whole source', async ({
   });
 
   await expectWholeSourceOptions(page, api);
-  await page.getByRole('combobox').selectOption(api.wholeSource.id);
+  await page
+    .getByRole('combobox', { name: 'Source', exact: true })
+    .selectOption(api.wholeSource.id);
   await page.getByRole('button', { name: 'Start whole source' }).click();
   await expect
     .poll(() => api.practiceSessionPayload())
@@ -620,12 +622,12 @@ test('runtime manager displays verified computing device and adapter option', as
   await seedMockApiConfig(page, apiBaseUrl, devToken);
   await page.goto('/runtime');
 
-  await page.getByRole('tab', { name: '運算裝置' }).click();
+  await page.getByRole('tab', { name: 'Computing device' }).click();
 
   await expect(
-    page.getByText('正在使用：NVIDIA GeForce RTX 4090'),
+    page.getByText('In use: NVIDIA GeForce RTX 4090'),
   ).toBeVisible();
-  await expect(page.getByText('獨立顯示卡')).toBeVisible();
+  await expect(page.getByText('Dedicated graphics card')).toBeVisible();
   await expect(page.getByText('CUDA')).toBeVisible();
   const checkedRadio = page.locator('input[type="radio"]:checked');
   await expect(checkedRadio).toHaveValue('nv4090');
@@ -670,10 +672,10 @@ test('runtime manager displays mismatch device status line', async ({
   await seedMockApiConfig(page, apiBaseUrl, devToken);
   await page.goto('/runtime');
 
-  await page.getByRole('tab', { name: '運算裝置' }).click();
+  await page.getByRole('tab', { name: 'Computing device' }).click();
 
   await expect(
-    page.getByText('預定 NVIDIA GeForce RTX 3060，實際使用 CPU'),
+    page.getByText('Planned NVIDIA GeForce RTX 3060, actually using CPU'),
   ).toBeVisible();
 });
 
@@ -699,29 +701,29 @@ test('runtime manager displays external Ollama guidance note and status', async 
   await seedMockApiConfig(page, apiBaseUrl, devToken);
   await page.goto('/runtime');
 
-  await page.getByRole('tab', { name: '運算裝置' }).click();
+  await page.getByRole('tab', { name: 'Computing device' }).click();
 
   await expect(
     page.getByText(
-      'Ollama 已在別處執行（例如系統匣），Cert Prep 不會更改它，也無法得知它用哪個裝置。',
+      'Ollama already runs outside Cert Prep (for example from the system tray). Cert Prep does not change it and cannot tell which device it uses.',
     ),
   ).toBeVisible();
   await expect(
     page.getByText(
-      '若要由 Cert Prep 選擇裝置，請從系統匣結束 Ollama，再按「Refresh all」。',
+      'To let Cert Prep choose the device, quit Ollama from the system tray, then press “Refresh all”.',
     ),
   ).toBeVisible();
   await expect(
-    page.getByText('選擇會先儲存，Cert Prep 自行啟動 Ollama 時套用'),
+    page.getByText('The choice is saved and applies when Cert Prep starts Ollama itself'),
   ).toBeVisible();
   await page.locator('input[value="cpu"]').check();
   await expect
     .poll(() => api.devicePreferenceUpdates())
     .toEqual([{ mode: 'cpu' }]);
   await expect(page.locator('input[value="cpu"]')).toBeChecked();
-  await expect(page.getByRole('note')).toContainText('Ollama 已在別處執行');
+  await expect(page.getByRole('note')).toContainText('Ollama already runs outside Cert Prep');
   await expect(
-    page.getByText('選擇會先儲存，Cert Prep 自行啟動 Ollama 時套用'),
+    page.getByText('The choice is saved and applies when Cert Prep starts Ollama itself'),
   ).toBeVisible();
 });
 
@@ -766,10 +768,10 @@ test('choosing CPU follows a pending switch until it settles without manual refr
   await seedMockApiConfig(page, apiBaseUrl, devToken);
   await page.goto('/runtime');
 
-  await page.getByRole('tab', { name: '運算裝置' }).click();
+  await page.getByRole('tab', { name: 'Computing device' }).click();
 
   await expect(
-    page.getByText('正在使用：NVIDIA GeForce RTX 4090'),
+    page.getByText('In use: NVIDIA GeForce RTX 4090'),
   ).toBeVisible();
 
   const marker = api.markRequestLog();
@@ -779,15 +781,15 @@ test('choosing CPU follows a pending switch until it settles without manual refr
     .poll(() => api.devicePreferenceUpdates())
     .toEqual([{ mode: 'cpu' }]);
 
-  await expect(page.getByText('目前的工作完成後切換')).toBeVisible();
+  await expect(page.getByText('Switches after the current work is finished')).toBeVisible();
   await expect
     .poll(() => api.requestLogSince(marker))
     .toContain('GET /llm/device-preference');
   api.settleDeviceSwitch();
   // Advance only the polling clock; browser network and rendering still settle normally.
   await page.clock.fastForward(5000);
-  await expect(page.getByText('正在使用：CPU')).toBeVisible();
-  await expect(page.getByText('目前的工作完成後切換')).toBeHidden();
+  await expect(page.getByText('In use: CPU')).toBeVisible();
+  await expect(page.getByText('Switches after the current work is finished')).toBeHidden();
   await expect(page.locator('input[value="cpu"]')).toBeChecked();
 });
 
@@ -812,8 +814,8 @@ test('one Refresh all replaces external server guidance with owned server status
   });
   await seedMockApiConfig(page, apiBaseUrl, devToken);
   await page.goto('/runtime');
-  await page.getByRole('tab', { name: '運算裝置' }).click();
-  await expect(page.getByRole('note')).toContainText('Ollama 已在別處執行');
+  await page.getByRole('tab', { name: 'Computing device' }).click();
+  await expect(page.getByRole('note')).toContainText('Ollama already runs outside Cert Prep');
   api.setDeviceState(
     {
       server: 'owned',
@@ -837,7 +839,7 @@ test('one Refresh all replaces external server guidance with owned server status
   );
   const marker = api.markRequestLog();
   await page.getByRole('button', { name: 'Refresh all' }).click();
-  await expect(page.getByText('正在使用：CPU')).toBeVisible();
+  await expect(page.getByText('In use: CPU')).toBeVisible();
   await expect(page.getByRole('note')).toBeHidden();
   expect(
     api
@@ -885,7 +887,7 @@ test('runtime manager displays missing adapter as disabled selected option with 
   await seedMockApiConfig(page, apiBaseUrl, devToken);
   await page.goto('/runtime');
 
-  const tab = page.getByRole('tab', { name: '運算裝置' });
+  const tab = page.getByRole('tab', { name: 'Computing device' });
   await expect(tab).toBeVisible();
   await tab.click();
 
@@ -894,9 +896,9 @@ test('runtime manager displays missing adapter as disabled selected option with 
   await expect(missingRadio).toBeChecked();
   await expect(missingRadio).toBeDisabled();
   await expect(page.getByText('NVIDIA GeForce RTX 3080')).toBeVisible();
-  await expect(page.getByText('目前找不到這張顯示卡')).toBeVisible();
+  await expect(page.getByText('This graphics card is not found at the moment')).toBeVisible();
   await expect(
-    page.getByText('找不到選擇的顯示卡，暫用自動選擇'),
+    page.getByText('The chosen graphics card is not found; using the automatic choice'),
   ).toBeVisible();
 
   // Choosing another option works; after saving the missing option disappears

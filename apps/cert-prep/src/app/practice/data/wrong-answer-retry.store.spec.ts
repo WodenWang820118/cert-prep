@@ -6,6 +6,7 @@ import type {
   WrongAnswerExplanationRead,
   WrongAnswerRead,
 } from '../../core/domain';
+import { CORE_TEXTS, CURRENT_LANGUAGE, messageText } from '../../core/domain';
 import { OperationStore } from '../../core/data';
 import { ProjectStore } from '../../projects/data';
 import { WrongAnswerRetryStore } from './wrong-answer-retry.store';
@@ -208,6 +209,28 @@ describe('WrongAnswerRetryStore', () => {
       error: 'AI provider unavailable',
       fallback: true,
     });
+  });
+
+  it('keeps the reason a key was not corrected, in the language on screen', () => {
+    Object.assign(apiClient, {
+      updateQuestion: vi.fn().mockReturnValue(throwError(() => ({ status: 0 }))),
+    });
+    const operations = TestBed.inject(OperationStore);
+    const store = TestBed.inject(WrongAnswerRetryStore);
+
+    store.correctAnswerKey(wrongAnswer.question_id, 'B');
+    TestBed.tick();
+    const reason = (): string | null => {
+      const { error } = store.answerKeyCorrection();
+      return error === null ? null : messageText(error);
+    };
+    expect(reason()).toBe(CORE_TEXTS.en.requestFailed);
+
+    // The next operation clears its own error, not the one kept here.
+    operations.error.set(null);
+    TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
+
+    expect(reason()).toBe(CORE_TEXTS['zh-Hant'].noConnection);
   });
 
   it('keeps refresh and clearing available after AI explanation failure', () => {

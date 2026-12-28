@@ -1,7 +1,8 @@
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { from } from 'rxjs';
 import { CERT_PREP_API } from '../../core/data';
-import type { ProjectRead } from '../../core/domain';
+import { injectTexts, type ProjectRead } from '../../core/domain';
+import { PROJECTS_TEXTS } from '../domain';
 import { CertPrepHttpResourceClient } from '../../core/data';
 import { OperationStore } from '../../core/data';
 
@@ -10,6 +11,7 @@ export class ProjectStore {
   private readonly api = inject(CERT_PREP_API);
   private readonly resources = inject(CertPrepHttpResourceClient);
   private readonly operations = inject(OperationStore);
+  private readonly texts = injectTexts(PROJECTS_TEXTS);
   private readonly projectListRequested = signal(false);
 
   private readonly projectListResource = this.resources.projects(() =>
@@ -46,7 +48,7 @@ export class ProjectStore {
   createFromForm(onCreated?: (project: ProjectRead) => void): void {
     const name = this.projectName().trim();
     if (name.length === 0) {
-      this.operations.fail('Project name is required.');
+      this.operations.fail(() => this.texts().nameRequired);
       return;
     }
 

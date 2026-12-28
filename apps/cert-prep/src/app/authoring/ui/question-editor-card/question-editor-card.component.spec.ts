@@ -70,7 +70,7 @@ describe('QuestionEditorCardComponent', () => {
     });
     fixture.detectChanges();
 
-    const choices = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.workbench-choice-list li'));
+    const choices = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('ol li'));
     expect(choices.map((choice) => choice.textContent?.replace(/\s+/g, ''))).toEqual(['Aからかって', 'Bためらって']);
     expect(fixture.nativeElement.textContent).not.toContain('１ からかって');
     expect(fixture.nativeElement.querySelector('.is-answer app-icon')).not.toBeNull();
@@ -91,9 +91,23 @@ describe('QuestionEditorCardComponent', () => {
     expect(selector.options[1].textContent?.trim()).toBe('First');
     expect(selector.options[1].value).toBe('1. First');
     expect((fixture.nativeElement.querySelector('fieldset input') as HTMLInputElement).value).toBe('1. First');
+    expect(selector.value).toBe('1. First');
     selector.value = '2. Second';
     selector.dispatchEvent(new Event('change'));
     expect(actions).toEqual([{ type: 'set-answer', value: '2. Second' }]);
+  });
+
+  it('shows that no answer is chosen while the choices are still empty', () => {
+    const fixture = TestBed.createComponent(QuestionEditorCardComponent);
+    const model = editingQuestionModel();
+    fixture.componentRef.setInput('model', {
+      ...model,
+      edit: { ...model.edit, choices: ['', ''], answer: '' },
+    });
+    fixture.detectChanges();
+
+    const selector = fixture.nativeElement.querySelector('select') as HTMLSelectElement;
+    expect(selector.selectedIndex).toBe(0);
   });
 
   it('renders an editable card and emits typed edit actions', () => {
@@ -133,6 +147,7 @@ function questionModel(): QuestionEditorViewModel {
   return {
     id: 'question-1',
     fieldPrefix: 'question-question-1',
+    contentLanguage: 'ja',
     question: 'Which answer is supported?',
     choices: ['A', 'B'],
     answer: 'A',

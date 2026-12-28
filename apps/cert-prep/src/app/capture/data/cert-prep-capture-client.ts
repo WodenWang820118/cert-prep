@@ -26,8 +26,7 @@ import {
   CAPTURE_RUNTIME_MAJOR,
 } from '@gx-capture/capture-workbench-ui';
 import type { CaptureExtractionProvenanceRead } from '@cert-prep/api';
-import { CERT_PREP_API } from '../../core/data';
-import { CertPrepRuntimeConfig } from '../../core/data';
+import { CERT_PREP_API, CertPrepRuntimeConfig } from '../../core/data';
 import { ProjectStore } from '../../projects/data';
 import { certPrepCaptureEventStream } from './cert-prep-capture-event-stream';
 import {
@@ -48,7 +47,13 @@ import {
   text,
 } from './cert-prep-capture-protocol';
 import { toApiCaptureDocument } from './cert-prep-capture-document-request';
-import type { CaptureRecord, CaptureRuntimeReady } from '../domain';
+import { injectTexts } from '../../core/domain';
+import {
+  CAPTURE_TEXTS,
+  type CaptureRecord,
+  type CaptureRuntimeReady,
+  type CaptureTexts,
+} from '../domain';
 
 /**
  * Adapts Cert Prep's durable source pipeline to the Capture Runtime v2
@@ -61,6 +66,7 @@ export class CertPrepCaptureClient
   implements CaptureClient, CaptureStructuringProvider
 {
   private readonly api = inject(CERT_PREP_API);
+  private readonly texts = injectTexts(CAPTURE_TEXTS);
   private readonly projects = inject(ProjectStore);
   private readonly runtimeConfig = inject(CertPrepRuntimeConfig);
   private readonly captures = new Map<string, CaptureRecord>();
@@ -171,7 +177,7 @@ export class CertPrepCaptureClient
       }),
     ).pipe(
       switchMap(({ ready, requirements }) => {
-        assertCaptureAdmission(ready, requirements, request.sourceKind);
+        assertCaptureAdmission(ready, requirements, request.sourceKind, this.texts());
         const formData = new FormData();
         formData.append('file', request.file, request.file.name);
         return this.api.createCapture(projectId, formData, {
@@ -409,9 +415,7 @@ export class CertPrepCaptureClient
   private requireProjectId(): string {
     const projectId = this.projects.selectedProjectId();
     if (projectId === null || projectId.trim().length === 0) {
-      throw new Error(
-        'Select a Cert Prep project before capturing a document.',
-      );
+      throw new Error(this.texts().projectRequired);
     }
     return projectId;
   }
@@ -462,23 +466,18 @@ function assertCaptureAdmission(
   ready: RuntimeReady,
   requirements: readonly RuntimeRequirement[],
   sourceKind: CaptureSourceKind,
+  texts: CaptureTexts,
 ): void {
-  if (!ready.ready) throw new Error('Capture Runtime is not ready.');
+  if (!ready.ready) throw new Error(texts.runtimeNotReady);
   assertCaptureRuntimeCompatible(ready, CAPTURE_RUNTIME_MAJOR, 'host');
-  assertCaptureRuntimeMinorCompatible(ready.runtimeVersion);
+  assertCaptureRuntimeMinorCompatible(ready.runtimeVersion, texts);
   if (!ready.capabilities.captureKinds.includes(sourceKind)) {
-    throw new Error(
-      `Capture Runtime does not support ${sourceKind.toUpperCase()} capture.`,
-    );
+    throw new Error(texts.kindUnsupported(sourceKind));
   }
   if (sourceKind === 'pdf' || sourceKind === 'image') {
-    assertRequirementReady(requirements, 'text-recognition', 'Text recognition');
+    assertRequirementReady(requirements, 'text-recognition', texts);
   }
   if (sourceKind === 'recording') {
-    assertRequirementReady(
-      requirements,
-      'speech-recognition',
-      'Speech recognition',
-    );
+    assertRequirementReady(requirements, 'speech-recognition', texts);
   }
 }

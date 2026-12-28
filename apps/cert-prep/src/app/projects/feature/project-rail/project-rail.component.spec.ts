@@ -64,9 +64,7 @@ describe('ProjectRailComponent', () => {
     fixture.detectChanges();
 
     (
-      fixture.nativeElement.querySelector(
-        '.project-create-toggle',
-      ) as HTMLButtonElement
+      fixture.nativeElement.querySelector('button') as HTMLButtonElement
     ).click();
     fixture.detectChanges();
     (

@@ -1,16 +1,10 @@
 <section class="app-page">
-  <header class="app-page-header">
-    <div>
-      <h2>Cert Prep</h2>
-    </div>
-  </header>
+  <app-page-head heading="Cert Prep" />
 
-  <div class="workbench-info-banner" aria-live="polite">
+  <p hlmAlert aria-live="polite">
     <app-icon name="lucideInfo" />
-    <span>
-      Workspace ready. Select a source to begin generating questions.
-    </span>
-  </div>
+    <span>{{ texts().workspaceReady }}</span>
+  </p>
 
   <div class="questions-grid">
     <app-source-import-panel />

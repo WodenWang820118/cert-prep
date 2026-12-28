@@ -17,6 +17,18 @@ import {
   throwError,
 } from 'rxjs';
 
+/** Carries a code as the service's own errors do, so it is worded like them. */
+class BackendConfigurationError extends Error {
+  readonly error = {
+    code: 'backend_configuration_unavailable',
+    message: this.message,
+  };
+
+  constructor() {
+    super('Desktop backend configuration is unavailable.');
+  }
+}
+
 @Injectable({ providedIn: 'root' })
 export class CertPrepRuntimeConfig {
   private readonly tauri = inject(CertPrepTauriBridgeService);
@@ -65,9 +77,7 @@ export class CertPrepRuntimeConfig {
 
     return this.tauri.invoke<BackendConfig>('backend_config').pipe(
       catchError(() =>
-        throwError(() =>
-          new Error('Desktop backend configuration is unavailable.'),
-        ),
+        throwError(() => new BackendConfigurationError()),
       ),
     );
   }

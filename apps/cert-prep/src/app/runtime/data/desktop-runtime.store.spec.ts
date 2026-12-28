@@ -6,6 +6,7 @@ import type {
   RuntimeStatus,
 } from '../domain';
 import { CertPrepRuntimeConfig } from '../../core/data';
+import { CURRENT_LANGUAGE } from '../../core/domain';
 import { DesktopRuntimeBridgeService } from './desktop-runtime-bridge.service';
 import { DesktopRuntimeStore } from './desktop-runtime.store';
 
@@ -48,6 +49,83 @@ describe('DesktopRuntimeStore', () => {
     expect(store.isDesktop()).toBe(false);
     expect(store.isBackendReady()).toBe(true);
     expect(store.status().label).toBe('Developer backend');
+  });
+
+  it('words the developer services in the language on screen', () => {
+    const store = TestBed.inject(DesktopRuntimeStore);
+    expect(store.status().detail).toBe(
+      'Using the configured local development backend.',
+    );
+
+    TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
+
+    expect(store.status().detail).toBe('使用開發用的本機服務。');
+    expect(store.captureRuntimeStatus().detail).toBe(
+      '使用開發用的辨識執行環境。',
+    );
+  });
+
+  it('words an installation that runs or failed in the language on screen', () => {
+    desktop = true;
+    const language = TestBed.inject(CURRENT_LANGUAGE);
+    const answers = new Map<string, Subject<unknown>>();
+    invoke.mockImplementation((command: string) => {
+      const answer = new Subject<unknown>();
+      answers.set(command, answer);
+      return answer;
+    });
+    const store = TestBed.inject(DesktopRuntimeStore);
+    expect(store.captureRuntimeStatus().detail).toBe(
+      'Checking Capture Runtime availability.',
+    );
+    store.captureRuntimeStatus.set(captureRuntimeStatus('missing'));
+    store.captureRuntimeStatusLoaded.set(true);
+    store.status.set({ ...captureRuntimeStatus('missing'), kind: 'python_backend' });
+    store.installCaptureRuntime();
+    store.confirmPythonRuntimeInstallation();
+    expect(store.captureRuntimeInstallation()?.detail).toBe(
+      'Installing Capture Runtime.',
+    );
+    expect(store.installation()?.detail).toBe(
+      'Starting Python backend runtime installation.',
+    );
+
+    language.set('zh-Hant');
+    expect(store.captureRuntimeInstallation()?.detail).toBe(
+      '正在安裝辨識執行環境。',
+    );
+    expect(store.installation()?.detail).toBe('開始安裝本機服務。');
+
+    language.set('en');
+    answers.get('install_capture_runtime')?.error({});
+    answers.get('start_python_runtime_installation')?.error({});
+    expect(store.installation()?.error).toBe(
+      'Runtime operation did not complete.',
+    );
+
+    language.set('zh-Hant');
+    for (const failed of [
+      store.installation(),
+      store.captureRuntimeInstallation(),
+    ]) {
+      expect(failed?.detail).toBe('執行環境的作業沒有完成。');
+      expect(failed?.error).toBe('執行環境的作業沒有完成。');
+    }
+  });
+
+  it('words the start of Capture Runtime in the language on screen', () => {
+    desktop = true;
+    invoke.mockReturnValue(new Subject<RuntimeInstallation>());
+    const store = TestBed.inject(DesktopRuntimeStore);
+    store.captureRuntimeStatus.set(captureRuntimeStatus('installed'));
+    store.captureRuntimeStatusLoaded.set(true);
+    store.startCaptureRuntime();
+
+    TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
+
+    expect(store.captureRuntimeInstallation()?.detail).toBe(
+      '正在啟動辨識執行環境。',
+    );
   });
 
   it('keeps the desktop Capture Runtime fail-closed while its native status command is pending', () => {

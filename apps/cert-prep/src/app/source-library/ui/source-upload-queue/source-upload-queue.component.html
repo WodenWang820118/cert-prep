@@ -1,20 +1,18 @@
 <section aria-labelledby="source-files-heading">
   <header class="workbench-panel-header">
     <div class="workbench-panel-title">
-      <span class="workbench-panel-icon" aria-hidden="true">
-        <app-icon name="lucideFile" />
-      </span>
-      <h2 id="source-files-heading">Step 01: Source files</h2>
+      <app-icon name="lucideFile" />
+      <h2 id="source-files-heading">{{ texts().heading }}</h2>
     </div>
     <label
       #chooseFilesControl
-      class="workbench-secondary-button"
+      [class]="chooseFilesClass"
       tabindex="-1"
       [attr.for]="model().fileSelectionBlocked ? null : 'sourceFiles'"
       [attr.aria-disabled]="model().fileSelectionBlocked"
     >
       <app-icon name="lucideUpload" />
-      <span>Choose files</span>
+      <span>{{ texts().chooseFiles }}</span>
     </label>
   </header>
 
@@ -25,14 +23,15 @@
       type="file"
       [accept]="model().accept"
       multiple
-      aria-label="Source files"
+      [attr.aria-label]="texts().fileInput"
       [disabled]="model().fileSelectionBlocked"
       (change)="chooseFiles($event)"
     />
 
     @if (model().operationError; as operationError) {
-      <p class="m-0 rounded-md border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-900" role="alert">
-        {{ operationError }}
+      <p hlmAlert variant="attention" role="alert">
+        <app-icon name="lucideCircleAlert" />
+        <span>{{ operationError }}</span>
       </p>
     }
 
@@ -41,42 +40,44 @@
         <app-icon name="lucideFile" />
         <span>{{ model().selectedFileLabel }}</span>
       </div>
-      <span class="workbench-tag">
-        {{ model().items.length > 0 ? 'Selected' : 'Waiting for a source' }}
+      <span hlmBadge>
+        {{ model().items.length > 0 ? texts().selected : texts().waitingForSource }}
       </span>
     </div>
 
     @if (model().items.length > 0) {
-      <div class="grid gap-2" aria-label="Selected source file upload status">
+      <div class="grid grid-cols-1" [attr.aria-label]="texts().uploadStatusList">
         @for (item of model().items; track item.id) {
-          <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-white p-3">
+          <div
+            class="flex flex-wrap items-center justify-between gap-2 border-t border-border py-3"
+          >
             <div class="min-w-0 flex-1">
-              <p class="m-0 truncate text-sm font-semibold text-foreground">{{ item.file.name }}</p>
+              <p class="truncate">{{ item.file.name }}</p>
               @if (item.error; as error) {
-                <p class="m-0 mt-1 text-xs font-semibold text-red-700">{{ error }}</p>
+                <p class="text-sm text-attention">{{ errorText(error) }}</p>
               }
             </div>
-            <span hlmBadge [variant]="uploadStatusSeverity(item.status)">{{ uploadStatusLabel(item.status) }}</span>
+            <span hlmBadge [variant]="uploadStatusVariant(item.status)">{{ texts().uploadStatuses[item.status] }}</span>
             @if (canCancel(item)) {
               <button
-                class="workbench-secondary-button"
+                appButton
                 type="button"
+                icon="lucideX"
                 [disabled]="item.status === 'cancel_requested'"
                 (click)="cancelUpload(item.id)"
               >
-                <app-icon name="lucideX" />
-                <span>{{ item.status === 'cancel_requested' ? 'Canceling' : 'Cancel' }}</span>
+                {{ item.status === 'cancel_requested' ? texts().canceling : texts().cancel }}
               </button>
             }
             @if (canRetry(item)) {
               <button
-                class="workbench-secondary-button"
+                appButton
                 type="button"
-                [attr.aria-label]="'Retry upload of ' + item.file.name"
+                icon="lucideRefreshCw"
+                [attr.aria-label]="texts().retryUploadOf(item.file.name)"
                 (click)="retryUpload(item.id)"
               >
-                <app-icon name="lucideRefreshCw" />
-                <span>Retry</span>
+                {{ texts().retry }}
               </button>
             }
           </div>
@@ -85,42 +86,43 @@
     }
 
     <label class="workbench-field">
-      <span>Source language</span>
+      <span>{{ texts().language }}</span>
       <select
-        aria-label="Source language"
+        hlmNativeSelect
+        [attr.aria-label]="texts().language"
         [ngModel]="model().languageHint"
         (ngModelChange)="setLanguage($event)"
       >
         @for (language of model().languageHints; track language) {
-          <option [value]="language">{{ languageLabel(language) }}</option>
+          <option [value]="language">{{ texts().languages[language] }}</option>
         }
       </select>
-      <small>Choose the language used to parse this source.</small>
+      <small>{{ texts().languageHelp }}</small>
     </label>
 
-    <details class="rounded-md border border-slate-200 bg-slate-50 p-3">
-      <summary class="cursor-pointer text-sm font-semibold text-foreground">Advanced settings</summary>
-      <div class="mt-3">
-        <div class="flex items-center justify-between gap-3 rounded-md border border-slate-200 bg-white p-3">
-          <div>
-            <label id="crop-images-label" class="text-sm font-semibold text-foreground" for="cropImagesBeforeUpload">
-              Crop images before upload (optional)
-            </label>
-            <p class="m-0 mt-1 text-xs leading-5 text-muted-foreground">Review supported images one at a time. PDF files stay unchanged.</p>
-          </div>
-          <hlm-switch inputId="cropImagesBeforeUpload" aria-labelledby="crop-images-label" [checked]="model().cropImagesBeforeUpload" [disabled]="model().uploadBusy" (checkedChange)="setCropImagesBeforeUpload($event)" />
+    <details class="rounded-md border border-border px-4">
+      <summary class="cursor-pointer py-2">{{ texts().advanced }}</summary>
+      <div class="flex items-center justify-between gap-3 border-t border-border py-3">
+        <div>
+          <label id="crop-images-label" for="cropImagesBeforeUpload">
+            {{ texts().cropBeforeUpload }}
+          </label>
+          <p class="text-sm text-muted-foreground">{{ texts().cropBeforeUploadHelp }}</p>
         </div>
+        <hlm-switch inputId="cropImagesBeforeUpload" aria-labelledby="crop-images-label" [checked]="model().cropImagesBeforeUpload" [disabled]="model().uploadBusy" (checkedChange)="setCropImagesBeforeUpload($event)" />
       </div>
     </details>
 
     <button
-      class="workbench-action-button"
+      appButton
+      variant="main"
       type="button"
-      [disabled]="model().uploadBusy || !model().canUpload"
+      icon="lucideUpload"
+      [busy]="model().uploadBusy"
+      [disabled]="!model().canUpload"
       (click)="upload()"
     >
-      <app-icon name="lucideUpload" [busy]="model().uploadBusy" />
-      <span>Upload files</span>
+      {{ texts().upload }}
     </button>
   </div>
 </section>

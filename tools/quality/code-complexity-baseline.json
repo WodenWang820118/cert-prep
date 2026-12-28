@@ -177,13 +177,6 @@
   {
     "tool": "eslint",
     "rule": "max-lines",
-    "file": "apps/cert-prep/src/app/runtime/data/llm-job-view.service.ts",
-    "symbol": "<file>",
-    "value": 270
-  },
-  {
-    "tool": "eslint",
-    "rule": "max-lines",
     "file": "apps/cert-prep/src/app/source-library/data/source-import.store.ts",
     "symbol": "<file>",
     "value": 1108

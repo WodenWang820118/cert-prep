@@ -6,6 +6,6 @@ import { PracticePanelComponent } from '../practice-panel/practice-panel.compone
   imports: [PracticePanelComponent],
   templateUrl: './whole-source.page.html',
   changeDetection: ChangeDetectionStrategy.Eager,
-  styleUrl: './whole-source.page.css',
+  host: { class: 'block' },
 })
 export class WholeSourcePage {}
