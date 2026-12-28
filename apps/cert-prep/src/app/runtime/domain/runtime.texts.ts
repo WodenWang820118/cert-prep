@@ -3,11 +3,9 @@ import { defineTexts } from '../../core/domain';
 export const RUNTIME_TEXTS = defineTexts(
   {
     heading: 'Manage runtime',
-    close: 'Close runtime manager',
-    cancel: 'Cancel',
     refreshAll: 'Refresh all',
     progress: 'Progress',
-    sections: 'Runtime manager sections',
+    sections: 'Parts of the runtime',
     details: 'Runtime details',
     provider: {
       region: 'LLM provider selection',
@@ -199,8 +197,6 @@ export const RUNTIME_TEXTS = defineTexts(
   },
   {
     heading: '管理執行環境',
-    close: '關閉執行環境管理',
-    cancel: '關閉',
     refreshAll: '全部重新整理',
     progress: '進度',
     sections: '執行環境的分頁',

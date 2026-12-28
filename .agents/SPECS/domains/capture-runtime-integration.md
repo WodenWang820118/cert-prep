@@ -91,8 +91,8 @@ host never retries on CPU.
   is re-checking after an update (`installable` with `installKind: "reuse"`)
   is not an engine failure: the source fails retryably with "Capture Runtime is
   checking the installed text (or speech) recognition engine after an update.
-  Try again in a moment." The browser client's admission check on `/capture`
-  reports the same text with code `requirement_unavailable` before any upload.
+  Try again in a moment." The browser client's admission check on
+  `/sources/capture` reports the same text with code `requirement_unavailable` before any upload.
   A recording that fails with
   `speech_recognition_memory_exhausted` stores "Speech recognition ran out of
   memory. Close other programs and start this recording again." Provider output that
@@ -112,12 +112,12 @@ host never retries on CPU.
 
 ## Capture Workbench page
 
-`/capture` hosts the published Web Component with
+`/sources/capture` hosts the published Web Component with
 `enabledSources: ['pdf', 'image']`, `structuringMode: 'host'`,
 `hostStructuringOwner: 'component'`, `hostManagedHandshake: true` and
 `showRuntimeSetup: false`. Capture review accepts PDF and image only, so the
 page offers no recordings; recordings are imported in the source library (the
-Questions page). Its `CertPrepCaptureClient` calls the authenticated
+Sources page). Its `CertPrepCaptureClient` calls the authenticated
 backend at `/projects/{project_id}/capture-reviews`; the browser never
 calls Capture Runtime. The client and structuring provider are cold RxJS
 Observables: unsubscribing closes only that backend SSE listener and never

@@ -7,6 +7,9 @@
 | 中文     | 程式名稱      | 意思                                     |
 | -------- | ------------- | ---------------------------------------- |
 | 學習專案 | `Project`     | 一組教材、題目與練習的範圍，例如一次檢定 |
+| 專案選單 | Project | 上方列最左邊的選單：選擇開啟的專案，最後一項「新增專案」建立新的專案 |
+| 主要頁面 | Main pages | 上方列的四個去處：教材 `/sources`、練習 `/practice`、錯題 `/mistakes`、設定 `/settings` |
+| 設定 | Settings | `/settings`，介面語言、執行環境與運算裝置，以及這個版本的說明與文件；沒有專案或本機服務時也能打開 |
 | 專案名稱 | `ProjectName` | 專案的名稱，不能是空字串                 |
 
 ## 教材來源
@@ -48,7 +51,7 @@
 | ---------------- | ------------------------------ | -------------------------------------------------- |
 | 擷取             | capture                        | 交給 Capture Runtime 做 OCR 或語音轉文字的一次工作 |
 | 擷取檢閱         | `CaptureReviewSession`         | 使用者檢查擷取結果、確認後才寫成教材段落           |
-| 擷取頁 | Capture Workbench | `/capture`，從 PDF 或圖片擷取教材 |
+| 擷取頁 | Capture Workbench | `/sources/capture`，從 PDF 或圖片擷取教材 |
 | 擷取檢閱狀態     | `CaptureReviewStatus`          | 等待、確認中、完成、取消，或失敗                   |
 | 擷取檢閱的結束   | `CaptureReviewEnding`          | 要求檢閱進入完成、取消或失敗，以及結束時的事件序號 |
 | 擷取檢閱無法轉換 | `CaptureReviewTransitionError` | 檢閱的狀態不允許這次轉換                           |
@@ -102,10 +105,10 @@
 | 練習         | `PracticeSession`         | 一次作答；模式有整份、隨機抽題、錯題重練                           |
 | 練習狀態     | `PracticeSessionStatus`   | 進行中、完成（每題都答過）、放棄                                   |
 | 練習模式     | `PracticeSessionMode`     | 隨機抽題、整份教材（`full_source`）、錯題重練                                       |
-| 整份教材 | Whole source | `/whole-source`，使用一份教材的所有可練習題目 |
-| 隨機抽題 | Random draw | `/random-draw`，從可練習題目中隨機抽題 |
-| 錯題重練 | Wrong-answer retry | `/wrong-answer-retry`，重練目前的錯題 |
-| 錯題總覽 | Wrong-answer summary | `/wrong-answers/summary`，顯示錯題統計與弱點 |
+| 整份教材 | Whole source | `/practice` 的一種練習，使用一份教材的所有可練習題目 |
+| 隨機抽題 | Random draw | `/practice` 的一種練習，從可練習題目中隨機抽題 |
+| 錯題重練 | Wrong-answer retry | `/mistakes`，重練目前的錯題 |
+| 錯題總覽 | Wrong-answer summary | `/mistakes/summary`，顯示錯題統計與弱點 |
 | 練習題目     | `PracticeQuestion`        | 練習問的一題：開始時的快照，之後改題目不影響已開始的練習           |
 | 選題         | `QuestionSelection`       | 新練習問哪些題、題數，以及隨機抽題的種子                           |
 | 作答         | `PracticeAttempt`         | 對一題的一次作答與對錯                                             |

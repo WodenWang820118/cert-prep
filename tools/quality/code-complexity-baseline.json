@@ -88,7 +88,7 @@
     "rule": "complexity",
     "file": "apps/cert-prep/src/app/runtime/data/runtime-health-view-model.service.ts",
     "symbol": "RuntimeHealthViewModelService.modelSection",
-    "value": 25
+    "value": 22
   },
   {
     "tool": "eslint",
@@ -116,14 +116,14 @@
     "rule": "max-lines",
     "file": "apps/cert-prep/src/app/authoring/data/questions.store.ts",
     "symbol": "<file>",
-    "value": 448
+    "value": 446
   },
   {
     "tool": "eslint",
     "rule": "max-lines",
     "file": "apps/cert-prep/src/app/capture/data/cert-prep-capture-client.ts",
     "symbol": "<file>",
-    "value": 444
+    "value": 443
   },
   {
     "tool": "eslint",
@@ -137,28 +137,21 @@
     "rule": "max-lines",
     "file": "apps/cert-prep/src/app/capture/data/cert-prep-capture-protocol.ts",
     "symbol": "<file>",
-    "value": 782
-  },
-  {
-    "tool": "eslint",
-    "rule": "max-lines",
-    "file": "apps/cert-prep/src/app/core/shell/app.component.ts",
-    "symbol": "<file>",
-    "value": 345
+    "value": 780
   },
   {
     "tool": "eslint",
     "rule": "max-lines",
     "file": "apps/cert-prep/src/app/practice/data/practice.store.ts",
     "symbol": "<file>",
-    "value": 414
+    "value": 413
   },
   {
     "tool": "eslint",
     "rule": "max-lines",
     "file": "apps/cert-prep/src/app/runtime/data/desktop-runtime.store.ts",
     "symbol": "<file>",
-    "value": 425
+    "value": 394
   },
   {
     "tool": "eslint",
@@ -172,28 +165,28 @@
     "rule": "max-lines",
     "file": "apps/cert-prep/src/app/runtime/data/llm-installation-actions.store.ts",
     "symbol": "<file>",
-    "value": 437
+    "value": 435
   },
   {
     "tool": "eslint",
     "rule": "max-lines",
     "file": "apps/cert-prep/src/app/source-library/data/source-import.store.ts",
     "symbol": "<file>",
-    "value": 1108
+    "value": 1095
   },
   {
     "tool": "eslint",
     "rule": "max-lines",
     "file": "apps/cert-prep/src/app/source-library/data/source-upload-lifecycle.ts",
     "symbol": "<file>",
-    "value": 342
+    "value": 340
   },
   {
     "tool": "eslint",
     "rule": "max-lines",
     "file": "apps/cert-prep/src/app/source-library/ui/source-image-crop/source-image-crop-dialog.component.ts",
     "symbol": "<file>",
-    "value": 344
+    "value": 341
   },
   {
     "tool": "eslint",
@@ -284,7 +277,7 @@
     "rule": "C901",
     "file": "apps/cert-prep-backend/src/cert_prep_backend/capture_integration/application/ocr_summary.py",
     "symbol": "build_ocr_summary",
-    "value": 20
+    "value": 19
   },
   {
     "tool": "ruff",

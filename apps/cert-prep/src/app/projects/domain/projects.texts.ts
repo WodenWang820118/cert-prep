@@ -2,23 +2,21 @@ import { defineTexts } from '../../core/domain';
 
 export const PROJECTS_TEXTS = defineTexts(
   {
-    heading: 'Projects',
+    project: 'Project',
+    newProject: 'New project',
     create: 'Create project',
+    close: 'Close',
     name: 'Name',
     description: 'Description',
-    list: 'Project list',
-    recent: 'Recent projects',
-    empty: 'No projects yet.',
     nameRequired: 'Project name is required.',
   },
   {
-    heading: '專案',
+    project: '專案',
+    newProject: '新增專案',
     create: '建立專案',
+    close: '關閉',
     name: '名稱',
     description: '說明',
-    list: '專案清單',
-    recent: '最近的專案',
-    empty: '還沒有專案。',
     nameRequired: '請輸入專案名稱。',
   },
 );

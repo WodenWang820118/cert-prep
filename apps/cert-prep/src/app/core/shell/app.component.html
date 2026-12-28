@@ -1,50 +1,7 @@
 <app-runtime-consent-dialogs />
 
-<main class="workbench-shell min-h-screen">
-  <header class="workbench-topbar">
-    <div class="workbench-brand">
-      <app-icon name="lucideBookOpen" />
-      <h1>{{ title }}</h1>
-    </div>
-
-    <div class="workbench-topbar-actions" [attr.aria-label]="texts().applicationActions">
-      <button
-        appButton
-        type="button"
-        icon="lucideWrench"
-        (click)="openRuntimeManager()"
-      >
-        {{ texts().manageRuntime }}
-      </button>
-      <button
-        appButton
-        type="button"
-        size="icon"
-        icon="lucideInfo"
-        [attr.aria-label]="texts().about.open"
-        (click)="openAboutDialog()"
-      ></button>
-      <div class="workbench-language">
-        <span id="language-label">語言 / Language</span>
-        <select
-          hlmNativeSelect
-          aria-labelledby="language-label"
-          [value]="language.language()"
-          (change)="chooseLanguage($any($event.target).value)"
-        >
-          @for (option of languages; track option.value) {
-            <option
-              [value]="option.value"
-              [selected]="option.value === language.language()"
-              [attr.lang]="option.value"
-            >
-              {{ option.name }}
-            </option>
-          }
-        </select>
-      </div>
-    </div>
-  </header>
+<div class="app-shell">
+  <app-top-bar (projectSelected)="selectProject($event)" />
 
   <app-runtime-update-notice />
 
@@ -64,151 +21,33 @@
     </section>
   }
 
-  <div class="workbench-body">
-    <aside class="workbench-sidebar" [attr.aria-label]="texts().workspaceNavigation">
-      <app-project-rail (projectSelected)="selectProject($event)" />
-
-      <nav class="workbench-nav" [attr.aria-label]="texts().studyPages">
-        <p class="workbench-section-label">{{ texts().studyMode }}</p>
-        @for (group of studyNavigationGroups; track group.id) {
-          <div
-            class="workbench-nav-group"
-            role="group"
-            [attr.aria-labelledby]="'study-nav-group-' + group.id"
-          >
-            <p
-              class="workbench-section-label"
-              [id]="'study-nav-group-' + group.id"
-            >
-              {{ texts().studyGroups[group.id] }}
-            </p>
-            @for (page of group.pages; track page.id) {
-              <a
-                #activePage="routerLinkActive"
-                class="workbench-nav-link"
-                [routerLink]="page.path"
-                routerLinkActive="is-active"
-                [routerLinkActiveOptions]="{ exact: true }"
-                [attr.aria-current]="activePage.isActive ? 'page' : null"
-              >
-                <app-icon [name]="page.icon" />
-                <span>{{ texts().pageTitles[page.id] }}</span>
-              </a>
-            }
-          </div>
-        }
-      </nav>
-    </aside>
-
-    <section class="workbench-main" [attr.aria-label]="texts().studyWorkspace">
-      @if (isBackendIndependentRoute()) {
+  <main #main class="app-main" tabindex="-1">
+    @switch (mainArea()) {
+      @case ('page') {
         <router-outlet />
-      } @else if (!desktopRuntime.isBackendReady()) {
-        <section hlmEmpty>{{ texts().installBackendFirst }}</section>
-      } @else if (projects.selectedProject()) {
-        <router-outlet />
-      } @else {
-        <section hlmEmpty>{{ texts().selectProjectFirst }}</section>
       }
-    </section>
-  </div>
-
-  <footer class="workbench-footer">
-    <span>{{ texts().copyright }}</span>
-    <nav [attr.aria-label]="texts().productLinks">
-      <a class="workbench-link" href="legal/README.md" target="_blank" rel="noopener">
-        {{ texts().documents.documentation }}
-      </a>
-      <a class="workbench-link" href="legal/PRIVACY.md" target="_blank" rel="noopener">
-        {{ texts().documents.privacyPolicy }}
-      </a>
-      <a class="workbench-link" href="legal/LICENSE" target="_blank" rel="noopener">
-        {{ texts().documents.license }}
-      </a>
-      <a class="workbench-link" href="legal/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">
-        {{ texts().documents.thirdPartyNotices }}
-      </a>
-      <a class="workbench-link" href="legal/CHANGELOG.md" target="_blank" rel="noopener">
-        {{ texts().documents.changelog }}
-      </a>
-    </nav>
-  </footer>
-
-  @if (runtimeManagerOpen()) {
-    <section
-      #runtimeManagerDialog
-      class="runtime-manager-overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="runtime-manager-modal-title"
-      tabindex="-1"
-      cdkTrapFocus
-      cdkTrapFocusAutoCapture
-      (keydown.escape)="closeRuntimeManager()"
-    >
-      <app-runtime-manager-page
-        [modal]="true"
-        titleId="runtime-manager-modal-title"
-        (closeRequested)="closeRuntimeManager()"
-      />
-      <button
-        class="runtime-manager-backdrop"
-        type="button"
-        tabindex="-1"
-        [attr.aria-label]="texts().closeRuntimeManager"
-        aria-hidden="true"
-        (click)="closeRuntimeManager()"
-      ></button>
-    </section>
-  }
-
-  @if (aboutDialogOpen()) {
-    <section
-      class="runtime-manager-overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="about-alpha-title"
-      cdkTrapFocus
-      cdkTrapFocusAutoCapture
-      (keydown.escape)="closeAboutDialog()"
-    >
-      <article class="about-alpha-card">
-        <header>
-          <div>
-            <p class="about-alpha-channel">{{ texts().about.channel }}</p>
-            <h2 id="about-alpha-title">Cert Prep 0.1.0-alpha.1</h2>
-          </div>
-          <button
-            appButton
-            type="button"
-            size="icon"
-            icon="lucideX"
-            [attr.aria-label]="texts().about.close"
-            (click)="closeAboutDialog()"
-          ></button>
-        </header>
-
-        <p hlmAlert variant="attention" role="note">
-          {{ texts().about.unsignedNote }}
-        </p>
-        <p>{{ texts().about.localDataNote }}</p>
-        <nav [attr.aria-label]="texts().about.links">
-          <a class="workbench-link" href="legal/PRIVACY.md" target="_blank" rel="noopener">{{ texts().about.privacy }}</a>
-          <a class="workbench-link" href="legal/LICENSE" target="_blank" rel="noopener">{{ texts().documents.license }}</a>
-          <a class="workbench-link" href="legal/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">
-            {{ texts().about.thirdPartyNotices }}
+      @case ('service-missing') {
+        <section hlmEmpty>
+          <p>{{ texts().installBackendFirst }}</p>
+          <a class="workbench-link" [routerLink]="settingsPath">
+            {{ texts().destinations.settings }}
           </a>
-          <a class="workbench-link" href="legal/CHANGELOG.md" target="_blank" rel="noopener">{{ texts().documents.changelog }}</a>
-        </nav>
-      </article>
-      <button
-        class="runtime-manager-backdrop"
-        type="button"
-        tabindex="-1"
-        [attr.aria-label]="texts().about.close"
-        aria-hidden="true"
-        (click)="closeAboutDialog()"
-      ></button>
-    </section>
-  }
-</main>
+        </section>
+      }
+      @case ('projects-failed') {
+        <section hlmEmpty class="justify-items-start gap-3" role="alert">
+          <p>{{ texts().projectsNotLoaded }}</p>
+          <button appButton type="button" (click)="projects.load()">
+            {{ texts().loadProjectsAgain }}
+          </button>
+        </section>
+      }
+      @case ('first-project') {
+        <section class="app-page max-w-lg">
+          <app-page-head [heading]="texts().createFirstProject" />
+          <app-project-create-form (created)="openFirstProject($event, main)" />
+        </section>
+      }
+    }
+  </main>
+</div>

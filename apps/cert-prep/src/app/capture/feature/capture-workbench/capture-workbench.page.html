@@ -4,6 +4,9 @@
     headingId="capture-title"
     [description]="texts().description"
   >
+    <a class="workbench-link" routerLink="/sources">
+      {{ texts().sources }}
+    </a>
     <span
       hlmBadge
       [variant]="registrationState() === 'error' ? 'attention' : 'plain'"
@@ -29,7 +32,7 @@
 
   @if (!desktopRuntime.isCaptureRuntimeReady()) {
     <section hlmEmpty class="justify-items-start gap-3" aria-live="polite">
-      <h3>{{ texts().runtimeUnavailable }}</h3>
+      <h2>{{ texts().runtimeUnavailable }}</h2>
       <p>{{ runtimeDetail(desktopRuntime.captureRuntimeStatus()) }}</p>
       @if (desktopRuntime.canInstallCaptureRuntime()) {
         <button
@@ -62,7 +65,7 @@
     </section>
   } @else if (!ocrPreflight.canImport()) {
     <section hlmEmpty class="justify-items-start gap-3" role="alert">
-      <h3>{{ texts().recognitionUnavailable }}</h3>
+      <h2>{{ texts().recognitionUnavailable }}</h2>
       <p>{{ ocrPreflight.error() ?? texts().recognitionUnavailableDetail }}</p>
       <button
         appButton
@@ -103,7 +106,7 @@
 
   @if (lastCompleted(); as completed) {
     <section class="capture-result" aria-labelledby="capture-result-title">
-      <h3 id="capture-result-title">{{ texts().result.heading }}</h3>
+      <h2 id="capture-result-title">{{ texts().result.heading }}</h2>
       <dl>
         <div>
           <dt>{{ texts().result.file }}</dt>

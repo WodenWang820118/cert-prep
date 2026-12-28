@@ -1,4 +1,5 @@
 import { Component, computed, inject, ChangeDetectionStrategy } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { injectTexts, type WrongAnswerRead } from '../../../core/domain';
 import { PRACTICE_TEXTS } from '../../domain';
 import { ReviewDisplayService } from '../../data';
@@ -25,7 +26,7 @@ import { HlmEmpty } from '@spartan-ng/helm/empty';
 
 @Component({
   selector: 'app-wrong-answer-summary',
-  imports: [AppIconComponent, ButtonComponent, PageHeadComponent, HlmBadge, HlmEmpty],
+  imports: [RouterLink, AppIconComponent, ButtonComponent, PageHeadComponent, HlmBadge, HlmEmpty],
   templateUrl: './wrong-answer-summary.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './wrong-answer-summary.component.css',

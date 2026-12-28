@@ -16,6 +16,7 @@ import {
   emptyWrongAnswerSummary,
 } from '../testing';
 import { OperationStore } from '../data';
+import { ProjectStore } from '../../projects/data';
 import { provideCertPrepHttpResourceClientFake } from '../testing';
 import { CaptureRuntimePreflightStore } from '../../capture/data';
 
@@ -38,109 +39,51 @@ describe('App', () => {
     });
   });
 
-  it('renders grouped human task navigation with route-backed page links', () => {
+  it('leads to every page and marks its destination', async () => {
+    TestBed.overrideProvider(CaptureRuntimePreflightStore, {
+      useValue: fakeCaptureRuntimePreflightStore(),
+    });
     const fixture = TestBed.createComponent(App);
     const router = TestBed.inject(Router);
     fixture.detectChanges();
-
     const compiled = fixture.nativeElement as HTMLElement;
-    const studyNav = compiled.querySelector<HTMLElement>(
-      'nav[aria-label="Study pages"]',
-    );
-    expect(compiled.querySelector('h1')?.textContent).toContain('Cert Prep');
-    expect(compiled.textContent).toContain('Create project');
     expect(apiClient.llmDevicePreference).not.toHaveBeenCalled();
-    expect(
-      Array.from(
-        studyNav?.querySelectorAll<HTMLElement>('[role="group"]') ?? [],
-      ).map((group) =>
-        group.querySelector('.workbench-section-label')?.textContent?.trim(),
-      ),
-    ).toEqual(['Build', 'Practice', 'Review']);
-    expect(
-      Array.from(
-        studyNav?.querySelectorAll<HTMLElement>('[role="group"]') ?? [],
-      ).map((group) =>
-        Array.from(group.querySelectorAll('a')).map((link) =>
-          link.textContent?.trim(),
-        ),
-      ),
-    ).toEqual([
-      ['Questions', 'Capture Workbench'],
-      ['Whole source', 'Random draw'],
-      ['Wrong-answer summary', 'Wrong-answer retry'],
-    ]);
-    expect(studyNav?.querySelector('a[href="/runtime"]')).toBeNull();
-    expect(linkByText(compiled, 'Wrong-answer retry')).not.toBeNull();
 
-    router.navigateByUrl('/questions');
-    fixture.detectChanges();
-    TestBed.tick();
-    return vi
-      .waitFor(() => {
-        fixture.detectChanges();
-        expect(compiled.textContent).not.toContain('Python 3.13.5');
-        expect(compiled.textContent).not.toContain(
-          'Reasoning model: reasoner:7b',
-        );
-        expect(
-          compiled.querySelector('[aria-label="Runtime status"]'),
-        ).toBeNull();
-        expect(compiled.textContent).toContain('Source files');
-        expect(compiled.querySelector('app-questions-panel h2')?.textContent).toBe('Questions');
-        expect(
-          compiled.querySelector('.workbench-main')?.textContent,
-        ).not.toContain('Wrong-answer retry');
-        expect(
-          linkByText(compiled, 'Questions')?.getAttribute('aria-current'),
-        ).toBe('page');
-      })
-      .then(() => {
-        router.navigateByUrl('/whole-source');
+    const pages: readonly (readonly [string, string, string, string])[] = [
+      ['/sources', '/sources', 'Sources', 'Source files'],
+      ['/sources/capture', '/sources', 'Capture Workbench', 'Capture Runtime'],
+      ['/practice', '/practice', 'Random draw', 'Start random draw'],
+      ['/mistakes', '/mistakes', 'Wrong-answer retry', '0 recorded'],
+      ['/mistakes/summary', '/mistakes', 'Wrong-answer summary', 'Project weakness analysis'],
+      ['/settings', '/settings', 'Settings', 'Python backend'],
+    ];
+    for (const [url, destination, heading, content] of pages) {
+      await router.navigateByUrl(url);
+      await vi.waitFor(() => {
         fixture.detectChanges();
         TestBed.tick();
-        return vi.waitFor(() => {
-          fixture.detectChanges();
-          expect(
-            compiled.querySelector('#practice-setup-title')?.textContent?.trim(),
-          ).toBe('Source');
-          expect(compiled.textContent).toContain('security.pdf');
-          expect(compiled.textContent).toContain('Start whole source');
-          expect(compiled.textContent).not.toContain('Source files');
-        });
-      })
-      .then(() => {
-        router.navigateByUrl('/random-draw');
-        fixture.detectChanges();
-        TestBed.tick();
-        return vi.waitFor(() => {
-          fixture.detectChanges();
-          expect(compiled.textContent).toContain('Random draw');
-          expect(compiled.textContent).toContain('Start random draw');
-        });
-      })
-      .then(() => {
-        router.navigateByUrl('/wrong-answers/summary');
-        fixture.detectChanges();
-        TestBed.tick();
-        return vi.waitFor(() => {
-          fixture.detectChanges();
-          expect(compiled.textContent).toContain('Project weakness analysis');
-          expect(
-            compiled.querySelector('.workbench-main')?.textContent,
-          ).not.toContain('Wrong-answer retry');
-        });
-      })
-      .then(() => {
-        router.navigateByUrl('/wrong-answer-retry');
-        fixture.detectChanges();
-        TestBed.tick();
-        return vi.waitFor(() => {
-          fixture.detectChanges();
-          expect(compiled.textContent).toContain('Wrong-answer retry');
-        });
+        expect(compiled.querySelector('main h1')?.textContent).toBe(heading);
+        expect(compiled.querySelector('main')?.textContent).toContain(content);
       });
+      expect(router.url).toBe(url);
+      expect(
+        Array.from(compiled.querySelectorAll('header [aria-current="page"]')).map(
+          (link) => link.getAttribute('href'),
+        ),
+      ).toEqual([destination]);
+    }
+    expect(compiled.querySelectorAll('h1')).toHaveLength(1);
   });
+
+  it.each(['/', '/questions', '/whole-source', '/runtime', '/capture', '/unknown'])(
+    'opens the practice for the address %s',
+    async (url) => {
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      await TestBed.inject(Router).navigateByUrl(url);
+      expect(TestBed.inject(Router).url).toBe('/practice');
+    },
+  );
 
   it('does not render routine operation success as a global strip', () => {
     const fixture = TestBed.createComponent(App);
@@ -157,15 +100,28 @@ describe('App', () => {
     );
   });
 
+  it('starts in the saved language', () => {
+    localStorage.setItem('certPrepLanguage', 'zh-Hant');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    expect(document.documentElement.lang).toBe('zh-Hant');
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('header nav')?.textContent,
+    ).toContain('錯題');
+  });
+
   it('switches every shell text and the page title with the language select', async () => {
     const fixture = TestBed.createComponent(App);
     const compiled = fixture.nativeElement as HTMLElement;
-    TestBed.inject(Router).navigateByUrl('/questions');
+    TestBed.inject(Router).navigateByUrl('/settings');
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(document.title).toBe('Questions - Cert Prep');
+      expect(document.title).toBe('Settings - Cert Prep');
+      expect(compiled.querySelector('main h1')?.textContent).toBe('Settings');
     });
-    const select = compiled.querySelector<HTMLSelectElement>('header select');
+    const select = compiled.querySelector<HTMLSelectElement>(
+      'select[aria-labelledby="language-label"]',
+    );
     expect(select?.value).toBe('en');
     expect(document.documentElement.lang).toBe('en');
     if (select === null) throw new Error('Expected the language select.');
@@ -175,87 +131,85 @@ describe('App', () => {
     fixture.detectChanges();
 
     expect(document.documentElement.lang).toBe('zh-Hant');
-    expect(document.title).toBe('題目 - Cert Prep');
-    expect(linkByText(compiled, '隨機抽題')).not.toBeNull();
-    expect(buttonByText(compiled, '管理執行環境')).not.toBeNull();
-    expect(buttonByText(compiled, '建立專案')).not.toBeNull();
-    expect(compiled.textContent).not.toContain('Random draw');
+    expect(document.title).toBe('設定 - Cert Prep');
+    expect(compiled.querySelector('main h1')?.textContent).toBe('設定');
+    expect(
+      Array.from(compiled.querySelectorAll('header nav a')).map((link) =>
+        link.firstChild?.textContent?.trim(),
+      ),
+    ).toEqual(['教材', '練習', '錯題', '設定']);
+    expect(compiled.textContent).not.toContain('Mistakes');
     expect(localStorage.getItem('certPrepLanguage')).toBe('zh-Hant');
   });
 
-  it('has no controls without a function and exposes packaged legal links', () => {
+  it('has only the form for a project until there is one, and opens the page with it', async () => {
+    apiClient.listProjects.mockReturnValue(of({ items: [] }));
     const fixture = TestBed.createComponent(App);
-    fixture.detectChanges();
-
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelectorAll('header button:disabled')).toHaveLength(0);
+    fixture.detectChanges();
+    await TestBed.inject(Router).navigateByUrl('/practice');
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(compiled.querySelector('main form')).not.toBeNull();
+    });
+    expect(compiled.querySelector('main h1')?.textContent).toBe('Create project');
+    expect(compiled.querySelector('main')?.textContent).not.toContain('Start random draw');
+    expect(compiled.querySelector('header select')).toBeNull();
 
-    const footerLinks = Array.from(
-      compiled.querySelectorAll<HTMLAnchorElement>('footer nav a'),
-    );
-    expect(footerLinks.map((link) => link.textContent?.trim())).toEqual([
-      'Documentation',
-      'Privacy Policy',
-      'License',
-      'Third-Party Notices',
-      'Changelog',
-    ]);
-    for (const link of footerLinks) {
-      expect(link.getAttribute('href')).toMatch(/^legal\//);
-      expect(link.getAttribute('target')).toBe('_blank');
-      expect(link.getAttribute('rel')).toBe('noopener');
-    }
+    apiClient.createProject.mockReturnValue(of(appProject));
+    TestBed.inject(ProjectStore).setProjectName(appProject.name);
+    fixture.detectChanges();
+    compiled.querySelector('main form')?.dispatchEvent(new Event('submit'));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      TestBed.tick();
+      expect(compiled.querySelector('main h1')?.textContent).toBe('Random draw');
+    });
+    expect(compiled.querySelector<HTMLSelectElement>('header select')?.value).toBe(appProject.id);
+    expect(document.activeElement).toBe(compiled.querySelector('main'));
   });
 
-  it('identifies the unsigned public alpha and exposes verification guidance', () => {
+  it('says that the projects could not be loaded instead of asking for a new one', async () => {
+    apiClient.listProjects.mockReturnValueOnce(throwError(() => new Error('offline')));
     const fixture = TestBed.createComponent(App);
-    fixture.detectChanges();
-
     const compiled = fixture.nativeElement as HTMLElement;
-    const aboutButton = buttonByLabel(compiled, 'About Cert Prep');
-    expect(aboutButton?.disabled).toBe(false);
-    aboutButton?.click();
+    document.body.append(compiled);
     fixture.detectChanges();
+    await TestBed.inject(Router).navigateByUrl('/practice');
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      TestBed.tick();
+      expect(compiled.querySelector('main')?.textContent).toContain('The projects could not be loaded.');
+    });
+    expect(compiled.querySelector('main form')).toBeNull();
 
-    const dialog = compiled.querySelector<HTMLElement>('[role="dialog"]');
-    expect(dialog?.textContent).toContain('unsigned_public_alpha');
-    expect(dialog?.textContent).toContain('Cert Prep 0.1.0-alpha.1');
-    expect(dialog?.textContent).toContain('SmartScreen');
-    expect(dialog?.textContent).toContain('SHA-256');
-    expect(dialog?.textContent).toContain(
-      'Source files, generated questions, practice answers',
-    );
-    if (dialog === null) {
-      throw new Error('Expected the About dialog to be open.');
-    }
-
-    buttonByLabel(dialog, 'Close About Cert Prep')?.click();
-    fixture.detectChanges();
-    expect(compiled.querySelector('[role="dialog"]')).toBeNull();
+    buttonByText(compiled, 'Load again')?.click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      TestBed.tick();
+      expect(compiled.querySelector('main h1')?.textContent).toBe('Random draw');
+    });
+    expect(TestBed.inject(ProjectStore).selectedProjectId()).toBe(appProject.id);
   });
 
-  it('renders the runtime route before a project exists', () => {
+  it('renders the settings before a project exists', () => {
     apiClient.listProjects.mockReturnValueOnce(of({ items: [] }));
     const fixture = TestBed.createComponent(App);
     const router = TestBed.inject(Router);
     const compiled = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
 
-    router.navigateByUrl('/runtime');
+    router.navigateByUrl('/settings');
     fixture.detectChanges();
     TestBed.tick();
     return vi.waitFor(() => {
       fixture.detectChanges();
-      expect(router.url).toBe('/runtime');
+      expect(router.url).toBe('/settings');
       expect(compiled.textContent).toContain('Manage runtime');
       expect(apiClient.llmDevicePreference).toHaveBeenCalledTimes(1);
       expect(compiled.querySelector('app-runtime-device-section')).toBeNull();
       expect(compiled.textContent).toContain('Python backend');
-      expect(
-        compiled.querySelector('[aria-label="Close runtime manager"]'),
-      ).toBeNull();
-      expect(buttonByText(compiled, 'Cancel')).toBeNull();
-      expect(compiled.textContent).not.toContain('Select or create a project.');
+      expect(compiled.querySelector('main form')).toBeNull();
     });
   });
 
@@ -281,12 +235,12 @@ describe('App', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
 
-    router.navigateByUrl('/capture');
+    router.navigateByUrl('/sources/capture');
     fixture.detectChanges();
     TestBed.tick();
     return vi.waitFor(() => {
       fixture.detectChanges();
-      expect(router.url).toBe('/capture');
+      expect(router.url).toBe('/sources/capture');
       expect(compiled.textContent).toContain('Capture Workbench');
       expect(compiled.querySelector('capture-workbench')).not.toBeNull();
       expect(compiled.textContent).not.toContain(
@@ -294,67 +248,7 @@ describe('App', () => {
       );
     });
   });
-
-  it('opens the topbar runtime manager as an accessible modal dialog', () => {
-    const fixture = TestBed.createComponent(App);
-    const router = TestBed.inject(Router);
-    const compiled = fixture.nativeElement as HTMLElement;
-    fixture.detectChanges();
-    const initialUrl = router.url;
-
-    const manageRuntimeButton = buttonByText(compiled, 'Manage runtime');
-    expect(manageRuntimeButton).not.toBeNull();
-
-    manageRuntimeButton?.focus();
-    manageRuntimeButton?.click();
-    fixture.detectChanges();
-    TestBed.tick();
-    return vi
-      .waitFor(() => {
-        const dialog = compiled.querySelector<HTMLElement>('[role="dialog"]');
-        expect(dialog).not.toBeNull();
-        expect(dialog?.getAttribute('aria-modal')).toBe('true');
-        expect(dialog?.getAttribute('aria-labelledby')).toBe(
-          'runtime-manager-modal-title',
-        );
-        expect(
-          compiled.querySelector('#runtime-manager-modal-title')?.textContent,
-        ).toContain('Manage runtime');
-        expect(router.url).toBe(initialUrl);
-        expect(document.activeElement).toBe(
-          dialog?.querySelector('[aria-label="Close runtime manager"]'),
-        );
-        expect(
-          dialog
-            ?.querySelector('.runtime-manager-backdrop')
-            ?.getAttribute('tabindex'),
-        ).toBe('-1');
-      })
-      .then(() => {
-        const dialog = compiled.querySelector<HTMLElement>('[role="dialog"]');
-        dialog?.dispatchEvent(
-          new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }),
-        );
-        fixture.detectChanges();
-        expect(compiled.querySelector('[role="dialog"]')).toBeNull();
-      });
-  });
 });
-
-function linkByText(root: ParentNode, text: string): HTMLAnchorElement | null {
-  return (
-    Array.from(root.querySelectorAll('a')).find((link) =>
-      link.textContent?.includes(text),
-    ) ?? null
-  );
-}
-
-function buttonByLabel(
-  root: ParentNode,
-  label: string,
-): HTMLButtonElement | null {
-  return root.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
-}
 
 function createApiClient() {
   return {
@@ -372,6 +266,7 @@ function createApiClient() {
     llmRequirements: vi.fn().mockReturnValue(of({ items: [] })),
     startLlmInstallation: vi.fn(),
     getLlmInstallation: vi.fn(),
+    createProject: vi.fn(),
     listProjects: vi.fn().mockReturnValue(of({ items: [appProject] })),
     listSources: vi.fn().mockReturnValue(of({ items: [appSource] })),
     getSource: vi.fn().mockReturnValue(of(appSource)),

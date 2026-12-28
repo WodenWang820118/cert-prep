@@ -17,7 +17,7 @@ export interface LazyRuntimePhaseSnapshot {
   readonly backendListenerPorts: readonly number[];
   readonly captureProcesses: readonly RuntimeProcessIdentity[];
   readonly captureListenerPorts: readonly number[];
-  readonly runtimeRouteVisible?: boolean;
+  readonly settingsVisible?: boolean;
   readonly pythonBackendConsentCompleted?: boolean;
   readonly backendConfigurationChanged?: boolean;
   readonly priorBackendAccessRejected?: boolean;
@@ -48,10 +48,10 @@ export function assertLazyCaptureRuntimeJourney(
     journey.firstShell.backendReady ||
     journey.firstShell.backendProcesses.length !== 0 ||
     journey.firstShell.backendListenerPorts.length !== 0 ||
-    journey.firstShell.runtimeRouteVisible !== true
+    journey.firstShell.settingsVisible !== true
   ) {
     throw new Error(
-      'Fresh shell must expose /runtime before the Python backend consent flow.',
+      'Fresh shell must expose /settings before the Python backend consent flow.',
     );
   }
 

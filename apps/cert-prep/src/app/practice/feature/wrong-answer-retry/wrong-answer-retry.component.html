@@ -4,6 +4,9 @@
     headingId="review-heading"
     [description]="texts().retryPage.recorded(review.wrongAnswers().length)"
   >
+    <a class="workbench-link" routerLink="/mistakes/summary">
+      {{ texts().wrongAnswerSummary }}
+    </a>
     <button
       appButton
       variant="main"
@@ -69,17 +72,17 @@
           }
         </div>
 
-        <h3 class="text-lg" [attr.lang]="contentLanguage(wrong)">{{ wrong.question }}</h3>
+        <h2 class="text-lg" [attr.lang]="contentLanguage(wrong)">{{ wrong.question }}</h2>
 
         <div class="answer-comparison">
           <section class="answer-panel is-selected" [attr.aria-label]="texts().retryPage.yourAnswer">
-            <h4>{{ texts().retryPage.yourAnswer }}</h4>
+            <h3>{{ texts().retryPage.yourAnswer }}</h3>
             <p [attr.lang]="contentLanguage(wrong)">{{ answerLabel(wrong, wrong.selected_answer) }}</p>
           </section>
 
           <section class="answer-panel is-correct" [attr.aria-label]="texts().retryPage.correctAnswer">
             <div class="flex flex-wrap items-center gap-2">
-              <h4>{{ texts().retryPage.correctAnswer }}</h4>
+              <h3>{{ texts().retryPage.correctAnswer }}</h3>
               <app-ai-inferred-answer-badge [source]="wrong.answer_key_source" />
             </div>
             <p [attr.lang]="wrong.correct_answer === null ? null : contentLanguage(wrong)">{{ wrong.correct_answer === null ? texts().notSet : answerLabel(wrong, wrong.correct_answer) }}</p>
@@ -88,14 +91,14 @@
 
         @if (wrong.rationale) {
           <section [attr.aria-label]="texts().retryPage.rationale">
-            <h4>{{ texts().retryPage.rationale }}</h4>
+            <h3>{{ texts().retryPage.rationale }}</h3>
             <p>{{ wrong.rationale }}</p>
           </section>
         }
 
         @if (wrong.source_excerpt) {
           <section class="rounded-md bg-muted px-4 py-3" [attr.aria-label]="texts().retryPage.sourceExcerpt">
-            <h4>{{ texts().retryPage.source }}</h4>
+            <h3>{{ texts().retryPage.source }}</h3>
             <p [attr.lang]="contentLanguage(wrong)">{{ wrong.source_excerpt }}</p>
           </section>
         }
@@ -199,13 +202,13 @@
 
           @if (explanation.result) {
             <div class="ai-explanation" [class.is-fallback]="explanation.fallback">
-              <h4>
+              <h3>
                 {{
                   explanation.fallback
                     ? texts().retryPage.fallbackExplanation
                     : texts().retryPage.aiExplanation
                 }}
-              </h4>
+              </h3>
               <p>{{ explanation.result }}</p>
 
               @if (explanation.error) {
@@ -217,7 +220,7 @@
       </article>
     } @empty {
       <article hlmEmpty>
-        <h3>{{ texts().retryPage.emptyTitle }}</h3>
+        <h2>{{ texts().retryPage.emptyTitle }}</h2>
         <p>{{ texts().retryPage.emptyDetail }}</p>
       </article>
     }

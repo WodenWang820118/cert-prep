@@ -1,8 +1,8 @@
 # Cert Prep E2E levels
 
 - `mocked-api/`: browser journeys against the checked-out application with
-  a route-mocked API (`mocked-journeys.spec.ts`). The Questions page at
-  `/questions` uses the project question collection and named SSE events
+  a route-mocked API (`mocked-journeys.spec.ts`). The page of the sources at
+  `/sources` uses the project question collection and named SSE events
   `question-jobs` and `question-generation`.
   `mocked-journey-screenshots.spec.ts` only writes full-page screenshots
   (`cert-prep-e2e:screenshots-mocked-journey`). It is not part of

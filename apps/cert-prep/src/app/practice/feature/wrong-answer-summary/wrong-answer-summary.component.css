@@ -33,7 +33,7 @@ header {
   padding-bottom: calc(var(--spacing) * 3);
 }
 
-header h3 {
+header h2 {
   font-size: var(--text-lg);
 }
 

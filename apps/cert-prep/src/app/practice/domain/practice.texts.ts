@@ -9,6 +9,7 @@ export const PRACTICE_TEXTS = defineTexts(
   {
     wholeSource: 'Whole source',
     randomDraw: 'Random draw',
+    practiceKind: 'Kind of practice',
     wrongAnswerRetry: 'Wrong-answer retry',
     wrongAnswerSummary: 'Wrong-answer summary',
     refresh: 'Refresh',
@@ -165,6 +166,7 @@ export const PRACTICE_TEXTS = defineTexts(
   {
     wholeSource: '整份教材',
     randomDraw: '隨機抽題',
+    practiceKind: '練習方式',
     wrongAnswerRetry: '錯題重練',
     wrongAnswerSummary: '錯題總覽',
     refresh: '重新整理',

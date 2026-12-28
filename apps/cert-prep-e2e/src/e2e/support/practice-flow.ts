@@ -5,6 +5,16 @@ import type {
   CompleteQuestionWithExcerpt,
   MockCertPrepApi,
 } from './mock-api';
+import {
+  createProject,
+  expectRandomDraw,
+  openMistakes,
+  openMistakesSummary,
+  openRandomDraw,
+  openSources,
+  openWholeSource,
+  selectProject,
+} from './app-shell';
 
 export async function seedMockApiConfig(
   page: Page,
@@ -20,24 +30,6 @@ export async function seedMockApiConfig(
     },
     [baseUrl, token, language],
   );
-}
-
-export async function expectWorkspaceReady(page: Page): Promise<void> {
-  await expect(page.locator('h1', { hasText: 'Cert Prep' })).toBeVisible();
-}
-
-export async function createProject(
-  page: Page,
-  api: MockCertPrepApi,
-  project: ProjectRead = api.project,
-): Promise<void> {
-  await page.getByRole('button', { name: 'Create project' }).click();
-  await page.getByLabel('Name').fill(project.name);
-  await page.getByLabel('Description').fill(project.description);
-  await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(
-    page.getByRole('button', { name: new RegExp(project.name) }),
-  ).toBeVisible();
 }
 
 export async function uploadSourceAndExpectQuestion(
@@ -91,8 +83,8 @@ export async function createWorkspaceWithUploadedSource(
 ): Promise<void> {
   const project = options.project ?? api.project;
   await page.goto('/');
-  await createProject(page, api, project);
-  await expectWorkspaceReady(page);
+  await createProject(page, project);
+  await openSources(page);
   await uploadSourceAndExpectQuestion(page, api, options);
 }
 
@@ -101,7 +93,7 @@ export async function startRandomDraw(
   api: MockCertPrepApi,
   questionCount = api.playableQuestions.length,
 ): Promise<void> {
-  await page.getByRole('link', { name: 'Random draw' }).click();
+  await openRandomDraw(page);
   await expectRandomDrawAvailableCount(page, api.playableQuestions.length);
   await page
     .getByRole('spinbutton', { name: 'Random draw size' })
@@ -117,8 +109,7 @@ export async function startWholeSource(
 ): Promise<void> {
   const questionCount = api.playableQuestionsForSource(source.id).length;
 
-  await page.getByRole('link', { name: 'Whole source' }).click();
-  await expect(page.getByRole('heading', { name: 'Whole source' })).toBeVisible();
+  await openWholeSource(page);
   const sourceSelect = page
     .getByRole('region', { name: 'Source', exact: true })
     .getByRole('combobox');
@@ -133,18 +124,11 @@ export async function startWholeSource(
   await expectCurrentSessionVisible(page, api);
 }
 
-export async function selectProjectInRail(
-  page: Page,
-  project: ProjectRead,
-): Promise<void> {
-  await page.getByRole('button', { name: new RegExp(project.name) }).click();
-}
-
 export async function selectActiveSource(
   page: Page,
   source: SourceRead,
 ): Promise<void> {
-  await page.getByRole('link', { name: 'Questions', exact: true }).click();
+  await openSources(page);
   await page.getByLabel('Project source library').selectOption(source.id);
   await expect(
     page
@@ -158,7 +142,7 @@ export async function runMultiPdfIsolationScenario(
   api: MockCertPrepApi,
 ): Promise<void> {
   await createWorkspaceWithUploadedSource(page, api);
-  await selectProjectInRail(page, api.project);
+  await selectProject(page, api.project);
   const alternateSource = api.sources[1];
   const defaultSource = api.sources[0];
   if (alternateSource === undefined || defaultSource === undefined) {
@@ -190,8 +174,8 @@ export async function runMultiPdfBatchUploadScenario(
   }
 
   await page.goto('/');
-  await createProject(page, api);
-  await expectWorkspaceReady(page);
+  await createProject(page, api.project);
+  await openSources(page);
 
   const requestMarker = api.markRequestLog();
   await page.locator('input[aria-label="Source files"]').setInputFiles(
@@ -301,8 +285,7 @@ export async function expectWholeSourceOptions(
   page: Page,
   api: MockCertPrepApi,
 ): Promise<void> {
-  await page.getByRole('link', { name: 'Whole source' }).click();
-  await expect(page.getByRole('heading', { name: 'Whole source' })).toBeVisible();
+  await openWholeSource(page);
   const sourceSelect = page
     .getByRole('region', { name: 'Source', exact: true })
     .getByRole('combobox');
@@ -361,7 +344,7 @@ export async function retryWrongAnswerAndClearReview(
     .find((candidate) => candidate.question_id === question.id);
   expect(wrongAnswer).toBeDefined();
 
-  await openWrongAnswerRetryPage(page);
+  await openMistakes(page);
   await expect(page.getByText('1 recorded')).toBeVisible();
   await page
     .locator('article.wrong-answer-card')
@@ -369,9 +352,7 @@ export async function retryWrongAnswerAndClearReview(
     .getByRole('button', { name: 'Retry' })
     .click();
 
-  await expect(
-    page.getByRole('heading', { name: 'Random draw', level: 2 }),
-  ).toBeVisible();
+  await expectRandomDraw(page);
   await expect
     .poll(() => api.practiceSessionPayload())
     .toMatchObject({
@@ -388,7 +369,7 @@ export async function retryWrongAnswerAndClearReview(
   );
   expect(api.wrongAnswers()).toHaveLength(0);
 
-  await openWrongAnswerRetryPage(page);
+  await openMistakes(page);
   await expect(
     page.getByText(
       'Wrong answers will appear here after a practice attempt needs review.',
@@ -409,13 +390,11 @@ export async function startRetryForAllWrongAnswersAndClearReview(
     .map((wrongAnswer) => wrongAnswer.attempt_id);
   expect(wrongAttemptIds).toHaveLength(questions.length);
 
-  await openWrongAnswerRetryPage(page);
+  await openMistakes(page);
   await expect(page.getByText(`${questions.length} recorded`)).toBeVisible();
   await page.getByRole('button', { name: 'Start wrong-answer retry' }).click();
 
-  await expect(
-    page.getByRole('heading', { name: 'Random draw', level: 2 }),
-  ).toBeVisible();
+  await expectRandomDraw(page);
   await expect
     .poll(() => api.practiceSessionPayload())
     .toMatchObject({
@@ -439,7 +418,7 @@ export async function expectWrongAnswerSummary(
 ): Promise<void> {
   const wrongAnswers = api.wrongAnswers();
   expect(wrongAnswers.length).toBeGreaterThan(0);
-  await openWrongAnswerSummaryPage(page);
+  await openMistakesSummary(page);
   await expect(page.getByText('Project weakness analysis')).toBeVisible();
   await expect(
     page.locator('.summary-kpis').getByText('Current Wrong', {
@@ -493,7 +472,7 @@ export async function startWrongAnswerSummaryWeakAreaRetry(
     .filter({ hasText: `Page ${area.citationPage}` })
     .getByRole('button', { name: 'Retry 1 question' })
     .click();
-  await expect(page.getByRole('heading', { name: 'Random draw', level: 2 })).toBeVisible();
+  await expectRandomDraw(page);
   await expect
     .poll(() => api.practiceSessionPayload())
     .toMatchObject({
@@ -510,7 +489,7 @@ export async function expectWrongAnswerRetry(
 ): Promise<void> {
   const wrongAnswers = api.wrongAnswers();
   expect(wrongAnswers).toHaveLength(questions.length);
-  await openWrongAnswerRetryPage(page);
+  await openMistakes(page);
   await expect(page.getByText(`${questions.length} recorded`)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Refresh' })).toBeEnabled();
 
@@ -630,20 +609,4 @@ async function expectWrongAnswerExplanation(
   if (explanation?.fallback) {
     await expect(card.getByText('Local AI is not ready')).toBeVisible();
   }
-}
-
-async function openWrongAnswerRetryPage(page: Page): Promise<void> {
-  await page.getByRole('link', { name: 'Wrong-answer retry' }).click();
-  await expect(page).toHaveURL(/\/wrong-answer-retry$/);
-  await expect(
-    page.getByRole('heading', { name: 'Wrong-answer retry', exact: true }),
-  ).toBeVisible();
-}
-
-async function openWrongAnswerSummaryPage(page: Page): Promise<void> {
-  await page.getByRole('link', { name: 'Wrong-answer summary' }).click();
-  await expect(page).toHaveURL(/\/wrong-answers\/summary$/);
-  await expect(
-    page.getByRole('heading', { name: 'Wrong-answer summary', exact: true }),
-  ).toBeVisible();
 }

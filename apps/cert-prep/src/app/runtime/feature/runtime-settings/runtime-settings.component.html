@@ -1,16 +1,6 @@
-<section class="runtime-modal-surface" [class.is-route-surface]="!modal">
-  <header class="runtime-modal-header">
-    <h2 class="text-xl" [id]="titleId">{{ texts().heading }}</h2>
-    @if (modal) {
-      <button
-        appButton
-        type="button"
-        size="icon"
-        icon="lucideX"
-        [attr.aria-label]="texts().close"
-        (click)="close()"
-      ></button>
-    }
+<section class="runtime-settings" aria-labelledby="runtime-settings-title">
+  <header>
+    <h2 class="text-lg" id="runtime-settings-title">{{ texts().heading }}</h2>
   </header>
 
   @if (deviceViewModel(); as deviceVm) {
@@ -137,10 +127,7 @@
     </section>
   </ng-template>
 
-  <footer class="runtime-modal-footer">
-    @if (modal) {
-    <button appButton type="button" (click)="close()">{{ texts().cancel }}</button>
-    }
+  <footer>
     <button
       appButton
       variant="main"

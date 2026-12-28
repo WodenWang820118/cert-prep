@@ -3,10 +3,21 @@
 ## 0.1.0-alpha.1 - Unreleased
 
 - The interface is available in Traditional Chinese and English. It starts in
-  the system's language, a select in the header switches it while the app runs,
+  the system's language, a select in Settings switches it while the app runs,
   and the choice is kept on this computer. The controls share one look, with
   green and red kept for graded answers, and the Settings and Account buttons
   that did nothing are gone.
+
+- One bar at the top replaces the sidebar, the header and the footer. It holds
+  the project, with "New project" as the last entry of its list, and four
+  destinations: Sources, Practice, Mistakes and Settings, the first and the third
+  with their number. Whole source and Random draw share the Practice page, the
+  Capture Workbench is reached from Sources and the wrong-answer summary from
+  Mistakes. Settings holds what the runtime and about dialogs and the footer
+  held. The addresses are now `/sources`, `/sources/capture`, `/practice`,
+  `/mistakes`, `/mistakes/summary` and `/settings`; the app opens on the
+  practice. A project list that cannot be loaded is reported, with a button that
+  loads it again.
 
 - Adopt Capture Runtime 0.15.0. A source imported while Capture Runtime
   re-checks an unchanged engine after an update fails retryably with "Capture

@@ -11,6 +11,7 @@ import {
   effect,
   signal,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import {
   CAPTURE_WORKBENCH_CUSTOM_EVENTS,
   defineCaptureWorkbenchElement,
@@ -38,7 +39,7 @@ import { HlmEmpty } from '@spartan-ng/helm/empty';
 
 @Component({
   selector: 'app-capture-page',
-  imports: [AppIconComponent, ButtonComponent, PageHeadComponent, HlmAlert, HlmBadge, HlmEmpty],
+  imports: [RouterLink, AppIconComponent, ButtonComponent, PageHeadComponent, HlmAlert, HlmBadge, HlmEmpty],
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   templateUrl: './capture-workbench.page.html',
   styleUrl: './capture-workbench.page.css',

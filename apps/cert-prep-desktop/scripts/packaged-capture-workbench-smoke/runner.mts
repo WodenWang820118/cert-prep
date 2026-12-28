@@ -26,6 +26,8 @@ import {
 import {
   activePage,
   log,
+  openCaptureWorkbench,
+  openMainPage,
   screenshot,
   waitText,
 } from '../packaged-flow-smoke/runner-context.mts';
@@ -174,15 +176,16 @@ async function runLazyCaptureJourney(
   await firstPage.waitForURL(
     (url) =>
       url.pathname === '/' ||
-      url.pathname === '/runtime' ||
-      url.pathname === '/questions',
+      url.pathname === '/settings' ||
+      url.pathname === '/practice' ||
+      url.pathname === '/sources',
     { timeout: 60_000 },
   );
   await waitText(
     run,
     /Install the Python backend runtime|Install runtime/,
     60_000,
-    'fresh runtime route',
+    'settings of a fresh start',
   );
   const firstOwned = await waitForOwnedRuntimePhase(
     run,
@@ -190,15 +193,15 @@ async function runLazyCaptureJourney(
     'fresh shell without owned backend or Capture Runtime',
   );
   const firstShell = phase('missing', false, firstOwned, {
-    runtimeRouteVisible: true,
+    settingsVisible: true,
   });
-  await screenshot(run, 'fresh-shell-runtime-route');
+  await screenshot(run, 'fresh-shell-settings');
 
   await installPythonRuntimeIfNeeded(run);
   await createProject(run);
   const initialApi = requiredProjectApi(run);
   const firstSecurity = createBrowserSecurityTracker(firstPage, initialApi);
-  await openCaptureWorkbench(run);
+  await openCaptureWorkbench(activePage(run));
   await waitText(
     run,
     /Capture Runtime is not installed\./,
@@ -295,7 +298,7 @@ async function runLazyCaptureJourney(
     relaunchedPage,
     relaunchedApi,
   );
-  await openCaptureWorkbench(run);
+  await openCaptureWorkbench(activePage(run));
   await waitText(
     run,
     /Capture Runtime is installed but stopped\./,
@@ -326,10 +329,8 @@ async function runLazyCaptureJourney(
   );
   await waitForCaptureWorkbenchReady(run);
   await verifyPersistedSource(run, capture.sourceId, secondRotation.api);
-  await relaunchedPage
-    .getByRole('link', { name: 'Questions', exact: true })
-    .click();
-  await waitText(run, /Step 01: Source files/, 60_000, 'Questions page source files');
+  await openMainPage(relaunchedPage, 'Sources');
+  await waitText(run, /Step 01: Source files/, 60_000, 'source files after relaunch');
   await waitText(
     run,
     new RegExp(fixtureName.replace('.', '\\.')),
@@ -585,16 +586,6 @@ async function verifyPersistedSource(
   ) {
     throw new Error('Persisted Capture source was not ready after relaunch.');
   }
-}
-
-async function openCaptureWorkbench(run: SmokeRunState): Promise<void> {
-  const page = activePage(run);
-  await page
-    .getByRole('link', { name: 'Capture Workbench', exact: true })
-    .click();
-  await page
-    .getByRole('heading', { name: 'Capture Workbench' })
-    .waitFor({ timeout: 60_000 });
 }
 
 async function waitForCaptureWorkbenchReady(run: SmokeRunState): Promise<void> {

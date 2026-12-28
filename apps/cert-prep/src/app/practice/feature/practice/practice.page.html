@@ -1,0 +1,31 @@
+<section class="app-page">
+  <div
+    class="flex flex-wrap gap-3"
+    role="group"
+    [attr.aria-label]="texts().practiceKind"
+  >
+    <button
+      appButton
+      type="button"
+      class="aria-pressed:border-primary aria-pressed:bg-selected"
+      [attr.aria-pressed]="mode() === 'random_draw'"
+      (click)="mode.set('random_draw')"
+    >
+      {{ texts().randomDraw }}
+    </button>
+    <button
+      appButton
+      type="button"
+      class="aria-pressed:border-primary aria-pressed:bg-selected"
+      [attr.aria-pressed]="mode() === 'full_source'"
+      (click)="mode.set('full_source')"
+    >
+      {{ texts().wholeSource }}
+    </button>
+  </div>
+  @if (mode() === 'full_source') {
+    <app-practice-panel sessionMode="full_source" />
+  } @else {
+    <app-practice-panel sessionMode="random_draw" />
+  }
+</section>

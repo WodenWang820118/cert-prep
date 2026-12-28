@@ -5,7 +5,7 @@ import type { LLMProviderSelectionRead } from './health-runtime.contracts';
 type RuntimeStatusTone = 'plain' | 'active' | 'attention';
 
 /**
- * Status text and tone for one row in the runtime manager drawer.
+ * Status text and tone for one row of the runtime settings.
  */
 export interface RuntimeStatusSectionView {
   readonly title: string;
@@ -22,7 +22,7 @@ export interface ProviderSelectionSummaryView {
 }
 
 /**
- * Complete presentation model for the runtime manager rows.
+ * Complete presentation model for the rows of the runtime settings.
  */
 export interface RuntimeHealthViewModel {
   readonly providerSelection: ProviderSelectionSummaryView | null;

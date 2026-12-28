@@ -46,6 +46,9 @@ export class ProjectStore {
   }
 
   createFromForm(onCreated?: (project: ProjectRead) => void): void {
+    if (this.operations.isBusyFor('project')) {
+      return;
+    }
     const name = this.projectName().trim();
     if (name.length === 0) {
       this.operations.fail(() => this.texts().nameRequired);

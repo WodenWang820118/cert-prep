@@ -44,6 +44,9 @@ import {
   bodyText,
   connectOverCdpEarly,
   log,
+  openCaptureWorkbench,
+  openMainPage,
+  projectSelect,
   screenshot,
   startAcceptanceCapture,
   stopAcceptanceCapture,
@@ -428,48 +431,24 @@ export async function restartAndVerifyPersistence(
 
   run.port += 1;
   await launchAppAndConnect(run);
+  const page = activePage(run);
+  await projectSelect(page).waitFor({ state: 'visible', timeout: 90_000 });
+  const projectPersisted = await projectSelect(page)
+    .locator('option:checked')
+    .filter({ hasText: /Parallel Parsing QA/i })
+    .count()
+    .then((count) => count === 1);
+  await openMainPage(page, 'Sources');
   await waitText(
     run,
-    /Projects|Select or create a project|Parallel Parsing QA/i,
+    /Source files|Parsing complete/i,
     90_000,
-    'restart workspace loaded',
+    'sources of the project after restart',
   );
-  const persistedProject = activePage(run)
-    .locator('button.project-list-item')
-    .filter({ hasText: /Parallel Parsing QA/i })
-    .first();
-  await persistedProject.waitFor({ state: 'visible', timeout: 90_000 });
-  let projectPersisted = /Source files|Parsing complete/i.test(
-    await bodyText(run),
-  );
-  if (!projectPersisted) {
-    run.metrics.observations.push(
-      'Project was not auto-selected after restart; selected it manually for persistence verification.',
-    );
-    await persistedProject.click();
-    const questionsLink = activePage(run).getByRole('link', {
-      name: 'Questions',
-      exact: true,
-    });
-    await questionsLink.waitFor({ state: 'visible', timeout: 30_000 });
-    await questionsLink.click({ timeout: 30_000 });
-    await waitText(
-      run,
-      /Source files|Parsing complete/i,
-      90_000,
-      'project selected after restart',
-    );
-    projectPersisted = true;
-  }
   await screenshot(run, 'restart-persistence-questions-state');
   let reviewPersisted = true;
   if (run.options.acceptanceVerifyMarkdownExport) {
-    const reviewLink = activePage(run).getByRole('link', {
-      name: 'Wrong-answer retry',
-      exact: true,
-    });
-    await reviewLink.waitFor({ state: 'visible', timeout: 30_000 });
-    await reviewLink.click({ timeout: 30_000 });
+    await openMainPage(page, 'Mistakes');
     await waitText(
       run,
       /Wrong-answer retry|1 recorded|Selected:/i,
@@ -481,12 +460,7 @@ export async function restartAndVerifyPersistence(
       await bodyText(run),
     );
     await ensureCaptureRuntimeReady(run);
-    const captureWorkbenchLink = activePage(run).getByRole('link', {
-      name: 'Capture Workbench',
-      exact: true,
-    });
-    await captureWorkbenchLink.waitFor({ state: 'visible', timeout: 30_000 });
-    await captureWorkbenchLink.click({ timeout: 30_000 });
+    await openCaptureWorkbench(page);
     await waitText(
       run,
       /Element registered|Capture Workbench is ready/i,
@@ -761,12 +735,6 @@ export async function launchAppAndConnect(run: SmokeRunState): Promise<void> {
       );
     });
   await startAcceptanceCapture(run);
-  await waitText(
-    run,
-    /Cert Prep|Local workspace|Install the Python backend runtime|Projects/,
-    60_000,
-    'app shell loaded',
-  );
   await showEnglishInterface(run.page);
 }
 
@@ -776,8 +744,13 @@ export async function launchAppAndConnect(run: SmokeRunState): Promise<void> {
  */
 async function showEnglishInterface(page: Page): Promise<void> {
   await page
+    .locator('header nav a[href="/settings"]')
+    .click({ timeout: 60_000 });
+  await page
     .getByRole('combobox', { name: '語言 / Language' })
     .selectOption('en', { timeout: 10_000 });
+  // Back to the work; without the local service the app returns to the settings.
+  await openMainPage(page, 'Sources');
 }
 
 export function buildAppLaunchEnvironment(

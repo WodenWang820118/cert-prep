@@ -3,7 +3,7 @@ import { of, Subject, throwError } from 'rxjs';
 import type { HealthResponse } from '../domain';
 import { DesktopRuntimeStore } from '../../runtime/data/desktop-runtime.store';
 import { HealthStore } from '../../runtime/data/health.store';
-import { RuntimeManagerPage } from '../../runtime/feature/runtime-manager/runtime-manager.page';
+import { RuntimeSettingsComponent } from '../../runtime/feature/runtime-settings/runtime-settings.component';
 import { provideRouter, Router } from '@angular/router';
 import { App } from './app.component';
 import { appRoutes } from './app-routes.constants';
@@ -47,7 +47,7 @@ describe('App runtime loading', () => {
     async (outcome) => {
       const fixture = TestBed.createComponent(App);
       fixture.detectChanges();
-      await TestBed.inject(Router).navigateByUrl('/runtime');
+      await TestBed.inject(Router).navigateByUrl('/settings');
       await vi.waitFor(() => {
         fixture.detectChanges();
         TestBed.tick();
@@ -78,7 +78,7 @@ describe('App runtime loading', () => {
     },
   );
 
-  it('never requests preference at app startup without the runtime manager', async () => {
+  it('never requests preference at app startup outside the settings', async () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     await vi.waitFor(() => {
@@ -89,40 +89,24 @@ describe('App runtime loading', () => {
     fixture.destroy();
   });
 
-  it.each(['route leave', 'modal close'])(
-    'stops following health after %s',
-    async (exit) => {
-      const fixture = TestBed.createComponent(RuntimeManagerPage);
-      fixture.componentRef.setInput('modal', exit === 'modal close');
-      fixture.detectChanges();
+  it('stops following health after the settings are left', async () => {
+    const fixture = TestBed.createComponent(RuntimeSettingsComponent);
+    fixture.detectChanges();
+    TestBed.tick();
+    expect(apiClient.llmDevicePreference).toHaveBeenCalledTimes(1);
+    apiClient.llmDevicePreference.mockClear();
+    fixture.destroy();
+    TestBed.inject(HealthStore).refresh();
+    await vi.waitFor(() => {
       TestBed.tick();
-      expect(apiClient.llmDevicePreference).toHaveBeenCalledTimes(1);
-      apiClient.llmDevicePreference.mockClear();
-      if (exit === 'modal close') {
-        const closeRequested = vi.fn();
-        fixture.componentInstance.closeRequested.subscribe(closeRequested);
-        (fixture.nativeElement as HTMLElement)
-          .querySelector<HTMLButtonElement>(
-            '[aria-label="Close runtime manager"]',
-          )
-          ?.click();
-        expect(closeRequested).toHaveBeenCalledTimes(1);
-      } else {
-        fixture.destroy();
-      }
-      TestBed.inject(HealthStore).refresh();
-      await vi.waitFor(() => {
-        TestBed.tick();
-        expect(apiClient.health).toHaveBeenCalled();
-        expect(TestBed.inject(HealthStore).healthSnapshotLoading()).toBe(false);
-      });
-      expect(apiClient.llmDevicePreference).not.toHaveBeenCalled();
-      if (exit === 'modal close') fixture.destroy();
-    },
-  );
+      expect(apiClient.health).toHaveBeenCalled();
+      expect(TestBed.inject(HealthStore).healthSnapshotLoading()).toBe(false);
+    });
+    expect(apiClient.llmDevicePreference).not.toHaveBeenCalled();
+  });
 
   it('follows one completion when overlapping health refreshes are coalesced', async () => {
-    const fixture = TestBed.createComponent(RuntimeManagerPage);
+    const fixture = TestBed.createComponent(RuntimeSettingsComponent);
     fixture.detectChanges();
     TestBed.tick();
     apiClient.llmDevicePreference.mockClear();
@@ -229,10 +213,10 @@ describe('App desktop runtime recovery routes', () => {
     });
   });
 
-  it('reloads preference after backend becomes ready with runtime manager already open', async () => {
+  it('reloads preference after backend becomes ready with the settings already open', async () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
-    await TestBed.inject(Router).navigateByUrl('/runtime');
+    await TestBed.inject(Router).navigateByUrl('/settings');
     await vi.waitFor(() => {
       fixture.detectChanges();
       TestBed.tick();
@@ -264,34 +248,34 @@ describe('App desktop runtime recovery routes', () => {
     fixture.destroy();
   });
 
-  it('redirects study routes to runtime management when the Python backend runtime is missing', () => {
+  it('leads from the practice to the settings when the Python backend runtime is missing', () => {
     const fixture = TestBed.createComponent(App);
     const router = TestBed.inject(Router);
     const compiled = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
 
-    router.navigateByUrl('/questions');
+    router.navigateByUrl('/practice');
     fixture.detectChanges();
     TestBed.tick();
     return vi.waitFor(() => {
       fixture.detectChanges();
-      expect(router.url).toBe('/runtime');
+      expect(router.url).toBe('/settings');
       expect(compiled.textContent).toContain('Manage runtime');
       expect(compiled.textContent).toContain('Install runtime');
       expect(compiled.textContent).toContain(
         'Python backend runtime is missing.',
       );
-      expect(compiled.textContent).not.toContain('Source files');
+      expect(compiled.textContent).not.toContain('Start random draw');
     });
   });
 
-  it('renders the runtime route and install action when the Python backend runtime is missing', () => {
+  it('renders the settings and install action when the Python backend runtime is missing', () => {
     const fixture = TestBed.createComponent(App);
     const router = TestBed.inject(Router);
     const compiled = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
 
-    router.navigateByUrl('/runtime');
+    router.navigateByUrl('/settings');
     fixture.detectChanges();
     TestBed.tick();
     return vi.waitFor(() => {
@@ -355,7 +339,7 @@ describe('App runtime update notice', () => {
   });
 });
 
-describe('Runtime manager tabs', () => {
+describe('Runtime settings tabs', () => {
   let apiClient: ReturnType<typeof createApiClient>;
 
   beforeEach(() => {
@@ -364,7 +348,7 @@ describe('Runtime manager tabs', () => {
     apiClient = createApiClient();
 
     TestBed.configureTestingModule({
-      imports: [App, RuntimeManagerPage],
+      imports: [App, RuntimeSettingsComponent],
       providers: [
         { provide: CERT_PREP_API, useValue: apiClient },
         provideCertPrepHttpResourceClientFake(apiClient),
@@ -374,7 +358,7 @@ describe('Runtime manager tabs', () => {
   });
 
   it('renders no tab bar and shows existing content with the fake provider', async () => {
-    const fixture = TestBed.createComponent(RuntimeManagerPage);
+    const fixture = TestBed.createComponent(RuntimeSettingsComponent);
     fixture.detectChanges();
     TestBed.tick();
 
@@ -405,7 +389,7 @@ describe('Runtime manager tabs', () => {
         ],
       }),
     );
-    const fixture = TestBed.createComponent(RuntimeManagerPage);
+    const fixture = TestBed.createComponent(RuntimeSettingsComponent);
     fixture.detectChanges();
     TestBed.tick();
 
@@ -458,7 +442,7 @@ describe('Runtime manager tabs', () => {
         ],
       }),
     );
-    const fixture = TestBed.createComponent(RuntimeManagerPage);
+    const fixture = TestBed.createComponent(RuntimeSettingsComponent);
     fixture.detectChanges();
     TestBed.tick();
 
@@ -479,49 +463,7 @@ describe('Runtime manager tabs', () => {
     fixture.destroy();
   });
 
-  it('still requests preference on route Refresh all after opening and closing the modal', async () => {
-    const fixture = TestBed.createComponent(App);
-    fixture.detectChanges();
-    await TestBed.inject(Router).navigateByUrl('/runtime');
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      TestBed.tick();
-      expect(apiClient.llmDevicePreference).toHaveBeenCalled();
-    });
-
-    const shell = fixture.nativeElement as HTMLElement;
-    openRuntimeManagerFromTopbar(shell);
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      TestBed.tick();
-      expect(shell.querySelectorAll('app-runtime-manager-page').length).toBe(2);
-    });
-
-    closeRuntimeManagerModal(shell);
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      TestBed.tick();
-      expect(shell.querySelectorAll('app-runtime-manager-page').length).toBe(1);
-    });
-
-    apiClient.llmDevicePreference.mockClear();
-
-    const button = Array.from(
-      (fixture.nativeElement as HTMLElement).querySelectorAll('button'),
-    ).find((item) => item.textContent?.includes('Refresh all'));
-    expect(button).toBeDefined();
-    button?.click();
-    fixture.detectChanges();
-    TestBed.tick();
-
-    await vi.waitFor(() => {
-      TestBed.tick();
-      expect(apiClient.llmDevicePreference).toHaveBeenCalledTimes(1);
-    });
-    fixture.destroy();
-  });
-
-  it('assigns unique element ids and instance-scoped aria-controls when modal opens over route', async () => {
+  it('gives every element its own id and every tab its panel', async () => {
     apiClient.llmDevicePreference.mockReturnValue(
       of({
         mode: 'adapter',
@@ -541,7 +483,7 @@ describe('Runtime manager tabs', () => {
     );
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
-    await TestBed.inject(Router).navigateByUrl('/runtime');
+    await TestBed.inject(Router).navigateByUrl('/settings');
     await vi.waitFor(() => {
       fixture.detectChanges();
       TestBed.tick();
@@ -549,12 +491,10 @@ describe('Runtime manager tabs', () => {
     });
 
     const root = fixture.nativeElement as HTMLElement;
-    openRuntimeManagerFromTopbar(root);
     await vi.waitFor(() => {
       fixture.detectChanges();
       TestBed.tick();
-      expect(root.querySelectorAll('app-runtime-manager-page').length).toBe(2);
-      expect(root.querySelectorAll('[role="tab"]').length).toBe(4);
+      expect(root.querySelectorAll('[role="tab"]').length).toBe(2);
     });
     const allIds = Array.from(root.querySelectorAll<HTMLElement>('[id]')).map(
       (el) => el.id,
@@ -562,38 +502,14 @@ describe('Runtime manager tabs', () => {
     const uniqueIds = new Set(allIds);
     expect(allIds.length).toBe(uniqueIds.size);
 
-    const runtimePages = root.querySelectorAll('app-runtime-manager-page');
-    expect(runtimePages.length).toBe(2);
-
-    for (const page of runtimePages) {
-      const tabs = page.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-      expect(tabs.length).toBe(2);
-      for (const tab of tabs) {
-        const controlsId = tab.getAttribute('aria-controls');
-        expect(controlsId).toBeTruthy();
-        const panel = page.querySelector(`#${controlsId}`);
-        expect(panel).not.toBeNull();
-      }
+    for (const tab of root.querySelectorAll('[role="tab"]')) {
+      const controlsId = tab.getAttribute('aria-controls');
+      expect(controlsId).toBeTruthy();
+      expect(root.querySelector(`#${controlsId}`)).not.toBeNull();
     }
     fixture.destroy();
   });
 });
-
-function openRuntimeManagerFromTopbar(root: HTMLElement): void {
-  const button = Array.from(root.querySelectorAll('button')).find((item) =>
-    item.textContent?.includes('Manage runtime'),
-  );
-  expect(button).toBeDefined();
-  button?.click();
-}
-
-function closeRuntimeManagerModal(root: HTMLElement): void {
-  const button = root.querySelector<HTMLButtonElement>(
-    '[aria-label="Close runtime manager"]',
-  );
-  expect(button).not.toBeNull();
-  button?.click();
-}
 
 function createApiClient() {
   return {

@@ -389,50 +389,59 @@ export async function clickConsentInstall(run: SmokeRunState): Promise<void> {
   });
 }
 
-export async function openRuntimeDrawer(run: SmokeRunState): Promise<void> {
-  if ((await runtimeDrawerLocator(run).count()) > 0) {
+export type MainPage = 'Sources' | 'Practice' | 'Mistakes' | 'Settings';
+
+/** Opens a destination of the top bar; a count may follow its name. */
+export async function openMainPage(
+  page: Page,
+  destination: MainPage,
+): Promise<void> {
+  await page
+    .getByRole('navigation', { name: 'Main pages', exact: true })
+    .getByRole('link', { name: new RegExp(`^${destination}( \\d+)?$`, 'u') })
+    .click({ timeout: 30_000 });
+}
+
+export async function openCaptureWorkbench(page: Page): Promise<void> {
+  await openMainPage(page, 'Sources');
+  await page
+    .getByRole('link', { name: 'Capture Workbench', exact: true })
+    .click({ timeout: 30_000 });
+  await page
+    .getByRole('heading', { name: 'Capture Workbench' })
+    .waitFor({ timeout: 60_000 });
+}
+
+/** The select of the top bar, which is there once a project is open. */
+export function projectSelect(page: Page): Locator {
+  return page.getByRole('combobox', { name: 'Project', exact: true });
+}
+
+export async function openRuntimeSettings(run: SmokeRunState): Promise<void> {
+  if (await runtimeSettings(run).isVisible()) {
     return;
   }
-  await clickButtonText(run, 'Manage runtime');
-  await runtimeDrawerLocator(run).waitFor({
-    state: 'visible',
-    timeout: 10_000,
-  });
+  await openMainPage(activePage(run), 'Settings');
+  await runtimeSettings(run).waitFor({ state: 'visible', timeout: 10_000 });
   const elapsed = await waitText(
     run,
     /Python backend|Developer backend|Ollama/i,
     10_000,
-    'runtime view visible',
+    'runtime settings visible',
   );
-  log(run, `runtime view locator visible after ${elapsed}ms`);
+  log(run, `runtime settings visible after ${elapsed}ms`);
 }
 
-function runtimeDrawerLocator(run: SmokeRunState): Locator {
-  return activePage(run)
-    .locator('[aria-label="Runtime details"], .p-dialog, [role="dialog"]')
-    .filter({
-      hasText: /Python backend|Developer backend|Ollama|Runtime details/i,
-    })
-    .last();
+function runtimeSettings(run: SmokeRunState): Locator {
+  return activePage(run).locator('app-runtime-settings');
 }
 
-function closeableRuntimeDialogLocator(run: SmokeRunState): Locator {
-  return activePage(run)
-    .locator('.p-dialog, [role="dialog"]')
-    .filter({
-      hasText: /Manage runtime|Runtime details|Python backend|Ollama/i,
-    })
-    .last();
+async function runtimeSettingsText(run: SmokeRunState): Promise<string> {
+  await openRuntimeSettings(run);
+  return runtimeSettings(run).innerText({ timeout: 10_000 });
 }
 
-export async function runtimeDrawerText(run: SmokeRunState): Promise<string> {
-  await openRuntimeDrawer(run);
-  const drawer = runtimeDrawerLocator(run);
-  await drawer.waitFor({ state: 'visible', timeout: 10_000 });
-  return drawer.innerText({ timeout: 10_000 });
-}
-
-export async function waitRuntimeDrawerText(
+export async function waitRuntimeSettingsText(
   run: SmokeRunState,
   pattern: RegExp,
   timeoutMs: number,
@@ -440,7 +449,7 @@ export async function waitRuntimeDrawerText(
 ): Promise<number> {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
-    const text = await runtimeDrawerText(run);
+    const text = await runtimeSettingsText(run);
     if (pattern.test(text)) {
       const elapsed = Date.now() - start;
       log(run, `${label} after ${elapsed}ms`);
@@ -448,41 +457,8 @@ export async function waitRuntimeDrawerText(
     }
     await delay(500);
   }
-  const text = await runtimeDrawerText(run);
+  const text = await runtimeSettingsText(run);
   throw new Error(
-    `Timed out waiting for ${label}. Pattern=${pattern}. Drawer=${text.slice(0, 1400)}`,
+    `Timed out waiting for ${label}. Pattern=${pattern}. Settings=${text.slice(0, 1400)}`,
   );
-}
-
-export async function closeRuntimeDrawer(run: SmokeRunState): Promise<void> {
-  const drawer = runtimeDrawerLocator(run);
-  if ((await drawer.count()) === 0) {
-    return;
-  }
-  const dialog = closeableRuntimeDialogLocator(run);
-  const dialogCount = await dialog.count();
-  if (dialogCount === 0) {
-    await activePage(run).getByRole('link', { name: 'Questions', exact: true }).click({
-      timeout: 10_000,
-    });
-    await waitText(
-      run,
-      /Projects|Create project|Recent projects|Local Workspace/i,
-      10_000,
-      'workspace view visible',
-    );
-    return;
-  }
-  const closeButtons = dialog
-    .locator(
-      'button[aria-label="Close runtime manager"]:not([aria-hidden="true"]), button[aria-label="Close"]:not([aria-hidden="true"]), button.p-dialog-header-close:not([aria-hidden="true"])',
-    )
-    .filter({ visible: true });
-  const count = await closeButtons.count();
-  if (count > 0) {
-    await closeButtons.last().click({ force: true });
-  } else {
-    await activePage(run).keyboard.press('Escape');
-  }
-  await dialog.waitFor({ state: 'hidden', timeout: 10_000 });
 }

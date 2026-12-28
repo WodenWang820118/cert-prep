@@ -594,7 +594,7 @@ export function capturePageUrl(applicationUrl: string): string {
     throw new Error('Capture page navigation requires a loaded application URL.');
   }
   try {
-    return new URL('/capture', applicationUrl).href;
+    return new URL('/sources/capture', applicationUrl).href;
   } catch {
     throw new Error('Capture page navigation requires a loaded application URL.');
   }

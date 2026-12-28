@@ -264,7 +264,7 @@ describe('WrongAnswerSummaryComponent', () => {
       },
       { signal: expect.any(AbortSignal) },
     );
-    expect(navigateByUrl).toHaveBeenCalledWith('/random-draw');
+    expect(navigateByUrl).toHaveBeenCalledWith('/practice');
   });
 
   it('cites a repeated recording miss by its time range and keeps the weak areas by page', () => {

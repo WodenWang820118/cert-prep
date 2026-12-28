@@ -70,7 +70,7 @@ test('capture page verification rejects non-viewport phases', () => {
 test('capture page route is derived only from a loaded application URL', () => {
   assert.equal(
     capturePageUrl('http://tauri.localhost/'),
-    'http://tauri.localhost/capture',
+    'http://tauri.localhost/sources/capture',
   );
   assert.throws(() => capturePageUrl('about:blank'), /loaded application URL/);
 });

@@ -666,7 +666,7 @@ async function captureDocument(
   let captureId = '';
   let sourceId = '';
   try {
-    await openProjects(page, '/capture');
+    await openProjects(page, '/sources/capture');
     await withSamples(
       context,
       input.phase,
@@ -819,7 +819,7 @@ async function transcribe(context: JourneyContext, page: Page, state: JourneySta
   let reportedDevice = '';
   try {
     await waitForWorkerExit(context, 'text-recognition');
-    await openProjects(page, '/questions');
+    await openProjects(page, '/sources');
     let sourceId = '';
     await withSamples(
       context,

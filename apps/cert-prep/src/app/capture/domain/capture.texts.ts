@@ -3,8 +3,9 @@ import { defineTexts } from '../../core/domain';
 export const CAPTURE_TEXTS = defineTexts(
   {
     heading: 'Capture Workbench',
+    sources: 'Sources',
     description:
-      'Saved to project. Cert Prep installs and starts Capture Runtime only after explicit user actions. PDF and image sources are processed by @gx-capture/capture-workbench-ui after OCR is separately consented in Capture Runtime. Recordings are imported on the Questions page.',
+      'Saved to project. Cert Prep installs and starts Capture Runtime only after explicit user actions. PDF and image sources are processed by @gx-capture/capture-workbench-ui after OCR is separately consented in Capture Runtime. Recordings are imported on the Sources page.',
     registration: {
       runtime_unavailable: 'Capture Runtime unavailable',
       registering: 'Registering Capture Workbench',
@@ -14,7 +15,7 @@ export const CAPTURE_TEXTS = defineTexts(
     chooseSource:
       'Choose a source to run through Capture Workbench and Capture Runtime.',
     ready:
-      'Capture Workbench is ready. Capture Runtime can process PDF and image sources after the explicit OCR consent step. Import recordings on the Questions page.',
+      'Capture Workbench is ready. Capture Runtime can process PDF and image sources after the explicit OCR consent step. Import recordings on the Sources page.',
     completed: (filename: string) =>
       `Completed ${filename}. Saved to your project.`,
     noText: 'No text was recognized.',
@@ -77,8 +78,9 @@ export const CAPTURE_TEXTS = defineTexts(
   },
   {
     heading: '擷取教材',
+    sources: '教材',
     description:
-      '從 PDF 或圖片擷取文字，檢查後存進專案。需要的元件只有在您按下安裝或啟動後才會下載或執行。錄音請在「題目」頁加入。',
+      '從 PDF 或圖片擷取文字，檢查後存進專案。需要的元件只有在您按下安裝或啟動後才會下載或執行。錄音請在「教材」頁加入。',
     registration: {
       runtime_unavailable: '辨識執行環境無法使用',
       registering: '準備中',
@@ -87,7 +89,7 @@ export const CAPTURE_TEXTS = defineTexts(
     },
     chooseSource: '選擇一份 PDF 或圖片，開始擷取文字。',
     ready:
-      '可以開始擷取 PDF 與圖片。第一次使用時，會先請您同意安裝文字辨識。錄音請在「題目」頁加入。',
+      '可以開始擷取 PDF 與圖片。第一次使用時，會先請您同意安裝文字辨識。錄音請在「教材」頁加入。',
     completed: (filename: string) => `${filename} 已擷取完成，並存進專案。`,
     noText: '沒有辨識到文字。',
     runtimeUnavailable: '辨識執行環境無法使用',

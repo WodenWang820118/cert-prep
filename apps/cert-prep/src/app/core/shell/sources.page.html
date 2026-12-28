@@ -1,5 +1,9 @@
 <section class="app-page">
-  <app-page-head heading="Cert Prep" />
+  <app-page-head [heading]="texts().pageTitles.sources">
+    <a class="workbench-link" routerLink="/sources/capture">
+      {{ texts().pageTitles.capture }}
+    </a>
+  </app-page-head>
 
   <p hlmAlert aria-live="polite">
     <app-icon name="lucideInfo" />

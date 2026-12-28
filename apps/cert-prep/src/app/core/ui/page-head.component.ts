@@ -9,7 +9,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   },
   template: `
     <div class="min-w-0 flex-[1_1_288px]">
-      <h2 [attr.id]="headingId()" class="text-2xl text-balance">{{ heading() }}</h2>
+      <h1 [attr.id]="headingId()" class="text-2xl text-balance">{{ heading() }}</h1>
       @if (description(); as text) {
         <p class="mt-1 max-w-3xl text-muted-foreground">{{ text }}</p>
       }

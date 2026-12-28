@@ -25,7 +25,7 @@ text recognition on DirectML). `--out-dir` must lie under
 direct child of it; keep both names short for Windows MAX_PATH. Results are
 in [packaged-capture-smoke.md](../TODOS/packaged-capture-smoke.md).
 The Capture Workbench page offers PDF and image only; a successful packaged transcription
-belongs to the Questions page's source-library import path, not to this smoke.
+belongs to the Sources page's source-library import path, not to this smoke.
 The real OCR proof on the packaged app is `cert-prep-desktop:acceptance-real`
 ([acceptance spec](cert-prep-pdf-image-acceptance.md)).
 `acceptance-real` covers JPEG and scanned PDF text recognition.
@@ -53,7 +53,7 @@ evidence.
 - Set `CERT_PREP_LLM_PROVIDER=fake` for host structuring only. Reject fake
   extraction configuration and verify the real sidecar provenance.
 - Do not set `CERT_PREP_PACKAGE_QA_AUTO_INSTALL_BUNDLED_BACKEND`: the harness
-  first proves the shell and `/runtime` work with no owned backend or Capture
+  first proves the shell and `/settings` work with no owned backend or Capture
   Runtime, then installs the Python backend through the consent UI.
 - Write evidence only below `--out-dir`. API URLs, bearer credentials, raw
   response bodies and process command lines are never persisted; raw metadata
@@ -63,7 +63,7 @@ evidence.
 ## Acceptance criteria
 
 - Pure unit tests validate argument isolation and evidence redaction.
-- With fresh app data, the desktop shell and `/runtime` open before the Python
+- With fresh app data, the desktop shell and `/settings` open before the Python
   backend is installed, and no owned Capture Runtime process or listener exists
   through backend readiness.
 - Capture Workbench first reports Capture Runtime missing. `Install Capture
