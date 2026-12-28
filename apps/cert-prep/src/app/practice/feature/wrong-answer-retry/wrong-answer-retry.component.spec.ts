@@ -596,6 +596,9 @@ describe('WrongAnswerRetryComponent', () => {
     expect(fixture.nativeElement.textContent).toContain(
       'Backend fallback grounded in the recorded source excerpt.',
     );
+    expect(
+      fixture.nativeElement.querySelector('.ai-explanation.is-fallback'),
+    ).not.toBeNull();
   });
 
   function selectProject(): void {

@@ -198,7 +198,7 @@
           }
 
           @if (explanation.result) {
-            <div class="ai-explanation">
+            <div class="ai-explanation" [class.is-fallback]="explanation.fallback">
               <h4>
                 {{
                   explanation.fallback

@@ -5,6 +5,7 @@ export type WrongAnswerRepeatedMiss =
   WrongAnswerSummaryRead['repeated_misses'][number];
 
 export interface WrongAnswerSummaryMetric {
+  readonly id: string;
   readonly label: string;
   readonly value: string;
 }

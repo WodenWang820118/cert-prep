@@ -46,22 +46,27 @@ export class WrongAnswerSummaryComponent {
     const texts = this.texts().summaryPage;
     return [
       {
+        id: 'current-wrong',
         label: texts.currentWrong,
         value: String(summary?.current_wrong_count ?? 0),
       },
       {
+        id: 'cleared',
         label: texts.cleared,
         value: String(summary?.cleared_count ?? 0),
       },
       {
+        id: 'repeated-misses',
         label: texts.repeatedMisses,
         value: String(summary?.repeated_misses.length ?? 0),
       },
       {
+        id: 'weak-areas',
         label: texts.weakAreas,
         value: String(summary?.clusters.length ?? 0),
       },
       {
+        id: 'last-wrong',
         label: texts.lastWrong,
         value: this.display.reviewDateLabel(summary?.last_wrong_date ?? null),
       },
@@ -122,14 +127,13 @@ export class WrongAnswerSummaryComponent {
   protected readonly answerPatterns = computed<AnswerPatternView[]>(() => {
     const patterns = new Map<string, AnswerPatternView>();
     for (const wrongAnswer of this.review.wrongAnswers()) {
-      const selectedAnswer = wrongAnswer.selected_answer || this.texts().summaryPage.blankAnswer;
-      const correctAnswer = wrongAnswer.correct_answer ?? this.texts().notSet;
-      const key = `${selectedAnswer}\u0000${correctAnswer}`;
+      const { selected_answer: selected, correct_answer: correct } = wrongAnswer;
+      const key = JSON.stringify([selected, correct]);
       const current = patterns.get(key);
       patterns.set(key, {
         key,
-        selectedAnswer,
-        correctAnswer,
+        selectedAnswer: selected || this.texts().summaryPage.blankAnswer,
+        correctAnswer: correct ?? this.texts().notSet,
         count: (current?.count ?? 0) + 1,
         samples: [...(current?.samples ?? []), wrongAnswer.question].slice(0, 3),
       });

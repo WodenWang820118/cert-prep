@@ -74,14 +74,19 @@ export class SourceStatusComponent {
   }
 
   protected sourceStatusVariant(): BadgeVariants['variant'] {
-    switch (this.model().source?.status) {
+    const source = this.model().source;
+    if (source === null || this.readyForReview()) {
+      return 'plain';
+    }
+    switch (source.status) {
       case 'processing':
         return 'active';
-      case 'extraction_failed':
-      case 'transcription_failed':
-        return 'attention';
-      default:
+      case 'cancel_requested':
+      case 'canceled':
+      case 'no_text_detected':
         return 'plain';
+      default:
+        return 'attention';
     }
   }
 

@@ -212,8 +212,11 @@ describe('CaptureWorkbenchPage', () => {
     const fixture = TestBed.createComponent(CaptureWorkbenchPage);
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.querySelector('[data-testid="ocr-compute-notice"]'))
-      .not.toBeNull();
+    expect(
+      fixture.nativeElement
+        .querySelector('[data-testid="ocr-compute-notice"]')
+        ?.getAttribute('data-variant'),
+    ).toBe('attention');
     expect(fixture.nativeElement.textContent).toContain(
       'no compatible GPU/DML, CPU may be slower',
     );

@@ -122,6 +122,28 @@ describe('SourceStatusComponent', () => {
     expect(root.querySelector('[role="alert"]')).toBeNull();
   });
 
+  it.each([
+    [{ status: 'ready' }, 'Ready to review', 'plain'],
+    [{ status: 'processing' }, 'Preparing source evidence', 'active'],
+    [{ status: 'cancel_requested' }, 'Stopping source preparation', 'plain'],
+    [{ status: 'canceled' }, 'Source preparation canceled', 'plain'],
+    [{ status: 'no_text_detected' }, 'No text was recognized.', 'plain'],
+    [{ status: 'extraction_failed' }, 'Source could not be read', 'attention'],
+    [
+      { status: 'ready', has_text: false, chunks_count: 0 },
+      'Source needs attention',
+      'attention',
+    ],
+  ] as const)('marks %o as %s with the %s look', (overrides, label, variant) => {
+    const fixture = createFixture({ source: sourceRead(overrides) });
+    const badge = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-slot="badge"]',
+    );
+
+    expect(badge?.textContent?.trim()).toBe(label);
+    expect(badge?.getAttribute('data-variant')).toBe(variant);
+  });
+
   it('omits the retry action for a non-retryable capture failure', () => {
     const fixture = createFixture({
       source: sourceRead({

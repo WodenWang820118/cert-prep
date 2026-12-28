@@ -9,6 +9,7 @@ import type {
   WrongAnswerRead,
   WrongAnswerSummaryRead,
 } from '../../../core/domain';
+import { CURRENT_LANGUAGE } from '../../../core/domain';
 import { ProjectStore } from '../../../projects/data';
 import { OperationStore } from '../../../core/data';
 import { SourceImportStore } from '../../../source-library/data';
@@ -206,6 +207,35 @@ describe('WrongAnswerSummaryComponent', () => {
     expect(element.textContent).toContain('A');
     expect(element.textContent).toContain('Only the model name');
     expect(element.textContent).toContain('The cited page and excerpt');
+  });
+
+  it('keeps an empty answer apart from an answer with the words for it', () => {
+    seedSummaryState();
+    TestBed.inject(WrongAnswerRetryStore).wrongAnswers.set([
+      { ...wrongAnswer, selected_answer: '' },
+      { ...wrongAnswer, attempt_id: 'attempt-3', selected_answer: 'Blank answer' },
+    ]);
+    const fixture = TestBed.createComponent(WrongAnswerSummaryComponent);
+
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelectorAll('.answer-pattern-row')).toHaveLength(2);
+  });
+
+  it('keeps the rows of the figures when the language changes', () => {
+    seedSummaryState();
+    const fixture = TestBed.createComponent(WrongAnswerSummaryComponent);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const before = [...element.querySelectorAll('.summary-kpis div')];
+
+    TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
+    fixture.detectChanges();
+
+    expect(element.textContent).toContain('最近答錯');
+    expect([...element.querySelectorAll('.summary-kpis div')]).toEqual(before);
+    expect(before.every((row) => row.isConnected)).toBe(true);
   });
 
   it('starts a cluster retry with only current wrong answers in that source area', () => {
