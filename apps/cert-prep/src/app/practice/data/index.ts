@@ -2,6 +2,7 @@ export { AnswerKeyCorrectionStore } from './answer-key-correction.store';
 export { PracticeScopeStore } from './practice-scope.store';
 export { PracticeStore } from './practice.store';
 export { ReviewDisplayService } from './review-display.service';
+export { ReviewStore } from './review.store';
 export { ReviewRetryNavigationService } from './review-retry-navigation.service';
 export { RunningPracticeStore } from './running-practice.store';
 export { UnfinishedPracticeStore } from './unfinished-practice.store';

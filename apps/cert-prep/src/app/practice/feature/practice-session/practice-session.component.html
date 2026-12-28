@@ -10,12 +10,22 @@
       [selectedAnswer]="running.selectedAnswer()"
       [contentLanguage]="contentLanguage()"
       [citation]="citation()"
+      [isReview]="running.isReview()"
+      [removedChoice]="running.removedChoice()"
       (answerSelected)="running.selectAnswer($event)"
     >
       @if (unfinished.canAbandon()) {
         <app-abandon-practice />
       }
+      @if (running.isReview() && !shown.attempt) {
+        <app-choice-removal (removed)="focusChoices()" />
+      }
+      @if (running.isReview() && shown.attempt) {
+        <app-review-follow-up [contentLanguage]="contentLanguage()" />
+      }
     </app-practice-question>
+  } @else if (running.result() && running.isReview()) {
+    <app-review-result />
   } @else if (running.result(); as result) {
     <h1 class="text-2xl focus:outline-none" tabindex="-1">
       {{ texts().result.score(result.correct, result.total) }}

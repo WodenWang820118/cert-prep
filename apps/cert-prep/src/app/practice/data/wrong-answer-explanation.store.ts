@@ -17,6 +17,7 @@ import {
   PRACTICE_TEXTS,
   type WrongAnswerExplanationState,
 } from '../domain';
+import { RunningPracticeStore } from './running-practice.store';
 import { WrongAnswersStore } from './wrong-answers.store';
 
 /** The AI explanations the learner asked for, each with its mistake. */
@@ -27,6 +28,7 @@ export class WrongAnswerExplanationStore {
   private readonly operations = inject(OperationStore);
   private readonly projects = inject(ProjectStore);
   private readonly requestErrors = inject(RequestErrorWording);
+  private readonly running = inject(RunningPracticeStore);
   private readonly texts = injectTexts(PRACTICE_TEXTS);
   private readonly wrongAnswers = inject(WrongAnswersStore);
 
@@ -87,13 +89,17 @@ export class WrongAnswerExplanationStore {
       });
   }
 
-  /** Meanwhile the learner may have changed the project or cleared the mistake. */
+  /**
+   * Meanwhile the learner may have changed the project or cleared the mistake. A
+   * review shows a mistake also after the right answer that cleared it.
+   */
   private isListed(projectId: string, attemptId: string): boolean {
     return (
       this.projects.selectedProjectId() === projectId &&
-      this.wrongAnswers
-        .wrongAnswers()
-        .some((wrongAnswer) => wrongAnswer.attempt_id === attemptId)
+      (this.running.lastMisses().has(attemptId) ||
+        this.wrongAnswers
+          .wrongAnswers()
+          .some((wrongAnswer) => wrongAnswer.attempt_id === attemptId))
     );
   }
 

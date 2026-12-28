@@ -2,12 +2,15 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  inject,
   input,
   output,
 } from '@angular/core';
 import { injectTexts } from '../../../core/domain';
+import { ReviewDisplayService } from '../../data';
 import { PRACTICE_TEXTS, type ShownQuestion } from '../../domain';
 import {
+  AnswerComparisonComponent,
   AnswerExplanationComponent,
   ChoiceListComponent,
   RationaleComponent,
@@ -16,11 +19,12 @@ import {
 
 /**
  * One question with its choices, and once it is graded, its explanation. What
- * concerns the whole practice stands as content at its head.
+ * concerns the whole practice stands as content at its head; a review adds the
+ * removal of a choice below the choices, and what follows below the explanation.
  */
 @Component({
   selector: 'app-practice-question',
-  imports: [AnswerExplanationComponent, ChoiceListComponent, RationaleComponent, SourceQuoteComponent],
+  imports: [AnswerComparisonComponent, AnswerExplanationComponent, ChoiceListComponent, RationaleComponent, SourceQuoteComponent],
   templateUrl: './practice-question.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -31,9 +35,14 @@ export class PracticeQuestionComponent {
   readonly contentLanguage = input<string | null>(null);
   /** The source and the place in it, as far as they are known. */
   readonly citation = input<string | null>(null);
+  /** Whether mistakes are reviewed: an answer then says what it did to that. */
+  readonly isReview = input(false);
+  /** The wrong choice taken away before the answer, if so. */
+  readonly removedChoice = input<string | null>(null);
   readonly answerSelected = output<string>();
 
   protected readonly texts = injectTexts(PRACTICE_TEXTS);
+  private readonly display = inject(ReviewDisplayService);
   protected readonly grade = computed(() => {
     const attempt = this.shown().attempt;
     if (attempt === null) return null;
@@ -47,4 +56,18 @@ export class PracticeQuestionComponent {
     const answer = question?.answer ?? '';
     return answer === attempt.selected_answer ? '' : answer;
   });
+
+  private readonly review = computed(() =>
+    this.isReview() ? (this.shown().attempt?.review ?? null) : null,
+  );
+  protected readonly reviewOutcome = computed(() => {
+    const review = this.review();
+    return review === null ? [] : this.display.reviewOutcome(review);
+  });
+  /** After a wrong answer the choices themselves show it beside the right one. */
+  protected readonly chosenLast = computed(() =>
+    this.shown().attempt?.is_correct
+      ? (this.review()?.last_miss_answer ?? null)
+      : null,
+  );
 }

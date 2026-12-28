@@ -5,9 +5,10 @@ import { AiInferredAnswerBadgeComponent } from '../../../core/ui';
 import { PRACTICE_TEXTS } from '../../domain';
 
 /**
- * What follows an answer: the grade, said to a screen reader, the mark of an
- * inferred answer, and as content the quote of the source, then the
- * explanation. It is on the page before the grade, so that the grade is
+ * What follows an answer: the grade and what it did to the review, both said to
+ * a screen reader, the mark of an inferred answer, and as content the wrong
+ * answer of last time, the quote of the source, the explanation, and what can
+ * be done next. It is on the page before the grade, so that the grade is
  * announced.
  */
 @Component({
@@ -23,6 +24,9 @@ import { PRACTICE_TEXTS } from '../../domain';
       <div role="status">
         @if (grade(); as grade) {
           <h2 class="text-lg">{{ texts().session[grade] }}</h2>
+          @for (sentence of reviewOutcome(); track $index) {
+            <p>{{ sentence }}</p>
+          }
         }
       </div>
       @if (grade()) {
@@ -30,14 +34,18 @@ import { PRACTICE_TEXTS } from '../../domain';
       }
     </div>
     @if (grade()) {
+      <ng-content select="app-answer-comparison" />
       <ng-content select="app-source-quote" />
       <ng-content select="app-rationale" />
+      <ng-content />
     }
   `,
 })
 export class AnswerExplanationComponent {
   readonly grade = input.required<'right' | 'wrong' | null>();
   readonly answerKeySource = input<string | null>(null);
+  /** In a review: what the answer did to it, and when the review goes on. */
+  readonly reviewOutcome = input<readonly string[]>([]);
 
   protected readonly texts = injectTexts(PRACTICE_TEXTS);
 }

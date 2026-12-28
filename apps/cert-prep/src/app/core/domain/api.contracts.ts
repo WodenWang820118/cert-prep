@@ -21,7 +21,6 @@ export type {
   QuestionRead,
   QuestionUpdate,
   ReviewedAnswerRead,
-  SamePassageQuestionRead,
   LLMInstallationRead,
   LLMRequirementKind,
   LLMRequirementRead,

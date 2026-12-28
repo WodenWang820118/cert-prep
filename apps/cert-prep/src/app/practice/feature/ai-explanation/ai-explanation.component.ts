@@ -8,7 +8,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { HlmAlert } from '@spartan-ng/helm/alert';
-import { injectTexts, type WrongAnswerRead } from '../../../core/domain';
+import { injectTexts } from '../../../core/domain';
 import { ButtonComponent, returnFocusAfter } from '../../../core/ui';
 import { AnswerKeyCorrectionStore, WrongAnswerExplanationStore } from '../../data';
 import { PRACTICE_TEXTS } from '../../domain';
@@ -26,7 +26,7 @@ import { PRACTICE_TEXTS } from '../../domain';
       type="button"
       [busy]="explanation().loading"
       [disabled]="corrections.state().saving"
-      (click)="explanations.explain(wrongAnswer().attempt_id)"
+      (click)="explanations.explain(attemptId())"
     >
       {{ explanation().loading ? texts().explaining : texts().explain }}
     </button>
@@ -51,7 +51,8 @@ import { PRACTICE_TEXTS } from '../../domain';
   `,
 })
 export class AiExplanationComponent {
-  readonly wrongAnswer = input.required<WrongAnswerRead>();
+  /** The wrong answer that made the question a mistake. */
+  readonly attemptId = input.required<string>();
   /** The `lang` of the source's own text. */
   readonly contentLanguage = input<string | null>(null);
 
@@ -60,7 +61,7 @@ export class AiExplanationComponent {
   private readonly allTexts = injectTexts(PRACTICE_TEXTS);
   protected readonly texts = computed(() => this.allTexts().mistakes);
   protected readonly explanation = computed(() =>
-    this.explanations.explanationFor(this.wrongAnswer().attempt_id),
+    this.explanations.explanationFor(this.attemptId()),
   );
   private readonly ask = viewChild.required('ask', {
     read: ElementRef<HTMLButtonElement>,

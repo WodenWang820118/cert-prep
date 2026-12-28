@@ -108,14 +108,18 @@ export class PracticeStore {
       return;
     }
 
-    const questionId = shown.question.id;
+    const sent = {
+      question_id: shown.question.id,
+      selected_answer: answer,
+      ...(this.running.removedChoice() === null ? {} : { choice_removed: true }),
+    };
     this.operations
       .run('attempt', 'Answer recorded', (signal) =>
         from(
           this.api.recordPracticeAttempt(
             session.project_id,
             session.id,
-            { question_id: questionId, selected_answer: answer },
+            sent,
             { signal },
           ),
         ),

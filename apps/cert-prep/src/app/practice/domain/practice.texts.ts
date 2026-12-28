@@ -1,5 +1,6 @@
 import { defineTexts } from '../../core/domain';
 import type { PracticeSessionMode } from './practice.contracts';
+import type { ReviewEffect } from './review-effect';
 
 /** An English count, such as `1 question` and `2 questions`. */
 function counted(count: number, one: string, many = `${one}s`): string {
@@ -60,6 +61,33 @@ export const PRACTICE_TEXTS = defineTexts(
       writtenByModel: 'Explanation written by AI',
       questionGone: 'This question is no longer available.',
       citation: (source: string, place: string) => `${source}, ${place}`,
+    },
+    review: {
+      removeChoice: 'Remove one wrong choice',
+      removalWarning:
+        'A right answer then does not count as one of the three review days.',
+      choiceRemoved:
+        'One wrong choice is removed. A right answer to this question does not count as a review day.',
+      removed: 'Removed',
+      chosenLast: 'Chosen last time',
+      effects: {
+        new_mistake: () => 'This question is now one of your mistakes.',
+        started_over: () => 'The three review days start over.',
+        counted: (done: number) =>
+          `This answer counts: ${done} of the 3 review days ${done === 1 ? 'is' : 'are'} done.`,
+        cleared: () =>
+          'All 3 review days are done. The question has left your mistakes.',
+        not_due: () =>
+          'It was not due for review yet, so this answer does not count.',
+        choice_removed: () =>
+          'A choice was removed, so this answer does not count.',
+      } satisfies Record<ReviewEffect, (done: number) => string>,
+      next: (day: string) => `Next review: ${day}.`,
+      stillDue: (day: string) => `The question is still due, since ${day}.`,
+      together: (sentences: readonly string[]) => sentences.join(' '),
+      noMistake: 'This question is not one of your mistakes.',
+      samePassage: 'One more from the same passage',
+      backToMistakes: 'Back to Mistakes',
     },
     sheet: {
       label: 'Answer sheet',
@@ -180,6 +208,27 @@ export const PRACTICE_TEXTS = defineTexts(
       writtenByModel: 'AI 撰寫的解說',
       questionGone: '這一題已經不在了。',
       citation: (source: string, place: string) => `${source}，${place}`,
+    },
+    review: {
+      removeChoice: '刪去一個錯誤選項',
+      removalWarning: '刪去後，這次答對不計入三個複習日。',
+      choiceRemoved: '已刪去一個錯誤選項，這一題這次答對不計入複習日。',
+      removed: '已刪去',
+      chosenLast: '上次選的答案',
+      effects: {
+        new_mistake: () => '這一題已加入錯題。',
+        started_over: () => '三個複習日重新開始。',
+        counted: (done: number) => `這次答對計入複習，三個複習日已完成 ${done} 個。`,
+        cleared: () => '三個複習日都完成了，這一題已從錯題移除。',
+        not_due: () => '還沒到複習日，這次答對不計入。',
+        choice_removed: () => '刪去過選項，這次答對不計入。',
+      },
+      next: (day: string) => `下次複習日是 ${day}。`,
+      stillDue: (day: string) => `這一題仍待複習（${day}到期）。`,
+      together: (sentences: readonly string[]) => sentences.join(''),
+      noMistake: '這一題不在錯題裡。',
+      samePassage: '再練同一段的一題',
+      backToMistakes: '回到錯題',
     },
     sheet: {
       label: '答案卡',

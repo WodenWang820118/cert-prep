@@ -323,9 +323,9 @@ export async function completePracticeQuestions(
     await page.getByRole('button', { name: 'Submit answer' }).click();
 
     // The same question stays, with its grade and its explanation.
-    await expect(page.getByRole('status')).toHaveText(
-      isRight ? 'Correct' : 'Not correct',
-    );
+    await expect(
+      page.getByRole('status').getByRole('heading', { level: 2 }),
+    ).toHaveText(isRight ? 'Correct' : 'Not correct');
     await expect(
       answerSheet(page).getByRole('button', {
         name: `Question ${index + 1}, ${isRight ? 'correct' : 'not correct'}`,

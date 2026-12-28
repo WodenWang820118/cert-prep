@@ -1,5 +1,6 @@
 import {
   afterNextRender,
+  afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -24,12 +25,15 @@ import {
 import { PRACTICE_TEXTS } from '../../domain';
 import { AnswerSheetComponent, PracticeKeysDirective } from '../../ui';
 import { AbandonPracticeComponent } from '../abandon-practice/abandon-practice.component';
+import { ChoiceRemovalComponent } from '../choice-removal/choice-removal.component';
 import { PracticeQuestionComponent } from '../practice-question/practice-question.component';
+import { ReviewFollowUpComponent } from '../review-follow-up/review-follow-up.component';
+import { ReviewResultComponent } from '../review-result/review-result.component';
 
 /** The running practice with its answer sheet, by mouse or keyboard alone. */
 @Component({
   selector: 'app-practice-session',
-  imports: [RouterLink, AbandonPracticeComponent, ActionBarComponent, AnswerSheetComponent, ButtonComponent, PracticeKeysDirective, PracticeQuestionComponent],
+  imports: [RouterLink, AbandonPracticeComponent, ActionBarComponent, AnswerSheetComponent, ButtonComponent, ChoiceRemovalComponent, PracticeKeysDirective, PracticeQuestionComponent, ReviewFollowUpComponent, ReviewResultComponent],
   templateUrl: './practice-session.component.html',
   styleUrl: './practice-session.component.css',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -77,6 +81,7 @@ export class PracticeSessionComponent {
     this.afterRender(() => {
       if (document.activeElement === document.body) this.focusHeading();
     });
+    this.readAddedQuestion();
     this.goOnWhenGraded();
   }
 
@@ -97,6 +102,26 @@ export class PracticeSessionComponent {
       this.running.selectAnswer(choice);
       this.query('input[type="radio"]', number - 1)?.focus();
     }
+  }
+
+  /** The button that added a question to the practice is gone with the grade. */
+  private readAddedQuestion(): void {
+    let total: number | undefined;
+    afterRenderEffect(() => {
+      const shown = this.running.shownQuestion()?.total;
+      const added = total !== undefined && shown !== undefined && shown > total;
+      if (added && document.activeElement === document.body) {
+        this.focusHeading();
+      }
+      total = shown;
+    });
+  }
+
+  /** Where the learner goes on after a choice was taken away. */
+  protected focusChoices(): void {
+    this.afterRender(() =>
+      this.query('app-choice-list input:not(:disabled)')?.focus(),
+    );
   }
 
   /**

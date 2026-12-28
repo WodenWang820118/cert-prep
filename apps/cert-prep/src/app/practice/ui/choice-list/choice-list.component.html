@@ -13,13 +13,18 @@
       [class.is-graded]="graded()"
       [class.is-right]="row.right"
       [class.is-wrong]="row.wrong"
+      [class.is-removed]="row.removed"
     >
       <hlm-field>
-        <hlm-radio [inputId]="'practice-choice-' + $index" [value]="row.value">
+        <hlm-radio
+          [inputId]="'practice-choice-' + $index"
+          [value]="row.value"
+          [disabled]="row.removed"
+        >
           <hlm-radio-indicator />
         </hlm-radio>
         <span class="text-muted-foreground">{{ $index + 1 }}</span>
-        <span class="min-w-0 flex-1" [attr.lang]="contentLanguage()">{{ row.text }}</span>
+        <span class="choice-text min-w-0 flex-1" [attr.lang]="contentLanguage()">{{ row.text }}</span>
         @if (row.mark) {
           <strong class="text-sm">{{ row.mark }}</strong>
         }

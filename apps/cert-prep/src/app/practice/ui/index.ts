@@ -1,3 +1,4 @@
+export { AnswerComparisonComponent } from './answer-comparison/answer-comparison.component';
 export { AnswerExplanationComponent } from './answer-explanation/answer-explanation.component';
 export { AnswerSheetComponent } from './answer-sheet/answer-sheet.component';
 export { ChoiceListComponent } from './choice-list/choice-list.component';
