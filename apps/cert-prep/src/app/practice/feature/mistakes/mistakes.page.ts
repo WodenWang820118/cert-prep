@@ -61,7 +61,13 @@ export class MistakesPage {
   private readonly language = inject(CURRENT_LANGUAGE);
   private readonly practice = inject(PracticeStore);
   private readonly retryNavigation = inject(ReviewRetryNavigationService);
-  private readonly sources = inject(SourceImportStore).sources;
+  private readonly sourceImport = inject(SourceImportStore);
+  private readonly sources = this.sourceImport.sources;
+  private readonly knownSources = computed(() =>
+    this.sourceImport.sourcesLoading() || this.sourceImport.sourcesError()
+      ? null
+      : this.sources(),
+  );
   private readonly injector = inject(Injector);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly correctionMessageElement =
@@ -94,7 +100,7 @@ export class MistakesPage {
       const source = this.sources().find(({ id }) => id === sourceId);
       return {
         key: sourceId ?? '',
-        label: this.display.requiredSourceLabel(this.sources(), sourceId),
+        label: source?.filename ?? this.display.sourceLabel(this.knownSources(), sourceId),
         places: places.map(({ key, missCount, wrongAnswers }) => ({
           key,
           label: this.display.citationLabel(wrongAnswers[0]),

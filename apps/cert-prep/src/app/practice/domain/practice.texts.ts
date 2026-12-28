@@ -11,6 +11,7 @@ export const PRACTICE_TEXTS = defineTexts(
   {
     cancel: 'Cancel',
     noSource: 'No source',
+    removedSource: 'Removed source',
     noPage: 'Page n/a',
     page: (page: number) => `Page ${page}`,
     start: {
@@ -158,6 +159,7 @@ export const PRACTICE_TEXTS = defineTexts(
   {
     cancel: '取消',
     noSource: '沒有教材',
+    removedSource: '已移除的教材',
     noPage: '沒有頁碼',
     page: (page: number) => `第 ${page} 頁`,
     start: {

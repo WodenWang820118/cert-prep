@@ -276,6 +276,19 @@ describe('MistakesPage', () => {
       ).toBe('Question 1');
     });
 
+    it('says that a source was removed, and not its id', () => {
+      open(mistake('1', { source_id: 'source-gone' }), mistake('2'));
+      const sources = () =>
+        [...page.querySelectorAll('app-mistake-list h3')].map((heading) =>
+          heading.textContent?.trim(),
+        );
+
+      expect(sources()).toEqual(['N1.pdf', 'Removed source']);
+      TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
+      render();
+      expect(sources()).toEqual(['N1.pdf', '已移除的教材']);
+    });
+
     it('shows the first one due, then the one the learner chooses', () => {
       open(
         mistake('1', { ...NEXT, citation_page: 1 }),

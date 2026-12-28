@@ -35,24 +35,21 @@ export class ReviewDisplayService {
     ];
   }
 
+  /** `null` for the sources while it is not known which there are. */
   sourceLabel(
-    sources: readonly SourceLabel[],
+    sources: readonly SourceLabel[] | null,
     sourceId: string | null,
-  ): string | null {
+  ): string {
     if (sourceId === null) {
-      return null;
+      return this.texts().noSource;
+    }
+    if (sources === null) {
+      return this.texts().start.source;
     }
     return (
       sources.find((source) => source.id === sourceId)?.filename ??
-      sourceId
+      this.texts().removedSource
     );
-  }
-
-  requiredSourceLabel(
-    sources: readonly SourceLabel[],
-    sourceId: string | null,
-  ): string {
-    return this.sourceLabel(sources, sourceId) ?? this.texts().noSource;
   }
 
   pageLabel(page: number | null): string {
