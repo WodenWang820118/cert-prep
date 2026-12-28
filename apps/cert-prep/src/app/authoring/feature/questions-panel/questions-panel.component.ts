@@ -18,9 +18,11 @@ import type {
   QuestionEditorViewModel,
 } from '../../domain';
 import {
+  AUTHORING_TEXTS,
   cloneQuestionEdit,
   formatQuestionGenerationMessage,
 } from '../../domain';
+import { contentLanguage, injectTexts } from '../../../core/domain';
 import { AppIconComponent, ButtonComponent } from '../../../core/ui';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmEmpty } from '@spartan-ng/helm/empty';
@@ -33,6 +35,7 @@ import { HlmInput } from '@spartan-ng/helm/input';
   changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class QuestionsPanelComponent {
+  protected readonly texts = injectTexts(AUTHORING_TEXTS);
   protected readonly questionsStore = inject(QuestionsStore);
   protected readonly operations = inject(OperationStore);
   protected readonly sourceImport = inject(SourceImportStore);
@@ -64,7 +67,7 @@ export class QuestionsPanelComponent {
           (evidence) =>
             evidence.citationPage !== null || evidence.sourceExcerpt !== null,
         );
-      const message = formatQuestionGenerationMessage({
+      const message = formatQuestionGenerationMessage(this.texts().generation, {
         sourceReady: this.sourceImport.canGenerateQuestions(),
         sourceProcessing: this.sourceImport.isParsing(),
         hasQuestions,
@@ -112,6 +115,7 @@ export class QuestionsPanelComponent {
           rationale: question.rationale ?? '',
           citationPage: question.citation_page,
           sourceExcerpt: question.source_excerpt?.trim() || null,
+          contentLanguage: contentLanguage(this.sourceImport.activeSource()?.language_hint),
           isEditing,
           edit: isEditing ? cloneQuestionEdit(this.questionsStore.questionEdit(question)) : null,
           saveBusy: this.operations.isBusyFor('saveQuestion'),
@@ -125,7 +129,9 @@ export class QuestionsPanelComponent {
   );
 
   protected readonly saveResult = computed(() =>
-    this.operations.status() === 'Question saved' ? 'Question saved.' : null,
+    this.operations.status() === 'Question saved'
+      ? this.texts().saved
+      : null,
   );
 
   protected handleGenerationAction(action: QuestionGenerationAction): void {

@@ -2,7 +2,7 @@ import type {
   SourceOperationRead,
   SourceRead,
 } from '../../core/domain';
-import type { SourceOperationEvent } from '../../core/domain';
+import type { Message, SourceOperationEvent } from '../../core/domain';
 import type { Observable, Subscription } from 'rxjs';
 
 /**
@@ -30,7 +30,7 @@ export interface SourceUploadItem {
   readonly file: File;
   readonly status: SourceUploadStatus;
   readonly source: SourceRead | null;
-  readonly error: string | null;
+  readonly error: Message | null;
 }
 
 /**
@@ -94,7 +94,7 @@ export interface SourceUploadLifecycleHooks {
     operationId: string,
   ) => Observable<SourceOperationRead>;
   readonly newOperationId: () => string;
-  readonly errorMessage: (error: unknown) => string;
+  readonly errorMessage: (error: unknown) => Message;
 }
 
 export interface MutableUploadRun extends UploadTransportRun {

@@ -1,10 +1,13 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { catchError, Observable, of, tap } from 'rxjs';
 import { CertPrepCaptureClient } from './cert-prep-capture-client';
-import type {
-  CaptureRuntimeReady,
-  OcrComputePreflight,
+import {
+  CAPTURE_TEXTS,
+  type CaptureRuntimeReady,
+  type OcrComputePreflight,
 } from '../domain';
+import { injectTexts, messageSignal, type Message } from '../../core/domain';
+import { RequestErrorWording } from '../../core/data';
 
 export type CaptureRuntimePreflightStatus =
   | 'idle'
@@ -12,21 +15,20 @@ export type CaptureRuntimePreflightStatus =
   | 'ready'
   | 'error';
 
-const GPU_ACCELERATION_MESSAGE = 'OCR acceleration enabled (DirectML).';
-const CPU_FALLBACK_MESSAGE = 'no compatible GPU/DML, CPU may be slower';
-
 @Injectable({ providedIn: 'root' })
 export class CaptureRuntimePreflightStore {
   private readonly client = inject(CertPrepCaptureClient);
+  private readonly requestErrors = inject(RequestErrorWording);
+  private readonly texts = injectTexts(CAPTURE_TEXTS);
 
   readonly status = signal<CaptureRuntimePreflightStatus>('idle');
   readonly ready = signal<CaptureRuntimeReady | null>(null);
-  readonly error = signal<string | null>(null);
+  readonly error = messageSignal();
   readonly ocrCompute = computed<OcrComputePreflight | null>(
     () => this.ready()?.ocrCompute ?? null,
   );
   readonly gpuAccelerationMessage = computed(() =>
-    this.ocrCompute()?.mode === 'gpu' ? GPU_ACCELERATION_MESSAGE : null,
+    this.ocrCompute()?.mode === 'gpu' ? this.texts().accelerated : null,
   );
   readonly cpuFallbackNotice = computed(() => {
     const preflight = this.ocrCompute();
@@ -34,7 +36,7 @@ export class CaptureRuntimePreflightStore {
     // localizes the authenticated notice flag and code it received.
     return preflight?.userNoticeRequired &&
       preflight.noticeCode === 'ocr_cpu_fallback'
-      ? CPU_FALLBACK_MESSAGE
+      ? this.texts().cpuFallback
       : null;
   });
   readonly isLoading = computed(() => this.status() === 'loading');
@@ -51,12 +53,10 @@ export class CaptureRuntimePreflightStore {
     return this.client.getReady().pipe(
       tap((ready) => {
         if (!ready.ready) {
-          throw new Error(ready.message ?? 'Capture Runtime is not ready.');
+          throw new Error(ready.message ?? this.texts().runtimeNotReady);
         }
         if (ready.ocrCompute === null) {
-          throw new Error(
-            'Capture Runtime did not return the required OCR compute preflight.',
-          );
+          throw new Error(this.texts().recognitionCheckMissing);
         }
         this.ready.set(ready);
         this.status.set('ready');
@@ -74,8 +74,9 @@ export class CaptureRuntimePreflightStore {
     this.load().subscribe();
   }
 
-  private errorMessage(error: unknown): string {
-    if (error instanceof Error && error.message.trim()) return error.message;
-    return 'Capture Runtime OCR preflight could not be loaded.';
+  private errorMessage(error: unknown): Message {
+    return error instanceof Error && error.message.trim()
+      ? this.requestErrors.message(error, () => error.message)
+      : () => this.texts().recognitionCheckFailed;
   }
 }

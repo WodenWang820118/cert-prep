@@ -19,7 +19,8 @@ import {
   HealthStore,
   RuntimeHealthViewModelFacade,
 } from '../../data';
-import { DEVICE_COPY } from '../../domain';
+import { RUNTIME_TEXTS } from '../../domain';
+import { injectTexts } from '../../../core/domain';
 import {
   RuntimeDeviceSectionComponent,
   RuntimeStatusRowComponent,
@@ -53,7 +54,7 @@ export class RuntimeManagerPage {
   @Input() titleId = 'runtime-manager-route-title';
   @Output() readonly closeRequested = new EventEmitter<void>();
 
-  protected readonly copy = DEVICE_COPY;
+  protected readonly texts = injectTexts(RUNTIME_TEXTS);
   protected readonly selectedTab = signal<string>(this.runtimeTabKey);
 
   protected readonly desktopRuntime = inject(DesktopRuntimeStore);
@@ -95,8 +96,8 @@ export class RuntimeManagerPage {
 
   protected readonly modelDownloadActionLabel = computed(() =>
     this.health.modelDownload()?.phase === 'failed'
-      ? `Retry ${this.health.configuredModelName()}`
-      : `Download ${this.health.configuredModelName()}`,
+      ? this.texts().model.retry(this.health.configuredModelName())
+      : this.texts().model.download(this.health.configuredModelName()),
   );
 
   protected readonly hasLLMEngineInstallation = computed(() => {

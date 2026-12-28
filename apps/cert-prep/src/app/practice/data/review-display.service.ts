@@ -1,9 +1,15 @@
 import { Injectable } from '@angular/core';
-import { recordingTimeRange } from '../../core/domain';
-import type { QuestionCitation, SourceLabel } from '../domain';
+import { injectTexts, recordingTimeRange } from '../../core/domain';
+import {
+  PRACTICE_TEXTS,
+  type QuestionCitation,
+  type SourceLabel,
+} from '../domain';
 
 @Injectable({ providedIn: 'root' })
 export class ReviewDisplayService {
+  private readonly texts = injectTexts(PRACTICE_TEXTS);
+
   sourceLabel(
     sources: readonly SourceLabel[],
     sourceId: string | null,
@@ -21,11 +27,11 @@ export class ReviewDisplayService {
     sources: readonly SourceLabel[],
     sourceId: string | null,
   ): string {
-    return this.sourceLabel(sources, sourceId) ?? 'No source';
+    return this.sourceLabel(sources, sourceId) ?? this.texts().noSource;
   }
 
   pageLabel(page: number | null): string {
-    return page === null ? 'Page n/a' : `Page ${page}`;
+    return page === null ? this.texts().noPage : this.texts().page(page);
   }
 
   /** A recording question's time range, as the evidence preview shows it, or its page. */
@@ -39,6 +45,6 @@ export class ReviewDisplayService {
   }
 
   reviewDateLabel(value: string | null): string {
-    return value === null ? 'None' : value.slice(0, 10);
+    return value === null ? this.texts().noDate : value.slice(0, 10);
   }
 }

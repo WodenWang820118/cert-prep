@@ -17,15 +17,12 @@
           <p
             #reviewStatus
             class="font-semibold"
-            aria-label="Crop review status"
+            [attr.aria-label]="texts().crop.reviewStatus"
             tabindex="-1"
           >
-            Image {{ position() }} of {{ total() }}
+            {{ texts().crop.position(position(), total()) }}
           </p>
-          <p class="text-muted-foreground">
-            Drag across the preview to redraw the crop, or enter exact pixel
-            bounds.
-          </p>
+          <p class="text-muted-foreground">{{ texts().crop.help }}</p>
         </div>
         @if (imageReady()) {
           <span hlmBadge>
@@ -40,9 +37,7 @@
             #cropSurface
             class="crop-surface"
             role="img"
-            [attr.aria-label]="
-              'Crop preview for ' + (sourceFile()?.name ?? 'selected image')
-            "
+            [attr.aria-label]="texts().crop.previewFor(sourceFile()?.name)"
             (pointerdown)="startCropSelection($event)"
             (pointermove)="redrawCropSelection($event)"
             (pointerup)="finishCropSelection($event)"
@@ -50,7 +45,7 @@
           >
             <img
               [src]="imageUrl"
-              [alt]="'Preview of ' + (sourceFile()?.name ?? 'selected image')"
+              [alt]="texts().crop.previewOf(sourceFile()?.name)"
               draggable="false"
               (load)="loadImage($event)"
               (error)="failImageLoad()"
@@ -72,11 +67,11 @@
       @if (imageReady()) {
         <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
           <label class="workbench-field">
-            <span>Left (px)</span>
+            <span>{{ texts().crop.left }}</span>
             <input
               hlmInput
               type="number"
-              aria-label="Crop left"
+              [attr.aria-label]="texts().crop.cropLeft"
               inputmode="numeric"
               min="0"
               [max]="cropXMaximum()"
@@ -87,11 +82,11 @@
             />
           </label>
           <label class="workbench-field">
-            <span>Top (px)</span>
+            <span>{{ texts().crop.top }}</span>
             <input
               hlmInput
               type="number"
-              aria-label="Crop top"
+              [attr.aria-label]="texts().crop.cropTop"
               inputmode="numeric"
               min="0"
               [max]="cropYMaximum()"
@@ -102,11 +97,11 @@
             />
           </label>
           <label class="workbench-field">
-            <span>Width (px)</span>
+            <span>{{ texts().crop.width }}</span>
             <input
               hlmInput
               type="number"
-              aria-label="Crop width"
+              [attr.aria-label]="texts().crop.cropWidth"
               inputmode="numeric"
               min="1"
               [max]="cropWidthMaximum()"
@@ -117,11 +112,11 @@
             />
           </label>
           <label class="workbench-field">
-            <span>Height (px)</span>
+            <span>{{ texts().crop.height }}</span>
             <input
               hlmInput
               type="number"
-              aria-label="Crop height"
+              [attr.aria-label]="texts().crop.cropHeight"
               inputmode="numeric"
               min="1"
               [max]="cropHeightMaximum()"
@@ -154,7 +149,7 @@
           [disabled]="!imageReady() || encoding()"
           (click)="resetCrop()"
         >
-          Reset
+          {{ texts().crop.reset }}
         </button>
         <div class="flex flex-wrap justify-end gap-2">
           <button
@@ -163,7 +158,7 @@
             [disabled]="encoding()"
             (click)="keepOriginal()"
           >
-            Keep original
+            {{ texts().crop.keepOriginal }}
           </button>
           <button
             appButton
@@ -174,7 +169,7 @@
             [disabled]="!canApplyCrop()"
             (click)="applyCrop()"
           >
-            Apply crop
+            {{ texts().crop.apply }}
           </button>
         </div>
       </div>

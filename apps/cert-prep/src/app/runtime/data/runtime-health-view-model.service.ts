@@ -1,12 +1,16 @@
 import { Injectable } from '@angular/core';
-import type {
-  RuntimeHealthViewModel,
-  RuntimeHealthViewState,
-  RuntimeStatusSectionView,
+import { injectTexts } from '../../core/domain';
+import {
+  RUNTIME_TEXTS,
+  type RuntimeHealthViewModel,
+  type RuntimeHealthViewState,
+  type RuntimeStatusSectionView,
 } from '../domain';
 
 @Injectable({ providedIn: 'root' })
 export class RuntimeHealthViewModelService {
+  private readonly texts = injectTexts(RUNTIME_TEXTS);
+
   create(state: RuntimeHealthViewState): RuntimeHealthViewModel {
     const python = this.pythonSection(state);
     const ollama = this.ollamaSection(state);
@@ -23,50 +27,74 @@ export class RuntimeHealthViewModelService {
     const selection = state.providerSelection;
     if (selection === null) return null;
     return {
-      preferenceLabel: this.providerLabel(selection.preference),
+      preferenceLabel: selection.preference === 'auto' ? this.texts().provider.automatic : this.providerLabel(selection.preference),
       selectedLabel: `${this.providerLabel(selection.selected_provider)} / ${selection.configured_model}`,
       effectiveLabel: `${this.providerLabel(selection.effective_provider)} / ${selection.effective_model}`,
-      selectionReason: selection.selection_reason,
+      selectionReason: this.texts().provider.reason(selection.selection_reason),
     };
   }
 
   private pythonSection(state: RuntimeHealthViewState): RuntimeStatusSectionView {
+    const { backend, states } = this.texts();
+    const running = state.backendReady && state.systemHealth !== null;
+    const status = state.desktopStatus.status;
     return {
-      title: 'Python backend',
-      statusLabel: state.backendReady && state.systemHealth !== null ? 'Ready' : state.desktopStatus.status,
+      title: backend.title,
+      statusLabel: running ? states.ready : backend.states[status] ?? status,
       tone: state.backendReady ? 'plain' : state.pythonRuntimeMissing ? 'attention' : state.pythonInstallActive ? 'active' : 'plain',
-      detail: state.backendReady && state.systemHealth !== null
-        ? `Python ${state.systemHealth.python_version} / ${state.systemHealth.runtime_mode}`
-        : state.desktopInstallDetail ?? state.desktopStatus.detail,
+      detail: running
+        ? backend.version(state.systemHealth?.python_version ?? '', state.systemHealth?.runtime_mode ?? '')
+        : this.hostDetail(state),
     };
   }
 
+  /** The installation says more than the runtime's state while there is one. */
+  private hostDetail(state: RuntimeHealthViewState): string {
+    const { status, detail } = state.desktopInstallation ?? state.desktopStatus;
+    return this.texts().backend.details[status] ?? detail;
+  }
+
   private ollamaSection(state: RuntimeHealthViewState): RuntimeStatusSectionView {
+    const { backend, engine, states } = this.texts();
     const title = this.providerLabel(state.providerSelection?.selected_provider ?? state.llmHealth?.provider);
     return {
       title,
-      statusLabel: !state.backendReady ? 'Waiting' : state.llmRuntimeMissing ? 'Missing' : state.llmHealth === null ? 'Unknown' : state.llmHealth.available ? 'Ready' : 'Offline',
+      statusLabel: !state.backendReady ? states.waiting : state.llmRuntimeMissing ? states.missing : state.llmHealth === null ? states.unknown : state.llmHealth.available ? states.ready : states.offline,
       tone: state.backendReady && (state.llmRuntimeMissing || state.llmHealth?.available === false) ? 'attention' : 'plain',
-      detail: !state.backendReady ? 'Waiting for Python backend runtime.' : state.llmHealth?.detail ?? `${title} status unavailable.`,
+      detail: !state.backendReady ? backend.waiting : this.healthText(state, null) ?? engine.statusUnavailable(title),
     };
   }
 
   private modelSection(state: RuntimeHealthViewState): RuntimeStatusSectionView {
+    const { backend, engine, model, states } = this.texts();
     const cpu = state.llmHealth?.available === true && state.llmHealth.execution_mode === 'cpu';
     return {
-      title: 'Reasoning model',
-      statusLabel: !state.backendReady || state.llmRuntimeMissing ? 'Waiting' : state.modelMissing ? 'Missing' : cpu ? 'CPU' : state.llmHealth?.available ? 'Ready' : 'Offline',
+      title: model.title,
+      statusLabel: !state.backendReady || state.llmRuntimeMissing ? states.waiting : state.modelMissing ? states.missing : cpu ? states.cpu : state.llmHealth?.available ? states.ready : states.offline,
       tone: state.backendReady && !state.llmRuntimeMissing && (state.modelMissing || !state.llmHealth?.available) ? 'attention' : 'plain',
       detail: !state.backendReady
-        ? 'Waiting for Python backend runtime.'
+        ? backend.waiting
         : state.llmRuntimeMissing
-          ? `Start or install ${this.providerLabel(state.providerSelection?.selected_provider ?? state.llmHealth?.provider)} before using the reasoning model.`
-          : state.llmHealth?.execution_warning?.trim() || state.llmHealth?.detail || `${state.configuredModelName} status unavailable.`,
+          ? model.needsProvider(this.providerLabel(state.providerSelection?.selected_provider ?? state.llmHealth?.provider))
+          : this.healthText(state, state.llmHealth?.execution_warning ?? null) ?? engine.statusUnavailable(state.configuredModelName),
     };
   }
 
+  private healthText(state: RuntimeHealthViewState, warning: string | null): string | null {
+    const health = state.llmHealth;
+    return health === null
+      ? null
+      : this.texts().health({
+          available: health.available,
+          reason: health.unavailable_reason ?? null,
+          detail: health.detail,
+          warning,
+        });
+  }
+
   private providerLabel(value: string | null | undefined): string {
+    const texts = this.texts().provider;
     const provider = value?.trim().toLowerCase();
-    return provider === 'ollama' ? 'Ollama' : provider === 'fake' ? 'Fake LLM' : 'LLM runtime';
+    return provider === 'ollama' ? texts.ollama : provider === 'fake' ? texts.fake : texts.runtime;
   }
 }

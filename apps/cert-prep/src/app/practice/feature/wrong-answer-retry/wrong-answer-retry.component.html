@@ -1,8 +1,8 @@
 <section class="grid gap-6" aria-labelledby="review-heading">
   <app-page-head
-    heading="Wrong-answer retry"
+    [heading]="texts().wrongAnswerRetry"
     headingId="review-heading"
-    [description]="review.wrongAnswers().length + ' recorded'"
+    [description]="texts().retryPage.recorded(review.wrongAnswers().length)"
   >
     <button
       appButton
@@ -13,7 +13,7 @@
       [disabled]="!canStartWrongAnswerRetry()"
       (click)="startWrongAnswerRetry()"
     >
-      Start wrong-answer retry
+      {{ texts().retryPage.start }}
     </button>
 
     <button
@@ -24,30 +24,30 @@
       [disabled]="projects.selectedProject() === null"
       (click)="review.refresh()"
     >
-      Refresh
+      {{ texts().refresh }}
     </button>
   </app-page-head>
 
   @if (review.summary(); as summary) {
-    <dl class="review-summary" aria-label="Weak-area summary">
+    <dl class="review-summary" [attr.aria-label]="texts().retryPage.weakAreas">
       <div>
-        <dt>Current</dt>
+        <dt>{{ texts().retryPage.current }}</dt>
         <dd>{{ summary.current_wrong_count }}</dd>
       </div>
       <div>
-        <dt>Cleared</dt>
+        <dt>{{ texts().retryPage.cleared }}</dt>
         <dd>{{ summary.cleared_count }}</dd>
       </div>
       <div>
-        <dt>Repeated</dt>
+        <dt>{{ texts().retryPage.repeated }}</dt>
         <dd>{{ summary.repeated_misses.length }}</dd>
       </div>
       <div>
-        <dt>Last wrong</dt>
+        <dt>{{ texts().retryPage.lastWrong }}</dt>
         <dd>{{ lastWrongDateLabel(summary.last_wrong_date) }}</dd>
       </div>
       <div>
-        <dt>Weak areas</dt>
+        <dt>{{ texts().retryPage.weakAreaCount }}</dt>
         <dd>{{ summary.clusters.length }}</dd>
       </div>
     </dl>
@@ -69,38 +69,38 @@
           }
         </div>
 
-        <h3 class="text-lg">{{ wrong.question }}</h3>
+        <h3 class="text-lg" [attr.lang]="contentLanguage(wrong)">{{ wrong.question }}</h3>
 
         <div class="answer-comparison">
-          <section class="answer-panel is-selected" aria-label="Your answer">
-            <h4>Your answer</h4>
-            <p>{{ answerLabel(wrong, wrong.selected_answer) }}</p>
+          <section class="answer-panel is-selected" [attr.aria-label]="texts().retryPage.yourAnswer">
+            <h4>{{ texts().retryPage.yourAnswer }}</h4>
+            <p [attr.lang]="contentLanguage(wrong)">{{ answerLabel(wrong, wrong.selected_answer) }}</p>
           </section>
 
-          <section class="answer-panel is-correct" aria-label="Correct answer">
+          <section class="answer-panel is-correct" [attr.aria-label]="texts().retryPage.correctAnswer">
             <div class="flex flex-wrap items-center gap-2">
-              <h4>Correct answer</h4>
+              <h4>{{ texts().retryPage.correctAnswer }}</h4>
               <app-ai-inferred-answer-badge [source]="wrong.answer_key_source" />
             </div>
-            <p>{{ wrong.correct_answer === null ? 'Not set' : answerLabel(wrong, wrong.correct_answer) }}</p>
+            <p [attr.lang]="wrong.correct_answer === null ? null : contentLanguage(wrong)">{{ wrong.correct_answer === null ? texts().notSet : answerLabel(wrong, wrong.correct_answer) }}</p>
           </section>
         </div>
 
         @if (wrong.rationale) {
-          <section aria-label="Rationale">
-            <h4>Rationale</h4>
+          <section [attr.aria-label]="texts().retryPage.rationale">
+            <h4>{{ texts().retryPage.rationale }}</h4>
             <p>{{ wrong.rationale }}</p>
           </section>
         }
 
         @if (wrong.source_excerpt) {
-          <section class="rounded-md bg-muted px-4 py-3" aria-label="Source excerpt">
-            <h4>Source</h4>
-            <p>{{ wrong.source_excerpt }}</p>
+          <section class="rounded-md bg-muted px-4 py-3" [attr.aria-label]="texts().retryPage.sourceExcerpt">
+            <h4>{{ texts().retryPage.source }}</h4>
+            <p [attr.lang]="contentLanguage(wrong)">{{ wrong.source_excerpt }}</p>
           </section>
         }
 
-        <section class="grid gap-3" aria-label="Discuss mistake with AI">
+        <section class="grid gap-3" [attr.aria-label]="texts().retryPage.discuss">
           <div class="review-card-actions">
             <button
               appButton
@@ -112,7 +112,7 @@
               "
               (click)="retryWrongAnswer(wrong)"
             >
-              Retry
+              {{ texts().retry }}
             </button>
 
             @if (wrong.answer_key_source === 'ai_inferred') {
@@ -124,7 +124,7 @@
                 "
                 (click)="beginAnswerKeyCorrection(wrong.question_id)"
               >
-                Answer key is wrong
+                {{ texts().retryPage.keyIsWrong }}
               </button>
             }
 
@@ -138,8 +138,8 @@
             >
               {{
                 explanation.loading
-                  ? 'Discussing mistake...'
-                  : 'Discuss mistake with AI'
+                  ? texts().retryPage.discussing
+                  : texts().retryPage.discuss
               }}
             </button>
           </div>
@@ -155,7 +155,7 @@
             correctionMessage(wrong) === null
           ) {
             <fieldset class="grid gap-2">
-              <legend class="pb-2 font-semibold">Choose the correct answer</legend>
+              <legend class="pb-2 font-semibold">{{ texts().retryPage.chooseCorrect }}</legend>
               @for (choice of correctionChoices(wrong); track $index) {
                 <label
                   appRadioRow
@@ -170,7 +170,7 @@
                     [disabled]="correctionBusy(wrong)"
                     (change)="selectedCorrection.set(choice)"
                   />
-                  <span>{{ answerLabel(wrong, choice) }}</span>
+                  <span [attr.lang]="contentLanguage(wrong)">{{ answerLabel(wrong, choice) }}</span>
                 </label>
               }
               <div class="flex flex-wrap gap-2 pt-2">
@@ -183,7 +183,7 @@
                   "
                   (click)="saveCorrectAnswer(wrong)"
                 >
-                  Save correct answer
+                  {{ texts().retryPage.saveCorrect }}
                 </button>
                 <button
                   appButton
@@ -191,7 +191,7 @@
                   [disabled]="correctionBusy(wrong)"
                   (click)="cancelAnswerKeyCorrection()"
                 >
-                  Cancel
+                  {{ texts().cancel }}
                 </button>
               </div>
             </fieldset>
@@ -202,8 +202,8 @@
               <h4>
                 {{
                   explanation.fallback
-                    ? 'Grounded fallback explanation'
-                    : 'AI explanation'
+                    ? texts().retryPage.fallbackExplanation
+                    : texts().retryPage.aiExplanation
                 }}
               </h4>
               <p>{{ explanation.result }}</p>
@@ -217,17 +217,14 @@
       </article>
     } @empty {
       <article hlmEmpty>
-        <h3>No wrong answers yet.</h3>
-        <p>
-          Wrong answers will appear here after a practice attempt needs review.
-          Answer correctly in a later session to clear them.
-        </p>
+        <h3>{{ texts().retryPage.emptyTitle }}</h3>
+        <p>{{ texts().retryPage.emptyDetail }}</p>
       </article>
     }
   </div>
 
   <p class="flex items-center gap-2 text-muted-foreground">
     <app-icon name="lucideInfo" />
-    <span>Answer correctly in a later session to clear them.</span>
+    <span>{{ texts().retryPage.footnote }}</span>
   </p>
 </section>

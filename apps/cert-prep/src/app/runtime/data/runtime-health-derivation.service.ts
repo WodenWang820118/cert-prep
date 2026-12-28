@@ -1,18 +1,18 @@
-import type { LLMRequirementKind } from '../../core/domain';
+import { injectTexts, type LLMRequirementKind } from '../../core/domain';
 import { Injectable } from '@angular/core';
 import type {
   LLMHealthRead,
   LLMRequirementRead,
 } from '../../core/domain';
-import {
-  LLM_RUNTIME_MISSING_REASON_CODES,
-} from '../domain';
+import { LLM_RUNTIME_MISSING_REASON_CODES, RUNTIME_TEXTS } from '../domain';
 import type {
   LLMProviderSelectionRead,
 } from '../domain';
 
 @Injectable({ providedIn: 'root' })
 export class RuntimeHealthDerivationService {
+  private readonly texts = injectTexts(RUNTIME_TEXTS);
+
   isModelMissing(
     health: LLMHealthRead | null,
     requirements: readonly LLMRequirementRead[] = [],
@@ -60,12 +60,12 @@ export class RuntimeHealthDerivationService {
   providerLabel(providerValue: unknown): string {
     const provider = this.normalizedCode(providerValue);
     if (provider === 'ollama') {
-      return 'Ollama';
+      return this.texts().provider.ollama;
     }
     if (provider === 'fake') {
-      return 'Fake LLM';
+      return this.texts().provider.fake;
     }
-    return 'LLM provider';
+    return this.texts().provider.unnamed;
   }
 
 
@@ -79,7 +79,7 @@ export class RuntimeHealthDerivationService {
       health?.configured_model ??
       health?.model ??
       fallbackModel ??
-      'configured model'
+      this.texts().provider.configuredModel
     );
   }
 
@@ -93,7 +93,7 @@ export class RuntimeHealthDerivationService {
       health?.effective_model ??
       health?.model ??
       fallbackModel ??
-      'configured model'
+      this.texts().provider.configuredModel
     );
   }
 

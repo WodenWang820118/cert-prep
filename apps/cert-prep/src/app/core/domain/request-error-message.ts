@@ -1,3 +1,16 @@
+import type { Message } from './texts';
+
+/** The `code` of the API's error body, which stays the same in every language. */
+export function requestErrorCode(error: unknown): string | null {
+  const body = (error as { error?: unknown } | null)?.error;
+  return typeof body === 'object' &&
+    body !== null &&
+    'code' in body &&
+    typeof body.code === 'string'
+    ? body.code
+    : null;
+}
+
 /**
  * Pick the most specific user-facing text from an HTTP-style error: the API
  * body's message, then a plain-string body, then the error's own message.
@@ -26,4 +39,11 @@ function hasMessage(value: unknown): value is { message: string } {
     'message' in value &&
     typeof (value as { message?: unknown }).message === 'string'
   );
+}
+
+/** The message a thrown `Error` carries, else a text of the app. */
+export function thrownErrorMessage(error: unknown, fallback: Message): Message {
+  return error instanceof Error && error.message.trim().length > 0
+    ? error.message
+    : fallback;
 }

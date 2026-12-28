@@ -52,7 +52,7 @@ export interface DeviceExternalNoteView {
 }
 
 /**
- * Complete view model for the "運算裝置" (Computing Device) section.
+ * Complete view model for the computing device section.
  */
 export interface DeviceSectionViewModel {
   readonly title: string;

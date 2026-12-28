@@ -4,8 +4,9 @@ import type {
   DevicePreferenceRead,
   DevicePreferenceUpdate,
 } from '@cert-prep/api';
-import { requestErrorMessage } from '../../core/domain';
-import { DEVICE_COPY } from '../domain';
+import { injectTexts, messageSignal } from '../../core/domain';
+import { RequestErrorWording } from '../../core/data';
+import { RUNTIME_TEXTS } from '../domain';
 import { HealthStore } from './health.store';
 import { LLMApiClientsService } from './llm-api-clients.service';
 
@@ -25,10 +26,12 @@ function isUnknownDeviceError(error: unknown): boolean {
 export class DevicePreferenceStore {
   private readonly runtimeApi = inject(LLMApiClientsService);
   private readonly health = inject(HealthStore);
+  private readonly requestErrors = inject(RequestErrorWording);
+  private readonly texts = injectTexts(RUNTIME_TEXTS);
 
   readonly preference = signal<DevicePreferenceRead | null>(null);
   readonly saving = signal(false);
-  readonly error = signal<string | null>(null);
+  readonly error = messageSignal();
   private openCount = 0;
   private readGeneration = 0;
   private saveGeneration = 0;
@@ -96,14 +99,16 @@ export class DevicePreferenceStore {
         if (generation !== this.saveGeneration) return;
         this.saving.set(false);
         if (isUnknownDeviceError(err)) {
-          this.error.set(DEVICE_COPY.errors.unknownDevice);
+          this.error.set(() => this.texts().device.errors.unknownDevice);
           this.load();
         } else {
-          const reason = requestErrorMessage(
+          const reason = this.requestErrors.message(
             err,
-            DEVICE_COPY.errors.defaultSaveError,
+            () => this.texts().device.errors.noReason,
           );
-          this.error.set(DEVICE_COPY.errors.saveFailed(reason));
+          this.error.set(() =>
+            this.texts().device.errors.saveFailed(reason()),
+          );
           this.schedulePoll();
         }
       },

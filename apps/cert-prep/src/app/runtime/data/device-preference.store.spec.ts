@@ -6,10 +6,13 @@ import type {
   DevicePreferenceRead,
   DevicePreferenceUpdate,
 } from '@cert-prep/api';
-import { DEVICE_COPY } from '../domain';
+import { RUNTIME_TEXTS } from '../domain';
+
 import { DevicePreferenceStore } from './device-preference.store';
 import { HealthStore } from './health.store';
 import { LLMApiClientsService } from './llm-api-clients.service';
+
+const DEVICE_TEXTS = RUNTIME_TEXTS.en.device;
 
 describe('DevicePreferenceStore', () => {
   let store: DevicePreferenceStore;
@@ -304,7 +307,7 @@ describe('DevicePreferenceStore', () => {
     expect(store.preference()).toEqual(previous);
     expect(store.saving()).toBe(false);
     expect(store.error()).toBe(
-      DEVICE_COPY.errors.saveFailed('Failed to access database'),
+      DEVICE_TEXTS.errors.saveFailed('Failed to access database'),
     );
   });
 
@@ -323,7 +326,7 @@ describe('DevicePreferenceStore', () => {
     store.choose({ mode: 'adapter', adapter_key: 'stale-key' });
 
     expect(store.saving()).toBe(false);
-    expect(store.error()).toBe(DEVICE_COPY.errors.unknownDevice);
+    expect(store.error()).toBe(DEVICE_TEXTS.errors.unknownDevice);
     expect(callOrder).toEqual(['chooseDevicePreference', 'devicePreference']);
   });
 

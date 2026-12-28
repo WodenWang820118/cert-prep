@@ -1,18 +1,17 @@
 import { inject, Injectable } from '@angular/core';
-import type { SourceOperationRead, SourceRead } from '../../core/domain';
-import { EMPTY, from, Observable, of, ReplaySubject, Subject, catchError, concatMap, defer, map, switchMap, takeWhile, tap } from 'rxjs';
-import type { ObservableInput } from 'rxjs';
-import type {
-  OperationRequestOutcome,
-  SourceUploadItem,
-  SourceUploadLifecycleHooks,
-  UploadAttempt,
-  UploadResumeResult,
-  UploadTransportRun,
-  MutableUploadRun,
-  TerminalUploadStatus,
+import { injectTexts, type Message, type SourceOperationEvent, type SourceOperationRead, type SourceRead } from '../../core/domain';
+import {
+  SOURCE_LIBRARY_TEXTS,
+  type MutableUploadRun,
+  type OperationRequestOutcome,
+  type SourceUploadItem,
+  type SourceUploadLifecycleHooks,
+  type TerminalUploadStatus,
+  type UploadAttempt,
+  type UploadResumeResult,
+  type UploadTransportRun,
 } from '../domain';
-import type { SourceOperationEvent } from '../../core/domain';
+import { catchError, concatMap, defer, EMPTY, from, map, Observable, of, ReplaySubject, Subject, switchMap, takeWhile, tap, type ObservableInput } from 'rxjs';
 import { DetachedOperationTombstoneTracker } from './detached-operation-tombstone-tracker';
 import { SourceOperationSnapshotService } from './source-operation-snapshot.service';
 
@@ -20,6 +19,7 @@ import { SourceOperationSnapshotService } from './source-operation-snapshot.serv
 export class SourceUploadLifecycle {
   private readonly detachedTombstones = inject(DetachedOperationTombstoneTracker);
   private readonly snapshot = inject(SourceOperationSnapshotService);
+  private readonly texts = injectTexts(SOURCE_LIBRARY_TEXTS);
   private readonly attempts = new Map<string, UploadAttempt>();
   private activeRun: MutableUploadRun | null = null;
   private hooks!: SourceUploadLifecycleHooks;
@@ -210,7 +210,7 @@ export class SourceUploadLifecycle {
     return this.loadOperationSource(attempt, operation).pipe(switchMap((source) => {
       if (source === undefined || !this.owns(attempt)) return EMPTY;
       if (operation.status === 'canceled') { this.settle(attempt, 'canceled', source, null); return of(undefined); }
-      if (operation.status === 'failed') { this.settle(attempt, 'failed', source, operation.error ?? 'The source operation failed.'); return of(undefined); }
+      if (operation.status === 'failed') { this.settle(attempt, 'failed', source, this.failureMessage(operation)); return of(undefined); }
       if (operation.status === 'succeeded') { if (source !== null) this.handoffSource(attempt, source); return of(undefined); }
       if (operation.status === 'cancel_requested') attempt.cancelRequested = true;
       if (attempt.cancelRequested) {
@@ -258,12 +258,7 @@ export class SourceUploadLifecycle {
     if (operation.status === 'canceled') {
       this.settle(attempt, 'canceled', source, null);
     } else if (operation.status === 'failed') {
-      this.settle(
-        attempt,
-        'failed',
-        source,
-        operation.error ?? 'The source operation failed.',
-      );
+      this.settle(attempt, 'failed', source, this.failureMessage(operation));
     } else if (operation.status === 'succeeded' && source !== null) {
       this.handoffSource(attempt, source);
     } else if (operation.status === 'cancel_requested') {
@@ -276,6 +271,10 @@ export class SourceUploadLifecycle {
     } else if (source !== null) {
       this.handoffSource(attempt, source);
     }
+  }
+
+  private failureMessage(operation: SourceOperationRead): Message {
+    return operation.error ?? (() => this.texts().messages.operationFailed);
   }
 
   private loadOperationSource(attempt: UploadAttempt, operation: SourceOperationRead): Observable<SourceRead | null | undefined> {
@@ -304,7 +303,7 @@ export class SourceUploadLifecycle {
     this.hooks.accept(source, attempt.operationId);
   }
 
-  private settle(attempt: UploadAttempt, status: TerminalUploadStatus, source: SourceRead | null, error: string | null): void {
+  private settle(attempt: UploadAttempt, status: TerminalUploadStatus, source: SourceRead | null, error: Message | null): void {
     if (!this.owns(attempt)) return;
     this.hooks.patch(attempt.itemId, { status, source, error });
     this.attempts.delete(attempt.itemId);
@@ -324,7 +323,7 @@ export class SourceUploadLifecycle {
 
   private pauseForTransportError(attempt: UploadAttempt): void {
     if (!this.owns(attempt)) return;
-    this.hooks.patch(attempt.itemId, { status: 'status_unavailable', source: attempt.source, error: attempt.cancelRequested ? 'Cancellation status is unavailable. Retry status check.' : 'Upload status is unavailable. Retry status check.' });
+    this.hooks.patch(attempt.itemId, { status: 'status_unavailable', source: attempt.source, error: attempt.cancelRequested ? () => this.texts().messages.cancelStatusUnavailable : () => this.texts().messages.uploadStatusUnavailable });
     this.releaseSlot(attempt);
   }
 

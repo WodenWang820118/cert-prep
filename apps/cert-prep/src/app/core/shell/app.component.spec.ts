@@ -1,9 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { of, throwError } from 'rxjs';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter, Router, TitleStrategy } from '@angular/router';
 import { App } from './app.component';
 import { appRoutes } from './app-routes.constants';
+import { PageTitleStrategy } from './page-title.strategy';
 import { CERT_PREP_API } from '../data';
 import {
   appSource,
@@ -32,6 +33,7 @@ describe('App', () => {
         { provide: CERT_PREP_API, useValue: apiClient },
         provideCertPrepHttpResourceClientFake(apiClient),
         provideRouter(appRoutes),
+        { provide: TitleStrategy, useClass: PageTitleStrategy },
       ],
     });
   });
@@ -155,13 +157,38 @@ describe('App', () => {
     );
   });
 
-  it('keeps shell placeholder controls disabled and exposes packaged legal links', () => {
+  it('switches every shell text and the page title with the language select', async () => {
+    const fixture = TestBed.createComponent(App);
+    const compiled = fixture.nativeElement as HTMLElement;
+    TestBed.inject(Router).navigateByUrl('/questions');
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(document.title).toBe('Questions - Cert Prep');
+    });
+    const select = compiled.querySelector<HTMLSelectElement>('header select');
+    expect(select?.value).toBe('en');
+    expect(document.documentElement.lang).toBe('en');
+    if (select === null) throw new Error('Expected the language select.');
+
+    select.value = 'zh-Hant';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(document.documentElement.lang).toBe('zh-Hant');
+    expect(document.title).toBe('題目 - Cert Prep');
+    expect(linkByText(compiled, '隨機抽題')).not.toBeNull();
+    expect(buttonByText(compiled, '管理執行環境')).not.toBeNull();
+    expect(buttonByText(compiled, '建立專案')).not.toBeNull();
+    expect(compiled.textContent).not.toContain('Random draw');
+    expect(localStorage.getItem('certPrepLanguage')).toBe('zh-Hant');
+  });
+
+  it('has no controls without a function and exposes packaged legal links', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
 
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(buttonByLabel(compiled, 'Settings')?.disabled).toBe(true);
-    expect(buttonByLabel(compiled, 'Account')?.disabled).toBe(true);
+    expect(compiled.querySelectorAll('header button:disabled')).toHaveLength(0);
 
     const footerLinks = Array.from(
       compiled.querySelectorAll<HTMLAnchorElement>('footer nav a'),

@@ -133,6 +133,7 @@ function questionModel(): QuestionEditorViewModel {
   return {
     id: 'question-1',
     fieldPrefix: 'question-question-1',
+    contentLanguage: 'ja',
     question: 'Which answer is supported?',
     choices: ['A', 'B'],
     answer: 'A',

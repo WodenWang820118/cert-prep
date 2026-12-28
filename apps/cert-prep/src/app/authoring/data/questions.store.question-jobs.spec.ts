@@ -88,8 +88,6 @@ describe('QuestionsStore question jobs', () => {
       expect.objectContaining({
         active: 1,
         generatedCount: 1,
-        label: 'Generating 1/2',
-        severity: 'info',
       }),
     );
 
@@ -162,9 +160,7 @@ describe('QuestionsStore question jobs', () => {
 
     expect(store.questionJobSummary()).toEqual(
       expect.objectContaining({
-        label: 'Model missing',
         skipped: 1,
-        severity: 'warn',
       }),
     );
   });

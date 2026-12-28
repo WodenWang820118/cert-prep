@@ -1,10 +1,9 @@
 <section class="grid gap-6" aria-labelledby="summary-heading">
   <app-page-head
-    heading="Wrong-answer summary"
+    [heading]="texts().wrongAnswerSummary"
     headingId="summary-heading"
     [description]="
-      'Project weakness analysis: ' +
-      (projects.selectedProject()?.name ?? 'Select a project')
+      texts().summaryPage.analysis(projects.selectedProject()?.name ?? null)
     "
   >
     <button
@@ -15,11 +14,11 @@
       [disabled]="projects.selectedProject() === null"
       (click)="refresh()"
     >
-      Refresh
+      {{ texts().refresh }}
     </button>
   </app-page-head>
 
-  <dl class="summary-kpis" aria-label="Weakness summary">
+  <dl class="summary-kpis" [attr.aria-label]="texts().summaryPage.metrics">
     @for (metric of metrics(); track metric.label) {
       <div>
         <dt>{{ metric.label }}</dt>
@@ -29,11 +28,11 @@
   </dl>
 
   @if (hasSummaryData()) {
-    <section class="summary-grid" aria-label="Weakness details">
+    <section class="summary-grid" [attr.aria-label]="texts().summaryPage.details">
       <article class="weak-area-list">
         <header>
-          <h3>Weak areas by source</h3>
-          <p>Current and cleared mistakes grouped by source and page.</p>
+          <h3>{{ texts().summaryPage.bySource }}</h3>
+          <p>{{ texts().summaryPage.bySourceDetail }}</p>
         </header>
 
         @for (area of weakAreas(); track area.key) {
@@ -45,11 +44,11 @@
             <div class="weak-area-counts">
               <span>
                 <strong>{{ area.currentWrongCount }}</strong>
-                current
+                {{ texts().summaryPage.currentCount }}
               </span>
               <span>
                 <strong>{{ area.clearedCount }}</strong>
-                cleared
+                {{ texts().summaryPage.clearedCount }}
               </span>
               <span>{{ area.lastWrongLabel }}</span>
             </div>
@@ -64,20 +63,20 @@
             >
               {{
                 area.attemptIds.length === 0
-                  ? 'Cleared'
+                  ? texts().summaryPage.cleared
                   : retryLabel(area.attemptIds)
               }}
             </button>
           </section>
         } @empty {
-          <p hlmEmpty>No source clusters yet.</p>
+          <p hlmEmpty>{{ texts().summaryPage.noClusters }}</p>
         }
       </article>
 
       <article>
         <header>
-          <h3>Repeated misses</h3>
-          <p>Questions that have missed more than once.</p>
+          <h3>{{ texts().summaryPage.repeated }}</h3>
+          <p>{{ texts().summaryPage.repeatedDetail }}</p>
         </header>
 
         @for (miss of repeatedMisses(); track miss.questionId) {
@@ -86,7 +85,7 @@
               <h4>{{ miss.question }}</h4>
               <p class="text-sm text-muted-foreground">
                 {{ miss.sourceLabel }} - {{ miss.citationLabel }} -
-                {{ miss.missCount }} misses - {{ miss.lastWrongLabel }}
+                {{ texts().summaryPage.misses(miss.missCount) }} - {{ miss.lastWrongLabel }}
               </p>
               @if (miss.sourceExcerpt) {
                 <p>{{ miss.sourceExcerpt }}</p>
@@ -103,20 +102,20 @@
             >
               {{
                 miss.attemptIds.length === 0
-                  ? 'Cleared'
+                  ? texts().summaryPage.cleared
                   : retryLabel(miss.attemptIds)
               }}
             </button>
           </section>
         } @empty {
-          <p hlmEmpty>No repeated misses yet.</p>
+          <p hlmEmpty>{{ texts().summaryPage.noRepeated }}</p>
         }
       </article>
 
       <article>
         <header>
-          <h3>Answer patterns</h3>
-          <p>Current wrong answers grouped by selected and correct answer.</p>
+          <h3>{{ texts().summaryPage.patterns }}</h3>
+          <p>{{ texts().summaryPage.patternsDetail }}</p>
         </header>
 
         @for (pattern of answerPatterns(); track pattern.key) {
@@ -136,17 +135,14 @@
             <span hlmBadge>{{ pattern.count }}</span>
           </section>
         } @empty {
-          <p hlmEmpty>No current wrong-answer patterns.</p>
+          <p hlmEmpty>{{ texts().summaryPage.noPatterns }}</p>
         }
       </article>
     </section>
   } @else {
     <article hlmEmpty>
-      <h3>No weakness data yet.</h3>
-      <p>
-        Practice questions in this project first. Missed answers will appear
-        here as source clusters, repeated misses, and answer patterns.
-      </p>
+      <h3>{{ texts().summaryPage.emptyTitle }}</h3>
+      <p>{{ texts().summaryPage.emptyDetail }}</p>
     </article>
   }
 </section>

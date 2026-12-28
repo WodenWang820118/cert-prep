@@ -8,8 +8,8 @@ import type {
   QuestionEditorAction,
   QuestionEditorViewModel,
 } from '../../domain';
-import { formatChoiceKey } from '../../domain';
-import { displayChoice } from '../../domain';
+import { AUTHORING_TEXTS, displayChoice, formatChoiceKey } from '../../domain';
+import { injectTexts } from '../../../core/domain';
 import {
   AiInferredAnswerBadgeComponent,
   AppIconComponent,
@@ -28,6 +28,7 @@ import { HlmTextarea } from '@spartan-ng/helm/textarea';
 export class QuestionEditorCardComponent {
   readonly model = input.required<QuestionEditorViewModel>();
   readonly action = output<QuestionEditorAction>();
+  protected readonly texts = injectTexts(AUTHORING_TEXTS);
   protected readonly displayChoice = displayChoice;
 
   protected choiceKey(index: number): string {

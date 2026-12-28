@@ -9,11 +9,13 @@ import {
   viewChildren,
 } from '@angular/core';
 import { HlmBadge } from '@spartan-ng/helm/badge';
+import { injectTexts } from '../../core/domain';
 import { RadioRowDirective } from '../../core/ui';
-import type {
-  DeviceOptionView,
-  DevicePreferenceUpdate,
-  DeviceSectionViewModel,
+import {
+  RUNTIME_TEXTS,
+  type DeviceOptionView,
+  type DevicePreferenceUpdate,
+  type DeviceSectionViewModel,
 } from '../domain';
 
 @Component({
@@ -35,7 +37,7 @@ import type {
 
       @if (viewModel.showChooser) {
         <fieldset class="grid gap-2" [disabled]="viewModel.busy">
-          <legend class="sr-only">選擇運算裝置</legend>
+          <legend class="sr-only">{{ texts().device.choose }}</legend>
           @for (opt of viewModel.options; track opt.id) {
             <label
               appRadioRow
@@ -93,6 +95,7 @@ import type {
 })
 export class RuntimeDeviceSectionComponent implements OnChanges {
   private static nextId = 0;
+  protected readonly texts = injectTexts(RUNTIME_TEXTS);
   protected readonly groupId = `device-preference-${RuntimeDeviceSectionComponent.nextId++}`;
   private readonly optionInputs =
     viewChildren<ElementRef<HTMLInputElement>>('optionInput');

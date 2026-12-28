@@ -1,4 +1,4 @@
-import { inject, Injectable } from '@angular/core';
+import { computed, inject, Injectable } from '@angular/core';
 import type { LLMRequirementKind } from '../../core/domain';
 import type {
   DownloadPhase,
@@ -9,12 +9,16 @@ import type {
   LLMJobRecord,
 } from '../domain';
 import { RuntimeHealthDerivationService } from './runtime-health-derivation.service';
-import { LLM_REQUIREMENT_LABELS } from '../domain';
-import { requestErrorMessage } from '../../core/domain';
+import { RUNTIME_TEXTS } from '../domain';
+import { injectTexts, messageText, type Message } from '../../core/domain';
+import { RequestErrorWording } from '../../core/data';
 
 @Injectable({ providedIn: 'root' })
 export class LLMJobViewService {
   private readonly derivation = inject(RuntimeHealthDerivationService);
+  private readonly requestErrors = inject(RequestErrorWording);
+  private readonly catalogue = injectTexts(RUNTIME_TEXTS);
+  private readonly texts = computed(() => this.catalogue().jobs);
 
   toModelDownloadView(
     response: unknown,
@@ -26,10 +30,10 @@ export class LLMJobViewService {
       record,
       fallbackPhase,
     );
-    const message =
+    const message = (): string =>
       error ??
-      this.readString(record, 'detail') ??
-      this.defaultDownloadMessage(phase);
+      this.texts().detail(this.readString(record, 'detail')) ??
+      this.texts().download[phase];
 
     return {
       jobId: this.readString(record, 'id') ?? context.currentJobId,
@@ -37,7 +41,9 @@ export class LLMJobViewService {
       phase,
       status,
       progress,
-      message,
+      get message() {
+        return message();
+      },
       error,
       cancellable: this.readBoolean(record, 'cancellable'),
     };
@@ -55,10 +61,10 @@ export class LLMJobViewService {
       record,
       fallbackPhase,
     );
-    const message =
+    const message = (): string =>
       error ??
-      this.readString(record, 'detail') ??
-      this.defaultLLMEngineInstallMessage(kind, phase);
+      this.texts().detail(this.readString(record, 'detail')) ??
+      this.texts().install[phase](this.requirementLabel(kind));
 
     return {
       jobId: this.readString(record, 'id') ?? context.currentJobId,
@@ -67,7 +73,9 @@ export class LLMJobViewService {
       phase,
       status,
       progress,
-      message,
+      get message() {
+        return message();
+      },
       error,
       cancellable: this.readBoolean(record, 'cancellable'),
     };
@@ -80,7 +88,7 @@ export class LLMJobViewService {
       phase: 'starting',
       status: 'starting',
       progress: null,
-      message: 'Starting model download...',
+      message: this.texts().download.starting,
       error: null,
       cancellable: false,
     };
@@ -94,17 +102,18 @@ export class LLMJobViewService {
       phase: 'starting',
       status: 'starting',
       progress: null,
-      message: `Starting ${this.requirementLabel(kind)} installation...`,
+      message: this.texts().install.starting(this.requirementLabel(kind)),
       error: null,
       cancellable: false,
     };
   }
 
   failedDownload(
-    message: string,
+    failure: Message,
     current: ModelDownloadView | null,
     modelName: string | null | undefined,
   ): ModelDownloadView {
+    const message = messageText(failure);
     return {
       jobId: current?.jobId ?? null,
       model: modelName ?? 'model',
@@ -119,9 +128,10 @@ export class LLMJobViewService {
 
   failedLLMEngineInstall(
     kind: LLMRequirementKind,
-    message: string,
+    failure: Message,
     current: LLMInstallationView | null,
   ): LLMInstallationView {
+    const message = messageText(failure);
     return {
       jobId: current?.jobId ?? null,
       kind,
@@ -136,15 +146,18 @@ export class LLMJobViewService {
   }
 
   requirementLabel(kind: LLMRequirementKind | null): string {
-    if (kind === null) {
-      return 'Runtime';
+    switch (kind) {
+      case 'ollama':
+        return this.texts().ollama;
+      case 'ollama_model':
+        return this.texts().ollamaModel;
+      default:
+        return this.texts().runtime;
     }
-
-    return LLM_REQUIREMENT_LABELS[kind] ?? 'Runtime';
   }
 
-  errorMessage(error: unknown): string {
-    return requestErrorMessage(error, 'The model download did not complete.');
+  errorMessage(error: unknown): Message {
+    return this.requestErrors.message(error, () => this.texts().incomplete);
   }
 
   private readJobProgress(
@@ -218,53 +231,6 @@ export class LLMJobViewService {
   private percent(value: number): number {
     const percentValue = value > 0 && value <= 1 ? value * 100 : value;
     return Math.max(0, Math.min(100, Math.round(percentValue)));
-  }
-
-  private defaultDownloadMessage(phase: DownloadPhase): string {
-    if (phase === 'succeeded') {
-      return 'Model download completed.';
-    }
-
-    if (phase === 'failed') {
-      return 'Model download failed.';
-    }
-
-    if (phase === 'canceled') {
-      return 'Model download canceled.';
-    }
-
-    if (phase === 'cancel_requested') {
-      return 'Canceling model download.';
-    }
-
-    return 'Model download is running.';
-  }
-
-  private defaultLLMEngineInstallMessage(
-    kind: LLMRequirementKind,
-    phase: DownloadPhase,
-  ): string {
-    if (phase === 'succeeded') {
-      return `${this.requirementLabel(kind)} installation completed.`;
-    }
-
-    if (phase === 'failed') {
-      return `${this.requirementLabel(kind)} installation failed.`;
-    }
-
-    if (phase === 'canceled') {
-      return `${this.requirementLabel(kind)} installation canceled.`;
-    }
-
-    if (phase === 'cancel_requested') {
-      return `Canceling ${this.requirementLabel(kind)} installation.`;
-    }
-
-    if (phase === 'waiting_for_user') {
-      return `${this.requirementLabel(kind)} needs confirmation in Windows.`;
-    }
-
-    return `${this.requirementLabel(kind)} installation is running.`;
   }
 
   private asRecord(value: unknown): LLMJobRecord {

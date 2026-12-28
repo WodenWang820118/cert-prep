@@ -18,7 +18,7 @@ export interface ProviderSelectionSummaryView {
   readonly preferenceLabel: string;
   readonly selectedLabel: string;
   readonly effectiveLabel: string;
-  readonly selectionReason: string;
+  readonly selectionReason: string | null;
 }
 
 /**
@@ -46,7 +46,7 @@ export interface RuntimeHealthViewState {
   readonly pythonRuntimeMissing: boolean;
   readonly pythonInstallActive: boolean;
   readonly desktopStatus: RuntimeStatusView;
-  readonly desktopInstallDetail: string | null;
+  readonly desktopInstallation: Pick<RuntimeStatusView, 'status' | 'detail'> | null;
   readonly systemHealth: HealthResponse | null;
   readonly llmHealth: LLMHealthRead | null;
   readonly providerSelection: LLMProviderSelectionRead | null;

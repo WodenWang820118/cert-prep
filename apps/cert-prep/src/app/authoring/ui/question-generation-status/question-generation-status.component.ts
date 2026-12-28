@@ -8,6 +8,8 @@ import type {
   QuestionGenerationAction,
   QuestionGenerationStatusViewModel,
 } from '../../domain';
+import { AUTHORING_TEXTS } from '../../domain';
+import { injectTexts } from '../../../core/domain';
 import { ButtonComponent } from '../../../core/ui';
 
 @Component({
@@ -19,6 +21,7 @@ import { ButtonComponent } from '../../../core/ui';
 export class QuestionGenerationStatusComponent {
   readonly model = input.required<QuestionGenerationStatusViewModel>();
   readonly action = output<QuestionGenerationAction>();
+  protected readonly texts = injectTexts(AUTHORING_TEXTS);
 
   protected emit(action: QuestionGenerationAction): void {
     this.action.emit(action);

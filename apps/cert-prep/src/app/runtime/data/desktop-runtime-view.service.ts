@@ -1,17 +1,20 @@
 import { Injectable } from '@angular/core';
-import type {
-  RuntimeInstallation,
-  RuntimeStatus,
-  RuntimePhase,
-  RuntimeUpdateNotice,
+import { injectTexts, messageText, type Message } from '../../core/domain';
+import {
+  RUNTIME_TEXTS,
+  type RuntimeInstallation,
+  type RuntimeStatus,
+  type RuntimePhase,
+  type RuntimeUpdateNotice,
 } from '../domain';
-import { RUNTIME_UPDATE_COPY } from '../domain';
 
 /**
  * Maps raw runtime command data into stable UI/runtime state primitives.
  */
 @Injectable({ providedIn: 'root' })
 export class DesktopRuntimeViewService {
+  private readonly texts = injectTexts(RUNTIME_TEXTS);
+
   browserStatus(): RuntimeStatus {
     return {
       kind: 'developer_backend',
@@ -19,7 +22,7 @@ export class DesktopRuntimeViewService {
       available: true,
       running: true,
       status: 'running',
-      detail: 'Using the configured local development backend.',
+      detail: this.texts().backend.developer,
       unavailableReason: null,
       version: null,
       installedPath: null,
@@ -39,7 +42,7 @@ export class DesktopRuntimeViewService {
       available: true,
       running: true,
       status: 'running',
-      detail: 'Using the configured local development Capture Runtime.',
+      detail: this.texts().capture.developer,
       unavailableReason: null,
       version: null,
       installedPath: null,
@@ -59,7 +62,7 @@ export class DesktopRuntimeViewService {
       available: false,
       running: false,
       status: 'checking',
-      detail: 'Checking Capture Runtime availability.',
+      detail: this.texts().capture.checking,
       unavailableReason: 'capture_runtime_checking',
       version: null,
       installedPath: null,
@@ -73,9 +76,10 @@ export class DesktopRuntimeViewService {
   }
 
   failedInstallation(
-    message: string,
+    failure: Message,
     current: RuntimeInstallation | null,
   ): RuntimeInstallation {
+    const message = messageText(failure);
     return {
       id: current?.id ?? '',
       kind: 'python_backend',
@@ -92,9 +96,10 @@ export class DesktopRuntimeViewService {
   }
 
   failedCaptureRuntimeInstallation(
-    message: string,
+    failure: Message,
     current: RuntimeInstallation | null,
   ): RuntimeInstallation {
+    const message = messageText(failure);
     return {
       id: current?.id ?? '',
       kind: 'capture_runtime',
@@ -198,35 +203,35 @@ export class DesktopRuntimeViewService {
     };
   }
 
-  /** zh-TW wording of the update notice shown in the shell. */
+  /** The update notice shown in the shell. */
   runtimeUpdateMessage(notice: RuntimeUpdateNotice): string {
+    const texts = this.texts().update;
     if (notice.phase === 'succeeded') {
-      return RUNTIME_UPDATE_COPY.succeeded;
+      return texts.succeeded;
     }
     if (notice.phase === 'failed') {
-      return RUNTIME_UPDATE_COPY.failed(
-        notice.error ?? RUNTIME_UPDATE_COPY.unknownError,
+      return texts.failed(
+        (notice.error ?? texts.unknownError).trim().replace(/[.。]+$/u, ''),
       );
     }
     const names = notice.runtimes.map(
-      (runtime) =>
-        RUNTIME_UPDATE_COPY.runtimeNames[runtime] ??
-        RUNTIME_UPDATE_COPY.fallbackRuntimeName,
+      (runtime) => texts.runtimes[runtime] ?? texts.otherRuntime,
     );
-    const subject =
+    return texts.applying(
       names.length > 0
-        ? [...new Set(names)].join('與')
-        : RUNTIME_UPDATE_COPY.fallbackRuntimeName;
-    return RUNTIME_UPDATE_COPY.applying(subject, notice.estimatedSeconds);
+        ? texts.join([...new Set(names)])
+        : texts.otherRuntime,
+      notice.estimatedSeconds,
+    );
   }
 
-  errorMessage(error: unknown): string {
+  errorMessage(error: unknown): Message {
     if (typeof error === 'string' && error.length > 0) {
       return error;
     }
     const maybe = error as { message?: unknown };
     return typeof maybe.message === 'string' && maybe.message.length > 0
       ? maybe.message
-      : 'Runtime operation did not complete.';
+      : () => this.texts().jobs.runtimeIncomplete;
   }
 }

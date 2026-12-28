@@ -34,13 +34,6 @@ export const FINAL_SOURCE_STATUSES = new Set([
   'canceled',
 ]);
 
-/**
- * What a source whose capture completed without text says (Capture 0.12.0):
- * the Workbench's own wording, kept here so the eagerly loaded source library
- * does not load the Workbench package.
- */
-export const NO_RECOGNIZED_TEXT_MESSAGE = '沒有辨識到文字。';
-
 /** The fields of a source that decide whether its processing can be tried again. */
 export interface RetryableSourceState {
   readonly status: string;

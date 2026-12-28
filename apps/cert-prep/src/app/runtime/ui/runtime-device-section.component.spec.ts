@@ -1,3 +1,4 @@
+import { CURRENT_LANGUAGE } from '../../core/domain';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import type { DevicePreferenceUpdate, DeviceSectionViewModel } from '../domain';
@@ -72,6 +73,7 @@ describe('RuntimeDeviceSectionComponent', () => {
     TestBed.configureTestingModule({
       imports: [RuntimeDeviceSectionComponent],
     });
+    TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
     fixture = TestBed.createComponent(RuntimeDeviceSectionComponent);
     component = fixture.componentInstance;
     fixture.componentRef.setInput('viewModel', vm);

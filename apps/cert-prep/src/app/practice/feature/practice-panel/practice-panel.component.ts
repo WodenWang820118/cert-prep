@@ -8,10 +8,14 @@ import {
   input,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import type { PracticeAttemptRead } from '../../../core/domain';
+import {
+  contentLanguage,
+  injectTexts,
+  type PracticeAttemptRead,
+} from '../../../core/domain';
 import { QuestionsStore } from '../../../authoring/data';
 import { OperationStore } from '../../../core/data';
-import type { PracticeSessionMode } from '../../domain';
+import { PRACTICE_TEXTS, type PracticeSessionMode } from '../../domain';
 import { PracticeStore } from '../../data';
 import { ProjectStore } from '../../../projects/data';
 import { SourceImportStore } from '../../../source-library/data';
@@ -44,33 +48,38 @@ export class PracticePanelComponent implements OnInit {
   private readonly sourceImport = inject(SourceImportStore);
   private readonly choiceKeys = inject(ChoiceKeyService);
 
+  protected readonly texts = injectTexts(PRACTICE_TEXTS);
   protected readonly operations = inject(OperationStore);
   protected readonly practice = inject(PracticeStore);
   protected readonly displayChoice = displayChoice;
   private readonly inputErrorSync = effect(() => {
     if (this.questionsStore.questionsError() !== undefined || this.sourceImport.sourcesError() !== undefined) {
-      this.operations.fail(
-        'Practice data could not be loaded. Try refreshing the project.',
-      );
+      this.operations.fail(() => this.texts().messages.dataNotLoaded);
     }
   });
 
   protected readonly modeTitle = computed(() =>
-    this.sessionMode() === 'full_source' ? 'Whole source' : 'Random draw',
+    this.sessionMode() === 'full_source'
+      ? this.texts().wholeSource
+      : this.texts().randomDraw,
   );
 
   protected readonly modeSummary = computed(() => {
     if (this.sessionMode() === 'full_source') {
-      return `${this.practice.selectedSourceQuestionCount()} questions in selected source`;
+      return this.texts().session.selectedSourceQuestions(
+        this.practice.selectedSourceQuestionCount(),
+      );
     }
 
-    return `${this.practice.questionCount()} questions available`;
+    return this.texts().session.availableQuestions(
+      this.practice.questionCount(),
+    );
   });
 
   protected readonly startButtonLabel = computed(() =>
     this.sessionMode() === 'full_source'
-      ? 'Start whole source'
-      : 'Start random draw',
+      ? this.texts().session.startWholeSource
+      : this.texts().session.startRandomDraw,
   );
 
   protected readonly sessionTotal = computed(() => {
@@ -93,28 +102,28 @@ export class PracticePanelComponent implements OnInit {
 
   protected readonly sessionDetails = computed(() => {
     const session = this.practice.practiceSession();
-    let status = 'Ready';
-    if (session !== null) {
-      switch (session.status) {
-        case 'active':
-          status = this.practice.sessionComplete() ? 'Completed' : 'Active';
-          break;
-        case 'completed':
-          status = 'Completed';
-          break;
-        case 'abandoned':
-          status = 'Abandoned';
-          break;
-        default:
-          status = 'Unknown';
-      }
-    }
+    const texts = this.texts().session;
     return {
-      id: session?.id.slice(0, 8) ?? 'Not started',
+      id: session?.id.slice(0, 8) ?? texts.notStarted,
       fullId: session?.id ?? null,
-      status,
-      answered: session === null ? '0 of 0' : `${this.answeredCount()} of ${this.sessionTotal()}`,
+      status: texts.statuses[this.sessionStatus()],
+      answered:
+        session === null
+          ? texts.answeredOf(0, 0)
+          : texts.answeredOf(this.answeredCount(), this.sessionTotal()),
     };
+  });
+
+  /** The language of the open question, from the source it was made from. */
+  protected readonly activeContentLanguage = computed(() => {
+    const questionId = this.practice.activeQuestion()?.id;
+    const sourceId = this.questionsStore
+      .questions()
+      .find((question) => question.id === questionId)?.source_id;
+    return contentLanguage(
+      this.sourceImport.sources().find((source) => source.id === sourceId)
+        ?.language_hint,
+    );
   });
 
   protected readonly progressPercent = computed(() => {
@@ -145,11 +154,10 @@ export class PracticePanelComponent implements OnInit {
   }
 
   protected lastAnswerText(attempt: PracticeAttemptRead): string {
-    const verdict = attempt.is_correct
-      ? 'Last answer: Correct'
-      : 'Last answer: Needs review';
+    const texts = this.texts().session;
+    const verdict = attempt.is_correct ? texts.lastCorrect : texts.lastWrong;
     return this.answerKeySource(attempt.question_id) === 'ai_inferred'
-      ? `${verdict} (answer key inferred automatically, not confirmed)`
+      ? texts.inferredKey(verdict)
       : verdict;
   }
 
@@ -178,6 +186,26 @@ export class PracticePanelComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadPracticeInputs();
+  }
+
+  private sessionStatus():
+    | 'ready'
+    | 'active'
+    | 'completed'
+    | 'abandoned'
+    | 'unknown' {
+    const session = this.practice.practiceSession();
+    switch (session?.status) {
+      case undefined:
+        return 'ready';
+      case 'active':
+        return this.practice.sessionComplete() ? 'completed' : 'active';
+      case 'completed':
+      case 'abandoned':
+        return session.status;
+      default:
+        return 'unknown';
+    }
   }
 
   private answerKeySource(questionId: string): string | null | undefined {

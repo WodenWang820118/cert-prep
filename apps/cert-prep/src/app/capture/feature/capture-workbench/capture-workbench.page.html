@@ -1,8 +1,8 @@
 <section class="app-page" aria-labelledby="capture-title">
   <app-page-head
-    heading="Capture Workbench"
+    [heading]="texts().heading"
     headingId="capture-title"
-    description="Saved to project. Cert Prep installs and starts Capture Runtime only after explicit user actions. PDF and image sources are processed by @gx-capture/capture-workbench-ui after OCR is separately consented in Capture Runtime. Recordings are imported on the Questions page."
+    [description]="texts().description"
   >
     <span
       hlmBadge
@@ -29,8 +29,8 @@
 
   @if (!desktopRuntime.isCaptureRuntimeReady()) {
     <section hlmEmpty class="justify-items-start gap-3" aria-live="polite">
-      <h3>Capture Runtime is unavailable</h3>
-      <p>{{ desktopRuntime.captureRuntimeStatus().detail }}</p>
+      <h3>{{ texts().runtimeUnavailable }}</h3>
+      <p>{{ runtimeDetail(desktopRuntime.captureRuntimeStatus()) }}</p>
       @if (desktopRuntime.canInstallCaptureRuntime()) {
         <button
           appButton
@@ -39,7 +39,7 @@
           [disabled]="desktopRuntime.isCaptureRuntimeInstallActive()"
           (click)="installCaptureRuntime()"
         >
-          Install Capture Runtime
+          {{ texts().installRuntime }}
         </button>
       } @else if (desktopRuntime.canStartCaptureRuntime()) {
         <button
@@ -49,7 +49,7 @@
           [disabled]="desktopRuntime.isCaptureRuntimeInstallActive()"
           (click)="startCaptureRuntime()"
         >
-          Start Capture Runtime
+          {{ texts().startRuntime }}
         </button>
       }
     </section>
@@ -58,12 +58,12 @@
   ) {
     <section hlmAlert role="status" aria-live="polite">
       <app-icon name="lucideLoaderCircle" [busy]="true" />
-      <span>Checking OCR compute availability before import...</span>
+      <span>{{ texts().checkingRecognition }}</span>
     </section>
   } @else if (!ocrPreflight.canImport()) {
     <section hlmEmpty class="justify-items-start gap-3" role="alert">
-      <h3>OCR preflight is unavailable</h3>
-      <p>{{ ocrPreflight.error() ?? 'Capture Runtime OCR preflight is unavailable.' }}</p>
+      <h3>{{ texts().recognitionUnavailable }}</h3>
+      <p>{{ ocrPreflight.error() ?? texts().recognitionUnavailableDetail }}</p>
       <button
         appButton
         variant="main"
@@ -71,7 +71,7 @@
         [disabled]="ocrPreflight.isLoading()"
         (click)="retryOcrPreflight()"
       >
-        Retry OCR preflight
+        {{ texts().retryRecognitionCheck }}
       </button>
     </section>
   } @else {
@@ -102,29 +102,29 @@
 
   @if (lastCompleted(); as completed) {
     <section class="capture-result" aria-labelledby="capture-result-title">
-      <h3 id="capture-result-title">Capture document saved</h3>
+      <h3 id="capture-result-title">{{ texts().result.heading }}</h3>
       <dl>
         <div>
-          <dt>File</dt>
+          <dt>{{ texts().result.file }}</dt>
           <dd>{{ completed.document.source.fileName }}</dd>
         </div>
         <div>
-          <dt>Bytes</dt>
+          <dt>{{ texts().result.bytes }}</dt>
           <dd>{{ completed.document.source.bytes }}</dd>
         </div>
         <div>
-          <dt>Schema</dt>
+          <dt>{{ texts().result.schema }}</dt>
           <dd>CaptureDocumentV{{ completed.document.schemaVersion }}</dd>
         </div>
         <div>
-          <dt>Blocks</dt>
+          <dt>{{ texts().result.blocks }}</dt>
           <dd>{{ completed.document.blocks.length }}</dd>
         </div>
         @if (completed.document.structuringEngine; as engine) {
           <div>
-            <dt>Structuring device</dt>
+            <dt>{{ texts().result.structuringDevice }}</dt>
             <dd data-testid="structuring-device">
-              {{ engine.device ?? 'Unknown' }}
+              {{ engine.device ?? texts().result.unknownDevice }}
               @if (engine.deviceName; as deviceName) {
                 <span>({{ deviceName }})</span>
               }
@@ -133,26 +133,26 @@
         }
         @if (client.extractionProvenanceForSourceSha256(completed.document.source.sha256); as provenance) {
           <div>
-            <dt>Extraction provenance</dt>
-            <dd>{{ provenance.status }}</dd>
+            <dt>{{ texts().result.provenance }}</dt>
+            <dd>{{ texts().result.provenances[provenance.status] ?? provenance.status }}</dd>
           </div>
         }
         @if (sourceImport.activeSource(); as savedSource) {
           <div>
-            <dt>Cert Prep status</dt>
-            <dd>{{ savedSource.status }}</dd>
+            <dt>{{ texts().result.sourceStatus }}</dt>
+            <dd>{{ texts().result.sourceStatuses[savedSource.status] ?? savedSource.status }}</dd>
           </div>
           <div>
-            <dt>Source chunks</dt>
+            <dt>{{ texts().result.chunks }}</dt>
             <dd>{{ savedSource.chunks_count }}</dd>
           </div>
           <div>
-            <dt>Extraction</dt>
-            <dd>{{ savedSource.extraction_method }}</dd>
+            <dt>{{ texts().result.extraction }}</dt>
+            <dd>{{ texts().result.extractions[savedSource.extraction_method] ?? savedSource.extraction_method }}</dd>
           </div>
           @if (completed.document.blocks.length > 0 && savedSource.status === 'ready' && savedSource.chunks_count > 0) {
             <div>
-              <dt>Export</dt>
+              <dt>{{ texts().result.export }}</dt>
               <dd>
                 <button
                   appButton
@@ -162,9 +162,9 @@
                   (click)="downloadMarkdown()"
                 >
                   @if (markdownDownloadState() === 'downloading') {
-                    Preparing Markdown...
+                    {{ texts().result.preparingMarkdown }}
                   } @else {
-                    Download Markdown
+                    {{ texts().result.downloadMarkdown }}
                   }
                 </button>
               </dd>
@@ -172,15 +172,15 @@
           }
         } @else {
           <div>
-            <dt>Cert Prep status</dt>
-            <dd>Waiting for saved source refresh</dd>
+            <dt>{{ texts().result.sourceStatus }}</dt>
+            <dd>{{ texts().result.waitingForSource }}</dd>
           </div>
           <div>
-            <dt>Source chunks</dt>
+            <dt>{{ texts().result.chunks }}</dt>
             <dd>--</dd>
           </div>
           <div>
-            <dt>Extraction</dt>
+            <dt>{{ texts().result.extraction }}</dt>
             <dd>--</dd>
           </div>
         }

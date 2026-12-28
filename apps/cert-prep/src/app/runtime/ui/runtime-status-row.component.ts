@@ -14,7 +14,7 @@ import { HlmBadge } from '@spartan-ng/helm/badge';
           {{ section.detail }}
         </p>
       </div>
-      <span hlmBadge [variant]="section.tone">{{ section.statusLabel }}</span>
+      <span hlmBadge class="inline-block first-letter:uppercase" [variant]="section.tone">{{ section.statusLabel }}</span>
       <div class="flex flex-wrap justify-end gap-2 empty:hidden">
         <ng-content select="[actions]" />
       </div>

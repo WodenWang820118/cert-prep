@@ -1,5 +1,6 @@
 import { Component, computed, inject, ChangeDetectionStrategy } from '@angular/core';
-import type { WrongAnswerRead } from '../../../core/domain';
+import { injectTexts, type WrongAnswerRead } from '../../../core/domain';
+import { PRACTICE_TEXTS } from '../../domain';
 import { ReviewDisplayService } from '../../data';
 import { OperationStore } from '../../../core/data';
 import { ReviewRetryNavigationService } from '../../data';
@@ -30,6 +31,7 @@ import { HlmEmpty } from '@spartan-ng/helm/empty';
   styleUrl: './wrong-answer-summary.component.css',
 })
 export class WrongAnswerSummaryComponent {
+  protected readonly texts = injectTexts(PRACTICE_TEXTS);
   protected readonly operations = inject(OperationStore);
   protected readonly projects = inject(ProjectStore);
   protected readonly review = inject(WrongAnswerRetryStore);
@@ -41,25 +43,26 @@ export class WrongAnswerSummaryComponent {
 
   protected readonly metrics = computed<WrongAnswerSummaryMetric[]>(() => {
     const summary = this.review.summary();
+    const texts = this.texts().summaryPage;
     return [
       {
-        label: 'Current Wrong',
+        label: texts.currentWrong,
         value: String(summary?.current_wrong_count ?? 0),
       },
       {
-        label: 'Cleared',
+        label: texts.cleared,
         value: String(summary?.cleared_count ?? 0),
       },
       {
-        label: 'Repeated Misses',
+        label: texts.repeatedMisses,
         value: String(summary?.repeated_misses.length ?? 0),
       },
       {
-        label: 'Weak Areas',
+        label: texts.weakAreas,
         value: String(summary?.clusters.length ?? 0),
       },
       {
-        label: 'Last Wrong',
+        label: texts.lastWrong,
         value: this.display.reviewDateLabel(summary?.last_wrong_date ?? null),
       },
     ];
@@ -119,8 +122,8 @@ export class WrongAnswerSummaryComponent {
   protected readonly answerPatterns = computed<AnswerPatternView[]>(() => {
     const patterns = new Map<string, AnswerPatternView>();
     for (const wrongAnswer of this.review.wrongAnswers()) {
-      const selectedAnswer = wrongAnswer.selected_answer || 'Blank answer';
-      const correctAnswer = wrongAnswer.correct_answer ?? 'Not set';
+      const selectedAnswer = wrongAnswer.selected_answer || this.texts().summaryPage.blankAnswer;
+      const correctAnswer = wrongAnswer.correct_answer ?? this.texts().notSet;
       const key = `${selectedAnswer}\u0000${correctAnswer}`;
       const current = patterns.get(key);
       patterns.set(key, {
@@ -155,9 +158,7 @@ export class WrongAnswerSummaryComponent {
   }
 
   protected retryLabel(attemptIds: readonly string[]): string {
-    return attemptIds.length === 1
-      ? 'Retry 1 question'
-      : `Retry ${attemptIds.length} questions`;
+    return this.texts().summaryPage.retryQuestions(attemptIds.length);
   }
 
   private currentWrongAnswersForCluster(

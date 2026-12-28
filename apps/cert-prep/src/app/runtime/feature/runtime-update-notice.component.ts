@@ -6,7 +6,8 @@ import {
 } from '@angular/core';
 import { DesktopRuntimeStore } from '../data';
 import { DesktopRuntimeViewService } from '../data';
-import { RUNTIME_UPDATE_COPY } from '../domain';
+import { RUNTIME_TEXTS } from '../domain';
+import { injectTexts } from '../../core/domain';
 import { AppIconComponent, ButtonComponent } from '../../core/ui';
 import { HlmProgressImports } from '@spartan-ng/helm/progress';
 
@@ -43,12 +44,12 @@ import { HlmProgressImports } from '@spartan-ng/helm/progress';
                 class="max-w-45"
                 [max]="notice.total"
                 [value]="notice.completed"
-                [attr.aria-label]="copy.progressLabel"
+                [attr.aria-label]="texts().update.progress"
               >
                 <hlm-progress-indicator />
               </hlm-progress>
               @if (notice.total > 1) {
-                <span>{{ copy.progress(notice.completed, notice.total) }}</span>
+                <span>{{ texts().update.completed(notice.completed, notice.total) }}</span>
               }
             }
             @if (notice.phase === 'failed') {
@@ -57,7 +58,7 @@ import { HlmProgressImports } from '@spartan-ng/helm/progress';
                 type="button"
                 size="icon"
                 icon="lucideX"
-                [attr.aria-label]="copy.dismiss"
+                [attr.aria-label]="texts().update.dismiss"
                 (click)="desktopRuntime.dismissRuntimeUpdate()"
               ></button>
             }
@@ -70,7 +71,7 @@ import { HlmProgressImports } from '@spartan-ng/helm/progress';
 export class RuntimeUpdateNoticeComponent {
   protected readonly desktopRuntime = inject(DesktopRuntimeStore);
   private readonly view = inject(DesktopRuntimeViewService);
-  protected readonly copy = RUNTIME_UPDATE_COPY;
+  protected readonly texts = injectTexts(RUNTIME_TEXTS);
   protected readonly notice = this.desktopRuntime.runtimeUpdate;
   protected readonly message = computed(() => {
     const notice = this.notice();

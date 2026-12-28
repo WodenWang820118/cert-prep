@@ -16,7 +16,7 @@ export class RuntimeHealthViewModelFacade {
       pythonRuntimeMissing: this.desktopRuntime.isPythonRuntimeMissing(),
       pythonInstallActive: this.desktopRuntime.isInstallActive(),
       desktopStatus: this.desktopRuntime.status(),
-      desktopInstallDetail: this.desktopRuntime.installation()?.detail ?? null,
+      desktopInstallation: this.desktopRuntime.installation(),
       systemHealth: this.health.systemHealth(),
       llmHealth: this.health.llmHealth(),
       providerSelection: this.health.providerSelection(),

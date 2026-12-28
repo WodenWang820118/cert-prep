@@ -8,18 +8,18 @@ import {
 } from '@angular/core';
 import { from, Subscription } from 'rxjs';
 import { CERT_PREP_API } from '../../core/data';
-import type {
-  ManualQuestionGenerationRead,
-  QuestionRead,
+import {
+  injectTexts,
+  isQuestionGenerationEventTerminal,
+  messageSignal,
+  thrownErrorMessage,
+  type ManualQuestionGenerationRead,
+  type QuestionGenerationEvent,
+  type QuestionRead,
 } from '../../core/domain';
-import { isQuestionGenerationEventTerminal } from '../../core/domain';
-import type { QuestionGenerationEvent } from '../../core/domain';
+import { AUTHORING_TEXTS, type QuestionEdit, type QuestionGenerationStrategy } from '../domain';
 import { CertPrepHttpResourceClient } from '../../core/data';
 import { CertPrepSseClient } from '../../core/data';
-import type {
-  QuestionEdit,
-  QuestionGenerationStrategy,
-} from '../domain';
 import { QuestionEditService } from './question-edit.service';
 import { QuestionEditSessionStore } from './question-edit-session.store';
 import { QuestionPlayabilityService } from './question-playability.service';
@@ -32,6 +32,7 @@ import { SourceImportStore } from '../../source-library/data';
 @Injectable({ providedIn: 'root' })
 export class QuestionsStore {
   private readonly api = inject(CERT_PREP_API);
+  private readonly texts = injectTexts(AUTHORING_TEXTS);
   private readonly edits = inject(QuestionEditService);
   private readonly editSession = inject(QuestionEditSessionStore);
   private readonly health = inject(HealthStore);
@@ -58,7 +59,7 @@ export class QuestionsStore {
     null,
   );
   readonly manualQuestionGenerationCanceling = signal(false);
-  readonly manualQuestionGenerationStreamError = signal<string | null>(null);
+  readonly manualQuestionGenerationStreamError = messageSignal();
   readonly editingQuestionId = this.editSession.editingQuestionId;
   readonly questionEdits = this.editSession.questionEdits;
   readonly playableQuestions = computed(() =>
@@ -208,9 +209,7 @@ export class QuestionsStore {
     const project = this.projects.selectedProject();
     const source = this.sourceImport.activeSource();
     if (project === null || source === null) {
-      this.operations.fail(
-        'Upload a source file with extractable text before generating questions.',
-      );
+      this.operations.fail(() => this.texts().messages.sourceRequired);
       return;
     }
 
@@ -263,7 +262,9 @@ export class QuestionsStore {
           this.manualQuestionGenerationCanceling.set(false);
         },
         error: (error: unknown) => {
-          this.operations.fail(this.errorMessage(error));
+          this.operations.fail(
+            thrownErrorMessage(error, () => this.texts().messages.generationActionFailed),
+          );
           this.manualQuestionGenerationCanceling.set(false);
         },
       });
@@ -311,7 +312,7 @@ export class QuestionsStore {
     const project = this.projects.selectedProject();
     const source = this.sourceImport.activeSource();
     if (project === null || source === null) {
-      this.operations.fail('Select a parsed source before retrying question generation.');
+      this.operations.fail(() => this.texts().messages.sourceRequiredForRetry);
       return;
     }
 
@@ -345,7 +346,7 @@ export class QuestionsStore {
   saveQuestion(question: QuestionRead): void {
     const project = this.projects.selectedProject();
     if (project === null) {
-      this.operations.fail('Select a project before saving questions.');
+      this.operations.fail(() => this.texts().messages.projectRequiredForSave);
       return;
     }
 
@@ -396,7 +397,7 @@ export class QuestionsStore {
     }
     if (operation.status === 'failed') {
       this.operations.fail(
-        operation.error ?? 'Question generation did not complete.',
+        operation.error ?? (() => this.texts().messages.generationIncomplete),
       );
       void this.openMissingAiRuntimePrompt(strategy, true);
       return;
@@ -432,7 +433,9 @@ export class QuestionsStore {
             this.completeManualQuestionGeneration(event);
           } else if (event.status === 'failed') {
             this.clearManualQuestionGenerationStream();
-            this.operations.fail(event.error ?? 'Question generation did not complete.');
+            this.operations.fail(
+              event.error ?? (() => this.texts().messages.generationIncomplete),
+            );
             void this.openMissingAiRuntimePrompt(strategy, true);
           } else if (event.status === 'canceled') {
             this.clearManualQuestionGenerationStream();
@@ -440,17 +443,13 @@ export class QuestionsStore {
         },
         error: () => {
           this.manualQuestionGenerationStreamSubscription = null;
-          this.manualQuestionGenerationStreamError.set(
-            'Question generation progress could not be refreshed. Retry the event stream or cancel the operation.',
-          );
+          this.reportGenerationProgressLost();
         },
         complete: () => {
           if (this.manualQuestionGenerationStreamSubscription === null) return;
           this.manualQuestionGenerationStreamSubscription = null;
           if (!this.manualQuestionGenerationStreamTerminalSeen) {
-            this.manualQuestionGenerationStreamError.set(
-              'Question generation progress could not be refreshed. Retry the event stream or cancel the operation.',
-            );
+            this.reportGenerationProgressLost();
           }
         },
       });
@@ -483,14 +482,13 @@ export class QuestionsStore {
     this.manualQuestionGenerationStreamTerminalSeen = false;
   }
 
-  private resetManualQuestionGenerationStreamError(): void {
-    this.manualQuestionGenerationStreamError.set(null);
+  private reportGenerationProgressLost(): void {
+    this.manualQuestionGenerationStreamError.set(
+      () => this.texts().messages.generationProgressLost,
+    );
   }
 
-  private errorMessage(error: unknown): string {
-    if (error instanceof Error && error.message.trim().length > 0) {
-      return error.message;
-    }
-    return 'Question generation operation failed.';
+  private resetManualQuestionGenerationStreamError(): void {
+    this.manualQuestionGenerationStreamError.set(null);
   }
 }

@@ -16,7 +16,7 @@
           [busy]="model().generateBusy"
           (click)="emit({ type: 'generate' })"
         >
-          Generate questions
+          {{ texts().generate }}
         </button>
       }
       @if (model().canRetry) {
@@ -28,7 +28,7 @@
           [busy]="model().retryBusy"
           (click)="emit({ type: 'retry' })"
         >
-          Retry
+          {{ texts().retry }}
         </button>
       }
       @if (model().canCancel) {
@@ -40,7 +40,7 @@
           [busy]="model().cancelBusy"
           (click)="emit({ type: 'cancel' })"
         >
-          Cancel
+          {{ texts().cancel }}
         </button>
       }
     </div>
@@ -51,12 +51,12 @@
       class="grid gap-2 rounded-md bg-attention-soft p-3"
       data-testid="questions-evidence"
     >
-      <strong class="text-attention">Some source items need review</strong>
+      <strong class="text-attention">{{ texts().itemsNeedReview }}</strong>
       @for (evidence of model().reviewEvidence; track $index) {
         <div>
           @if (evidence.citationPage !== null) {
             <span class="text-sm text-muted-foreground">
-              Page {{ evidence.citationPage }}
+              {{ texts().page(evidence.citationPage) }}
             </span>
           }
           @if (evidence.sourceExcerpt) {

@@ -7,7 +7,8 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { namedSourceLanguage } from '../../domain';
+import { SOURCE_LIBRARY_TEXTS } from '../../domain';
+import { injectTexts, messageText } from '../../../core/domain';
 import type {
   SourceImportAction,
   SourceUploadQueueViewModel,
@@ -28,6 +29,8 @@ import { HlmSwitch } from '@spartan-ng/helm/switch';
 export class SourceUploadQueueComponent {
   readonly model = input.required<SourceUploadQueueViewModel>();
   readonly action = output<SourceImportAction>();
+  protected readonly texts = injectTexts(SOURCE_LIBRARY_TEXTS);
+  protected readonly errorText = messageText;
 
   private readonly chooseFilesControl =
     viewChild<ElementRef<HTMLLabelElement>>('chooseFilesControl');
@@ -58,12 +61,6 @@ export class SourceUploadQueueComponent {
     }
   }
 
-  protected languageLabel(language: string): string {
-    return language === 'mixed'
-      ? 'Mixed languages'
-      : (namedSourceLanguage(language) ?? 'Auto-detect');
-  }
-
   protected upload(): void {
     this.action.emit({ type: 'upload' });
   }
@@ -74,25 +71,6 @@ export class SourceUploadQueueComponent {
 
   protected retryUpload(itemId: string): void {
     this.action.emit({ type: 'retry-upload', itemId });
-  }
-
-  protected uploadStatusLabel(status: string): string {
-    switch (status) {
-      case 'queued':
-        return 'Waiting to upload';
-      case 'uploading':
-        return 'Uploading';
-      case 'uploaded':
-        return 'Uploaded';
-      case 'cancel_requested':
-        return 'Canceling';
-      case 'canceled':
-        return 'Canceled';
-      case 'status_unavailable':
-        return 'Needs retry';
-      default:
-        return 'Upload failed';
-    }
   }
 
   protected uploadStatusVariant(status: string): BadgeVariants['variant'] {

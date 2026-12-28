@@ -99,7 +99,7 @@ describe('SourceStatusComponent', () => {
     });
 
     expect(empty.nativeElement.querySelector('[role="alert"]')).toBeNull();
-    expect(empty.nativeElement.textContent).toContain('沒有辨識到文字。');
+    expect(empty.nativeElement.textContent).toContain('No text was recognized.');
     expect(empty.nativeElement.textContent).not.toContain('Why it failed');
     expect(empty.nativeElement.textContent).not.toContain('No reviewable text');
     expect(readyAgain.nativeElement.textContent).toContain('Ready to review');
@@ -117,7 +117,7 @@ describe('SourceStatusComponent', () => {
       }),
     });
     const root: HTMLElement = fixture.nativeElement;
-    expect(root.textContent).toContain('沒有辨識到文字。');
+    expect(root.textContent).toContain('No text was recognized.');
     expect(root.textContent).toContain('No questions were generated');
     expect(root.textContent).not.toContain('Retry source processing');
     expect(root.querySelector('[role="alert"]')).toBeNull();

@@ -66,6 +66,8 @@ export interface QuestionEditorViewModel {
   readonly rationale: string;
   readonly citationPage: number | null;
   readonly sourceExcerpt: string | null;
+  /** The `lang` of the question's own text; null when its source names none. */
+  readonly contentLanguage: string | null;
   readonly isEditing: boolean;
   readonly edit: QuestionEditViewModel | null;
   readonly saveBusy: boolean;

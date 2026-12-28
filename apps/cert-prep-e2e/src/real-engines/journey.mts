@@ -601,6 +601,7 @@ async function provision(context: JourneyContext, page: Page, state: JourneyStat
       localStorage.setItem('certPrepApiBaseUrl', config.baseUrl);
       localStorage.setItem('certPrepApiToken', config.token);
       localStorage.setItem('certPrepLastProjectId', config.projectId);
+      localStorage.setItem('certPrepLanguage', 'en');
     },
     { baseUrl: context.apiBase, token: context.token, projectId },
   );

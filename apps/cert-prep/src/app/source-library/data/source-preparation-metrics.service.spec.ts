@@ -1,8 +1,13 @@
+import { TestBed } from '@angular/core/testing';
 import type { SourceRead } from '../../core/domain';
 import { SourcePreparationMetricsService } from './source-preparation-metrics.service';
 
 describe('SourcePreparationMetricsService', () => {
-  const metrics = new SourcePreparationMetricsService();
+  let metrics: SourcePreparationMetricsService;
+
+  beforeEach(() => {
+    metrics = TestBed.inject(SourcePreparationMetricsService);
+  });
 
   it.each([
     ['ja', 'Transcribing Japanese recording'],
@@ -82,7 +87,7 @@ describe('SourcePreparationMetricsService', () => {
     });
 
     expect(metrics.progressPercent(source)).toBe(100);
-    expect(metrics.progressLabel(source)).toBe('沒有辨識到文字。');
+    expect(metrics.progressLabel(source)).toBe('No text was recognized.');
   });
 
   it('counts no processed pages for a recording, which has none', () => {

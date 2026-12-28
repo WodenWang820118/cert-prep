@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { CertPrepRuntimeConfig } from '../../core/data';
+import { CURRENT_LANGUAGE } from '../../core/domain';
 import type { RuntimeUpdateNotice } from '../domain';
 import { DesktopRuntimeBridgeService } from '../data/desktop-runtime-bridge.service';
 import { DesktopRuntimeStore } from '../data';
@@ -21,6 +22,7 @@ describe('RuntimeUpdateNoticeComponent', () => {
         },
       ],
     });
+    TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
   });
 
   function render(notice: RuntimeUpdateNotice | null) {

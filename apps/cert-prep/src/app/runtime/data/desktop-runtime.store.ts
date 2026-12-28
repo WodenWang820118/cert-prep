@@ -1,24 +1,24 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { catchError, from, map, Observable, of, Subscription, tap, timer } from 'rxjs';
-import type {
-  RuntimeInstallation,
-  RuntimeStatus,
-  RuntimeUpdateNotice,
-} from '../domain';
-import { DesktopRuntimeBridgeService } from './desktop-runtime-bridge.service';
-import { DesktopRuntimeViewService } from './desktop-runtime-view.service';
-import { OperationStore } from '../../core/data';
 import {
   RUNTIME_INSTALL_POLL_INTERVAL_MS,
+  RUNTIME_TEXTS,
   RUNTIME_UPDATE_POLL_INTERVAL_MS,
   RUNTIME_UPDATE_SUCCESS_VISIBLE_MS,
+  type RuntimeInstallation,
+  type RuntimeStatus,
+  type RuntimeUpdateNotice,
 } from '../domain';
-import { CertPrepRuntimeConfig } from '../../core/data';
+import { injectTexts } from '../../core/domain';
+import { DesktopRuntimeBridgeService } from './desktop-runtime-bridge.service';
+import { DesktopRuntimeViewService } from './desktop-runtime-view.service';
+import { CertPrepRuntimeConfig, OperationStore } from '../../core/data';
 
 @Injectable({ providedIn: 'root' })
 export class DesktopRuntimeStore {
   private readonly bridge = inject(DesktopRuntimeBridgeService);
   private readonly operations = inject(OperationStore);
+  private readonly texts = injectTexts(RUNTIME_TEXTS);
   private readonly view = inject(DesktopRuntimeViewService);
   private readonly runtimeConfig = inject(CertPrepRuntimeConfig);
   private installPollSubscription: Subscription | null = null;
@@ -177,7 +177,7 @@ export class DesktopRuntimeStore {
   installCaptureRuntime(): void {
     this.startCaptureRuntimeJob(
       'install_capture_runtime',
-      'Installing Capture Runtime.',
+      this.texts().capture.installing,
       'install',
     );
   }
@@ -185,7 +185,7 @@ export class DesktopRuntimeStore {
   startCaptureRuntime(): void {
     this.startCaptureRuntimeJob(
       'start_capture_runtime',
-      'Starting Capture Runtime.',
+      this.texts().capture.starting,
       'start',
     );
   }
@@ -223,7 +223,7 @@ export class DesktopRuntimeStore {
       provider: 'pyinstaller',
       artifact: 'cert-prep-backend',
       status: 'running',
-      detail: 'Starting Python backend runtime installation.',
+      detail: this.texts().backend.starting,
       completed: null,
       total: null,
       createdAt: '',

@@ -10,13 +10,15 @@ export async function seedMockApiConfig(
   page: Page,
   baseUrl: string,
   token: string,
+  language: 'en' | 'zh-Hant' = 'en',
 ): Promise<void> {
   await page.addInitScript(
-    ([apiBaseUrl, devToken]) => {
+    ([apiBaseUrl, devToken, savedLanguage]) => {
       localStorage.setItem('certPrepApiBaseUrl', apiBaseUrl);
       localStorage.setItem('certPrepApiToken', devToken);
+      localStorage.setItem('certPrepLanguage', savedLanguage);
     },
-    [baseUrl, token],
+    [baseUrl, token, language],
   );
 }
 

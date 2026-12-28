@@ -1,14 +1,25 @@
-import { DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { catchError, of } from 'rxjs';
 import { CERT_PREP_API } from '../../core/data';
-import type { SourceAudioPreviewViewModel } from '../domain';
-import { INITIAL_SOURCE_AUDIO_PREVIEW_STATE } from '../domain';
+import { injectTexts } from '../../core/domain';
+import {
+  INITIAL_SOURCE_AUDIO_PREVIEW_STATE,
+  SOURCE_LIBRARY_TEXTS,
+  type SourceAudioPreviewViewModel,
+} from '../domain';
+
+interface AudioRequestState {
+  readonly url: string | null;
+  readonly loading: boolean;
+  readonly error: 'recordingNotLoaded' | 'playbackUnavailable' | null;
+}
 
 @Injectable()
 export class SourceAudioPreviewService {
   private readonly api = inject(CERT_PREP_API);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly requestState = signal<SourceAudioPreviewViewModel>(
+  private readonly texts = injectTexts(SOURCE_LIBRARY_TEXTS);
+  private readonly requestState = signal<AudioRequestState>(
     INITIAL_SOURCE_AUDIO_PREVIEW_STATE,
   );
   private requestId = 0;
@@ -19,7 +30,13 @@ export class SourceAudioPreviewService {
   private objectUrl: string | null = null;
   private destroyed = false;
 
-  readonly state = this.requestState.asReadonly();
+  readonly state = computed<SourceAudioPreviewViewModel>(() => {
+    const state = this.requestState();
+    return {
+      ...state,
+      error: state.error === null ? null : this.texts().evidence[state.error],
+    };
+  });
 
   constructor() {
     this.destroyRef.onDestroy(() => this.destroy());
@@ -73,13 +90,13 @@ export class SourceAudioPreviewService {
           this.requestState.set({
             url: null,
             loading: false,
-            error: 'The recording could not be loaded.',
+            error: 'recordingNotLoaded',
           });
         } else if (typeof URL.createObjectURL !== 'function') {
           this.requestState.set({
             url: null,
             loading: false,
-            error: 'Recording playback is unavailable in this environment.',
+            error: 'playbackUnavailable',
           });
         } else {
           try {
@@ -94,7 +111,7 @@ export class SourceAudioPreviewService {
             this.requestState.set({
               url: null,
               loading: false,
-              error: 'Recording playback is unavailable in this environment.',
+              error: 'playbackUnavailable',
             });
           }
         }

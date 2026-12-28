@@ -1,5 +1,5 @@
 <div class="grid min-w-0 gap-4">
-  <h2 class="text-xl">Projects</h2>
+  <h2 class="text-xl">{{ texts().heading }}</h2>
 
   @if (!createFormOpen()) {
     <button
@@ -9,7 +9,7 @@
       icon="lucidePlus"
       (click)="openCreateForm()"
     >
-      Create project
+      {{ texts().create }}
     </button>
   } @else {
     <form
@@ -18,7 +18,7 @@
       (ngSubmit)="createProject()"
     >
       <label class="workbench-field" for="projectName">
-        <span>Name</span>
+        <span>{{ texts().name }}</span>
         <input
           hlmInput
           id="projectName"
@@ -30,7 +30,7 @@
         />
       </label>
       <label class="workbench-field" for="projectDescription">
-        <span>Description</span>
+        <span>{{ texts().description }}</span>
         <textarea
           hlmTextarea
           id="projectDescription"
@@ -48,13 +48,13 @@
         [busy]="operations.isBusyFor('project')"
         [disabled]="projects.projectName().trim().length === 0"
       >
-        Create project
+        {{ texts().create }}
       </button>
     </form>
   }
 
-  <section class="grid gap-1" aria-label="Project list">
-    <p class="workbench-section-label">Recent projects</p>
+  <section class="grid gap-1" [attr.aria-label]="texts().list">
+    <p class="workbench-section-label">{{ texts().recent }}</p>
     @for (project of projects.projects(); track project.id) {
       <button
         type="button"
@@ -68,7 +68,7 @@
         }
       </button>
     } @empty {
-      <p hlmEmpty>No projects yet.</p>
+      <p hlmEmpty>{{ texts().empty }}</p>
     }
   </section>
 </div>

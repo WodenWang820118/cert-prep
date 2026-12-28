@@ -3,11 +3,10 @@
     <div class="min-w-0">
       <div class="workbench-panel-title">
         <app-icon name="lucideSparkles" />
-        <h2 id="questions-heading">Questions</h2>
+        <h2 id="questions-heading">{{ texts().heading }}</h2>
       </div>
       <p class="workbench-panel-subtitle">
-        Review questions from the uploaded source, edit anything that needs
-        attention, then practice.
+        {{ texts().summary }}
       </p>
     </div>
 
@@ -28,7 +27,7 @@
   <div class="workbench-panel-body">
     <div class="grid gap-3 md:grid-cols-[120px_minmax(0,1fr)] md:items-end">
       <label class="workbench-field">
-        <span>Question count</span>
+        <span>{{ texts().questionCount }}</span>
         <input
           hlmInput
           name="questionLimit"
@@ -40,7 +39,7 @@
         />
       </label>
       <span class="text-sm text-muted-foreground">
-        Only questions tied to a source item can be used for practice.
+        {{ texts().practiceRequirement }}
       </span>
     </div>
 
@@ -52,13 +51,12 @@
         />
       } @empty {
         <article hlmEmpty>
-          <h3>No questions are ready yet.</h3>
+          <h3>{{ texts().emptyTitle }}</h3>
           <p>
             @if (sourceImport.canGenerateQuestions()) {
-              Generate questions to create practice items from this source.
+              {{ texts().emptyCanGenerate }}
             } @else {
-              Add a source file with text, then generate questions when the
-              source is ready.
+              {{ texts().emptyNeedsSource }}
             }
           </p>
         </article>
@@ -71,9 +69,9 @@
         data-testid="question-practice-next-step"
       >
         <div>
-          <strong class="block">Next step: Practice</strong>
+          <strong class="block">{{ texts().nextStep }}</strong>
           <span class="text-muted-foreground">
-            Your questions are ready for a random draw.
+            {{ texts().nextStepDetail }}
           </span>
         </div>
         <a
@@ -82,7 +80,7 @@
           data-testid="question-practice-link"
           routerLink="/random-draw"
         >
-          Practice questions
+          {{ texts().practiceQuestions }}
         </a>
       </aside>
     }

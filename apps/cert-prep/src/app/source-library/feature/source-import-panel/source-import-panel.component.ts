@@ -10,12 +10,14 @@ import {
 import { OperationStore } from '../../../core/data';
 import { ProjectStore } from '../../../projects/data';
 import { SourceAudioPreviewService, SourceImportStore } from '../../data';
-import type {
-  SourceStatusViewModel,
-  SourceEvidenceViewModel,
-  SourceImportAction,
-  SourceUploadQueueViewModel,
+import {
+  SOURCE_LIBRARY_TEXTS,
+  type SourceStatusViewModel,
+  type SourceEvidenceViewModel,
+  type SourceImportAction,
+  type SourceUploadQueueViewModel,
 } from '../../domain';
+import { injectTexts } from '../../../core/domain';
 import {
   SourceStatusComponent,
   SourceEvidencePreviewComponent,
@@ -35,7 +37,7 @@ import {
   providers: [SourceAudioPreviewService],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
-    <section class="workbench-panel" aria-label="Source import">
+    <section class="workbench-panel" [attr.aria-label]="texts().panel">
       <app-source-upload-queue
         [model]="uploadQueueModel()"
         (action)="handleAction($event)"
@@ -65,6 +67,7 @@ export class SourceImportPanelComponent {
   private readonly uploadQueue = viewChild(SourceUploadQueueComponent);
   private readonly cropDialog = viewChild(SourceImageCropDialogComponent);
 
+  protected readonly texts = injectTexts(SOURCE_LIBRARY_TEXTS);
   protected readonly operations = inject(OperationStore);
   protected readonly projects = inject(ProjectStore);
   protected readonly sourceImport = inject(SourceImportStore);

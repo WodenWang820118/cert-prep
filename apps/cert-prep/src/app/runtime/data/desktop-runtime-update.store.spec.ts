@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { CURRENT_LANGUAGE } from '../../core/domain';
 import { of, throwError } from 'rxjs';
 import { CertPrepRuntimeConfig } from '../../core/data';
 import {
@@ -117,7 +118,12 @@ describe('DesktopRuntimeStore runtime update notice', () => {
 });
 
 describe('DesktopRuntimeViewService runtime update copy', () => {
-  const view = new DesktopRuntimeViewService();
+  let view: DesktopRuntimeViewService;
+
+  beforeEach(() => {
+    TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
+    view = TestBed.inject(DesktopRuntimeViewService);
+  });
 
   const message = (value: unknown): string => {
     const parsed = view.runtimeUpdateNotice(value);

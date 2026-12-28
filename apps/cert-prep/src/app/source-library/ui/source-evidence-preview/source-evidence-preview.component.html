@@ -2,7 +2,7 @@
   @if (model().chunks.length > 0) {
     <section class="workbench-preview" aria-labelledby="source-evidence-heading">
       <div class="workbench-preview-header">
-        <h3 id="source-evidence-heading">Source evidence</h3>
+        <h3 id="source-evidence-heading">{{ texts().evidence.heading }}</h3>
         @if (source.source_kind === 'recording') {
           <button
             appButton
@@ -11,7 +11,7 @@
             [disabled]="model().transcriptMutationBusy"
             (click)="translateStaleTranscript()"
           >
-            Translate unfinished segments
+            {{ texts().evidence.translateUnfinished }}
           </button>
         }
       </div>
@@ -19,7 +19,7 @@
       @if (source.source_kind === 'recording') {
         <div class="grid justify-items-start gap-2 border-b border-border p-4">
           @if (model().audio.loading) {
-            <p class="text-muted-foreground">Loading recording...</p>
+            <p class="text-muted-foreground">{{ texts().evidence.loadingRecording }}</p>
           } @else if (model().audio.error; as audioError) {
             <p class="text-attention" role="alert">{{ audioError }}</p>
             <button
@@ -28,7 +28,7 @@
               icon="lucideRefreshCw"
               (click)="retryAudio()"
             >
-              Retry recording playback
+              {{ texts().evidence.retryPlayback }}
             </button>
           } @else if (model().audio.url; as audioUrl) {
             <audio
@@ -37,7 +37,7 @@
               controls
               preload="metadata"
               [src]="audioUrl"
-              aria-label="Recording playback"
+              [attr.aria-label]="texts().evidence.playback"
             ></audio>
           }
         </div>
@@ -50,7 +50,7 @@
               @if (chunk.locator_kind === 'time') {
                 {{ timeRange(chunk.start_ms, chunk.end_ms) }}
               } @else {
-                Page {{ chunk.page_number }} · Evidence {{ chunk.chunk_index + 1 }}
+                {{ texts().evidence.location(chunk.page_number, chunk.chunk_index + 1) }}
               }
             </strong>
 
@@ -63,13 +63,14 @@
                 [attr.aria-label]="segmentPlaybackLabel(chunk)"
                 (click)="playTranscriptChunk(chunk)"
               >
-                Play this segment
+                {{ texts().evidence.playSegment }}
               </button>
               <label class="workbench-field">
-                <span>Transcript</span>
+                <span>{{ texts().evidence.transcript }}</span>
                 <textarea
                   #transcriptText
                   hlmTextarea
+                  [attr.lang]="contentLanguage(source.language_hint)"
                   rows="3"
                   [value]="chunk.text"
                 ></textarea>
@@ -82,7 +83,7 @@
                   [disabled]="model().transcriptMutationBusy"
                   (click)="updateTranscript(chunk.id, transcriptText.value)"
                 >
-                  Save transcript
+                  {{ texts().evidence.saveTranscript }}
                 </button>
                 <button
                   appButton
@@ -91,39 +92,43 @@
                   [disabled]="model().transcriptMutationBusy"
                   (click)="translateTranscript(chunk.id)"
                 >
-                  Translate
+                  {{ texts().evidence.translate }}
                 </button>
               </div>
               <p class="whitespace-pre-wrap">
-                <strong>Traditional Chinese translation</strong><br />
-                {{ chunk.translated_text || 'Translation is not available yet.' }}
+                <strong>{{ texts().evidence.translation }}</strong><br />
+                @if (chunk.translated_text; as translation) {
+                  <span lang="zh-Hant">{{ translation }}</span>
+                } @else {
+                  {{ texts().evidence.noTranslation }}
+                }
               </p>
               @if (chunk.translation_stale) {
-                <p class="text-sm text-attention">Translation needs updating.</p>
+                <p class="text-sm text-attention">{{ texts().evidence.staleTranslation }}</p>
               }
             } @else {
-              <p class="whitespace-pre-wrap">{{ chunk.text }}</p>
+              <p class="whitespace-pre-wrap" [attr.lang]="contentLanguage(source.language_hint)">{{ chunk.text }}</p>
             }
           </article>
         }
         @if (model().hiddenChunkCount > 0) {
           <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border py-3">
-            <p class="text-muted-foreground">More source evidence is available.</p>
+            <p class="text-muted-foreground">{{ texts().evidence.more }}</p>
             <button
               appButton
               type="button"
               icon="lucideChevronDown"
               (click)="showMoreEvidence()"
             >
-              Show more
+              {{ texts().evidence.showMore }}
             </button>
           </div>
         }
       </div>
     </section>
   } @else {
-    <p hlmEmpty>No source evidence is available yet.</p>
+    <p hlmEmpty>{{ texts().evidence.empty }}</p>
   }
 } @else {
-  <p hlmEmpty>Select a source to inspect its evidence.</p>
+  <p hlmEmpty>{{ texts().evidence.selectSource }}</p>
 }

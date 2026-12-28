@@ -2,7 +2,7 @@
   <div class="workbench-question-meta">
     <app-ai-inferred-answer-badge [source]="model().answerKeySource" />
     @if (model().citationPage !== null) {
-      <span>Page {{ model().citationPage }}</span>
+      <span>{{ texts().page(model().citationPage!) }}</span>
     }
   </div>
 
@@ -10,9 +10,10 @@
     @if (model().edit; as edit) {
       <div class="workbench-edit-form">
         <label class="workbench-field">
-          <span>Question</span>
+          <span>{{ texts().question }}</span>
           <input
             hlmInput
+            [attr.lang]="model().contentLanguage"
             [name]="model().fieldPrefix + '-question'"
             [value]="edit.question"
             (input)="emit({ type: 'set-question', value: valueFrom($event) })"
@@ -20,13 +21,14 @@
         </label>
 
         <fieldset class="grid justify-items-start gap-2">
-          <legend class="pb-1 font-semibold">Choices</legend>
+          <legend class="pb-1 font-semibold">{{ texts().choices }}</legend>
           @for (choice of edit.choices; track $index) {
             <div
               class="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2"
             >
               <input
                 hlmInput
+                [attr.lang]="model().contentLanguage"
                 [name]="model().fieldPrefix + '-choice-' + $index"
                 [value]="choice"
                 (input)="
@@ -42,7 +44,7 @@
                 type="button"
                 size="icon"
                 icon="lucideX"
-                [attr.aria-label]="'Remove choice ' + ($index + 1)"
+                [attr.aria-label]="texts().removeChoice($index + 1)"
                 [disabled]="edit.choices.length <= 2"
                 (click)="emit({ type: 'remove-choice', index: $index })"
               ></button>
@@ -54,29 +56,29 @@
             icon="lucidePlus"
             (click)="emit({ type: 'add-choice' })"
           >
-            Add choice
+            {{ texts().addChoice }}
           </button>
         </fieldset>
 
         <label class="workbench-field">
-          <span>Answer</span>
+          <span>{{ texts().answer }}</span>
           <select
             hlmNativeSelect
             [name]="model().fieldPrefix + '-answer'"
             [value]="edit.answer"
             (change)="emit({ type: 'set-answer', value: valueFrom($event) })"
           >
-            <option value="">Select answer</option>
+            <option value="">{{ texts().selectAnswer }}</option>
             @for (choice of edit.choices; track $index) {
               <option [value]="choice">
-                {{ displayChoice(edit.choices, choice) || 'Choice ' + ($index + 1) }}
+                {{ displayChoice(edit.choices, choice) || texts().choice($index + 1) }}
               </option>
             }
           </select>
         </label>
 
         <label class="workbench-field">
-          <span>Rationale</span>
+          <span>{{ texts().rationale }}</span>
           <textarea
             hlmTextarea
             [name]="model().fieldPrefix + '-rationale'"
@@ -87,15 +89,15 @@
       </div>
     }
   } @else {
-    <h3>{{ model().question }}</h3>
-    <ol class="grid gap-1" aria-label="Choices">
+    <h3 [attr.lang]="model().contentLanguage">{{ model().question }}</h3>
+    <ol class="grid gap-1" [attr.aria-label]="texts().choices">
       @for (choice of model().choices; track $index) {
         <li
           class="workbench-choice"
           [class.is-answer]="choice === model().answer"
         >
           <span class="workbench-choice-key">{{ choiceKey($index) }}</span>
-          <span>{{ displayChoice(model().choices, choice) }}</span>
+          <span [attr.lang]="model().contentLanguage">{{ displayChoice(model().choices, choice) }}</span>
           @if (choice === model().answer) {
             <app-icon name="lucideCheck" />
           }
@@ -104,25 +106,25 @@
     </ol>
     @if (model().rationale) {
       <div class="workbench-rationale">
-        <strong>Rationale</strong>
+        <strong>{{ texts().rationale }}</strong>
         <p>{{ model().rationale }}</p>
       </div>
     }
     <div class="workbench-rationale">
       <div class="flex flex-wrap items-center gap-2">
-        <strong>Answer</strong>
+        <strong>{{ texts().answer }}</strong>
         <app-ai-inferred-answer-badge [source]="model().answerKeySource" />
       </div>
-      <p>{{ displayChoice(model().choices, model().answer) || 'No answer selected.' }}</p>
+      <p [attr.lang]="model().contentLanguage">{{ displayChoice(model().choices, model().answer) || texts().noAnswer }}</p>
     </div>
   }
 
   <div class="workbench-rationale rounded-md bg-muted p-3">
-    <strong>Source evidence</strong>
+    <strong>{{ texts().sourceEvidence }}</strong>
     @if (model().sourceExcerpt) {
-      <p>{{ model().sourceExcerpt }}</p>
+      <p [attr.lang]="model().contentLanguage">{{ model().sourceExcerpt }}</p>
     } @else {
-      <p>No source excerpt is available.</p>
+      <p>{{ texts().noSourceExcerpt }}</p>
     }
   </div>
 
@@ -134,7 +136,7 @@
         [disabled]="model().saveBusy"
         (click)="emit({ type: 'cancel-edit' })"
       >
-        Cancel
+        {{ texts().cancel }}
       </button>
       <button
         appButton
@@ -144,7 +146,7 @@
         [busy]="model().saveBusy"
         (click)="emit({ type: 'save' })"
       >
-        Save
+        {{ texts().save }}
       </button>
     } @else {
       <button
@@ -153,7 +155,7 @@
         icon="lucidePencil"
         (click)="emit({ type: 'start-edit' })"
       >
-        Edit
+        {{ texts().edit }}
       </button>
     }
   </div>

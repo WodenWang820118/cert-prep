@@ -1,7 +1,5 @@
-import type { SourceAudioPreviewViewModel } from './source-import-panel.contracts';
-
-export const INITIAL_SOURCE_AUDIO_PREVIEW_STATE: SourceAudioPreviewViewModel = {
+export const INITIAL_SOURCE_AUDIO_PREVIEW_STATE = {
   url: null,
   loading: false,
   error: null,
-};
+} as const;

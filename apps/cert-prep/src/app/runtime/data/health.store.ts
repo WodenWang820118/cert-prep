@@ -8,7 +8,8 @@ import {
 } from '@angular/core';
 import { from, Subject } from 'rxjs';
 import { CertPrepHttpResourceClient } from '../../core/data';
-import type { LLMRequirementKind } from '../../core/domain';
+import { injectTexts, type LLMRequirementKind } from '../../core/domain';
+import { RUNTIME_TEXTS } from '../domain';
 import { HealthStatusStore } from './health-status.store';
 import { LLMInstallationActionsStore } from './llm-installation-actions.store';
 import { LLMApiClientsService } from './llm-api-clients.service';
@@ -17,6 +18,7 @@ import { OperationStore } from '../../core/data';
 @Injectable({ providedIn: 'root' })
 export class HealthStore {
   private readonly operations = inject(OperationStore);
+  private readonly texts = injectTexts(RUNTIME_TEXTS);
   private readonly resources = inject(CertPrepHttpResourceClient);
   private readonly status = inject(HealthStatusStore);
   private readonly actions = inject(LLMInstallationActionsStore);
@@ -158,9 +160,7 @@ export class HealthStore {
         });
       },
       error: () =>
-        this.operations.fail(
-          'Capture Runtime requirements could not be loaded.',
-        ),
+        this.operations.fail(() => this.texts().capture.requirementsNotLoaded),
     });
   }
 

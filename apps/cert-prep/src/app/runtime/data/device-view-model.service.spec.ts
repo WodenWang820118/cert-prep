@@ -1,10 +1,18 @@
+import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import type { DevicePreferenceRead, OllamaDeviceRead } from '@cert-prep/api';
-import { DEVICE_COPY } from '../domain';
+import { RUNTIME_TEXTS } from '../domain';
+
 import { DeviceViewModelService } from './device-view-model.service';
 
+const DEVICE_TEXTS = RUNTIME_TEXTS.en.device;
+
 describe('DeviceViewModelService', () => {
-  const service = new DeviceViewModelService();
+  let service: DeviceViewModelService;
+
+  beforeEach(() => {
+    service = TestBed.inject(DeviceViewModelService);
+  });
 
   const samplePreference: DevicePreferenceRead = {
     mode: 'auto',
@@ -71,7 +79,7 @@ describe('DeviceViewModelService', () => {
     expect(vm?.selectedValue).toBeNull();
     expect(vm?.statusLine).toEqual({
       kind: 'verified',
-      text: DEVICE_COPY.status.cpuVerified,
+      text: DEVICE_TEXTS.status.cpuVerified,
     });
   });
 
@@ -86,7 +94,7 @@ describe('DeviceViewModelService', () => {
     const vm = service.create(device, samplePreference, false, null);
     expect(vm?.statusLine).toEqual({
       kind: 'not_running',
-      text: DEVICE_COPY.status.serverNotRunning,
+      text: DEVICE_TEXTS.status.serverNotRunning,
     });
   });
 
@@ -105,7 +113,7 @@ describe('DeviceViewModelService', () => {
     const vm = service.create(device, samplePreference, false, null);
     expect(vm?.statusLine).toEqual({
       kind: 'pending',
-      text: DEVICE_COPY.status.pendingVerification,
+      text: DEVICE_TEXTS.status.pendingVerification,
     });
   });
 
@@ -129,7 +137,7 @@ describe('DeviceViewModelService', () => {
     const vm = service.create(device, samplePreference, false, null);
     expect(vm?.statusLine).toEqual({
       kind: 'verified',
-      text: DEVICE_COPY.status.verified('NVIDIA GeForce RTX 4090'),
+      text: DEVICE_TEXTS.status.verified('NVIDIA GeForce RTX 4090'),
     });
   });
 
@@ -148,7 +156,7 @@ describe('DeviceViewModelService', () => {
     const vm = service.create(device, samplePreference, false, null);
     expect(vm?.statusLine).toEqual({
       kind: 'pending',
-      text: DEVICE_COPY.status.pendingVerification,
+      text: DEVICE_TEXTS.status.pendingVerification,
     });
   });
 
@@ -172,7 +180,7 @@ describe('DeviceViewModelService', () => {
     const vm = service.create(device, samplePreference, false, null);
     expect(vm?.statusLine).toEqual({
       kind: 'mismatch',
-      text: DEVICE_COPY.status.mismatch('NVIDIA GeForce RTX 4090', 'CPU'),
+      text: DEVICE_TEXTS.status.mismatch('NVIDIA GeForce RTX 4090', 'CPU'),
     });
   });
 
@@ -196,7 +204,7 @@ describe('DeviceViewModelService', () => {
     const vm = service.create(device, samplePreference, false, null);
     expect(vm?.statusLine).toEqual({
       kind: 'mismatch',
-      text: DEVICE_COPY.status.mismatch(
+      text: DEVICE_TEXTS.status.mismatch(
         'NVIDIA GeForce RTX 3060',
         'Intel UHD Graphics 770',
       ),
@@ -224,7 +232,7 @@ describe('DeviceViewModelService', () => {
     expect(vm?.selectedValue).toBe('cpu');
     expect(vm?.statusLine).toEqual({
       kind: 'verified',
-      text: DEVICE_COPY.status.cpuVerified,
+      text: DEVICE_TEXTS.status.cpuVerified,
     });
   });
 
@@ -244,7 +252,7 @@ describe('DeviceViewModelService', () => {
     const vm = service.create(device, samplePreference, false, null);
     expect(vm?.statusLine).toEqual({
       kind: 'pending',
-      text: DEVICE_COPY.status.pendingVerification,
+      text: DEVICE_TEXTS.status.pendingVerification,
     });
   });
 
@@ -262,12 +270,12 @@ describe('DeviceViewModelService', () => {
     };
     const vm = service.create(device, pref, false, null);
     expect(vm?.externalNote).toEqual({
-      meaning: DEVICE_COPY.external.meaning,
-      action: DEVICE_COPY.external.action,
+      meaning: DEVICE_TEXTS.external.meaning,
+      action: DEVICE_TEXTS.external.action,
     });
     expect(vm?.statusLine).toEqual({
       kind: 'saved_external',
-      text: DEVICE_COPY.status.savedWhileExternal,
+      text: DEVICE_TEXTS.status.savedWhileExternal,
     });
   });
 
@@ -297,7 +305,7 @@ describe('DeviceViewModelService', () => {
     const vm = service.create(device, pref, false, null);
     expect(vm?.statusLine).toEqual({
       kind: 'pending',
-      text: DEVICE_COPY.status.pendingSwitch,
+      text: DEVICE_TEXTS.status.pendingSwitch,
     });
   });
 
@@ -322,7 +330,7 @@ describe('DeviceViewModelService', () => {
     const vm = service.create(device, pref, false, null);
     expect(vm?.statusLine).toEqual({
       kind: 'pending',
-      text: DEVICE_COPY.status.pendingVerification,
+      text: DEVICE_TEXTS.status.pendingVerification,
     });
   });
 
@@ -337,7 +345,7 @@ describe('DeviceViewModelService', () => {
     const vm = service.create(null, pref, false, null);
     expect(vm?.statusLine).toEqual({
       kind: 'adapter_missing',
-      text: DEVICE_COPY.status.adapterMissing,
+      text: DEVICE_TEXTS.status.adapterMissing,
     });
 
     const options = vm?.options ?? [];
@@ -350,7 +358,7 @@ describe('DeviceViewModelService', () => {
     expect(missingOpt.value).toBe('missing-card');
     expect(missingOpt.label).toBe('NVIDIA GeForce RTX 3080');
     expect(missingOpt.disabled).toBe(true);
-    expect(missingOpt.disabledNote).toBe(DEVICE_COPY.options.missingAdapterNote);
+    expect(missingOpt.disabledNote).toBe(DEVICE_TEXTS.options.missingAdapterNote);
     expect(vm?.selectedValue).toBe('missing-card');
   });
 
@@ -367,9 +375,9 @@ describe('DeviceViewModelService', () => {
       (opt) => opt.value === 'missing-card-noname',
     );
     expect(missingOpt).toBeDefined();
-    expect(missingOpt?.label).toBe(DEVICE_COPY.options.missingAdapterFallback);
+    expect(missingOpt?.label).toBe(DEVICE_TEXTS.options.missingAdapter);
     expect(missingOpt?.disabled).toBe(true);
-    expect(missingOpt?.disabledNote).toBe(DEVICE_COPY.options.missingAdapterNote);
+    expect(missingOpt?.disabledNote).toBe(DEVICE_TEXTS.options.missingAdapterNote);
     expect(vm?.selectedValue).toBe('missing-card-noname');
   });
 
@@ -616,7 +624,7 @@ describe('DeviceViewModelService', () => {
     expect(vm?.showChooser).toBe(false);
     expect(vm?.statusLine).toEqual({
       kind: 'not_applicable',
-      text: DEVICE_COPY.status.notApplicable,
+      text: DEVICE_TEXTS.status.notApplicable,
     });
   });
 
@@ -628,7 +636,7 @@ describe('DeviceViewModelService', () => {
     expect(nonSelectableOpt).toBeDefined();
     expect(nonSelectableOpt?.disabled).toBe(true);
     expect(nonSelectableOpt?.disabledNote).toBe(
-      DEVICE_COPY.options.notSelectableNote,
+      DEVICE_TEXTS.options.notSelectable,
     );
   });
 

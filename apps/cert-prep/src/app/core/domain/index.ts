@@ -8,3 +8,6 @@ export * from './runtime.constants';
 export * from './sse.constants';
 export * from './request-error-message';
 export * from './recording-time';
+export * from './language';
+export * from './texts';
+export * from './core.texts';

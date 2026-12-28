@@ -37,6 +37,7 @@
     "**/*.config.{js,mjs,cjs,ts,mts,cts}",
     "**/vitest.workspace.{ts,mts,cts}",
     "**/*.d.ts",
+    "**/*.texts.ts",
     "apps/*-e2e/**",
     "**/_vendor/**",
     "libs/cert-prep-api/src/lib/cert-prep-api.generated.ts",

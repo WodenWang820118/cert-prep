@@ -9,7 +9,12 @@ import {
 import { forkJoin, from, map, Subscription } from 'rxjs';
 import { CERT_PREP_API } from '../../core/data';
 import type { ChunkRead, SourceRead } from '../../core/domain';
-import { isSourceOperationEventTerminal } from '../../core/domain';
+import {
+  injectTexts,
+  isSourceOperationEventTerminal,
+  messageSignal,
+  type Message,
+} from '../../core/domain';
 import type { SourceOperationEvent } from '../../core/domain';
 import { CertPrepHttpResourceClient } from '../../core/data';
 import { CertPrepSseClient } from '../../core/data';
@@ -22,7 +27,7 @@ import type {
 } from '../domain';
 import { SourcePreparationMetricsService } from './source-preparation-metrics.service';
 import { SourceLibraryStore } from './source-library.store';
-import { OperationStore } from '../../core/data';
+import { OperationStore, RequestErrorWording } from '../../core/data';
 import { ProjectStore } from '../../projects/data';
 import { SourceUploadLifecycle } from './source-upload-lifecycle';
 import {
@@ -32,6 +37,7 @@ import {
   MAX_UPLOAD_BATCH_SIZE,
   MIN_UPLOAD_BATCH_SIZE,
   SOURCE_FILE_ACCEPT,
+  SOURCE_LIBRARY_TEXTS,
   SUPPORTED_SOURCE_FILE_EXTENSIONS,
   SUPPORTED_SOURCE_MIME_TYPES,
   TRANSCRIPT_MUTATION_ACTIONS,
@@ -40,6 +46,8 @@ import {
 @Injectable({ providedIn: 'root' })
 export class SourceImportStore {
   private readonly api = inject(CERT_PREP_API);
+  private readonly requestErrors = inject(RequestErrorWording);
+  private readonly texts = injectTexts(SOURCE_LIBRARY_TEXTS);
   private readonly library = inject(SourceLibraryStore);
   private readonly metrics = inject(SourcePreparationMetricsService);
   private readonly operations = inject(OperationStore);
@@ -102,7 +110,7 @@ export class SourceImportStore {
       cancelOperation: (projectId, operationId) =>
         from(this.api.cancelSourceOperation(projectId, operationId)),
       newOperationId: () => this.newOperationId(),
-      errorMessage: (error) => this.getUploadErrorMessage(error),
+      errorMessage: (error) => this.uploadErrorMessage(error),
     });
   }
 
@@ -122,7 +130,7 @@ export class SourceImportStore {
   readonly languageHint = signal<LanguageHint>('ja');
   readonly uploadBatchSize = signal(DEFAULT_UPLOAD_BATCH_SIZE);
   readonly uploadItems = signal<SourceUploadItem[]>([]);
-  readonly streamError = signal<string | null>(null);
+  readonly streamError = messageSignal();
   private readonly latestSourceActivity =
     signal<SourceActivity | null>(null);
   /**
@@ -168,12 +176,12 @@ export class SourceImportStore {
   readonly selectedFileLabel = computed(() => {
     const files = this.selectedFiles();
     if (files.length === 0) {
-      return this.activeSource()?.filename ?? 'No source file selected';
+      return this.activeSource()?.filename ?? this.texts().noFileSelected;
     }
     if (files.length === 1) {
-      return files[0]?.name ?? 'No source file selected';
+      return files[0]?.name ?? this.texts().noFileSelected;
     }
-    return `${files.length} files selected`;
+    return this.texts().filesSelected(files.length);
   });
   readonly sources = this.library.sources;
   readonly sourcesLoading = this.sourcesResource.isLoading;
@@ -305,16 +313,15 @@ export class SourceImportStore {
     this.operations.error.set(null);
     this.operations.errorCode.set(null);
     if (rejectedFiles.length > 0) {
-      const rejectedNames = rejectedFiles
-        .map((file) => file.name || '(unnamed file)')
-        .join(', ');
-      const skippedLabel =
-        rejectedFiles.length === 1
-          ? 'Unsupported source file was skipped'
-          : 'Unsupported source files were skipped';
-      this.operations.fail(
-        `${skippedLabel}: ${rejectedNames}. Supported formats: PDF, PNG, JPEG, WebP, MP3, WAV, and M4A.`,
-      );
+      this.operations.fail(() => {
+        const messages = this.texts().messages;
+        return messages.unsupported(
+          rejectedFiles.length,
+          rejectedFiles
+            .map((file) => file.name || messages.unnamedFile)
+            .join(', '),
+        );
+      });
     }
   }
 
@@ -368,15 +375,13 @@ export class SourceImportStore {
       ['queued', 'failed'].includes(item.status),
     );
     if (project === null) {
-      this.operations.fail(
-        'Choose a project and one or more source files before uploading.',
-      );
+      this.operations.fail(() => this.texts().messages.chooseProjectAndFiles);
       return;
     }
     if (uploadItems.length === 0) {
       if (!this.uploadLifecycle.hasActiveRun()) {
         this.operations.fail(
-          'Choose a project and one or more source files before uploading.',
+          () => this.texts().messages.chooseProjectAndFiles,
         );
       }
       return;
@@ -447,7 +452,7 @@ export class SourceImportStore {
           this.refreshUploadedSource(projectId, activeSource.id);
         }
         const failedCount = this.failedUploadCount();
-        if (failedCount > 0) this.operations.error.set(failedCount === 1 ? '1 source file failed to upload.' : `${failedCount} source files failed to upload.`);
+        if (failedCount > 0) this.operations.fail(() => this.texts().messages.uploadsFailed(failedCount));
         this.startReadyAutoUploads();
       });
   }
@@ -568,7 +573,7 @@ export class SourceImportStore {
           this.startSourceStream(project, source, operationId);
         }
       },
-      error: () => this.streamError.set('Source progress could not be refreshed. Retry the event stream.'),
+      error: () => this.reportStreamError(),
     });
   }
 
@@ -630,7 +635,7 @@ export class SourceImportStore {
       next: (operation) => {
         this.startSourceStream(projectId, source.id, operation.id);
       },
-      error: (error: unknown) => this.updateUploadItem(item.id, { status: 'failed', error: this.getUploadErrorMessage(error) }),
+      error: (error: unknown) => this.updateUploadItem(item.id, { status: 'failed', error: this.uploadErrorMessage(error) }),
     });
   }
 
@@ -837,9 +842,7 @@ export class SourceImportStore {
           requestRevision === this.sourceChunksRequestRevision &&
           this.isCurrentProjectSource(projectId, sourceId)
         ) {
-          this.streamError.set(
-            'Source chunks could not be refreshed from the event. Retry the event stream.',
-          );
+          this.reportStreamError();
         }
       },
       complete: () => {
@@ -1055,30 +1058,15 @@ export class SourceImportStore {
     }
   }
 
-  private getUploadErrorMessage(error: unknown): string {
-    const httpError = error as { error?: unknown; message?: unknown };
-    if (this.hasMessage(httpError.error)) {
-      return httpError.error.message;
-    }
-
-    if (typeof httpError.error === 'string' && httpError.error.length > 0) {
-      return httpError.error;
-    }
-
-    if (typeof httpError.message === 'string' && httpError.message.length > 0) {
-      return httpError.message;
-    }
-
-    return 'The local cert prep service did not complete the upload.';
+  private uploadErrorMessage(error: unknown): Message {
+    return this.requestErrors.message(
+      error,
+      () => this.texts().messages.uploadIncomplete,
+    );
   }
 
-  private hasMessage(value: unknown): value is { message: string } {
-    return (
-      typeof value === 'object' &&
-      value !== null &&
-      'message' in value &&
-      typeof (value as { message?: unknown }).message === 'string'
-    );
+  private reportStreamError(): void {
+    this.streamError.set(() => this.texts().status.notUpdated);
   }
 
   private startSourceStream(
@@ -1107,14 +1095,14 @@ export class SourceImportStore {
       error: () => {
         if (this.sourceStreamKey === key) {
           this.sourceStreamSubscription = null;
-          this.streamError.set('Source progress could not be refreshed. Retry the event stream.');
+          this.reportStreamError();
         }
       },
       complete: () => {
         if (this.sourceStreamKey !== key) return;
         this.sourceStreamSubscription = null;
         if (!this.sourceStreamTerminalSeen) {
-          this.streamError.set('Source progress could not be refreshed. Retry the event stream.');
+          this.reportStreamError();
         }
       },
     });

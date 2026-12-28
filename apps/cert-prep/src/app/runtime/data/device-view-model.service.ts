@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { computed, Injectable } from '@angular/core';
 import type {
   DeviceBackend,
   DeviceChoiceRead,
@@ -7,12 +7,14 @@ import type {
   OllamaDeviceRead,
   RequestedDeviceRead,
 } from '@cert-prep/api';
+import { injectTexts } from '../../core/domain';
 import {
-  DEVICE_COPY,
+  RUNTIME_TEXTS,
   type DeviceExternalNoteView,
   type DeviceOptionView,
   type DeviceSectionViewModel,
   type DeviceStatusLineView,
+  type RuntimeTexts,
 } from '../domain';
 
 function formatBackend(
@@ -29,11 +31,9 @@ function formatBackend(
   return backend.trim();
 }
 
-function formatRequested(
-  requested: RequestedDeviceRead | null | undefined,
-): string {
+function formatRequested(requested: RequestedDeviceRead | null | undefined, automatic: string): string {
   if (!requested) {
-    return '自動';
+    return automatic;
   }
   if (requested.target === 'cpu') {
     return 'CPU';
@@ -45,12 +45,10 @@ function formatRequested(
   if (backend) {
     return backend;
   }
-  return '自動';
+  return automatic;
 }
 
-function formatObserved(
-  observed: ObservedDeviceRead | null | undefined,
-): string {
+function formatObserved(observed: ObservedDeviceRead | null | undefined): string {
   if (!observed) {
     return 'CPU';
   }
@@ -64,22 +62,25 @@ function formatObserved(
   return 'CPU';
 }
 
-function formatVerified(device: OllamaDeviceRead): string {
+function formatVerified(device: OllamaDeviceRead, texts: RuntimeTexts['device']['status']): string {
   const reqTarget = device.requested?.target;
   const obsBackend = device.observed?.backend?.toLowerCase();
   if (reqTarget === 'cpu' || obsBackend === 'cpu') {
-    return DEVICE_COPY.status.cpuVerified;
+    return texts.cpuVerified;
   }
   const name =
     device.observed?.adapter_name?.trim() ||
     device.requested?.adapter_name?.trim() ||
     formatBackend(device.observed?.backend) ||
     'GPU';
-  return DEVICE_COPY.status.verified(name);
+  return texts.verified(name);
 }
 
 @Injectable({ providedIn: 'root' })
 export class DeviceViewModelService {
+  private readonly catalogue = injectTexts(RUNTIME_TEXTS);
+  private readonly texts = computed(() => this.catalogue().device);
+
   create(
     device: OllamaDeviceRead | null,
     preference: DevicePreferenceRead | null,
@@ -108,7 +109,7 @@ export class DeviceViewModelService {
       device?.verification === 'mismatch';
 
     return {
-      title: DEVICE_COPY.sectionTitle,
+      title: this.texts().title,
       options,
       selectedId,
       selectedValue,
@@ -133,7 +134,7 @@ export class DeviceViewModelService {
       value: 'auto',
       mode: 'auto',
       adapterKey: null,
-      label: DEVICE_COPY.options.auto,
+      label: this.texts().options.auto,
       classificationLabel: null,
       backendLabel: null,
       disabledNote: null,
@@ -145,15 +146,15 @@ export class DeviceViewModelService {
       (choice: DeviceChoiceRead, index: number) => {
         const classificationLabel =
           choice.classification === 'dedicated'
-            ? DEVICE_COPY.options.dedicated
+            ? this.texts().options.dedicated
             : choice.classification === 'integrated'
-              ? DEVICE_COPY.options.integrated
+              ? this.texts().options.integrated
               : null;
 
         const backendLabel = formatBackend(choice.backend);
         const disabledNote = choice.selectable
           ? null
-          : DEVICE_COPY.options.notSelectableNote;
+          : this.texts().options.notSelectable;
 
         return {
           id: `adapter-${index}`,
@@ -177,7 +178,7 @@ export class DeviceViewModelService {
       value: 'cpu',
       mode: 'cpu',
       adapterKey: null,
-      label: DEVICE_COPY.options.cpu,
+      label: this.texts().options.cpu,
       classificationLabel: null,
       backendLabel: null,
       disabledNote: null,
@@ -234,7 +235,7 @@ export class DeviceViewModelService {
       const label =
         preference.adapter_name && preference.adapter_name.trim().length > 0
           ? preference.adapter_name.trim()
-          : DEVICE_COPY.options.missingAdapterFallback;
+          : this.texts().options.missingAdapter;
 
       const syntheticOption: DeviceOptionView = {
         id: 'stored',
@@ -244,7 +245,7 @@ export class DeviceViewModelService {
         label,
         classificationLabel: null,
         backendLabel: null,
-        disabledNote: DEVICE_COPY.options.missingAdapterNote,
+        disabledNote: this.texts().options.missingAdapterNote,
         disabled: true,
       };
 
@@ -270,7 +271,7 @@ export class DeviceViewModelService {
     const label =
       preference.adapter_name && preference.adapter_name.trim().length > 0
         ? preference.adapter_name.trim()
-        : DEVICE_COPY.options.missingAdapterFallback;
+        : this.texts().options.missingAdapter;
 
     const syntheticOption: DeviceOptionView = {
       id: 'stored',
@@ -294,35 +295,35 @@ export class DeviceViewModelService {
     if (preference?.status === 'not_applicable') {
       return {
         kind: 'not_applicable',
-        text: DEVICE_COPY.status.notApplicable,
+        text: this.texts().status.notApplicable,
       };
     }
 
     if (preference?.status === 'adapter_missing') {
       return {
         kind: 'adapter_missing',
-        text: DEVICE_COPY.status.adapterMissing,
+        text: this.texts().status.adapterMissing,
       };
     }
 
     if (preference?.status === 'pending') {
       return {
         kind: 'pending',
-        text: DEVICE_COPY.status.pendingSwitch,
+        text: this.texts().status.pendingSwitch,
       };
     }
 
     if (preference?.status === 'external_server') {
       return {
         kind: 'saved_external',
-        text: DEVICE_COPY.status.savedWhileExternal,
+        text: this.texts().status.savedWhileExternal,
       };
     }
 
     if (device?.server === 'not_running') {
       return {
         kind: 'not_running',
-        text: DEVICE_COPY.status.serverNotRunning,
+        text: this.texts().status.serverNotRunning,
       };
     }
 
@@ -330,8 +331,8 @@ export class DeviceViewModelService {
       if (device.verification === 'mismatch') {
         return {
           kind: 'mismatch',
-          text: DEVICE_COPY.status.mismatch(
-            formatRequested(device.requested),
+          text: this.texts().status.mismatch(
+            formatRequested(device.requested, this.texts().automatic),
             formatObserved(device.observed),
           ),
         };
@@ -340,7 +341,7 @@ export class DeviceViewModelService {
       if (device.verification === 'verified') {
         return {
           kind: 'verified',
-          text: formatVerified(device),
+          text: formatVerified(device, this.texts().status),
         };
       }
 
@@ -350,7 +351,7 @@ export class DeviceViewModelService {
       ) {
         return {
           kind: 'pending',
-          text: DEVICE_COPY.status.pendingVerification,
+          text: this.texts().status.pendingVerification,
         };
       }
     }
@@ -367,8 +368,8 @@ export class DeviceViewModelService {
       preference?.status === 'external_server'
     ) {
       return {
-        meaning: DEVICE_COPY.external.meaning,
-        action: DEVICE_COPY.external.action,
+        meaning: this.texts().external.meaning,
+        action: this.texts().external.action,
       };
     }
     return null;

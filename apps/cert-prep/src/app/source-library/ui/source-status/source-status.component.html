@@ -1,6 +1,6 @@
 @if (model().sources.length > 0) {
   <label class="workbench-field">
-    <span>Project source library</span>
+    <span>{{ texts().library }}</span>
     <select
       hlmNativeSelect
       [value]="model().activeSourceId ?? ''"
@@ -28,7 +28,7 @@
         [disabled]="model().cancelBusy || model().source?.status === 'cancel_requested'"
         (click)="cancelProcessing()"
       >
-        {{ model().source?.status === 'cancel_requested' ? 'Canceling' : 'Cancel' }}
+        {{ model().source?.status === 'cancel_requested' ? texts().canceling : texts().cancel }}
       </button>
     } @else if (canRetryProcessing()) {
       <button
@@ -38,14 +38,14 @@
         [disabled]="model().retryBusy"
         (click)="retryProcessing()"
       >
-        Retry source processing
+        {{ texts().status.retryProcessing }}
       </button>
     }
   </div>
 
   @if (failureMessage(); as message) {
     <p role="alert">
-      <span class="font-semibold">Why it failed:</span> {{ message }}
+      <span class="font-semibold">{{ texts().status.whyItFailed }}</span> {{ message }}
     </p>
   }
   @if (sourceWarning(); as warning) {
@@ -57,14 +57,14 @@
       class="flex flex-wrap items-center justify-between gap-3 rounded-md bg-attention-soft p-3 text-attention"
       role="alert"
     >
-      <span>We could not update the source status.</span>
+      <span>{{ texts().status.notUpdated }}</span>
       <button
         appButton
         type="button"
         icon="lucideRefreshCw"
         (click)="retryProgress()"
       >
-        Retry source status
+        {{ texts().status.retryStatus }}
       </button>
     </div>
   }

@@ -424,6 +424,10 @@ async function runProbePhase({
         await page.setViewportSize({ width: 1440, height: 1000 });
         reached = 'viewport-set';
         if (options.verifyCapturePage) {
+          // The heading is awaited by its English name on any Windows language.
+          await page.addInitScript(() =>
+            localStorage.setItem('certPrepLanguage', 'en'),
+          );
           await page.goto(capturePageUrl(page.url()), {
             waitUntil: 'commit',
             timeout: 10_000,

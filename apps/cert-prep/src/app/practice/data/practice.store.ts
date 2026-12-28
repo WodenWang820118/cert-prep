@@ -1,16 +1,18 @@
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { from, map, Observable, of, switchMap } from 'rxjs';
 import { CERT_PREP_API } from '../../core/data';
-import type {
-  PracticeAttemptRead,
-  PracticeSessionRead,
-  PracticeSessionSummaryRead,
+import {
+  injectTexts,
+  type PracticeAttemptRead,
+  type PracticeSessionRead,
+  type PracticeSessionSummaryRead,
 } from '../../core/domain';
 import { CertPrepHttpResourceClient } from '../../core/data';
-import type {
-  PracticeSessionMode,
-  PracticeSessionPayload,
-  PracticeSessionQuestion,
+import {
+  PRACTICE_TEXTS,
+  type PracticeSessionMode,
+  type PracticeSessionPayload,
+  type PracticeSessionQuestion,
 } from '../domain';
 import { PracticeSessionPayloadService } from './practice-session-payload.service';
 import { QuestionsStore } from '../../authoring/data';
@@ -22,6 +24,7 @@ import { WrongAnswerRetryStore } from './wrong-answer-retry.store';
 @Injectable({ providedIn: 'root' })
 export class PracticeStore {
   private readonly api = inject(CERT_PREP_API);
+  private readonly texts = injectTexts(PRACTICE_TEXTS);
   private readonly questionsStore = inject(QuestionsStore);
   private readonly operations = inject(OperationStore);
   private readonly projects = inject(ProjectStore);
@@ -217,35 +220,30 @@ export class PracticeStore {
 
   sessionStartBlocker(mode: PracticeSessionMode): string {
     if (this.projects.selectedProject() === null) {
-      return 'Select a project before starting practice.';
+      return this.texts().messages.projectRequired;
     }
 
     if (this.resumableSession() !== null) {
-      return 'Resume or abandon the active practice session before starting another.';
+      return this.texts().messages.sessionStillActive;
     }
 
     if (this.reviewRetryInProgress() && mode !== 'review_retry') {
-      return 'Finish the active review retry before starting a new practice session.';
+      return this.texts().messages.retryStillActive;
     }
 
     if (mode === 'full_source') {
-      return 'Choose a parsed source with generated questions.';
+      return this.texts().messages.sourceRequired;
     }
 
-    return 'Generate at least one question before starting a random draw.';
+    return this.texts().messages.questionRequired;
   }
 
   createPracticeSession(
     mode: PracticeSessionMode = 'random_draw',
   ): void {
     const project = this.projects.selectedProject();
-    if (project === null) {
-      this.operations.fail('Select a project before starting practice.');
-      return;
-    }
-
-    if (!this.canCreatePracticeSession(mode)) {
-      this.operations.fail(this.sessionStartBlocker(mode));
+    if (project === null || !this.canCreatePracticeSession(mode)) {
+      this.operations.fail(() => this.sessionStartBlocker(mode));
       return;
     }
 
@@ -276,12 +274,12 @@ export class PracticeStore {
   ): Observable<boolean> {
     const project = this.projects.selectedProject();
     if (project === null) {
-      this.operations.fail('Select a project before starting review practice.');
+      this.operations.fail(() => this.texts().messages.projectRequiredForRetry);
       return of(false);
     }
 
     if (attemptIds.length === 0) {
-      this.operations.fail('Choose at least one wrong answer to retry.');
+      this.operations.fail(() => this.texts().messages.wrongAnswerRequired);
       return of(false);
     }
 
@@ -430,7 +428,7 @@ export class PracticeStore {
       question === null ||
       answer.length === 0
     ) {
-      this.operations.fail('Choose an answer before submitting.');
+      this.operations.fail(() => this.texts().messages.answerRequired);
       return;
     }
 

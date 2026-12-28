@@ -1,6 +1,8 @@
 import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { DesktopRuntimeStore } from '../data';
 import { HealthStore } from '../data';
+import { RUNTIME_TEXTS } from '../domain';
+import { injectTexts } from '../../core/domain';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { ButtonComponent } from '../../core/ui';
 
@@ -19,17 +21,15 @@ import { ButtonComponent } from '../../core/ui';
         *hlmDialogPortal="let ctx"
         class="w-[min(92vw,544px)] max-w-none sm:max-w-none"
         [showCloseButton]="!desktopRuntime.installStarting()"
+        [closeLabel]="texts().consent.close"
       >
         <hlm-dialog-header
-          ><h3 hlmDialogTitle class="pe-10">
-            Install Python backend runtime
-          </h3></hlm-dialog-header
+          ><h3 hlmDialogTitle class="pe-10">{{ texts().consent.backendTitle }}</h3></hlm-dialog-header
         >
         <div class="grid gap-3">
-          <p>Download the packaged Python backend runtime?</p>
+          <p>{{ texts().consent.backendQuestion }}</p>
           <p class="text-muted-foreground">
-            The app verifies the downloaded runtime before it is extracted under
-            your user app data.
+            {{ texts().consent.backendDetail }}
           </p>
           <div class="flex flex-wrap justify-end gap-2 pt-2">
             <button
@@ -38,7 +38,7 @@ import { ButtonComponent } from '../../core/ui';
               [disabled]="desktopRuntime.installStarting()"
               (click)="desktopRuntime.cancelInstallConsent()"
             >
-              Cancel
+              {{ texts().consent.cancel }}
             </button>
             <button
               appButton
@@ -48,7 +48,7 @@ import { ButtonComponent } from '../../core/ui';
               [busy]="desktopRuntime.installStarting()"
               (click)="desktopRuntime.confirmPythonRuntimeInstallation()"
             >
-              Install
+              {{ texts().consent.install }}
             </button>
           </div>
         </div>
@@ -65,18 +65,22 @@ import { ButtonComponent } from '../../core/ui';
         *hlmDialogPortal="let ctx"
         class="w-[min(92vw,512px)] max-w-none sm:max-w-none"
         [showCloseButton]="!health.modelDownloadStarting()"
+        [closeLabel]="texts().consent.close"
       >
         <hlm-dialog-header
-          ><h3 hlmDialogTitle class="pe-10">Download reasoning model</h3></hlm-dialog-header
+          ><h3 hlmDialogTitle class="pe-10">{{ texts().consent.modelTitle }}</h3></hlm-dialog-header
         >
         <div class="grid gap-3">
           <p>
-            Download {{ health.configuredModelName() }} with
-            {{ health.llmProviderLabel() }}?
+            {{
+              texts().consent.modelQuestion(
+                health.configuredModelName(),
+                health.llmProviderLabel()
+              )
+            }}
           </p>
           <p class="text-muted-foreground">
-            This starts a background download and can take several minutes on a
-            slower connection.
+            {{ texts().consent.modelDetail }}
           </p>
           <div class="flex flex-wrap justify-end gap-2 pt-2">
             <button
@@ -85,7 +89,7 @@ import { ButtonComponent } from '../../core/ui';
               [disabled]="health.modelDownloadStarting()"
               (click)="health.cancelModelDownloadConsent()"
             >
-              Cancel
+              {{ texts().consent.cancel }}
             </button>
             <button
               appButton
@@ -95,7 +99,7 @@ import { ButtonComponent } from '../../core/ui';
               [busy]="health.modelDownloadStarting()"
               (click)="health.confirmModelDownload()"
             >
-              Download
+              {{ texts().consent.download }}
             </button>
           </div>
         </div>
@@ -112,15 +116,15 @@ import { ButtonComponent } from '../../core/ui';
         *hlmDialogPortal="let ctx"
         class="w-[min(92vw,544px)] max-w-none sm:max-w-none"
         [showCloseButton]="!health.llmEngineInstallStarting()"
+        [closeLabel]="texts().consent.close"
       >
         <hlm-dialog-header
-          ><h3 hlmDialogTitle class="pe-10">Install Ollama</h3></hlm-dialog-header
+          ><h3 hlmDialogTitle class="pe-10">{{ texts().consent.ollamaTitle }}</h3></hlm-dialog-header
         >
         <div class="grid gap-3">
-          <p>Install Ollama for local AI generation?</p>
+          <p>{{ texts().consent.ollamaQuestion }}</p>
           <p class="text-muted-foreground">
-            This starts the official Windows installer. Return here and refresh
-            the status if Windows asks for confirmation.
+            {{ texts().consent.ollamaDetail }}
           </p>
           <div class="flex flex-wrap justify-end gap-2 pt-2">
             <button
@@ -129,7 +133,7 @@ import { ButtonComponent } from '../../core/ui';
               [disabled]="health.llmEngineInstallStarting()"
               (click)="health.cancelLLMEngineInstallConsent()"
             >
-              Cancel
+              {{ texts().consent.cancel }}
             </button>
             <button
               appButton
@@ -139,7 +143,7 @@ import { ButtonComponent } from '../../core/ui';
               [busy]="health.llmEngineInstallStarting()"
               (click)="health.confirmLLMEngineInstallation()"
             >
-              Install
+              {{ texts().consent.install }}
             </button>
           </div>
         </div>
@@ -148,6 +152,7 @@ import { ButtonComponent } from '../../core/ui';
   `,
 })
 export class RuntimeConsentDialogsComponent {
+  protected readonly texts = injectTexts(RUNTIME_TEXTS);
   protected readonly desktopRuntime = inject(DesktopRuntimeStore);
   protected readonly health = inject(HealthStore);
 }

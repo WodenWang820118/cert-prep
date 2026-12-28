@@ -1,13 +1,13 @@
 <section class="runtime-modal-surface" [class.is-route-surface]="!modal">
   <header class="runtime-modal-header">
-    <h2 class="text-xl" [id]="titleId">Manage runtime</h2>
+    <h2 class="text-xl" [id]="titleId">{{ texts().heading }}</h2>
     @if (modal) {
       <button
         appButton
         type="button"
         size="icon"
         icon="lucideX"
-        aria-label="Close runtime manager"
+        [attr.aria-label]="texts().close"
         (click)="close()"
       ></button>
     }
@@ -16,15 +16,15 @@
   @if (deviceViewModel(); as deviceVm) {
   <hlm-tabs [tab]="selectedTab()" (tabActivated)="selectedTab.set($event)">
     <div class="border-b border-border px-5">
-      <hlm-tabs-list aria-label="Runtime manager sections">
+      <hlm-tabs-list [attr.aria-label]="texts().sections">
         <button [hlmTabsTrigger]="runtimeTabKey">
-          {{ copy.tabs.runtime }}
+          {{ texts().device.tabs.runtime }}
         </button>
         <button [hlmTabsTrigger]="deviceTabKey">
-          <span>{{ copy.tabs.device }}</span>
+          <span>{{ texts().device.tabs.device }}</span>
           @if (selectedTab() !== deviceTabKey && deviceVm.needsAttention) {
           <span class="size-2 rounded-full bg-attention" data-testid="device-attention" aria-hidden="true"></span>
-          <span class="sr-only">{{ copy.tabs.attention }}</span>
+          <span class="sr-only">{{ texts().device.tabs.attention }}</span>
           }
         </button>
       </hlm-tabs-list>
@@ -49,47 +49,49 @@
     @if (viewModel().providerSelection; as selection) {
     <section
       class="grid gap-3 border-b border-border p-5"
-      aria-label="LLM provider selection"
+      [attr.aria-label]="texts().provider.region"
       aria-live="polite"
     >
-      <h3>LLM provider policy: {{ selection.preferenceLabel }} selection</h3>
+      <h3>{{ texts().provider.policy(selection.preferenceLabel) }}</h3>
       <dl class="flex flex-wrap gap-x-8 gap-y-3">
         <div>
-          <dt class="text-sm text-muted-foreground">Selected</dt>
+          <dt class="text-sm text-muted-foreground">{{ texts().provider.selected }}</dt>
           <dd>{{ selection.selectedLabel }}</dd>
         </div>
         <div>
-          <dt class="text-sm text-muted-foreground">Effective</dt>
+          <dt class="text-sm text-muted-foreground">{{ texts().provider.effective }}</dt>
           <dd>{{ selection.effectiveLabel }}</dd>
         </div>
       </dl>
-      <p class="text-sm text-muted-foreground">{{ selection.selectionReason }}</p>
+      @if (selection.selectionReason; as reason) {
+        <p class="text-sm text-muted-foreground">{{ reason }}</p>
+      }
     </section>
     }
 
-    <section class="runtime-grid" aria-label="Runtime details">
+    <section class="runtime-grid" [attr.aria-label]="texts().details">
       <app-runtime-status-row [section]="viewModel().python">
         <ng-container actions>
           @if (desktopRuntime.canInstallPythonRuntime()) {
-          <button appButton variant="main" type="button" icon="lucideDownload" [disabled]="desktopRuntime.installStarting()" (click)="desktopRuntime.openInstallConsent()">Install runtime</button>
+          <button appButton variant="main" type="button" icon="lucideDownload" [disabled]="desktopRuntime.installStarting()" (click)="desktopRuntime.openInstallConsent()">{{ texts().backend.install }}</button>
           } @if (desktopRuntime.installation()) {
-          <button appButton type="button" icon="lucideRefreshCw" [disabled]="desktopRuntime.installStarting()" (click)="desktopRuntime.refreshInstallation()">Refresh runtime</button>
+          <button appButton type="button" icon="lucideRefreshCw" [disabled]="desktopRuntime.installStarting()" (click)="desktopRuntime.refreshInstallation()">{{ texts().backend.refresh }}</button>
           }
         </ng-container>
         @if (desktopRuntime.installProgress(); as progress) {
-        <hlm-progress progress [value]="progress" aria-label="Progress"><hlm-progress-indicator /></hlm-progress>
+        <hlm-progress progress [value]="progress" [attr.aria-label]="texts().progress"><hlm-progress-indicator /></hlm-progress>
         }
       </app-runtime-status-row>
 
       <app-runtime-status-row [section]="viewModel().ollama">
         <ng-container actions>
           @if (desktopRuntime.isBackendReady() && health.canInstallOllama()) {
-          <button appButton variant="main" type="button" icon="lucideDownload" [disabled]="health.llmEngineInstallStarting()" (click)="health.openOllamaInstallConsent()">Install Ollama</button>
+          <button appButton variant="main" type="button" icon="lucideDownload" [disabled]="health.llmEngineInstallStarting()" (click)="health.openOllamaInstallConsent()">{{ texts().engine.installOllama }}</button>
           } @if (hasLLMEngineInstallation()) {
-          <button appButton type="button" icon="lucideRefreshCw" [disabled]="health.llmEngineInstallStarting()" (click)="health.refreshLLMEngineInstallation()">Refresh install</button>
+          <button appButton type="button" icon="lucideRefreshCw" [disabled]="health.llmEngineInstallStarting()" (click)="health.refreshLLMEngineInstallation()">{{ texts().engine.refreshInstall }}</button>
           } @if (hasLLMEngineInstallation() &&
           health.canCancelLLMEngineInstallation()) {
-          <button appButton type="button" icon="lucideX" [busy]="health.llmEngineInstallCanceling()" (click)="health.cancelLLMEngineInstallation()">Cancel install</button>
+          <button appButton type="button" icon="lucideX" [busy]="health.llmEngineInstallCanceling()" (click)="health.cancelLLMEngineInstallation()">{{ texts().engine.cancelInstall }}</button>
           }
         </ng-container>
         @if (hasLLMEngineInstallation()) { @if (health.llmEngineInstall(); as
@@ -102,7 +104,7 @@
           </p>
           }
           @if (install.progress !== null) {
-          <hlm-progress [value]="install.progress" aria-label="Progress"><hlm-progress-indicator /></hlm-progress>
+          <hlm-progress [value]="install.progress" [attr.aria-label]="texts().progress"><hlm-progress-indicator /></hlm-progress>
           }
         </div>
         } }
@@ -113,9 +115,9 @@
           @if (desktopRuntime.isBackendReady() && health.canDownloadModel()) {
           <button appButton variant="main" type="button" icon="lucideDownload" [disabled]="health.modelDownloadStarting()" (click)="health.openModelDownloadConsent()">{{ modelDownloadActionLabel() }}</button>
           } @if (health.modelDownload()) {
-          <button appButton type="button" icon="lucideRefreshCw" [disabled]="health.modelDownloadStarting()" (click)="health.refreshModelDownload()">Refresh model</button>
+          <button appButton type="button" icon="lucideRefreshCw" [disabled]="health.modelDownloadStarting()" (click)="health.refreshModelDownload()">{{ texts().model.refresh }}</button>
           } @if (health.canCancelModelDownload()) {
-          <button appButton type="button" icon="lucideX" [busy]="health.modelDownloadCanceling()" (click)="health.cancelModelDownload()">Cancel model</button>
+          <button appButton type="button" icon="lucideX" [busy]="health.modelDownloadCanceling()" (click)="health.cancelModelDownload()">{{ texts().model.cancel }}</button>
           }
         </ng-container>
         @if (health.modelDownload(); as download) {
@@ -127,7 +129,7 @@
           </p>
           }
           @if (download.progress !== null) {
-          <hlm-progress [value]="download.progress" aria-label="Progress"><hlm-progress-indicator /></hlm-progress>
+          <hlm-progress [value]="download.progress" [attr.aria-label]="texts().progress"><hlm-progress-indicator /></hlm-progress>
           }
         </div>
         }
@@ -137,7 +139,7 @@
 
   <footer class="runtime-modal-footer">
     @if (modal) {
-    <button appButton type="button" (click)="close()">Cancel</button>
+    <button appButton type="button" (click)="close()">{{ texts().cancel }}</button>
     }
     <button
       appButton
@@ -147,7 +149,7 @@
       [busy]="operations.isBusyFor(['health', 'startup'])"
       (click)="refreshAll()"
     >
-      Refresh all
+      {{ texts().refreshAll }}
     </button>
   </footer>
 </section>

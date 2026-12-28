@@ -2,6 +2,8 @@ import { Component, inject, output, signal, ChangeDetectionStrategy } from '@ang
 import { FormsModule } from '@angular/forms';
 import { OperationStore } from '../../../core/data';
 import { ProjectStore } from '../../data';
+import { PROJECTS_TEXTS } from '../../domain';
+import { injectTexts } from '../../../core/domain';
 import { ButtonComponent } from '../../../core/ui';
 import { HlmEmpty } from '@spartan-ng/helm/empty';
 import { HlmInput } from '@spartan-ng/helm/input';
@@ -17,6 +19,7 @@ import { HlmTextarea } from '@spartan-ng/helm/textarea';
 export class ProjectRailComponent {
   protected readonly operations = inject(OperationStore);
   protected readonly projects = inject(ProjectStore);
+  protected readonly texts = injectTexts(PROJECTS_TEXTS);
   protected readonly createFormOpen = signal(false);
   /**
    * The project the user picked, by clicking it or by creating it. The shell
