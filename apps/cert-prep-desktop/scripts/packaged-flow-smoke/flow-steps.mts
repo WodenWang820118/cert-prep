@@ -41,11 +41,11 @@ export const PDF_PARSE_TERMINAL_TEXT_PATTERN =
 export async function createProject(run: SmokeRunState): Promise<void> {
   const page = activePage(run);
   await openMainPage(page, 'Sources');
-  // Without a project the page holds the form; else the select opens it.
+  // Without a project the page holds the form; else a button in the bar opens it.
   const name = page.locator('#projectName');
   await name.or(projectSelect(page)).first().waitFor({ timeout: 30_000 });
   if (!(await name.isVisible())) {
-    await projectSelect(page).selectOption({ label: 'New project' });
+    await clickButtonText(run, 'New project');
   }
   // The acceptance app-data directory is isolated per run, so a stable name
   // keeps the project-created screenshot deterministic across retries.

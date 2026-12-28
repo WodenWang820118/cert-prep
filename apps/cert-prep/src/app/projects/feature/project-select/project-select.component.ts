@@ -8,12 +8,10 @@ import {
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmNativeSelect } from '@spartan-ng/helm/native-select';
 import { injectTexts } from '../../../core/domain';
+import { ButtonComponent } from '../../../core/ui';
 import { ProjectStore } from '../../data';
 import { PROJECTS_TEXTS } from '../../domain';
 import { ProjectCreateFormComponent } from '../project-create-form/project-create-form.component';
-
-/** The value of the last entry, which opens the form instead of a project. */
-const NEW_PROJECT = '';
 
 /**
  * The project the learner works in, and the way to a new one. Without a
@@ -21,7 +19,7 @@ const NEW_PROJECT = '';
  */
 @Component({
   selector: 'app-project-select',
-  imports: [HlmDialogImports, HlmNativeSelect, ProjectCreateFormComponent],
+  imports: [ButtonComponent, HlmDialogImports, HlmNativeSelect, ProjectCreateFormComponent],
   templateUrl: './project-select.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   host: { class: 'contents' },
@@ -29,27 +27,26 @@ const NEW_PROJECT = '';
 export class ProjectSelectComponent {
   protected readonly projects = inject(ProjectStore);
   protected readonly texts = injectTexts(PROJECTS_TEXTS);
-  protected readonly newProject = NEW_PROJECT;
   protected readonly creating = signal(false);
+  private createdProjectId: string | null = null;
   /**
-   * The project the learner picked, from the list or by creating it. The shell
-   * handles it (the workspace facade resets and reloads the other contexts),
-   * so this upstream context does not depend on its downstream contexts.
+   * The project the learner picked, or created. The shell handles both (the
+   * workspace facade resets and reloads the other contexts), so this upstream
+   * context does not depend on its downstream contexts.
    */
   readonly projectSelected = output<string>();
-
-  protected choose(select: HTMLSelectElement): void {
-    if (select.value !== NEW_PROJECT) {
-      this.projectSelected.emit(select.value);
-      return;
-    }
-    // The entry is a command: the select keeps showing the open project.
-    select.value = this.projects.selectedProjectId() ?? NEW_PROJECT;
-    this.creating.set(true);
-  }
+  /** Comes when the dialog is gone and has given the focus back. */
+  readonly projectCreated = output<string>();
 
   protected finishCreating(projectId: string): void {
-    this.projectSelected.emit(projectId);
+    this.createdProjectId = projectId;
     this.creating.set(false);
+  }
+
+  protected closeForm(): void {
+    this.creating.set(false);
+    const projectId = this.createdProjectId;
+    this.createdProjectId = null;
+    if (projectId !== null) this.projectCreated.emit(projectId);
   }
 }

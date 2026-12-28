@@ -161,8 +161,10 @@ address is not redirected.
 
 The bar at the top stays in view:
 
-- The project select stands first. Its last entry, "New project", opens the form
-  in a small dialog, and the focus returns to the select.
+- The project select stands first and lists projects only, so the arrow keys
+  never open a form. The button "New project" beside it opens the form in a small
+  dialog. The focus returns to the button when the dialog closes, and goes to the
+  page when a project was created.
 - Sources carries the number of sources, Mistakes the number of open mistakes; a
   number of zero is not shown. `aria-current="page"` marks the destination, also
   on its second page and while a practice runs.

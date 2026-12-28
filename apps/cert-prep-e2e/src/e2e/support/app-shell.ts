@@ -10,6 +10,12 @@ export function projectSelect(page: Page): Locator {
   return page.getByRole('combobox', { name: 'Project', exact: true });
 }
 
+export function newProjectButton(page: Page): Locator {
+  return page
+    .getByRole('banner')
+    .getByRole('button', { name: 'New project', exact: true });
+}
+
 function mainPages(page: Page): Locator {
   return page.getByRole('navigation', { name: 'Main pages' });
 }
@@ -19,7 +25,7 @@ export async function openProjectForm(page: Page): Promise<Locator> {
   const form = page.getByTestId('project-create-form');
   await expect(projectSelect(page).or(form)).toBeVisible();
   if (!(await form.isVisible())) {
-    await projectSelect(page).selectOption({ label: 'New project' });
+    await newProjectButton(page).click();
     await expect(page.getByRole('dialog', { name: 'New project' })).toBeVisible();
   }
   return form;

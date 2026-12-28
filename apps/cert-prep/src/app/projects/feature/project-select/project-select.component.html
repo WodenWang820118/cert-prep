@@ -1,28 +1,38 @@
 @if (projects.selectedProject()) {
-  <select
-    #select
-    hlmNativeSelect
-    class="w-auto max-w-52.5 self-center font-semibold max-[720px]:min-h-11"
-    [attr.aria-label]="texts().project"
-    (change)="choose(select)"
-  >
-    @for (project of projects.projects(); track project.id) {
-      <option
-        [value]="project.id"
-        [selected]="project.id === projects.selectedProjectId()"
-      >
-        {{ project.name }}
-      </option>
-    }
-    <option [value]="newProject">{{ texts().newProject }}</option>
-  </select>
+  <div class="flex items-center gap-2">
+    <select
+      #select
+      hlmNativeSelect
+      class="w-auto max-w-52.5 font-semibold max-[720px]:min-h-11"
+      [attr.aria-label]="texts().project"
+      (change)="projectSelected.emit(select.value)"
+    >
+      @for (project of projects.projects(); track project.id) {
+        <option
+          [value]="project.id"
+          [selected]="project.id === projects.selectedProjectId()"
+        >
+          {{ project.name }}
+        </option>
+      }
+    </select>
+    <button
+      appButton
+      type="button"
+      class="max-[720px]:min-h-11"
+      aria-haspopup="dialog"
+      (click)="creating.set(true)"
+    >
+      {{ texts().newProject }}
+    </button>
+  </div>
 }
 
 <hlm-dialog
   class="hidden"
   [state]="creating() ? 'open' : 'closed'"
   [closeOnOutsidePointerEvents]="false"
-  (closed)="creating.set(false)"
+  (closed)="closeForm()"
 >
   <hlm-dialog-content
     *hlmDialogPortal="let ctx"

@@ -9,7 +9,7 @@
   that did nothing are gone.
 
 - One bar at the top replaces the sidebar, the header and the footer. It holds
-  the project, with "New project" as the last entry of its list, and four
+  the project select, the button "New project" beside it, and four
   destinations: Sources, Practice, Mistakes and Settings, the first and the third
   with their number. Whole source and Random draw share the Practice page, the
   Capture Workbench is reached from Sources and the wrong-answer summary from

@@ -18,7 +18,9 @@ describe('ProjectSelectComponent', () => {
   function render() {
     const fixture = TestBed.createComponent(ProjectSelectComponent);
     const selected: string[] = [];
+    const created: string[] = [];
     fixture.componentInstance.projectSelected.subscribe((id) => selected.push(id));
+    fixture.componentInstance.projectCreated.subscribe((id) => created.push(id));
     fixture.autoDetectChanges();
     const select = () =>
       (fixture.nativeElement as HTMLElement).querySelector('select');
@@ -28,7 +30,9 @@ describe('ProjectSelectComponent', () => {
       element.value = value;
       element.dispatchEvent(new Event('change'));
     };
-    return { fixture, select, choose, selected };
+    const newProject = () =>
+      (fixture.nativeElement as HTMLElement).querySelector('button');
+    return { fixture, select, choose, newProject, selected, created };
   }
 
   function dialogForm(): HTMLFormElement | null {
@@ -42,10 +46,12 @@ describe('ProjectSelectComponent', () => {
   }
 
   it('shows nothing without a project', () => {
-    expect(render().select()).toBeNull();
+    const { select, newProject } = render();
+    expect(select()).toBeNull();
+    expect(newProject()).toBeNull();
   });
 
-  it('shows the open project and emits another one the learner picks', () => {
+  it('lists the projects alone and emits another one the learner picks', () => {
     store.projects.set([appProject, secondAppProject]);
     store.select(secondAppProject.id);
     const { select, choose, selected } = render();
@@ -53,7 +59,6 @@ describe('ProjectSelectComponent', () => {
     expect(Array.from(select()?.options ?? []).map((option) => option.text.trim())).toEqual([
       appProject.name,
       secondAppProject.name,
-      'New project',
     ]);
     expect(select()?.value).toBe(secondAppProject.id);
 
@@ -62,23 +67,29 @@ describe('ProjectSelectComponent', () => {
     expect(dialogForm()).toBeNull();
   });
 
-  it('opens the form for a new project and emits the project it creates', async () => {
+  it('opens the form with its own button and emits the project it creates', async () => {
     store.projects.set([appProject]);
     store.select(appProject.id);
     vi.spyOn(store, 'createFromForm').mockImplementation((onCreated) =>
       onCreated?.(secondAppProject),
     );
-    const { fixture, select, choose, selected } = render();
+    const { fixture, newProject, selected, created } = render();
 
-    choose('');
-    // The entry is no project: the select stays on the open one.
-    expect(select()?.value).toBe(appProject.id);
-    expect(selected).toEqual([]);
+    expect(newProject()?.textContent?.trim()).toBe('New project');
+    newProject()?.click();
     await vi.waitFor(() => expect(dialogForm()).not.toBeNull());
 
     dialogForm()?.dispatchEvent(new Event('submit'));
-    expect(selected).toEqual([secondAppProject.id]);
+    await vi.waitFor(() => expect(created).toEqual([secondAppProject.id]));
+    expect(dialogForm()).toBeNull();
+    expect(selected).toEqual([]);
+
+    // The next closing of the form creates nothing.
+    newProject()?.click();
+    await vi.waitFor(() => expect(dialogForm()).not.toBeNull());
+    closeDialog();
     await vi.waitFor(() => expect(dialogForm()).toBeNull());
+    expect(created).toEqual([secondAppProject.id]);
     fixture.destroy();
   });
 
@@ -89,8 +100,8 @@ describe('ProjectSelectComponent', () => {
     vi.spyOn(store, 'createFromForm').mockImplementation(() =>
       operations.fail('The disk is full.'),
     );
-    const { fixture, choose } = render();
-    choose('');
+    const { fixture, newProject, created } = render();
+    newProject()?.click();
     await vi.waitFor(() => expect(dialogForm()).not.toBeNull());
     dialogForm()?.dispatchEvent(new Event('submit'));
     await vi.waitFor(() =>
@@ -100,6 +111,7 @@ describe('ProjectSelectComponent', () => {
     closeDialog();
     await vi.waitFor(() => expect(dialogForm()).toBeNull());
     expect(operations.error()).toBeNull();
+    expect(created).toEqual([]);
     fixture.destroy();
   });
 });
