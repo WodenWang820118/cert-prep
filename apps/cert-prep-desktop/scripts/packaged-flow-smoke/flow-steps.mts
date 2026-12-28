@@ -405,6 +405,9 @@ export async function runWholeSourceWrongAnswer(
     'wrong answer recorded',
   );
   await screenshot(run, 'practice-wrong-answer');
+  // Its result ends this practice; without it the page would come back to it.
+  await clickButtonText(run, 'See the result');
+  await waitText(run, /0 of 1 correct/, 30_000, 'whole source result visible');
 
   await openMainPage(activePage(run), 'Mistakes');
   await waitText(
@@ -463,6 +466,7 @@ export async function runRandomDrawCorrectClear(
       break;
     }
     await clickButtonText(run, 'Next question');
+    await waitText(run, /Submit answer/, 30_000, 'next question visible');
   }
   await waitText(run, /\d+ of \d+ correct/, 30_000, 'result visible');
 
