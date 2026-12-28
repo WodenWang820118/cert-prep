@@ -1,8 +1,13 @@
-import { mistake } from '../testing/practice.fixtures';
+import {
+  mistake,
+  practiceAttempt,
+  reviewedAnswer,
+} from '../testing/practice.fixtures';
 import {
   aiCanExplain,
   calendarDayLabel,
   mistakesBySource,
+  presentReview,
   reviewDays,
 } from './index';
 
@@ -16,6 +21,40 @@ describe('reviewDays', () => {
 
     expect(days.map(({ state }) => state)).toEqual(states);
     expect(days.map(({ interval }) => interval)).toEqual([1, 3, 7]);
+  });
+});
+
+describe('presentReview', () => {
+  const attempt = practiceAttempt('one', 'A');
+  const review = reviewedAnswer();
+  const present = { attempt_id: 'attempt-missed', review_days_done: 1 };
+  const read = (listed: Parameters<typeof mistake>[1], answered = review) =>
+    presentReview(attempt, answered, [mistake('two'), mistake('one', listed)]);
+
+  it('comes from the listed mistake, also after another day was done', () => {
+    expect(read(present).next_review_on).toBe('2026-12-28');
+    expect(read({ ...present, review_days_done: 2 }).is_due).toBe(true);
+  });
+
+  it('comes from the listed mistake that the answer became when regraded', () => {
+    expect(
+      read({ attempt_id: attempt.id, review_days_done: 0 }).next_review_on,
+    ).toBe('2026-12-28');
+  });
+
+  it('comes from the answer while the list tells of the time before it', () => {
+    expect(read({ ...present, review_days_done: 0 })).toBe(review);
+    expect(read({ ...present, attempt_id: 'attempt-older' })).toBe(review);
+  });
+
+  it('comes from the answer when the question is not listed, or was cleared', () => {
+    expect(presentReview(attempt, review, [mistake('two')])).toBe(review);
+    const cleared = reviewedAnswer({
+      effect: 'cleared',
+      review_days_done: 3,
+      next_review_on: null,
+    });
+    expect(read({ ...present, review_days_done: 3 }, cleared)).toBe(cleared);
   });
 });
 

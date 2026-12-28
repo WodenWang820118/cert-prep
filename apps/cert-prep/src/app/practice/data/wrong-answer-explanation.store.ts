@@ -82,7 +82,8 @@ export class WrongAnswerExplanationStore {
               },
             }),
           ),
-        belongsHere,
+        // A failure is said beside the button of its mistake, not for the app.
+        () => failure === null && belongsHere(),
       )
       .subscribe((result) => {
         if (belongsHere()) {

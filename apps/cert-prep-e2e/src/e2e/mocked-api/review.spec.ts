@@ -69,6 +69,8 @@ async function missFirstQuestion(
     .check();
   await page.getByRole('button', { name: 'Submit answer' }).click();
   await page.getByRole('button', { name: 'See the result' }).click();
+  // The result takes the focus; what is focused before that would lose it.
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 }
 
 test('reviews a mistake with the keyboard alone until it leaves the list', async ({
@@ -105,7 +107,7 @@ test('reviews a mistake with the keyboard alone until it leaves the list', async
   }
 
   // The first day: with a choice less, so it does not count.
-  await startReview(1, 'Today (due Jun 10)');
+  await startReview(1, 'Due since Jun 10, ready today');
   const remove = page.getByRole('button', { name: 'Remove one wrong choice' });
   await tabTo(page, remove);
   await expect(remove).toHaveAccessibleDescription(
@@ -145,7 +147,7 @@ test('reviews a mistake with the keyboard alone until it leaves the list', async
   await expect(page).toHaveURL(/\/mistakes$/);
 
   // The same day again with every choice: it counts. One more follows.
-  await startReview(0, 'Today (due Jun 10)');
+  await startReview(0, 'Due since Jun 10, ready today');
   await answer(question.answer);
   await expect(status).toContainText(
     'This answer counts: 1 of the 3 review days is done.',
@@ -156,7 +158,7 @@ test('reviews a mistake with the keyboard alone until it leaves the list', async
   );
   await tabTo(
     page,
-    page.getByRole('button', { name: 'One more from the same passage' }),
+    page.getByRole('button', { name: 'One more from the same page' }),
     'Shift+Tab',
   );
   await page.keyboard.press('Enter');
@@ -170,7 +172,7 @@ test('reviews a mistake with the keyboard alone until it leaves the list', async
   await page.keyboard.press('Enter');
   await expect(status).toHaveText('Correct');
   await expect(
-    page.getByRole('button', { name: 'One more from the same passage' }),
+    page.getByRole('button', { name: 'One more from the same page' }),
   ).toHaveCount(0);
   await expect(seeResult).toBeFocused();
   await page.keyboard.press('Enter');
@@ -180,7 +182,7 @@ test('reviews a mistake with the keyboard alone until it leaves the list', async
   ]);
 
   // Wrong on the second day: the three days start over.
-  await startReview(3, 'Today (due Jun 13)');
+  await startReview(3, 'Due since Jun 13, ready today');
   await answer(wrongChoiceForQuestion(question));
   await expect(status).toContainText('The three review days start over.');
   await expect(status).toContainText('Next review: Jun 14.');
@@ -192,7 +194,7 @@ test('reviews a mistake with the keyboard alone until it leaves the list', async
     [3, 'Jun 17', '2 of the 3 review days are done. Next review: Jun 24.'],
     [7, 'Jun 24', 'The question has left your mistakes.'],
   ] as const) {
-    await startReview(days, `Today (due ${due})`);
+    await startReview(days, `Due since ${due}, ready today`);
     await answer(question.answer);
     await page.keyboard.press('Enter');
     await expect(page.locator('app-review-result li')).toContainText(said);
@@ -283,7 +285,7 @@ test('reviews a mistake in Chinese until it leaves the list', async ({ page }) =
   await expect(status).toContainText('刪去過選項，這次答對不計入。');
   await expect(status).toContainText('這一題仍待複習（6月10日到期）。');
   const compared = page.locator('app-answer-comparison');
-  await expect(compared.getByText('上次選的答案')).toBeVisible();
+  await expect(compared.getByText('上次選錯的答案')).toBeVisible();
   await expect(compared.getByText(wrongChoiceForQuestion(question))).toBeVisible();
   await page.getByRole('button', { name: '請 AI 解說' }).click();
   await expect.poll(() => api.wrongAnswerExplanations().length).toBe(1);
@@ -296,7 +298,7 @@ test('reviews a mistake in Chinese until it leaves the list', async ({ page }) =
   await answer(question.answer);
   await expect(status).toContainText('三個複習日已完成 1 個。');
   await expect(status).toContainText('下次複習日是 6月13日。');
-  await page.getByRole('button', { name: '再練同一段的一題' }).click();
+  await page.getByRole('button', { name: '再練同一頁的一題' }).click();
   const [, more] = api.playableQuestions;
   await expect(heading).toHaveText(more.question);
   await expect(page.getByText('第 2 題，共 2 題')).toBeVisible();
@@ -336,4 +338,64 @@ test('reviews a mistake in Chinese until it leaves the list', async ({ page }) =
   await expect(page.getByText('下次遇到時：')).toBeVisible();
   await finish('這一題已從錯題移除。');
   await expect(page.getByText('目前沒有錯題')).toBeVisible();
+});
+
+test('ends a review of several days with what is due by then', async ({ page }) => {
+  const api = await installMockCertPrepApi(page);
+  await seedMockApiConfig(page, apiBaseUrl, devToken);
+  await createWorkspaceWithUploadedSource(page, api);
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await page
+    .getByRole('combobox', { name: '語言 / Language' })
+    .selectOption('zh-Hant');
+  const heading = page.getByRole('heading', { level: 1 });
+  const alert = page.getByRole('alert');
+  const status = page.locator('app-answer-explanation [role="status"]').first();
+  const next = page.getByRole('button', { name: '下一題' });
+  const seeResult = page.getByRole('button', { name: '看結果' });
+  /** The question at this place, whichever of the two it is. */
+  async function answer(
+    number: number,
+    choiceOf: (asked: CompleteQuestion) => string,
+  ): Promise<void> {
+    await expect(page.getByText(`第 ${number} 題，共 2 題`)).toBeVisible();
+    const shown = await heading.innerText();
+    const asked = api.playableQuestions.find(({ question }) => question === shown);
+    if (asked === undefined) throw new Error(`Unexpected question: ${shown}`);
+    await page.getByRole('radio', { name: choiceOf(asked) }).check();
+    await page.getByRole('button', { name: '送出答案' }).click();
+  }
+
+  await page.getByRole('link', { name: '練習', exact: true }).click();
+  await page.getByRole('spinbutton', { name: '題數' }).fill('2');
+  await page.getByRole('button', { name: '開始練習' }).click();
+  await answer(1, wrongChoiceForQuestion);
+  await next.click();
+  await answer(2, wrongChoiceForQuestion);
+  await seeResult.click();
+
+  api.passDays(1);
+  await page.getByRole('link', { name: /^錯題 2$/ }).click();
+  await comeBackTo(page, '今天要複習 2 題');
+  await page.getByRole('button', { name: '開始複習' }).click();
+  await answer(1, (asked) => asked.answer);
+  await expect(status).toContainText('下次複習日是 6月13日。');
+
+  // The AI fails: said once, beside its button, and not at the next question.
+  await page.route(/\/explanation$/, (route) => route.abort());
+  await page.getByRole('button', { name: '請 AI 解說' }).click();
+  await expect(page.locator('app-ai-explanation').getByRole('alert')).toBeVisible();
+  await expect(alert).toHaveCount(1);
+  await next.click();
+  await expect(page.getByText('第 2 題，共 2 題')).toBeVisible();
+  await expect(alert).toHaveCount(0);
+
+  api.passDays(4);
+  await answer(2, (asked) => asked.answer);
+  await expect(status).toContainText('下次複習日是 6月17日。');
+  await seeResult.click();
+  await expect(page.locator('app-review-result li')).toHaveText([
+    /已完成 1 個。這一題仍待複習（6月13日到期）。$/,
+    /已完成 1 個。下次複習日是 6月17日。$/,
+  ]);
 });

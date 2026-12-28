@@ -1,4 +1,9 @@
-import type { Language, WrongAnswerRead } from '../../core/domain';
+import type {
+  Language,
+  PracticeAttemptRead,
+  ReviewedAnswerRead,
+  WrongAnswerRead,
+} from '../../core/domain';
 
 /**
  * Days from the mistake to the first review, and from each right answer that
@@ -21,6 +26,31 @@ export function reviewDays(
     if (index < done) return { interval, state: 'done' };
     return { interval, state: index === done ? 'next' : 'later' };
   });
+}
+
+/**
+ * When the question of an answer comes back, as far as it is known now. The
+ * answer knows it as of its own day, the listed mistakes as of when they were
+ * loaded. Until they are loaded after the answer, and when that fails, they tell
+ * of the time before it: with another last miss, or with fewer days done.
+ */
+export function presentReview(
+  attempt: Pick<PracticeAttemptRead, 'id' | 'question_id'>,
+  review: ReviewedAnswerRead,
+  mistakes: readonly WrongAnswerRead[],
+): Pick<ReviewedAnswerRead, 'is_due' | 'next_review_on'> {
+  const listed = mistakes.find(
+    ({ question_id }) => question_id === attempt.question_id,
+  );
+  if (review.next_review_on === null || listed === undefined) {
+    return review;
+  }
+  const isKnown =
+    listed.attempt_id === review.last_miss_attempt_id
+      ? listed.review_days_done >= review.review_days_done
+      : // Regraded as wrong, after the answer key was corrected.
+        listed.attempt_id === attempt.id;
+  return isKnown ? listed : review;
 }
 
 /**

@@ -302,7 +302,7 @@ test('gives up a running practice with the keyboard and keeps its answers', asyn
   await expect(abandon).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('alert')).toContainText(
-    'You cannot continue it afterwards.',
+    'You cannot continue it afterwards. The answers you gave are kept.',
   );
   await expect(keep).toBeFocused();
   await page.keyboard.press('Enter');

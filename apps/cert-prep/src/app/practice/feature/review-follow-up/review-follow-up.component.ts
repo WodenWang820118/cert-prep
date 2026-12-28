@@ -36,7 +36,7 @@ import { AiExplanationComponent } from '../ai-explanation/ai-explanation.compone
         [busy]="operations.isBusyFor('session')"
         (click)="review.addSamePassageQuestion()"
       >
-        {{ texts().review.samePassage }}
+        {{ oneMore() }}
       </button>
     }
   `,
@@ -61,6 +61,15 @@ export class ReviewFollowUpComponent {
     return shown?.question && aiCanExplain(shown.question, this.language())
       ? (miss ?? null)
       : null;
+  });
+
+  /** Named by the place that the question cites. */
+  protected readonly oneMore = computed(() => {
+    const { samePage, sameRecordingPart } = this.texts().review;
+    const question = this.running.shownQuestion()?.question;
+    return question?.citation_start_ms != null && question.citation_end_ms != null
+      ? sameRecordingPart
+      : samePage;
   });
 
   constructor() {

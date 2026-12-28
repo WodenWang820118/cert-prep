@@ -371,7 +371,7 @@ describe('MistakesPage', () => {
 
       expect(days().map((day) => day?.join(' '))).toEqual([
         'After 1 day Right',
-        'After 3 days Today (due Dec 28)',
+        'After 3 days Due since Dec 28, ready today',
         'After 7 days Later',
       ]);
       expect(
@@ -412,7 +412,7 @@ describe('MistakesPage', () => {
         mistake('2', secret),
       );
       const hidden = () =>
-        [...Object.values(secret), 'System-inferred', 'Correct the answer'].filter(
+        [...Object.values(secret), 'System-inferred', 'Correct the answer key'].filter(
           (words) => page.innerHTML.includes(words),
         );
       expect(hidden()).toEqual([]);
@@ -544,7 +544,7 @@ describe('MistakesPage', () => {
   describe('the correction of an answer', () => {
     function correctTo(answer: string): void {
       press('Show the answer');
-      press('Correct the answer');
+      press('Correct the answer key');
       choose(answer);
     }
 
@@ -559,20 +559,20 @@ describe('MistakesPage', () => {
         mistake('2'),
       );
       press('Show the answer');
-      press('Correct the answer');
+      press('Correct the answer key');
 
       expect(page.querySelectorAll('app-mistake-answer label')).toHaveLength(2);
       expect(document.activeElement).toBe(
         page.querySelector('app-mistake-answer input'),
       );
       expect(text()).toContain('is removed with it');
-      expect(buttonByText(page, 'Save correct answer')?.disabled).toBe(true);
+      expect(buttonByText(page, 'Save the answer key')?.disabled).toBe(true);
       expect(text()).not.toContain('2. Second');
 
       choose('Second');
-      press('Save correct answer');
+      press('Save the answer key');
       for (const name of [
-        'Save correct answer',
+        'Save the answer key',
         'Cancel',
         'Review only this one',
         'Start review',
@@ -594,7 +594,7 @@ describe('MistakesPage', () => {
       );
       expect(shown()).toBe('Question 2');
       expect(document.activeElement?.textContent).toBe(
-        'The answer is corrected, and 1 answer of yours graded again.',
+        'The answer key is corrected, and 1 answer of yours graded again.',
       );
     });
 
@@ -602,20 +602,20 @@ describe('MistakesPage', () => {
       open(mistake('1'), mistake('2'));
       correctTo('C');
       api.listWrongAnswers.mockReturnValue(of({ items: [mistake('2')] }));
-      press('Save correct answer');
+      press('Save the answer key');
       render();
       expect(shown()).toBe('Question 2');
-      expect(text()).toContain('The answer is corrected');
+      expect(text()).toContain('The answer key is corrected');
 
       correctTo('C');
-      expect(text()).not.toContain('The answer is corrected');
+      expect(text()).not.toContain('The answer key is corrected');
     });
 
     it('keeps the form and its focus when the answer cannot be saved', () => {
       open(mistake('1'));
       correctTo('C');
 
-      failLate(api.updateQuestion, 'Save correct answer', {
+      failLate(api.updateQuestion, 'Save the answer key', {
         error: { message: 'Question update failed' },
       });
 
@@ -623,26 +623,26 @@ describe('MistakesPage', () => {
         page.querySelector('app-mistake-answer [role="alert"]')?.textContent,
       ).toBe('Question update failed');
       expect(document.activeElement).toBe(
-        buttonByText(page, 'Save correct answer'),
+        buttonByText(page, 'Save the answer key'),
       );
 
       press('Cancel');
       expect(page.querySelector('[role="alert"]')).toBeNull();
       expect(document.activeElement).toBe(
-        buttonByText(page, 'Correct the answer'),
+        buttonByText(page, 'Correct the answer key'),
       );
     });
 
     describe('while the one of another question is saved', () => {
       let first: Subject<unknown>;
-      const save = () => buttonByText(page, 'Save correct answer');
+      const save = () => buttonByText(page, 'Save the answer key');
 
       beforeEach(() => {
         first = new Subject<unknown>();
         open(mistake('1'), mistake('2'));
         correctTo('C');
         api.updateQuestion.mockReturnValue(first);
-        press('Save correct answer');
+        press('Save the answer key');
 
         choose('Question 2');
         correctTo('C');
@@ -661,17 +661,17 @@ describe('MistakesPage', () => {
         expect(shown()).toBe('Question 2');
         expect(save()?.disabled).toBe(false);
         expect(document.activeElement).toBe(save());
-        expect(text()).not.toContain('The answer is corrected');
+        expect(text()).not.toContain('The answer key is corrected');
 
         choose('Question 1');
-        expect(text()).toContain('The answer is corrected');
+        expect(text()).toContain('The answer key is corrected');
         expect(document.activeElement?.id).toBe('mistake-1');
       });
 
       it('says a failure with the question it belongs to', () => {
         const second = new Subject<unknown>();
         api.updateQuestion.mockReturnValue(second);
-        press('Save correct answer');
+        press('Save the answer key');
 
         first.error({ error: { message: 'First failed' } });
         render();
@@ -696,20 +696,20 @@ describe('MistakesPage', () => {
       open(mistake('deleted'));
       press('Show the answer');
 
-      expect(buttonByText(page, 'Correct the answer')).toBeNull();
+      expect(buttonByText(page, 'Correct the answer key')).toBeNull();
       expect(text()).toContain('Correct answer');
     });
 
     it('forgets its message when the page is opened again', () => {
       open(mistake('1'));
       correctTo('C');
-      press('Save correct answer');
-      expect(text()).toContain('The answer is corrected');
+      press('Save the answer key');
+      expect(text()).toContain('The answer key is corrected');
 
       fixture.destroy();
       show();
 
-      expect(text()).not.toContain('The answer is corrected');
+      expect(text()).not.toContain('The answer key is corrected');
     });
   });
 });

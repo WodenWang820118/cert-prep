@@ -3,36 +3,48 @@ import {
   CURRENT_LANGUAGE,
   injectTexts,
   recordingTimeRange,
-  type ReviewedAnswerRead,
+  type PracticeAttemptRead,
 } from '../../core/domain';
 import {
   calendarDayLabel,
   PRACTICE_TEXTS,
+  presentReview,
   type QuestionCitation,
   type ReviewEffect,
   type SourceLabel,
 } from '../domain';
+import { WrongAnswersStore } from './wrong-answers.store';
 
 @Injectable({ providedIn: 'root' })
 export class ReviewDisplayService {
   private readonly language = inject(CURRENT_LANGUAGE);
   private readonly texts = injectTexts(PRACTICE_TEXTS);
+  private readonly mistakes = inject(WrongAnswersStore).wrongAnswers;
 
   /**
-   * What an answer did to the review of its question, and when that goes on. The
-   * date is said, never "today": it stays true on a page that is left open.
+   * What an answer did to the review of its question, and when that goes on as
+   * it is now; nothing for an answer without a review. The date is said, never
+   * "today": it stays true on a page that is left open.
    */
-  reviewOutcome(review: ReviewedAnswerRead): readonly string[] {
-    const texts = this.texts().review;
-    const effect = texts.effects[review.effect as ReviewEffect];
-    if (review.next_review_on === null) {
-      return [effect(review.review_days_done)];
+  reviewOutcome(attempt: PracticeAttemptRead): readonly string[] {
+    const { review } = attempt;
+    if (review === null) {
+      return [];
     }
-    const day = calendarDayLabel(review.next_review_on, this.language());
-    return [
-      effect(review.review_days_done),
-      review.is_due ? texts.stillDue(day) : texts.next(day),
-    ];
+    const texts = this.texts().review;
+    const effect = texts.effects[review.effect as ReviewEffect](
+      review.review_days_done,
+    );
+    const { is_due, next_review_on } = presentReview(
+      attempt,
+      review,
+      this.mistakes(),
+    );
+    if (next_review_on === null) {
+      return [effect];
+    }
+    const day = calendarDayLabel(next_review_on, this.language());
+    return [effect, is_due ? texts.stillDue(day) : texts.next(day)];
   }
 
   /** `null` for the sources while it is not known which there are. */

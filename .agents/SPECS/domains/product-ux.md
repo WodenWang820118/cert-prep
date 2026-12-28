@@ -143,7 +143,8 @@ practice, or review flows after a source has been captured.
   Chinese interface alone, because more of the measured English explanations
   were wrong than is acceptable; the interface decides this (`aiCanExplain`) and
   says nothing about it. An answer that arrives after a switch of the project is
-  dropped. A failure shows its reason and nothing in its place, and must not
+  dropped. A failure shows its reason once, beside the button of its question and
+  not in the strip for the whole app, with nothing in its place, and must not
   block the review or the correction of an answer.
 - Practice sessions persist the selected playable question fields at session
   creation. Attempts and wrong-answer review grade/read from that session-time
@@ -153,7 +154,7 @@ practice, or review flows after a source has been captured.
   Both open the practice page and use session-time question snapshots. "Mistakes
   only" on the practice page still takes all of them.
 - In such a practice one wrong choice can be taken away before the answer: never
-  the right one, never the one chosen last time, once for a question, and only
+  the right one, never the last wrong answer, once for a question, and only
   while two others are left. Which one goes follows from the practice and the
   question, not from the order of the choices, which would give the answer away.
   The page says beforehand that a right answer then does not count. The service
@@ -163,16 +164,21 @@ practice, or review flows after a source has been captured.
   mistakes alone: a question that is none has no review day to lose.
 - What an answer did to the review comes from the service with the answer. The
   interface words it, with the date and never with "today", which would become
-  wrong on a page left open.
-- "One more from the same passage" puts a question of the same page (the same
-  part of a recording) right after the graded one. It is an ordinary question of
-  the practice, and is only offered when the service has one.
+  wrong on a page left open. When the question comes back is said as it is now:
+  the loaded mistakes decide whether it is due and since when, because a review
+  can take several days. A list that is older than the answer does not count;
+  the answer's own date holds until the list is loaded again.
+- "One more from the same page", or "One more from this part of the recording",
+  puts a question that cites the same place right after the graded one. It is an
+  ordinary question of the practice, and is only offered when the service has one.
 - The mistakes have one page. It shows no statistics: the counts of cleared
   questions and repeated misses and the grouping by chosen answer are gone, since
   none of them says what to do next. How often a question and its page were
   missed is said beside them.
-- The learner can correct the answer of any mistake whose question still exists.
-  The explanation goes with the answer it argued for, and the form says so; an
+- The learner can correct the answer key of any mistake whose question still
+  exists. The texts say "answer key" (標準答案), since "correct the answer" reads
+  as changing one's own. The explanation goes with the answer it argued for, and
+  the form says so; an
   AI explanation asked for before goes, too. How a correction ends is said with
   its own question.
 - Wrong-answer responses carry `source_id` for per-source grouping. Filenames
@@ -241,7 +247,9 @@ Page requirements:
   excerpt, and the explanation. What is missing is left out without a word.
   `Next question` goes on, after the last one `See the result`.
 - `Abandon` stands at the head of the question, away from the main action.
-  `Keep it` returns the focus to it; `Abandon practice` leads to the start of a
+  The confirmation says that the practice cannot be continued and that the answers
+  given are kept. `Keep it` returns the focus to it; `Abandon practice` leads to
+  the start of a
   practice with the focus on the choices. An answer on its way is waited for, and
   a failed request leaves the practice as it was.
 - The answer sheet along the lower edge has a column for each question and a
@@ -252,9 +260,9 @@ Page requirements:
   what it costs; the choice stays in its place, struck out and marked "Removed",
   and no key, click or screen reader chooses it. After the answer it adds, from
   the top: what the answer did and the next date, said with the grade; after a
-  right answer the wrong one of last time beside the right one (after a wrong one
-  the choices show both); below the explanation `Ask the AI to explain` and `One
-  more from the same passage`, each only where there is one. Its end lists every
+  right answer the last wrong answer beside the right one (after a wrong one the
+  choices show both); below the explanation `Ask the AI to explain` and `One more
+  from the same page`, each only where there is one. Its end lists every
   question with its next day or that it has left the mistakes, and leads back to
   them. An ordinary practice shows none of this.
 - Practice by keyboard: 1 to 9 choose, Enter submits and goes on, except in a

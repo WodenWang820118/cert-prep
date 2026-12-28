@@ -43,9 +43,7 @@ export class ReviewResultComponent {
         question: question?.question ?? this.texts().session.questionGone,
         contentLanguage: question ? contentLanguage(source?.language_hint) : null,
         outcome: attempt.review
-          ? this.texts().review.together(
-              this.display.reviewOutcome(attempt.review),
-            )
+          ? this.texts().review.together(this.display.reviewOutcome(attempt))
           : this.texts().review.noMistake,
       };
     }),

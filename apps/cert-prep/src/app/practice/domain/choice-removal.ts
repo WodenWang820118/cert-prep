@@ -5,7 +5,7 @@ const FEWEST_CHOICES = 3;
 
 /**
  * The wrong choice that can be taken away before the answer, or nothing when
- * too few would be left. Never the right one, nor the one chosen last time: the
+ * too few would be left. Never the right one, nor the last wrong answer: the
  * learner has to decide against that one alone.
  *
  * The same seed gives the same choice, so that asking again takes away nothing
@@ -14,7 +14,7 @@ const FEWEST_CHOICES = 3;
  */
 export function removableChoice(
   question: Pick<PracticeSessionQuestion, 'answer' | 'choices'>,
-  chosenLast: string,
+  lastWrongAnswer: string,
   seed: string,
 ): string | null {
   const { answer } = question;
@@ -28,7 +28,7 @@ export function removableChoice(
   if (answer === null || choices.length < FEWEST_CHOICES) {
     return null;
   }
-  const kept = [answer.trim(), chosenLast.trim()];
+  const kept = [answer.trim(), lastWrongAnswer.trim()];
   const removable = choices.filter(([text]) => !kept.includes(text));
   return removable.length === 0
     ? null

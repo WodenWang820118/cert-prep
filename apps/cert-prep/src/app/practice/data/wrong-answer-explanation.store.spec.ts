@@ -83,7 +83,7 @@ describe('WrongAnswerExplanationStore', () => {
     }
   });
 
-  it('says why there is no explanation, and not that one is ready', () => {
+  it('says why there is no explanation, with its mistake alone', () => {
     api.explainWrongAnswer.mockReturnValue(
       throwError(() => ({
         status: 503,
@@ -98,7 +98,7 @@ describe('WrongAnswerExplanationStore', () => {
       ...nothing,
       error: 'Not installed.',
     });
-    expect(operations.error()).toBe('Not installed.');
+    expect(operations.error()).toBeNull();
     expect(operations.status()).toBe('Project loaded');
     TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
     expect(store.explanationFor(attemptId).error).toBe(

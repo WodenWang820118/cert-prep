@@ -28,10 +28,10 @@
       [answerKeySource]="question.answer_key_source"
       [reviewOutcome]="reviewOutcome()"
     >
-      @if (chosenLast(); as chosenLast) {
+      @if (lastWrongAnswer(); as lastWrongAnswer) {
         <app-answer-comparison
           [choices]="question.choices"
-          [chosenLast]="chosenLast"
+          [lastWrongAnswer]="lastWrongAnswer"
           [correctAnswer]="correctAnswer() ?? ''"
           [contentLanguage]="contentLanguage()"
         />

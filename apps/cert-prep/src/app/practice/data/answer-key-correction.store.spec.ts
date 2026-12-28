@@ -66,7 +66,7 @@ describe('AnswerKeyCorrectionStore', () => {
     expect(store.saving()).toBe(false);
     const message = () => store.correctionOf('question-1').message;
     expect(messageText(message() ?? '')).toBe(
-      'The answer is corrected, and 2 answers of yours graded again.',
+      'The answer key is corrected, and 2 answers of yours graded again.',
     );
 
     store.clear('question-2');

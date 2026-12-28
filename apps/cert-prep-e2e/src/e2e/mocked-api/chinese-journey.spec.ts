@@ -108,7 +108,7 @@ test.describe('in Traditional Chinese', () => {
         name: `${wrongChoiceForQuestion(api.question)} 您的答案`,
       }),
     ).toBeVisible();
-    await expect(page.getByRole('button', { name: '更正答案' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '更正標準答案' })).toBeVisible();
     await page.getByRole('button', { name: '請 AI 解說' }).click();
     await expect(mistake.getByText('請看題目裡的這幾個字：')).toBeVisible();
     const [explanation] = api.wrongAnswerExplanations();
@@ -121,7 +121,7 @@ test.describe('in Traditional Chinese', () => {
     await page.getByRole('link', { name: '練習', exact: true }).click();
     await page.getByRole('link', { name: /^錯題 1$/ }).click();
     await expect(heading).toHaveText('今天要複習 1 題');
-    await expect(mistake.getByText('今天（6月10日到期）')).toBeVisible();
+    await expect(mistake.getByText('6月10日已到期，今天可以複習')).toBeVisible();
     await page.getByRole('button', { name: '開始複習' }).click();
     await expect(heading).toHaveText(api.question.question);
     await page.getByRole('radio', { name: api.question.answer }).check();
@@ -134,7 +134,9 @@ test.describe('in Traditional Chinese', () => {
     await page.getByRole('button', { name: '開始練習' }).click();
     await expect(heading).toHaveText(first.question);
     await page.getByRole('button', { name: '放棄' }).click();
-    await expect(page.getByText('放棄後就不能再繼續。')).toBeVisible();
+    await expect(
+      page.getByText('放棄後就不能再繼續，已作答的題目會保留。'),
+    ).toBeVisible();
     await page.getByRole('button', { name: '保留' }).click();
     await expect(heading).toHaveText(first.question);
     await page.getByRole('button', { name: '放棄' }).click();

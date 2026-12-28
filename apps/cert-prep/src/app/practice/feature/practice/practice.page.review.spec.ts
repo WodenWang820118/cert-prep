@@ -1,11 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { Observable, of, throwError } from 'rxjs';
-import { CERT_PREP_API } from '../../../core/data';
+import { Observable, of, Subject, throwError } from 'rxjs';
+import { CERT_PREP_API, OperationStore } from '../../../core/data';
 import {
   CURRENT_LANGUAGE,
   type PracticeSessionRead,
   type ReviewedAnswerRead,
+  type WrongAnswerRead,
 } from '../../../core/domain';
 import {
   appProject,
@@ -33,6 +34,9 @@ describe('PracticePage in a review', () => {
     id: string,
     overrides: Partial<PracticeSessionQuestion> = {},
   ) => practiceQuestion(id, { choices, source_id: appSource.id, ...overrides });
+  /** What the list holds of question one; it was missed in an older practice. */
+  const listed = (overrides: Partial<WrongAnswerRead> = {}) =>
+    mistake('one', { attempt_id: 'attempt-missed', ...overrides });
   const reviewOf = (
     questions: PracticeSessionQuestion[],
     overrides: Partial<PracticeSessionRead> = {},
@@ -59,7 +63,7 @@ describe('PracticePage in a review', () => {
     localStorage.clear();
     api.listQuestions.mockReturnValue(of({ items: [] }));
     api.listSources.mockReturnValue(of({ items: [appSource] }));
-    api.listWrongAnswers.mockReturnValue(of({ items: [mistake('one')] }));
+    api.listWrongAnswers.mockReturnValue(of({ items: [listed()] }));
     api.findSamePassageQuestion.mockReturnValue(of({ question_id: null }));
     TestBed.configureTestingModule({
       imports: [PracticePage],
@@ -72,7 +76,7 @@ describe('PracticePage in a review', () => {
     const projects = TestBed.inject(ProjectStore);
     projects.projects.set([appProject]);
     projects.select(appProject.id);
-    TestBed.inject(WrongAnswersStore).wrongAnswers.set([mistake('one')]);
+    TestBed.inject(WrongAnswersStore).wrongAnswers.set([listed()]);
     running = TestBed.inject(RunningPracticeStore);
   });
 
@@ -194,13 +198,21 @@ describe('PracticePage in a review', () => {
       ],
       [
         'B',
-        { effect: 'started_over', review_days_done: 0 },
+        {
+          effect: 'started_over',
+          review_days_done: 0,
+          last_miss_attempt_id: 'attempt-one',
+        },
         'Not correct The three review days start over. Next review: Dec 31.',
         '答錯了 三個複習日重新開始。 下次複習日是 12月31日。',
       ],
       [
         'B',
-        { effect: 'new_mistake', review_days_done: 0 },
+        {
+          effect: 'new_mistake',
+          review_days_done: 0,
+          last_miss_attempt_id: 'attempt-one',
+        },
         'Not correct This question is now one of your mistakes. Next review: Dec 31.',
         '答錯了 這一題已加入錯題。 下次複習日是 12月31日。',
       ],
@@ -228,7 +240,7 @@ describe('PracticePage in a review', () => {
         Array.from(compared?.querySelectorAll('dt, dd') ?? []).map((part) =>
           part.textContent?.trim(),
         ),
-      ).toEqual(['Chosen last time', 'C', 'Correct answer', 'A']);
+      ).toEqual(['Last wrong answer', 'C', 'Correct answer', 'A']);
       const order = ['app-answer-comparison', 'figure', 'app-rationale'].map(
         (part) => page.querySelector(part) as Element,
       );
@@ -295,9 +307,36 @@ describe('PracticePage in a review', () => {
       await vi.waitFor(() =>
         expect(page.querySelector('[role="alert"]')).not.toBeNull(),
       );
+      // Beside the button alone, and for this question alone.
+      expect(TestBed.inject(OperationStore).error()).toBeNull();
       button('下一題')?.click();
       settled();
       expect(page.querySelector('h1')?.textContent).toBe('Question two');
+      expect(page.querySelector('[role="alert"]')).toBeNull();
+      running.showQuestion(1);
+      settled();
+      expect(page.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    });
+
+    it.each<[string, Partial<PracticeSessionQuestion>, string, string]>([
+      ['page', {}, 'One more from the same page', '再練同一頁的一題'],
+      [
+        'part of a recording',
+        {
+          citation_page: null,
+          citation_start_ms: 192_000,
+          citation_end_ms: 220_500,
+        },
+        'One more from this part of the recording',
+        '再練這段錄音的一題',
+      ],
+    ])('says that one more comes from the same %s', async (_, cited, en, zh) => {
+      api.findSamePassageQuestion.mockReturnValue(of({ question_id: 'added' }));
+      renderGraded('A', {}, cited);
+      await vi.waitFor(() => expect(button(en)).not.toBeNull());
+      TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
+      settled();
+      expect(button(zh)).not.toBeNull();
     });
 
     it('adds one more from the same passage and goes to it', async () => {
@@ -311,7 +350,7 @@ describe('PracticePage in a review', () => {
         }),
       );
       renderGraded('A', {});
-      const add = 'One more from the same passage';
+      const add = 'One more from the same page';
       await vi.waitFor(() => expect(button(add)).not.toBeNull());
       button(add)?.focus();
       button(add)?.click();
@@ -336,6 +375,74 @@ describe('PracticePage in a review', () => {
       expect(page.querySelector('app-review-follow-up')).toBeNull();
       expect(api.findSamePassageQuestion).not.toHaveBeenCalled();
     });
+  });
+
+  describe('when a question comes back', () => {
+    const counted = 'This answer counts: 1 of the 3 review days is done.';
+    const list = (...items: WrongAnswerRead[]) => {
+      TestBed.inject(WrongAnswersStore).wrongAnswers.set(items);
+      settled();
+    };
+
+    it('is said as it is now, not as it was on the day of the answer', () => {
+      renderGraded('A', {});
+      const due = listed({ review_days_done: 1, next_review_on: '2026-12-31' });
+      list({ ...due, is_due: false });
+      expect(statusText()).toBe(`Correct ${counted} Next review: Dec 31.`);
+      list(due);
+      expect(statusText()).toBe(
+        `Correct ${counted} The question is still due, since Dec 31.`,
+      );
+    });
+
+    it('is said so at the end of a review that took several days, too', () => {
+      render(reviewOf([question('one')]));
+      list(listed({ review_days_done: 1, next_review_on: '2026-12-31' }));
+      running.open(
+        reviewOf([question('one')], {
+          attempts: [practiceAttempt('one', 'A', reviewedAnswer())],
+        }),
+      );
+      settled();
+      expect(page.querySelector('app-review-result li')?.textContent).toContain(
+        `${counted} The question is still due, since Dec 31.`,
+      );
+    });
+
+    it.each<[string, Partial<ReviewedAnswerRead>, string]>([
+      ['A', {}, counted],
+      [
+        'B',
+        {
+          effect: 'started_over',
+          review_days_done: 0,
+          last_miss_attempt_id: 'attempt-one',
+        },
+        'The three review days start over.',
+      ],
+    ])(
+      'does not come from a list older than the answer %s',
+      async (answer, review, effect) => {
+        const reloaded = new Subject<unknown>();
+        render(reviewOf([question('one'), question('two')]));
+        api.listWrongAnswers.mockReturnValue(reloaded);
+        api.recordPracticeAttempt.mockReturnValue(
+          of(practiceAttempt('one', answer, reviewedAnswer(review))),
+        );
+        radios()[choices.indexOf(answer)].click();
+        settled();
+        button('Submit answer')?.click();
+        const said = `${effect} Next review: Dec 31.`;
+        await vi.waitFor(() => expect(statusText()).toContain(said));
+        // It cannot be loaded, so it goes on saying that the question is due.
+        reloaded.error(new Error('refused'));
+        settled();
+        expect(
+          TestBed.inject(WrongAnswersStore).wrongAnswers()[0].is_due,
+        ).toBe(true);
+        expect(statusText()).toContain(said);
+      },
+    );
   });
 
   it('ends with the next day of each question and the way to the mistakes', () => {

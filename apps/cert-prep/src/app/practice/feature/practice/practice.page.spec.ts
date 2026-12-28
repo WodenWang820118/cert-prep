@@ -174,7 +174,9 @@ describe('PracticePage', () => {
     expect(button('Start practice')?.disabled).toBe(true);
 
     button('Abandon')?.click();
-    await shows('You cannot continue it afterwards.');
+    await shows(
+      'You cannot continue it afterwards. The answers you gave are kept.',
+    );
     expect(document.activeElement).toBe(button('Keep it'));
     button('Keep it')?.click();
     await vi.waitFor(() => expect(button('Continue practice')).not.toBeNull());

@@ -385,9 +385,9 @@ export async function reviewMistakeUntilItIsCleared(
   // A right answer on the day of the mistake changes nothing.
   const visits = [
     { days: 0, head: 'Nothing to review until Jun 10', next: 'After 1 day Jun 10' },
-    { days: 1, head: '1 to review today', next: 'After 1 day Today (due Jun 10)' },
-    { days: 3, head: '1 to review today', next: 'After 3 days Today (due Jun 13)' },
-    { days: 7, head: '1 to review today', next: 'After 7 days Today (due Jun 20)' },
+    { days: 1, head: '1 to review today', next: 'After 1 day Due since Jun 10, ready today' },
+    { days: 3, head: '1 to review today', next: 'After 3 days Due since Jun 13, ready today' },
+    { days: 7, head: '1 to review today', next: 'After 7 days Due since Jun 20, ready today' },
   ];
   for (const { days, head, next } of visits) {
     api.passDays(days);

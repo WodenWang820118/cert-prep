@@ -38,16 +38,17 @@
   review of those alone, or names the next day. The list shows every mistake by
   source and page with its day; beside it stand the three review days of the
   chosen question, a practice of it alone, its answer on request, and the
-  correction of a wrong answer, now for every question. The wrong-answer summary
-  with its statistics is gone.
+  correction of a wrong answer key, now for every question. The wrong-answer
+  summary with its statistics is gone.
 
 - The review of a mistake asks it again first. One wrong choice can be removed
-  before the answer, never the right one nor the one chosen last time; a right
+  before the answer, never the right one nor the last wrong answer; a right
   answer then does not count, and the page says so beforehand. The choice stays
   removed when the learner leaves and comes back. After the answer stand the last
   wrong answer beside the right one, whether the answer counted and why not, and
-  the next date. One more question from the same page can follow, and the end
-  lists the next day of every question.
+  the next date. One more question from the same page, or the same part of a
+  recording, can follow, and the end lists the next day of every question, or
+  that it is due by then.
 
 - A source that is no longer there is named "Removed source" among the mistakes,
   not by its internal id. Several faults of the page of the mistakes are gone:

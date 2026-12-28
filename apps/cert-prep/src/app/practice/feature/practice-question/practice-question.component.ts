@@ -61,11 +61,13 @@ export class PracticeQuestionComponent {
     this.isReview() ? (this.shown().attempt?.review ?? null) : null,
   );
   protected readonly reviewOutcome = computed(() => {
-    const review = this.review();
-    return review === null ? [] : this.display.reviewOutcome(review);
+    const { attempt } = this.shown();
+    return attempt !== null && this.isReview()
+      ? this.display.reviewOutcome(attempt)
+      : [];
   });
   /** After a wrong answer the choices themselves show it beside the right one. */
-  protected readonly chosenLast = computed(() =>
+  protected readonly lastWrongAnswer = computed(() =>
     this.shown().attempt?.is_correct
       ? (this.review()?.last_miss_answer ?? null)
       : null,
