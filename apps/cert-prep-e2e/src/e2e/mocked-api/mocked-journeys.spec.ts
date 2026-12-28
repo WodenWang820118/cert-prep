@@ -13,11 +13,9 @@ import {
 import { minimalPng } from '../support/minimal-image';
 import {
   completePracticeQuestions,
-  createProject,
   createWorkspaceWithUploadedSource,
   expectWholeSourceOptions,
   expectRandomDrawAvailableCount,
-  expectWorkspaceReady,
   expectWrongAnswerSummary,
   expectWrongAnswerRetry,
   runMultiPdfBatchUploadScenario,
@@ -30,13 +28,24 @@ import {
   uploadSourceAndExpectQuestion,
   wrongChoiceForQuestion,
 } from '../support/practice-flow';
+import {
+  createProject,
+  gotoRuntimeSettings,
+  openCapture,
+  openMistakes,
+  openMistakesSummary,
+  openRandomDraw,
+  openSources,
+  selectProject,
+} from '../support/app-shell';
 
 test('opens the Capture Workbench from the Questions page', async ({ page }) => {
-  await installMockCertPrepApi(page);
+  const api = await installMockCertPrepApi(page);
   await seedMockApiConfig(page, apiBaseUrl, devToken);
   await page.goto('/');
-  await page.getByRole('link', { name: 'Capture Workbench' }).click();
-  await expect(page).toHaveURL(/\/capture$/);
+  await createProject(page, api.project);
+  await openSources(page);
+  await openCapture(page);
   await expect(
     page.getByRole('heading', { name: 'Capture Workbench', exact: true }),
   ).toBeVisible();
@@ -141,8 +150,8 @@ test('keeps mixed PDF and image multipart filenames in upload order and the libr
   const pdfSource = api.source;
 
   await page.goto('/');
-  await createProject(page, api);
-  await expectWorkspaceReady(page);
+  await createProject(page, api.project);
+  await openSources(page);
 
   const imageFilename = 'network-diagram.png';
   const binaryPdf = Buffer.from([
@@ -210,8 +219,8 @@ test('keeps a mixed PDF and audio queue interactive and refills the first free s
   }
 
   await page.goto('/');
-  await createProject(page, api);
-  await expectWorkspaceReady(page);
+  await createProject(page, api.project);
+  await openSources(page);
 
   const sourceInput = page.locator('input[aria-label="Source files"]');
   await sourceInput.setInputFiles([
@@ -275,8 +284,8 @@ test('optionally crops selected images before preserving mixed upload order', as
   await installUploadCapture(page);
 
   await page.goto('/');
-  await createProject(page, api);
-  await expectWorkspaceReady(page);
+  await createProject(page, api.project);
+  await openSources(page);
 
   await page.getByText('Advanced settings', { exact: true }).click();
   const cropToggle = page.getByRole('switch', {
@@ -458,30 +467,26 @@ test('clears source question practice and review state when switching projects',
   await seedMockApiConfig(page, apiBaseUrl, devToken);
 
   await createWorkspaceWithUploadedSource(page, api);
-  await createProject(page, api, api.secondaryProject);
+  await createProject(page, api.secondaryProject);
   await uploadSourceAndExpectQuestion(page, api, {
     source: api.secondarySource,
     question: api.secondaryQuestion,
   });
 
-  await page
-    .getByRole('button', { name: new RegExp(api.project.name) })
-    .click();
+  await selectProject(page, api.project);
   await expect(
     page
       .locator('.workbench-file-name')
       .getByText(api.source.filename, { exact: true }),
   ).toBeVisible();
-  await page.getByRole('link', { name: 'Random draw' }).click();
+  await openRandomDraw(page);
   await startRandomDraw(page, api, 1);
   await completePracticeQuestions(page, api, [api.question], wrongChoiceForQuestion);
-  await page.getByRole('link', { name: 'Wrong-answer retry' }).click();
+  await openMistakes(page);
   await expect(page.getByText(api.question.question)).toBeVisible();
 
   const requestMarker = api.markRequestLog();
-  await page
-    .getByRole('button', { name: new RegExp(api.secondaryProject.name) })
-    .click();
+  await selectProject(page, api.secondaryProject);
   await expect(
     page.getByText(
       'Wrong answers will appear here after a practice attempt needs review.',
@@ -489,12 +494,11 @@ test('clears source question practice and review state when switching projects',
   ).toBeVisible();
   await expect(page.getByText(api.question.question)).toBeHidden();
 
-  await page.getByRole('link', { name: 'Wrong-answer summary' }).click();
-  await expect(page).toHaveURL(/\/wrong-answers\/summary$/);
+  await openMistakesSummary(page);
   await expect(page.getByText('No weakness data yet.')).toBeVisible();
   await expect(page.getByText(api.question.question)).toBeHidden();
 
-  await page.getByRole('link', { name: 'Questions' }).click();
+  await openSources(page);
   await expect(
     page
       .locator('.workbench-file-name')
@@ -504,7 +508,7 @@ test('clears source question practice and review state when switching projects',
   await expect(page.getByText(api.source.filename)).toBeHidden();
   await expect(page.getByText(api.question.question)).toBeHidden();
 
-  await page.getByRole('link', { name: 'Random draw' }).click();
+  await openRandomDraw(page);
   await expectRandomDrawAvailableCount(
     page,
     api.secondaryPlayableQuestions.length,
@@ -544,7 +548,7 @@ test('excludes incomplete questions from Random draw and Whole source', async ({
 
   await createWorkspaceWithUploadedSource(page, api);
 
-  await page.getByRole('link', { name: 'Random draw' }).click();
+  await openRandomDraw(page);
   await expectRandomDrawAvailableCount(page, api.playableQuestions.length);
   await page.getByRole('spinbutton', { name: 'Random draw size' }).fill('100');
   await page.getByRole('button', { name: 'Start random draw' }).click();
@@ -574,7 +578,7 @@ test('opens the runtime manager before project creation', async ({ page }) => {
   await installMockCertPrepApi(page);
   await seedMockApiConfig(page, apiBaseUrl, devToken);
 
-  await page.goto('/runtime');
+  await gotoRuntimeSettings(page);
 
   await expect(
     page.getByRole('heading', { name: 'Manage runtime' }),
@@ -620,7 +624,7 @@ test('runtime manager displays verified computing device and adapter option', as
     },
   });
   await seedMockApiConfig(page, apiBaseUrl, devToken);
-  await page.goto('/runtime');
+  await gotoRuntimeSettings(page);
 
   await page.getByRole('tab', { name: 'Computing device' }).click();
 
@@ -670,7 +674,7 @@ test('runtime manager displays mismatch device status line', async ({
     },
   });
   await seedMockApiConfig(page, apiBaseUrl, devToken);
-  await page.goto('/runtime');
+  await gotoRuntimeSettings(page);
 
   await page.getByRole('tab', { name: 'Computing device' }).click();
 
@@ -699,7 +703,7 @@ test('runtime manager displays external Ollama guidance note and status', async 
     },
   });
   await seedMockApiConfig(page, apiBaseUrl, devToken);
-  await page.goto('/runtime');
+  await gotoRuntimeSettings(page);
 
   await page.getByRole('tab', { name: 'Computing device' }).click();
 
@@ -766,7 +770,7 @@ test('choosing CPU follows a pending switch until it settles without manual refr
     },
   });
   await seedMockApiConfig(page, apiBaseUrl, devToken);
-  await page.goto('/runtime');
+  await gotoRuntimeSettings(page);
 
   await page.getByRole('tab', { name: 'Computing device' }).click();
 
@@ -813,7 +817,7 @@ test('one Refresh all replaces external server guidance with owned server status
     },
   });
   await seedMockApiConfig(page, apiBaseUrl, devToken);
-  await page.goto('/runtime');
+  await gotoRuntimeSettings(page);
   await page.getByRole('tab', { name: 'Computing device' }).click();
   await expect(page.getByRole('note')).toContainText('Ollama already runs outside Cert Prep');
   api.setDeviceState(
@@ -885,7 +889,7 @@ test('runtime manager displays missing adapter as disabled selected option with 
     },
   });
   await seedMockApiConfig(page, apiBaseUrl, devToken);
-  await page.goto('/runtime');
+  await gotoRuntimeSettings(page);
 
   const tab = page.getByRole('tab', { name: 'Computing device' });
   await expect(tab).toBeVisible();

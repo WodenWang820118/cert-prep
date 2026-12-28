@@ -1,0 +1,210 @@
+// What the parts around the pages must keep doing whatever they look like: the
+// choice of the project, the way to every function, and the notices of the
+// local service, an update and a failed request.
+import { expect, test } from '@playwright/test';
+import {
+  apiBaseUrl,
+  devToken,
+  installMockCertPrepApi,
+} from '../support/mock-api';
+import {
+  closeRuntimeSettings,
+  createProject,
+  expectRuntimeSettings,
+  expectSelectedProject,
+  installMockDesktopHost,
+  openAbout,
+  openCapture,
+  openMistakes,
+  openMistakesSummary,
+  openRandomDraw,
+  openRuntimeSettings,
+  openSources,
+  openWholeSource,
+  selectProject,
+} from '../support/app-shell';
+import {
+  seedMockApiConfig,
+  uploadSourceAndExpectQuestion,
+} from '../support/practice-flow';
+
+test('keeps the chosen project over pages and a restart', async ({ page }) => {
+  const api = await installMockCertPrepApi(page);
+  await seedMockApiConfig(page, apiBaseUrl, devToken);
+  await page.goto('/');
+  await createProject(page, api.project);
+  await openSources(page);
+  await uploadSourceAndExpectQuestion(page, api);
+  await createProject(page, api.secondaryProject);
+  await expect(page.getByText(api.question.question)).toBeHidden();
+
+  await selectProject(page, api.project);
+  await expect(page.getByText(api.question.question)).toBeVisible();
+  await openMistakes(page);
+  await expectSelectedProject(page, api.project);
+
+  await page.reload();
+  await expectSelectedProject(page, api.project);
+  await openSources(page);
+  await expect(page.getByText(api.question.question)).toBeVisible();
+});
+
+test('reaches every page and function', async ({ page }) => {
+  const api = await installMockCertPrepApi(page);
+  await seedMockApiConfig(page, apiBaseUrl, devToken);
+  await page.goto('/');
+  await createProject(page, api.project);
+
+  await openSources(page);
+  await uploadSourceAndExpectQuestion(page, api);
+  await expect(page.getByTestId('question-generate')).toBeVisible();
+  await openCapture(page);
+  await expect(
+    page.getByRole('heading', { name: 'Capture Workbench', exact: true }),
+  ).toBeVisible();
+  await openWholeSource(page);
+  await expect(
+    page.getByRole('button', { name: 'Start whole source' }),
+  ).toBeVisible();
+  await openRandomDraw(page);
+  await expect(
+    page.getByRole('button', { name: 'Start random draw' }),
+  ).toBeVisible();
+  await openMistakes(page);
+  await expect(
+    page.getByRole('button', { name: 'Start wrong-answer retry' }),
+  ).toBeVisible();
+  await openMistakesSummary(page);
+  await expect(page.getByText('No weakness data yet.')).toBeVisible();
+
+  await openRuntimeSettings(page);
+  await expect(page.getByText('Python backend')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Refresh all' })).toBeEnabled();
+  await closeRuntimeSettings(page);
+
+  await openAbout(page);
+  await expect(
+    page.getByRole('heading', { name: /^Cert Prep \d+\.\d+\.\d+/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('This Windows 11 x64 public alpha is not code-signed.'),
+  ).toBeVisible();
+  await expect(page.getByText(/remain on this device/)).toBeVisible();
+  for (const document of [
+    'README.md',
+    'PRIVACY.md',
+    'LICENSE',
+    'THIRD_PARTY_NOTICES.md',
+    'CHANGELOG.md',
+  ]) {
+    await expect(
+      page.locator(`a[href="legal/${document}"]`).first(),
+    ).toBeVisible();
+  }
+});
+
+test('says what failed until a later request works', async ({ page }) => {
+  const api = await installMockCertPrepApi(page);
+  await seedMockApiConfig(page, apiBaseUrl, devToken);
+  let refusals = 1;
+  await page.route(`${apiBaseUrl}/projects`, async (route) => {
+    if (route.request().method() === 'POST' && refusals > 0) {
+      refusals -= 1;
+      await route.fulfill({
+        status: 500,
+        headers: { 'access-control-allow-origin': '*' },
+        json: { code: 'storage_failed', message: 'The disk is full.' },
+      });
+      return;
+    }
+    await route.fallback();
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.getByLabel('Name').fill(api.project.name);
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await expect(page.getByRole('alert')).toContainText('The disk is full.');
+  await expect(page.getByLabel('Name')).toHaveValue(api.project.name);
+
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await expectSelectedProject(page, api.project);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test.describe('in the desktop host', () => {
+  const noUpdate = {
+    phase: 'idle',
+    runtimes: [],
+    completed: 0,
+    total: 0,
+    estimatedSeconds: null,
+    error: null,
+  };
+
+  test('leads to the installation while the local service is missing', async ({
+    page,
+  }) => {
+    await installMockCertPrepApi(page);
+    await seedMockApiConfig(page, apiBaseUrl, devToken);
+    await installMockDesktopHost(page, {
+      runtime_update_status: noUpdate,
+      backend_runtime_status: {
+        kind: 'python_backend',
+        label: 'Python backend',
+        available: false,
+        running: false,
+        status: 'missing',
+        detail: 'Python backend runtime is missing.',
+        unavailableReason: 'python_runtime_missing',
+      },
+    });
+    await page.goto('/');
+    await expectRuntimeSettings(page);
+    await page.getByRole('button', { name: 'Install runtime' }).click();
+    const consent = page.getByRole('dialog');
+    await expect(consent).toBeVisible();
+    await consent.getByRole('button', { name: 'Cancel' }).click();
+    await expect(consent).toBeHidden();
+  });
+
+  test('shows an update of the local service until it is dismissed', async ({
+    page,
+  }) => {
+    await installMockCertPrepApi(page);
+    await seedMockApiConfig(page, apiBaseUrl, devToken);
+    const update = {
+      phase: 'applying',
+      runtimes: ['python_backend'],
+      completed: 0,
+      total: 1,
+      estimatedSeconds: 3,
+      error: null,
+    };
+    await installMockDesktopHost(page, {
+      runtime_update_status: [
+        update,
+        update,
+        update,
+        update,
+        { ...update, phase: 'failed', error: 'The archive is damaged.' },
+      ],
+      backend_runtime_status: {
+        kind: 'python_backend',
+        label: 'Python backend',
+        available: true,
+        running: true,
+        status: 'ready',
+        detail: 'The Python backend runs.',
+      },
+      backend_config: { base_url: apiBaseUrl, token: devToken },
+    });
+    await page.goto('/');
+    const notice = page.getByTestId('runtime-update-notice');
+    await expect(notice).toHaveAttribute('data-phase', 'applying');
+    await expect(notice).toContainText('updating the local service');
+    await expect(notice).toHaveAttribute('data-phase', 'failed');
+    await expect(notice).toContainText('The archive is damaged.');
+    await notice.getByRole('button').click();
+    await expect(notice).toBeHidden();
+  });
+});
