@@ -101,16 +101,7 @@ export async function openMistakes(page: Page): Promise<void> {
   await openDestination(page, 'Mistakes');
   await expect(page).toHaveURL(/\/mistakes$/);
   await expect(
-    page.getByRole('heading', { name: 'Wrong-answer retry', exact: true }),
-  ).toBeVisible();
-}
-
-export async function openMistakesSummary(page: Page): Promise<void> {
-  await openMistakes(page);
-  await page.getByRole('link', { name: 'Wrong-answer summary' }).click();
-  await expect(page).toHaveURL(/\/mistakes\/summary$/);
-  await expect(
-    page.getByRole('heading', { name: 'Wrong-answer summary', exact: true }),
+    page.locator('app-mistakes-page').getByRole('heading', { level: 1 }),
   ).toBeVisible();
 }
 

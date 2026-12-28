@@ -3,7 +3,7 @@ import { QuestionsStore } from '../../authoring/data';
 import { CERT_PREP_API } from '../../core/data';
 import type { QuestionRead, WrongAnswerRead } from '../../core/domain';
 import { PracticeScopeStore } from './practice-scope.store';
-import { WrongAnswerRetryStore } from './wrong-answer-retry.store';
+import { WrongAnswersStore } from './wrong-answers.store';
 
 describe('PracticeScopeStore', () => {
   let scopes: PracticeScopeStore;
@@ -55,7 +55,7 @@ describe('PracticeScopeStore', () => {
 });
 
 function setMistakes(count: number): void {
-  TestBed.inject(WrongAnswerRetryStore).wrongAnswers.set(
+  TestBed.inject(WrongAnswersStore).wrongAnswers.set(
     Array.from(
       { length: count },
       (_, index) => ({ attempt_id: `attempt-${index}` }) as WrongAnswerRead,

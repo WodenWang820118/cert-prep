@@ -1,0 +1,564 @@
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { of, Subject } from 'rxjs';
+import { QuestionsStore } from '../../../authoring/data';
+import { CERT_PREP_API } from '../../../core/data';
+import { CURRENT_LANGUAGE, type WrongAnswerRead } from '../../../core/domain';
+import {
+  appProject,
+  appSource,
+  buttonByText,
+  editableAppQuestion,
+  provideCertPrepHttpResourceClientFake,
+} from '../../../core/testing';
+import { ProjectStore } from '../../../projects/data';
+import { SourceImportStore } from '../../../source-library/data';
+import { RunningPracticeStore } from '../../data';
+import {
+  mistake,
+  practiceQuestion,
+  practiceSession,
+} from '../../testing/practice.fixtures';
+import { MistakesPage } from './mistakes.page';
+
+const NEXT = { is_due: false, next_review_on: '2026-12-31' };
+
+describe('MistakesPage', () => {
+  const session = practiceSession([practiceQuestion('1')], {
+    mode: 'review_retry',
+  });
+  let api: Record<
+    | 'listWrongAnswers'
+    | 'createPracticeSession'
+    | 'getPracticeSession'
+    | 'explainWrongAnswer'
+    | 'updateQuestion'
+    | 'regradePracticeQuestion',
+    ReturnType<typeof vi.fn>
+  >;
+  let fixture: ComponentFixture<MistakesPage>;
+  let page: HTMLElement;
+
+  beforeEach(() => {
+    api = {
+      listWrongAnswers: vi.fn(),
+      createPracticeSession: vi.fn().mockReturnValue(of(session)),
+      getPracticeSession: vi.fn().mockReturnValue(of(session)),
+      explainWrongAnswer: vi.fn(),
+      updateQuestion: vi.fn().mockReturnValue(of(editableAppQuestion)),
+      regradePracticeQuestion: vi
+        .fn()
+        .mockReturnValue(of({ regraded_attempts: 1 })),
+    };
+    TestBed.configureTestingModule({
+      imports: [MistakesPage],
+      providers: [
+        provideRouter([]),
+        { provide: CERT_PREP_API, useValue: api },
+        provideCertPrepHttpResourceClientFake(api),
+      ],
+    });
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const projects = TestBed.inject(ProjectStore);
+    projects.projects.set([appProject]);
+    projects.select(appProject.id);
+    TestBed.inject(SourceImportStore).sources.set([
+      { ...appSource, id: 'source-1', filename: 'N1.pdf', language_hint: 'ja' },
+      { ...appSource, id: 'source-2', filename: 'Talk.mp3', language_hint: 'auto' },
+    ]);
+    TestBed.inject(QuestionsStore).questions.set(
+      ['1', '2', '3'].map((id) => ({
+        ...editableAppQuestion,
+        id,
+        choices: ['A', 'B', 'C'],
+      })),
+    );
+  });
+
+  afterEach(() => fixture.nativeElement.remove());
+
+  function open(...wrongAnswers: WrongAnswerRead[]): void {
+    api.listWrongAnswers.mockReturnValue(of({ items: wrongAnswers }));
+    show();
+  }
+
+  function show(): void {
+    fixture = TestBed.createComponent(MistakesPage);
+    page = fixture.nativeElement;
+    // Only what is in the document can have the focus.
+    document.body.append(page);
+    render();
+  }
+
+  function render(): void {
+    TestBed.tick();
+    fixture.detectChanges();
+    TestBed.tick();
+    fixture.detectChanges();
+  }
+
+  function press(name: string): void {
+    const button = buttonByText(page, name);
+    expect(button, name).not.toBeNull();
+    button?.focus();
+    button?.click();
+    render();
+  }
+
+  /** Unlike this one, a browser takes the focus from a disabled button. */
+  function failLate(
+    request: ReturnType<typeof vi.fn>,
+    name: string,
+    error: unknown,
+  ): void {
+    const answer = new Subject<never>();
+    request.mockReturnValue(answer);
+    press(name);
+    const other = document.body.appendChild(document.createElement('input'));
+    other.focus();
+    other.remove();
+    expect(document.activeElement).toBe(document.body);
+    answer.error(error);
+    render();
+  }
+
+  function choose(value: string): void {
+    const radio = [
+      ...page.querySelectorAll<HTMLInputElement>('input[type="radio"]'),
+    ].find((input) => input.closest('label')?.textContent?.includes(value));
+    expect(radio, value).toBeDefined();
+    radio?.click();
+    render();
+  }
+
+  const heading = () => page.querySelector('h1')?.textContent;
+  const shown = () => page.querySelector('#chosen-mistake')?.textContent;
+  const text = () => page.textContent?.replace(/\s+/g, ' ') ?? '';
+
+  describe('its head', () => {
+    it('counts what is due and reviews that alone', () => {
+      open(mistake('1'), mistake('2', NEXT), mistake('3'));
+
+      expect(heading()).toBe('2 to review today');
+      expect(text()).toContain(
+        'Answer a question correctly after 1, 3 and 7 days, and it leaves this page.',
+      );
+      expect(text()).toContain('3 mistakes in all');
+
+      press('Start review');
+
+      expect(api.createPracticeSession).toHaveBeenCalledWith(
+        appProject.id,
+        {
+          mode: 'review_retry',
+          wrong_attempt_ids: ['attempt-1', 'attempt-3'],
+          question_count: 2,
+        },
+        { signal: expect.any(AbortSignal) },
+      );
+      expect(TestBed.inject(Router).navigateByUrl).toHaveBeenCalledWith(
+        '/practice',
+      );
+    });
+
+    it('says when the next one is due, without a button that does nothing', () => {
+      open(
+        mistake('1', { ...NEXT, next_review_on: '2027-01-04' }),
+        mistake('2', NEXT),
+      );
+
+      expect(heading()).toBe('Nothing to review until Dec 31');
+      expect(buttonByText(page, 'Start review')).toBeNull();
+    });
+
+    it('leads to the practice when there are no mistakes', () => {
+      open();
+
+      expect(heading()).toBe('Mistakes');
+      expect(text()).toContain('There are no mistakes.');
+      expect(page.querySelector('a[href="/practice"]')?.textContent).toContain(
+        'Go to Practice',
+      );
+      expect(page.querySelectorAll('button')).toHaveLength(0);
+    });
+
+    it('does not say that there are none while they load or when they cannot be loaded', () => {
+      const answer = new Subject<{ items: WrongAnswerRead[] }>();
+      api.listWrongAnswers.mockReturnValue(answer);
+      show();
+      expect(text()).not.toContain('There are no mistakes.');
+
+      answer.error({ status: 0 });
+      render();
+      expect(page.querySelector('[role="alert"]')?.textContent).toContain(
+        'The mistakes could not be loaded.',
+      );
+      expect(text()).not.toContain('There are no mistakes.');
+
+      api.listWrongAnswers.mockReturnValue(of({ items: [mistake('1')] }));
+      press('Load again');
+      expect(page.querySelector('[role="alert"]')).toBeNull();
+      expect(heading()).toBe('1 to review today');
+    });
+
+    it('says that one practice takes at most 100', () => {
+      open(...Array.from({ length: 101 }, (_, index) => mistake(`${index}`)));
+
+      expect(heading()).toBe('101 to review today');
+      expect(text()).toContain('One practice takes at most 100 questions.');
+    });
+
+    it('leads to an unfinished practice first, and says so', () => {
+      TestBed.inject(RunningPracticeStore).open(session);
+      open(mistake('1'));
+
+      expect(buttonByText(page, 'Start review')).toBeNull();
+      expect(page.querySelector('a[href="/practice"]')?.textContent).toContain(
+        'Continue practice',
+      );
+      const single = buttonByText(page, 'Review only this one');
+      expect(single?.disabled).toBe(true);
+      expect(
+        page.querySelector(`#${single?.getAttribute('aria-describedby')}`)
+          ?.textContent,
+      ).toContain('Continue or abandon your unfinished practice');
+    });
+
+    it('asks again which are due when the learner comes back to the window', () => {
+      open(mistake('1', NEXT));
+      expect(heading()).toBe('Nothing to review until Dec 31');
+
+      api.listWrongAnswers.mockReturnValue(of({ items: [mistake('1')] }));
+      window.dispatchEvent(new Event('focus'));
+      render();
+
+      expect(heading()).toBe('1 to review today');
+    });
+
+    it('gives the focus back to the button when a review cannot start', () => {
+      open(mistake('1'));
+
+      failLate(api.createPracticeSession, 'Start review', { status: 0 });
+
+      expect(document.activeElement).toBe(buttonByText(page, 'Start review'));
+    });
+  });
+
+  describe('its list', () => {
+    it('groups by source and page, each with today or its next day', () => {
+      open(
+        mistake('talk', {
+          source_id: 'source-2',
+          citation_page: null,
+          citation_start_ms: 192_000,
+          citation_end_ms: 220_000,
+        }),
+        mistake('2', { ...NEXT, citation_page: 18, miss_count: 3 }),
+        mistake('1', { citation_page: 14 }),
+      );
+
+      const parts = page.querySelectorAll('app-mistake-list :is(h3, p, label)');
+      expect(
+        [...parts].map((part) => part.textContent?.trim().replace(/\s+/g, ' ')),
+      ).toEqual([
+        'N1.pdf',
+        'Page 14Missed 1 time',
+        'Question 1 Today',
+        'Page 18Missed 3 times',
+        'Question 2 Dec 31',
+        'Talk.mp3',
+        '3:12 – 3:40Missed 1 time',
+        'Question talk Today',
+      ]);
+      // The source's own words keep their glyphs, whatever the interface speaks.
+      expect(
+        page.querySelector('app-mistake-list [lang="ja"]')?.textContent,
+      ).toBe('Question 1');
+    });
+
+    it('shows the first one due, then the one the learner chooses', () => {
+      open(
+        mistake('1', { ...NEXT, citation_page: 1 }),
+        mistake('2', { citation_page: 2 }),
+      );
+      expect(shown()).toBe('Question 2');
+
+      choose('Question 1');
+
+      expect(shown()).toBe('Question 1');
+      expect(
+        page.querySelector<HTMLInputElement>('input[name="mistake"]:checked')
+          ?.id,
+      ).toBe('mistake-1');
+    });
+  });
+
+  describe('the chosen question', () => {
+    const days = () =>
+      [...page.querySelectorAll('app-review-days li')].map((day) =>
+        day.textContent?.trim().split(/\s{2,}/),
+      );
+
+    it('tells which of the three days are done and which is next', () => {
+      open(mistake('1', { review_days_done: 1 }));
+
+      expect(days().map((day) => day?.join(' '))).toEqual([
+        'After 1 day Right',
+        'After 3 days Today (due Dec 28)',
+        'After 7 days Later',
+      ]);
+      expect(
+        page.querySelector('app-review-days [aria-current="step"]')?.textContent,
+      ).toContain('After 3 days');
+    });
+
+    it('can be practised before its day, and says that it does not count yet', () => {
+      open(mistake('1', { ...NEXT, review_days_done: 2 }));
+
+      expect(days()[2]?.join(' ')).toBe('After 7 days Dec 31');
+      expect(text()).toContain(
+        'Due on Dec 31. You can practise it before then, but it does not count yet.',
+      );
+
+      press('Review only this one');
+
+      expect(api.createPracticeSession).toHaveBeenCalledWith(
+        appProject.id,
+        {
+          mode: 'review_retry',
+          wrong_attempt_ids: ['attempt-1'],
+          question_count: 1,
+        },
+        { signal: expect.any(AbortSignal) },
+      );
+    });
+
+    it('keeps the answer off the page until the learner asks for it', () => {
+      const secret = {
+        selected_answer: 'Chosen before',
+        correct_answer: 'Right one',
+        source_excerpt: 'Quote with the answer.',
+        rationale: 'Why it is right.',
+      };
+      open(
+        mistake('1', { ...secret, answer_key_source: 'ai_inferred' }),
+        mistake('2', secret),
+      );
+      const hidden = () =>
+        [...Object.values(secret), 'System-inferred', 'Correct the answer'].filter(
+          (words) => page.innerHTML.includes(words),
+        );
+      expect(hidden()).toEqual([]);
+      const toggle = () => page.querySelector('button[aria-expanded]');
+      expect(toggle()?.getAttribute('aria-expanded')).toBe('false');
+
+      press('Show the answer');
+
+      expect(hidden()).toHaveLength(6);
+      expect(toggle()?.getAttribute('aria-expanded')).toBe('true');
+      const marks = [
+        ...page.querySelectorAll('app-mistake-answer label'),
+      ].map((row) => row.textContent?.trim().split(/\s{2,}|(?<=\d)(?=\D)/));
+      expect(marks.map((row) => row?.join('|'))).toEqual([
+        '1|A',
+        '2|B',
+        '3|C',
+        '4|Right oneCorrect answer',
+        '5|Chosen beforeYour answer',
+      ]);
+
+      choose('Question 2');
+      expect(hidden()).toEqual([]);
+
+      press('Show the answer');
+      press('Hide the answer');
+      expect(hidden()).toEqual([]);
+    });
+
+    it('keeps the answer open when the list is loaded again', () => {
+      open(mistake('1'));
+      press('Show the answer');
+
+      api.listWrongAnswers.mockReturnValue(
+        of({ items: [mistake('1', { rationale: 'Said anew.' })] }),
+      );
+      window.dispatchEvent(new Event('focus'));
+      render();
+
+      expect(text()).toContain('Said anew.');
+    });
+
+    it('folds an explanation of the model, and says when there is no answer', () => {
+      open(mistake('1', { rationale_origin: 'model', correct_answer: null }));
+      press('Show the answer');
+
+      expect(
+        buttonByText(page, 'Explanation written by AI')?.getAttribute(
+          'aria-expanded',
+        ),
+      ).toBe('false');
+      expect(text()).toContain('This question has no correct answer yet.');
+      expect(page.querySelector('.is-right')).toBeNull();
+    });
+  });
+
+  describe('the AI explanation', () => {
+    const explanation = {
+      attempt_id: 'attempt-1',
+      clue: '題目的字',
+      why_correct: '因為如此。',
+      check_next_time: '先看這裡。',
+    };
+
+    it.each([
+      ['zh-Hant', 'learner', true],
+      ['zh-Hant', 'dictionary', true],
+      ['zh-Hant', 'model', false],
+      ['en', 'learner', false],
+    ] as const)('in %s for words of %s: %s', (language, origin, offered) => {
+      TestBed.inject(CURRENT_LANGUAGE).set(language);
+      open(mistake('1', { rationale_origin: origin }));
+      press(language === 'en' ? 'Show the answer' : '直接看答案');
+
+      expect(page.querySelector('app-ai-explanation') !== null).toBe(offered);
+    });
+
+    it('shows its three parts, and no clue without one', () => {
+      TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
+      open(mistake('1'));
+      press('直接看答案');
+      const parts = () =>
+        [
+          ...page.querySelectorAll('app-ai-explanation [role="status"] :is(h3, p)'),
+        ].map((part) => part.textContent?.replace(/\s+/g, ' ').trim());
+
+      api.explainWrongAnswer.mockReturnValue(of(explanation));
+      press('請 AI 解說');
+      expect(parts()).toEqual([
+        'AI 解說',
+        '請看題目裡的這幾個字： 題目的字',
+        '因為如此。',
+        '下次遇到時：先看這裡。',
+      ]);
+      expect(page.querySelector('app-ai-explanation [lang]')?.textContent).toBe(
+        '題目的字',
+      );
+
+      api.explainWrongAnswer.mockReturnValue(of({ ...explanation, clue: null }));
+      press('請 AI 解說');
+      expect(parts()).toEqual(['AI 解說', '因為如此。', '下次遇到時：先看這裡。']);
+    });
+
+    it('says why there is none, and gives the focus back', () => {
+      TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
+      open(mistake('1'));
+      press('直接看答案');
+      failLate(api.explainWrongAnswer, '請 AI 解說', { status: 0 });
+
+      expect(page.querySelector('[role="alert"]')?.textContent).toBe(
+        '無法連線到本機服務。',
+      );
+      expect(document.activeElement).toBe(buttonByText(page, '請 AI 解說'));
+    });
+  });
+
+  describe('the correction of an answer', () => {
+    function correctTo(answer: string): void {
+      press('Show the answer');
+      press('Correct the answer');
+      choose(answer);
+    }
+
+    it('saves the choice as it is stored, and tells how it ended', () => {
+      TestBed.inject(QuestionsStore).questions.set([
+        { ...editableAppQuestion, id: '1', choices: ['1. First', '2. Second'] },
+      ]);
+      const updated = new Subject<unknown>();
+      api.updateQuestion.mockReturnValue(updated);
+      open(
+        mistake('1', { correct_answer: '1. First', selected_answer: '2. Second' }),
+        mistake('2'),
+      );
+      press('Show the answer');
+      press('Correct the answer');
+
+      expect(page.querySelectorAll('app-mistake-answer label')).toHaveLength(2);
+      expect(document.activeElement).toBe(
+        page.querySelector('app-mistake-answer input'),
+      );
+      expect(text()).toContain('is removed with it');
+      expect(buttonByText(page, 'Save correct answer')?.disabled).toBe(true);
+      expect(text()).not.toContain('2. Second');
+
+      choose('Second');
+      press('Save correct answer');
+      for (const name of [
+        'Save correct answer',
+        'Cancel',
+        'Review only this one',
+        'Start review',
+      ]) {
+        expect(buttonByText(page, name)?.disabled, name).toBe(true);
+      }
+
+      api.listWrongAnswers.mockReturnValue(of({ items: [mistake('2')] }));
+      updated.next({});
+      updated.complete();
+      render();
+      render();
+
+      expect(api.updateQuestion).toHaveBeenCalledWith(
+        appProject.id,
+        '1',
+        { answer: '2. Second', answer_key_source: 'manual', rationale: '' },
+        { signal: expect.any(AbortSignal) },
+      );
+      expect(shown()).toBe('Question 2');
+      expect(document.activeElement?.textContent).toBe(
+        'The answer is corrected, and 1 answer of yours graded again.',
+      );
+    });
+
+    it('keeps the form and its focus when the answer cannot be saved', () => {
+      open(mistake('1'));
+      correctTo('C');
+
+      failLate(api.updateQuestion, 'Save correct answer', {
+        error: { message: 'Question update failed' },
+      });
+
+      expect(
+        page.querySelector('app-mistake-answer [role="alert"]')?.textContent,
+      ).toBe('Question update failed');
+      expect(document.activeElement).toBe(
+        buttonByText(page, 'Save correct answer'),
+      );
+
+      press('Cancel');
+      expect(page.querySelector('[role="alert"]')).toBeNull();
+      expect(document.activeElement).toBe(
+        buttonByText(page, 'Correct the answer'),
+      );
+    });
+
+    it('is not offered for a question that is no longer there', () => {
+      open(mistake('deleted'));
+      press('Show the answer');
+
+      expect(buttonByText(page, 'Correct the answer')).toBeNull();
+      expect(text()).toContain('Correct answer');
+    });
+
+    it('forgets its message when the page is opened again', () => {
+      open(mistake('1'));
+      correctTo('C');
+      press('Save correct answer');
+      expect(text()).toContain('The answer is corrected');
+
+      fixture.destroy();
+      show();
+
+      expect(text()).not.toContain('The answer is corrected');
+    });
+  });
+});

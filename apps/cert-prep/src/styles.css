@@ -89,8 +89,7 @@
   }
 
   app-source-import-panel,
-  app-questions-panel,
-  app-wrong-answer-retry {
+  app-questions-panel {
     display: contents;
   }
 }

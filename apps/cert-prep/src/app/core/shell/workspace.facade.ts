@@ -7,7 +7,7 @@ import { OperationStore } from '../data';
 import {
   PracticeStore,
   UnfinishedPracticeStore,
-  WrongAnswerRetryStore,
+  WrongAnswersStore,
 } from '../../practice/data';
 import { ProjectStore } from '../../projects/data';
 import { SourceImportStore } from '../../source-library/data';
@@ -20,7 +20,7 @@ export class WorkspaceFacade {
   private readonly operations = inject(OperationStore);
   private readonly practice = inject(PracticeStore);
   private readonly projects = inject(ProjectStore);
-  private readonly review = inject(WrongAnswerRetryStore);
+  private readonly review = inject(WrongAnswersStore);
   private readonly sourceImport = inject(SourceImportStore);
   private readonly unfinishedPractice = inject(UnfinishedPracticeStore);
   readonly hasLoadedBackendState = signal(false);

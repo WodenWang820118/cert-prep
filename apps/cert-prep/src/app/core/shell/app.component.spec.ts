@@ -13,7 +13,6 @@ import {
   editableAppQuestion,
   availableLlmHealth,
   backendHealth,
-  emptyWrongAnswerSummary,
 } from '../testing';
 import { OperationStore } from '../data';
 import { ProjectStore } from '../../projects/data';
@@ -71,8 +70,7 @@ describe('App', () => {
       ['/sources', '/sources', 'Sources', 'Source files'],
       ['/sources/capture', '/sources', 'Capture Workbench', 'Capture Runtime'],
       ['/practice', '/practice', 'What will you practise today?', 'Start practice'],
-      ['/mistakes', '/mistakes', 'Wrong-answer retry', '0 recorded'],
-      ['/mistakes/summary', '/mistakes', 'Wrong-answer summary', 'Project weakness analysis'],
+      ['/mistakes', '/mistakes', 'Mistakes', 'There are no mistakes.'],
       ['/settings', '/settings', 'Settings', 'Python backend'],
     ];
     for (const [url, destination, heading, content] of pages) {
@@ -93,7 +91,7 @@ describe('App', () => {
     expect(compiled.querySelectorAll('h1')).toHaveLength(1);
   });
 
-  it.each(['/', '/questions', '/whole-source', '/runtime', '/capture', '/unknown'])(
+  it.each(['/', '/questions', '/whole-source', '/runtime', '/capture', '/mistakes/summary', '/unknown'])(
     'opens the practice for the address %s',
     async (url) => {
       const fixture = TestBed.createComponent(App);
@@ -293,9 +291,6 @@ function createApiClient() {
       .fn()
       .mockReturnValue(of({ items: [editableAppQuestion] })),
     listWrongAnswers: vi.fn().mockReturnValue(of({ items: [] })),
-    summarizeWrongAnswers: vi
-      .fn()
-      .mockReturnValue(of(emptyWrongAnswerSummary())),
   };
 }
 

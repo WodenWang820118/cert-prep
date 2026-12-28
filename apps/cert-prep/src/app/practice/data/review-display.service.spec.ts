@@ -52,10 +52,8 @@ describe('ReviewDisplayService', () => {
     ).toBe('Page n/a');
   });
 
-  it('formats page and review date labels', () => {
+  it('formats page labels', () => {
     expect(service.pageLabel(3)).toBe('Page 3');
     expect(service.pageLabel(null)).toBe('Page n/a');
-    expect(service.reviewDateLabel('2026-07-23T10:00:00Z')).toBe('2026-07-23');
-    expect(service.reviewDateLabel(null)).toBe('None');
   });
 });

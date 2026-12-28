@@ -412,9 +412,9 @@ export async function runWholeSourceWrongAnswer(
   await openMainPage(activePage(run), 'Mistakes');
   await waitText(
     run,
-    /Wrong-answer retry|1 recorded|Selected:/i,
+    /\d+ mistakes? in all/i,
     30_000,
-    'wrong-answer review populated',
+    'mistakes listed',
   );
   await screenshot(run, 'wrong-answer-panel-populated');
 }
@@ -481,7 +481,7 @@ export async function runRandomDrawCorrectClear(
     run,
     // A right answer on the day of the mistake does not clear it: the first one
     // that counts is due the next day.
-    /\b1 recorded/i,
+    /\b1 mistake in all/i,
     30_000,
     'wrong answer still under review',
   );

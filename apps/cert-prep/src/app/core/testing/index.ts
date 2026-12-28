@@ -5,7 +5,6 @@ export {
   backendHealth,
   buttonByText,
   editableAppQuestion,
-  emptyWrongAnswerSummary,
   secondAppSource,
   secondAppProject,
 } from './app.spec-helpers';

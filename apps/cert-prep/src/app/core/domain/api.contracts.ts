@@ -26,5 +26,4 @@ export type {
   WrongAnswerExplanationRead,
   WrongAnswerList,
   WrongAnswerRead,
-  WrongAnswerSummaryRead,
 } from '@cert-prep/api';

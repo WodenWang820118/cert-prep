@@ -3,7 +3,7 @@ import { QuestionsStore } from '../../authoring/data';
 import { SourceImportStore } from '../../source-library/data';
 import type { PracticeSessionMode, PracticeSessionPayload } from '../domain';
 import { PracticeSessionPayloadService } from './practice-session-payload.service';
-import { WrongAnswerRetryStore } from './wrong-answer-retry.store';
+import { WrongAnswersStore } from './wrong-answers.store';
 
 const SCOPES = ['random_draw', 'full_source', 'review_retry'] as const;
 
@@ -13,7 +13,7 @@ export class PracticeScopeStore {
   private readonly payloads = inject(PracticeSessionPayloadService);
   private readonly questionsStore = inject(QuestionsStore);
   private readonly sourceImport = inject(SourceImportStore);
-  private readonly wrongAnswers = inject(WrongAnswerRetryStore);
+  private readonly wrongAnswers = inject(WrongAnswersStore);
 
   private readonly chosenScope = signal<PracticeSessionMode>('random_draw');
   private readonly sessionQuestionCount = signal(5);

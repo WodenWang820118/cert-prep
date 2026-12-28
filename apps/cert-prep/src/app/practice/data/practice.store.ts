@@ -13,7 +13,7 @@ import { PracticeScopeStore } from './practice-scope.store';
 import { PracticeSessionPayloadService } from './practice-session-payload.service';
 import { RunningPracticeStore } from './running-practice.store';
 import { UnfinishedPracticeStore } from './unfinished-practice.store';
-import { WrongAnswerRetryStore } from './wrong-answer-retry.store';
+import { WrongAnswersStore } from './wrong-answers.store';
 
 /** Starts and resumes a practice and sends its answers. */
 @Injectable({ providedIn: 'root' })
@@ -27,7 +27,7 @@ export class PracticeStore {
   private readonly payloads = inject(PracticeSessionPayloadService);
   private readonly scopes = inject(PracticeScopeStore);
   private readonly unfinished = inject(UnfinishedPracticeStore);
-  private readonly wrongAnswers = inject(WrongAnswerRetryStore);
+  private readonly wrongAnswers = inject(WrongAnswersStore);
 
   reset(): void {
     this.running.open(null);

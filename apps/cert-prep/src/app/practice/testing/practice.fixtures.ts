@@ -1,6 +1,7 @@
 import type {
   PracticeAttemptRead,
   PracticeSessionRead,
+  WrongAnswerRead,
 } from '../../core/domain';
 import type { PracticeSessionQuestion } from '../domain';
 
@@ -59,5 +60,32 @@ export function practiceAttempt(
     is_correct: answer === 'A',
     created_at: '2026-06-17T00:01:00Z',
     choice_removed: false,
+  };
+}
+
+/** The question `id`, missed once with B and due today. */
+export function mistake(
+  id: string,
+  overrides: Partial<WrongAnswerRead> = {},
+): WrongAnswerRead {
+  return {
+    attempt_id: `attempt-${id}`,
+    session_id: 'session-1',
+    question_id: id,
+    question: `Question ${id}`,
+    selected_answer: 'B',
+    correct_answer: 'A',
+    rationale: 'Because A is cited.',
+    rationale_origin: 'learner',
+    citation_page: 1,
+    source_excerpt: 'Source excerpt.',
+    source_id: 'source-1',
+    created_at: '2026-12-27T00:00:00Z',
+    answer_key_source: null,
+    miss_count: 1,
+    review_days_done: 0,
+    next_review_on: '2026-12-28',
+    is_due: true,
+    ...overrides,
   };
 }

@@ -20,7 +20,6 @@ import type {
   LLMRequirementsRead,
   WrongAnswerExplanationRead,
   WrongAnswerRead,
-  WrongAnswerSummaryRead,
 } from '@cert-prep/api';
 
 export const apiBaseUrl = 'http://127.0.0.1:8765';
@@ -80,7 +79,6 @@ export interface MockCertPrepApi {
   wrongAnswers(projectId?: string): readonly WrongAnswerRead[];
   /** Moves the clock of the service. */
   passDays(days: number, projectId?: string): void;
-  wrongAnswerSummary(projectId?: string): WrongAnswerSummaryRead;
   devicePreferenceUpdates(): readonly DevicePreferenceUpdate[];
   settleDeviceSwitch(): void;
   setDeviceState(
@@ -681,14 +679,6 @@ export async function installMockCertPrepApi(
       return;
     }
 
-    if (
-      method === 'GET' &&
-      path === `/projects/${projectId}/wrong-answers/summary`
-    ) {
-      await fulfillJson(route, 200, createWrongAnswerSummary(projectState));
-      return;
-    }
-
     if (method === 'GET' && path === `/projects/${projectId}/wrong-answers`) {
       await fulfillJson(route, 200, { items: wrongAnswersToday(projectState) });
       return;
@@ -931,10 +921,6 @@ export async function installMockCertPrepApi(
     passDays: (days, projectId) => {
       stateFor(projectStates, projectId, lastProjectState).day += days;
     },
-    wrongAnswerSummary: (projectId) =>
-      createWrongAnswerSummary(
-        stateFor(projectStates, projectId, lastProjectState),
-      ),
     devicePreferenceUpdates: () => [...devicePreferenceUpdates],
     settleDeviceSwitch: () => {
       if (currentDevicePreference?.status === 'pending') {
@@ -1274,7 +1260,6 @@ export function expectedSeenPaths(api: MockCertPrepApi): Set<string> {
         ]
       : []),
     `GET /projects/${api.project.id}/wrong-answers`,
-    `GET /projects/${api.project.id}/wrong-answers/summary`,
     ...explanationPaths,
   ]);
 }
@@ -1554,93 +1539,6 @@ function countReview(
     review_days_done: daysDone,
     next_review_on: mockDate(day + interval),
   };
-}
-
-function createWrongAnswerSummary(
-  projectState: MockProjectState,
-): WrongAnswerSummaryRead {
-  const wrongAttempts = projectState.attempts.filter(
-    (attempt) => !attempt.is_correct,
-  );
-  const correctQuestionIds = new Set(
-    projectState.attempts
-      .filter((attempt) => attempt.is_correct)
-      .map((attempt) => attempt.question_id),
-  );
-  const currentQuestionIds = new Set(
-    projectState.wrongAnswers.map((wrongAnswer) => wrongAnswer.question_id),
-  );
-  const clearedWrongAttempts = wrongAttempts.filter(
-    (attempt) =>
-      correctQuestionIds.has(attempt.question_id) &&
-      !currentQuestionIds.has(attempt.question_id),
-  );
-
-  return {
-    current_wrong_count: projectState.wrongAnswers.length,
-    cleared_count: clearedWrongAttempts.length,
-    last_wrong_date: projectState.wrongAnswers.at(-1)?.created_at ?? null,
-    repeated_misses: repeatedMisses(projectState, wrongAttempts),
-    clusters: wrongAnswerClusters(projectState),
-  };
-}
-
-function repeatedMisses(
-  projectState: MockProjectState,
-  wrongAttempts: readonly PracticeAttemptRead[],
-): WrongAnswerSummaryRead['repeated_misses'] {
-  const counts = new Map<string, number>();
-  for (const attempt of wrongAttempts) {
-    counts.set(attempt.question_id, (counts.get(attempt.question_id) ?? 0) + 1);
-  }
-
-  return [...counts.entries()]
-    .filter(([, missCount]) => missCount > 1)
-    .flatMap(([questionId, missCount]) => {
-      const question = projectState.questions.find(
-        (candidate) => candidate.id === questionId,
-      );
-      const lastWrongAt = wrongAttempts
-        .filter((attempt) => attempt.question_id === questionId)
-        .at(-1)?.created_at;
-      if (question === undefined || lastWrongAt === undefined) {
-        return [];
-      }
-
-      return [
-        {
-          question_id: questionId,
-          question: question.question,
-          source_id: question.source_id,
-          citation_page: question.citation_page,
-          source_excerpt: question.source_excerpt,
-          miss_count: missCount,
-          last_wrong_at: lastWrongAt,
-        },
-      ];
-    });
-}
-
-function wrongAnswerClusters(
-  projectState: MockProjectState,
-): WrongAnswerSummaryRead['clusters'] {
-  const clusters = new Map<
-    string,
-    WrongAnswerSummaryRead['clusters'][number]
-  >();
-  for (const wrongAnswer of projectState.wrongAnswers) {
-    const key = `${wrongAnswer.source_id ?? 'none'}:${wrongAnswer.citation_page ?? 'none'}`;
-    const current = clusters.get(key);
-    clusters.set(key, {
-      source_id: wrongAnswer.source_id,
-      citation_page: wrongAnswer.citation_page,
-      current_wrong_count: (current?.current_wrong_count ?? 0) + 1,
-      cleared_count: current?.cleared_count ?? 0,
-      last_wrong_at: wrongAnswer.created_at,
-    });
-  }
-
-  return [...clusters.values()];
 }
 
 function createWrongAnswerExplanation(

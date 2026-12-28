@@ -9,7 +9,6 @@ import {
   answerSheet,
   createProject,
   openMistakes,
-  openMistakesSummary,
   openPractice,
   openSources,
   selectProject,
@@ -367,7 +366,13 @@ async function expectRationale(
   await expect(text).toBeVisible();
 }
 
-export async function retryWrongAnswerUntilItIsCleared(
+/** The question whose review days and answer stand beside the list. */
+export function chosenMistake(page: Page): Locator {
+  return page.locator('app-mistake-detail').getByRole('heading', { level: 2 });
+}
+
+/** Practises one mistake until a right answer after 1, 3 and 7 days clears it. */
+export async function reviewMistakeUntilItIsCleared(
   page: Page,
   api: MockCertPrepApi,
 ): Promise<void> {
@@ -377,20 +382,28 @@ export async function retryWrongAnswerUntilItIsCleared(
     .find((candidate) => candidate.question_id === question.id);
   expect(wrongAnswer).toBeDefined();
 
-  // A right answer on the day of the mistake changes nothing; the ones after 1,
-  // 3 and 7 days clear it.
-  for (const days of [0, 1, 3, 7]) {
+  // A right answer on the day of the mistake changes nothing.
+  const visits = [
+    { days: 0, head: 'Nothing to review until Jun 10', next: 'After 1 day Jun 10' },
+    { days: 1, head: '1 to review today', next: 'After 1 day Today (due Jun 10)' },
+    { days: 3, head: '1 to review today', next: 'After 3 days Today (due Jun 13)' },
+    { days: 7, head: '1 to review today', next: 'After 7 days Today (due Jun 20)' },
+  ];
+  for (const { days, head, next } of visits) {
     api.passDays(days);
-    expect(api.wrongAnswers()).toMatchObject([
-      { attempt_id: wrongAnswer?.attempt_id, is_due: days > 0 },
-    ]);
     await openMistakes(page);
-    await expect(page.getByText('1 recorded')).toBeVisible();
-    await page
-      .locator('article.wrong-answer-card')
-      .filter({ hasText: question.question })
-      .getByRole('button', { name: 'Retry' })
-      .click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(head);
+    await expect(page.locator('[aria-current="step"]')).toHaveText(next, {
+      useInnerText: true,
+    });
+    const start = page.getByRole('button', { name: 'Start review' });
+    if (days === 0) {
+      await expect(start).toHaveCount(0);
+      await expect(page.getByText('it does not count yet')).toBeVisible();
+      await page.getByRole('button', { name: 'Review only this one' }).click();
+    } else {
+      await start.click();
+    }
 
     await expect(answerSheet(page)).toBeVisible();
     await expect
@@ -410,122 +423,53 @@ export async function retryWrongAnswerUntilItIsCleared(
   expect(api.wrongAnswers()).toHaveLength(0);
 
   await openMistakes(page);
-  await expect(
-    page.getByText(
-      'Wrong answers will appear here after a practice attempt needs review.',
-    ),
-  ).toBeVisible();
-  expect(api.wrongAnswerSummary().current_wrong_count).toBe(0);
-  expect(api.wrongAnswerSummary().cleared_count).toBe(1);
+  await expect(page.getByText('There are no mistakes.')).toBeVisible();
 }
 
-export async function startRetryForAllWrongAnswers(
+/** Of two mistakes one is reviewed first, so that only the other one is due. */
+export async function reviewWhatIsDueAlone(
   page: Page,
   api: MockCertPrepApi,
 ): Promise<void> {
   const questions = api.playableQuestions.slice(0, 2);
   await completePracticeQuestions(page, api, questions, wrongChoiceForQuestion);
-  const wrongAttemptIds = api
-    .wrongAnswers()
-    .map((wrongAnswer) => wrongAnswer.attempt_id);
-  expect(wrongAttemptIds).toHaveLength(questions.length);
+  const [reviewed, waiting] = api.wrongAnswers();
+  api.passDays(1);
 
   await openMistakes(page);
-  await expect(page.getByText(`${questions.length} recorded`)).toBeVisible();
-  await page.getByRole('button', { name: 'Start wrong-answer retry' }).click();
-
-  await expect(answerSheet(page)).toBeVisible();
-  await expect
-    .poll(() => api.practiceSessionPayload())
-    .toMatchObject({
-      mode: 'review_retry',
-      wrong_attempt_ids: wrongAttemptIds,
-      question_count: questions.length,
-    });
-
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    '2 to review today',
+  );
+  await page.getByRole('radio', { name: reviewed.question }).check();
+  await page.getByRole('button', { name: 'Review only this one' }).click();
   await completePracticeQuestions(
     page,
     api,
-    questions,
+    questions.filter(({ id }) => id === reviewed.question_id),
     (question) => question.answer,
   );
-  // Right on the day of the mistake: every one still waits for its first review.
-  expect(api.wrongAnswers()).toMatchObject(
-    questions.map(() => ({ review_days_done: 0, is_due: false })),
+
+  await openMistakes(page);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    '1 to review today',
   );
-}
-
-export async function expectWrongAnswerSummary(
-  page: Page,
-  api: MockCertPrepApi,
-): Promise<void> {
-  const wrongAnswers = api.wrongAnswers();
-  expect(wrongAnswers.length).toBeGreaterThan(0);
-  await openMistakesSummary(page);
-  await expect(page.getByText('Project weakness analysis')).toBeVisible();
+  await expect(page.getByText('2 mistakes in all')).toBeVisible();
+  await expect(chosenMistake(page)).toHaveText(waiting.question);
   await expect(
-    page.locator('.summary-kpis').getByText('Current Wrong', {
-      exact: true,
-    }),
+    page.getByRole('radio', { name: `${reviewed.question} Jun 13` }),
   ).toBeVisible();
-  await expect(page.getByText('Weak Areas By Source')).toBeVisible();
-  await expect(page.getByText('Answer Patterns')).toBeVisible();
-  await expect(
-    page.locator('.weak-area-list').getByText(api.source.filename).first(),
-  ).toBeVisible();
-
-  const summary = api.wrongAnswerSummary();
-  await expect(
-    page
-      .locator('.summary-kpis div')
-      .filter({ hasText: 'Current Wrong' })
-      .getByText(String(summary.current_wrong_count), { exact: true }),
-  ).toBeVisible();
-  for (const wrongAnswer of wrongAnswers) {
-    await expect(
-      page.getByText(`Page ${wrongAnswer.citation_page}`).first(),
-    ).toBeVisible();
-    await expect(page.getByText(wrongAnswer.selected_answer).first()).toBeVisible();
-    await expect(
-      page.getByText(wrongAnswer.correct_answer ?? '').first(),
-    ).toBeVisible();
-  }
-}
-
-export async function startWrongAnswerSummaryWeakAreaRetry(
-  page: Page,
-  api: MockCertPrepApi,
-  area: {
-    readonly sourceId: string;
-    readonly citationPage: number;
-  },
-): Promise<void> {
-  const matchingAttemptIds = api
-    .wrongAnswers()
-    .filter(
-      (wrongAnswer) =>
-        wrongAnswer.source_id === area.sourceId &&
-        wrongAnswer.citation_page === area.citationPage,
-    )
-    .map((wrongAnswer) => wrongAnswer.attempt_id);
-  expect(matchingAttemptIds).toHaveLength(1);
-
-  await page
-    .locator('.weak-area-row')
-    .filter({ hasText: `Page ${area.citationPage}` })
-    .getByRole('button', { name: 'Retry 1 question' })
-    .click();
+  await page.getByRole('button', { name: 'Start review' }).click();
   await expect(answerSheet(page)).toBeVisible();
   await expect
     .poll(() => api.practiceSessionPayload())
     .toMatchObject({
       mode: 'review_retry',
-      wrong_attempt_ids: matchingAttemptIds,
-      question_count: matchingAttemptIds.length,
+      wrong_attempt_ids: [waiting.attempt_id],
+      question_count: 1,
     });
 }
 
-export async function expectWrongAnswerRetry(
+export async function expectMistakes(
   page: Page,
   api: MockCertPrepApi,
   questions: readonly CompleteQuestion[],
@@ -533,64 +477,42 @@ export async function expectWrongAnswerRetry(
   const wrongAnswers = api.wrongAnswers();
   expect(wrongAnswers).toHaveLength(questions.length);
   await openMistakes(page);
-  await expect(page.getByText(`${questions.length} recorded`)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+  const list = page.getByRole('radiogroup', { name: 'Mistakes' });
+  await expect(list.getByRole('radio')).toHaveCount(questions.length);
+  await expect(
+    page.getByText(
+      'Answer a question correctly after 1, 3 and 7 days, and it leaves this page. A wrong answer starts over.',
+      { exact: true },
+    ),
+  ).toBeVisible();
 
   for (const question of questions) {
     const wrongAnswer = wrongAnswers.find(
       (candidate) => candidate.question_id === question.id,
     );
-    expect(wrongAnswer).toBeDefined();
-    const card = page.locator('article.wrong-answer-card').filter({
-      hasText: question.question,
-    });
-    const selectedAnswerPanel = card.getByRole('region', {
-      name: /your answer|selected answer/i,
-    });
-    const correctAnswerPanel = card.getByRole('region', {
-      name: 'Correct answer',
-    });
-    const rationalePanel = card.getByRole('region', { name: 'Rationale' });
-    const sourcePanel = card.getByRole('region', {
-      name: /source|source excerpt/i,
-    });
+    await list.getByRole('radio', { name: question.question }).check();
+    await expect(chosenMistake(page)).toHaveText(question.question);
 
-    await expect(card).toBeVisible();
+    const detail = page.locator('app-mistake-detail');
+    const excerpt = detail.locator('blockquote');
+    await expect(detail.locator('app-choice-list')).toHaveCount(0);
+    await expect(excerpt).toHaveCount(0);
+    await detail.getByRole('button', { name: 'Show the answer' }).click();
+
     await expect(
-      card.getByText(`Page ${question.citation_page ?? 'n/a'}`),
-    ).toBeVisible();
-    await expect(selectedAnswerPanel).toBeVisible();
+      detail.getByRole('radio', { name: `${question.answer} Correct answer` }),
+    ).toBeDisabled();
     await expect(
-      selectedAnswerPanel.getByText(wrongAnswer?.selected_answer ?? '', {
-        exact: true,
+      detail.getByRole('radio', {
+        name: `${wrongAnswer?.selected_answer} Your answer`,
       }),
-    ).toBeVisible();
-    await expect(correctAnswerPanel).toBeVisible();
-    await expect(
-      correctAnswerPanel.getByText(question.answer, { exact: true }),
-    ).toBeVisible();
-    await expectRationale(rationalePanel, question);
+    ).toBeChecked();
     if (question.source_excerpt !== null) {
-      await expect(sourcePanel.getByText(question.source_excerpt)).toBeVisible();
+      await expect(excerpt).toHaveText(question.source_excerpt);
     }
-    // The AI explains only from words it did not write itself.
-    await expect(
-      card.getByRole('button', { name: 'Discuss mistake with AI' }),
-    ).toHaveCount(question.rationale_origin === 'model' ? 0 : 1);
-  }
-
-  await expect(
-    page.getByText(
-      'Answer a question correctly after 1, 3 and 7 days, and it leaves this page.',
-      { exact: true },
-    ),
-  ).toBeVisible();
-  const explainable = wrongAnswers.filter(
-    (wrongAnswer) => wrongAnswer.rationale_origin !== 'model',
-  );
-  expect(explainable).not.toHaveLength(0);
-  for (const wrongAnswer of explainable) {
-    await expectWrongAnswerExplanation(page, api, wrongAnswer);
+    await expectRationale(detail.locator('app-rationale'), question);
+    // The English interface offers no explanation by the AI.
+    await expect(page.getByRole('button', { name: 'the AI' })).toHaveCount(0);
   }
 }
 
@@ -612,27 +534,4 @@ async function expectCurrentSessionVisible(
   await expect(answerSheet(page).getByRole('button')).toHaveCount(
     session?.question_ids.length ?? 0,
   );
-}
-
-async function expectWrongAnswerExplanation(
-  page: Page,
-  api: MockCertPrepApi,
-  wrongAnswer: ReturnType<MockCertPrepApi['wrongAnswers']>[number],
-): Promise<void> {
-  const card = page.locator('article.wrong-answer-card').filter({
-    hasText: wrongAnswer.question,
-  });
-
-  await card.getByRole('button', { name: 'Discuss mistake with AI' }).click();
-  const madeFor = () =>
-    api
-      .wrongAnswerExplanations()
-      .find((candidate) => candidate.attempt_id === wrongAnswer.attempt_id);
-  await expect.poll(madeFor).toBeDefined();
-
-  const explanation = madeFor();
-  await expect(card.getByText(explanation?.why_correct ?? '')).toBeVisible();
-  await expect(
-    card.getByText(`Next time: ${explanation?.check_next_time}`),
-  ).toBeVisible();
 }

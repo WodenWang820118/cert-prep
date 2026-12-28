@@ -5,3 +5,4 @@ export * from './app-icon.component';
 export * from './app-icons';
 export * from './page-head.component';
 export * from './radio-row.directive';
+export * from './return-focus';

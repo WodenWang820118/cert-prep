@@ -12,18 +12,17 @@ import {
 } from '../support/mock-api';
 import { minimalPng } from '../support/minimal-image';
 import {
+  chosenMistake,
   completePracticeQuestions,
   createWorkspaceWithUploadedSource,
   expectWholeSourceOptions,
   expectRandomDrawAvailableCount,
-  expectWrongAnswerSummary,
-  expectWrongAnswerRetry,
+  expectMistakes,
   runMultiPdfBatchUploadScenario,
   runMultiPdfIsolationScenario,
-  retryWrongAnswerUntilItIsCleared,
+  reviewMistakeUntilItIsCleared,
   seedMockApiConfig,
-  startWrongAnswerSummaryWeakAreaRetry,
-  startRetryForAllWrongAnswers,
+  reviewWhatIsDueAlone,
   startRandomDraw,
   uploadSourceAndExpectQuestion,
   wrongChoiceForQuestion,
@@ -33,7 +32,6 @@ import {
   gotoRuntimeSettings,
   openCapture,
   openMistakes,
-  openMistakesSummary,
   openPractice,
   openSources,
   selectProject,
@@ -116,7 +114,7 @@ test('practises every playable mocked question and records wrong answers', async
     api.playableQuestions,
     wrongChoiceForQuestion,
   );
-  await expectWrongAnswerRetry(page, api, api.playableQuestions);
+  await expectMistakes(page, api, api.playableQuestions);
 
   expect(api.seenPaths()).toEqual(expectedSeenPaths(api));
 });
@@ -401,7 +399,7 @@ test('optionally crops selected images before preserving mixed upload order', as
   expect(cornerPixels.bottomRight.slice(0, 3)).toEqual([147, 51, 234]);
 });
 
-test('retries a wrong answer until right answers on three days clear it', async ({
+test('reviews a mistake until right answers on three days clear it', async ({
   page,
 }) => {
   const api = await installMockCertPrepApi(page);
@@ -419,12 +417,12 @@ test('retries a wrong answer until right answers on three days clear it', async 
     [api.question],
     wrongChoiceForQuestion,
   );
-  await expectWrongAnswerRetry(page, api, [api.question]);
-  await retryWrongAnswerUntilItIsCleared(page, api);
+  await expectMistakes(page, api, [api.question]);
+  await reviewMistakeUntilItIsCleared(page, api);
   expect(api.wrongAnswers()).toHaveLength(0);
 });
 
-test('starts a retry from all current wrong answers', async ({
+test('reviews the mistakes that are due today, and no others', async ({
   page,
 }) => {
   const api = await installMockCertPrepApi(page);
@@ -432,31 +430,7 @@ test('starts a retry from all current wrong answers', async ({
 
   await createWorkspaceWithUploadedSource(page, api);
   await startRandomDraw(page, api, 2);
-  await startRetryForAllWrongAnswers(page, api);
-});
-
-test('shows wrong-answer summary weak areas and starts a focused retry', async ({
-  page,
-}) => {
-  const api = await installMockCertPrepApi(page);
-  await seedMockApiConfig(page, apiBaseUrl, devToken);
-
-  await createWorkspaceWithUploadedSource(page, api);
-  await startRandomDraw(page, api, 2);
-  await completePracticeQuestions(
-    page,
-    api,
-    api.playableQuestions.slice(0, 2),
-    wrongChoiceForQuestion,
-  );
-  await expectWrongAnswerSummary(page, api);
-  await startWrongAnswerSummaryWeakAreaRetry(page, api, {
-    sourceId: api.source.id,
-    citationPage: 1,
-  });
-  expect(api.practiceSessionPayload()).toMatchObject({
-    mode: 'review_retry',
-  });
+  await reviewWhatIsDueAlone(page, api);
 });
 
 test('clears source question practice and review state when switching projects', async ({
@@ -481,19 +455,13 @@ test('clears source question practice and review state when switching projects',
   await startRandomDraw(page, api, 1);
   await completePracticeQuestions(page, api, [api.question], wrongChoiceForQuestion);
   await openMistakes(page);
-  await expect(page.getByText(api.question.question)).toBeVisible();
+  await expect(chosenMistake(page)).toHaveText(api.question.question);
 
   const requestMarker = api.markRequestLog();
   await selectProject(page, api.secondaryProject);
   await expect(
-    page.getByText(
-      'Wrong answers will appear here after a practice attempt needs review.',
-    ),
+    page.getByText('There are no mistakes.'),
   ).toBeVisible();
-  await expect(page.getByText(api.question.question)).toBeHidden();
-
-  await openMistakesSummary(page);
-  await expect(page.getByText('No weakness data yet.')).toBeVisible();
   await expect(page.getByText(api.question.question)).toBeHidden();
 
   await openSources(page);
@@ -523,7 +491,6 @@ test('clears source question practice and review state when switching projects',
       `GET /projects/${api.secondaryProject.id}/sources`,
       `GET /projects/${api.secondaryProject.id}/questions`,
       `GET /projects/${api.secondaryProject.id}/wrong-answers`,
-      `GET /projects/${api.secondaryProject.id}/wrong-answers/summary`,
       `POST /projects/${api.secondaryProject.id}/practice-sessions`,
     ]),
   );

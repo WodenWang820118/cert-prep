@@ -21,7 +21,6 @@ import {
   backendHealth,
   buttonByText,
   editableAppQuestion,
-  emptyWrongAnswerSummary,
   secondAppSource,
   secondAppProject,
 } from '../testing';
@@ -191,10 +190,6 @@ describe('Sources route reloads', () => {
         () => ({ items: server.questions[project] ?? [] }),
       ],
       [/^GET \/projects\/[^/]+\/wrong-answers$/, () => ({ items: [] })],
-      [
-        /^GET \/projects\/[^/]+\/wrong-answers\/summary$/,
-        () => emptyWrongAnswerSummary(),
-      ],
       [/^GET \/projects\/[^/]+\/practice-sessions$/, () => ({ items: [] })],
     ];
     const route = routes.find(([pattern]) => pattern.test(`${method} ${path}`));
@@ -270,7 +265,6 @@ describe('Sources route reloads', () => {
       'GET /projects/project-1/sources',
       'GET /projects/project-1/questions',
       'GET /projects/project-1/wrong-answers',
-      'GET /projects/project-1/wrong-answers/summary',
       'GET /projects/project-1/practice-sessions',
       'GET /projects/project-1/sources/source-1',
       'GET /projects/project-1/sources/source-1/chunks',
@@ -293,7 +287,6 @@ describe('Sources route reloads', () => {
       'GET /projects/project-1/sources',
       'GET /projects/project-1/questions',
       'GET /projects/project-1/wrong-answers',
-      'GET /projects/project-1/wrong-answers/summary',
       'GET /projects/project-1/practice-sessions',
     ]);
     log = [];
@@ -361,7 +354,6 @@ describe('Sources route reloads', () => {
       'GET /projects/project-2/sources',
       'GET /projects/project-2/questions',
       'GET /projects/project-2/wrong-answers',
-      'GET /projects/project-2/wrong-answers/summary',
       'GET /projects/project-2/practice-sessions',
       'GET /projects/project-2/sources/source-2',
       'GET /projects/project-2/sources/source-2/chunks',

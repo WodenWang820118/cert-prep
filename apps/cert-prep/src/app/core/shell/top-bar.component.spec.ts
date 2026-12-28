@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { WrongAnswerRetryStore } from '../../practice/data';
+import { WrongAnswersStore } from '../../practice/data';
 import { SourceImportStore } from '../../source-library/data';
 import { CERT_PREP_API } from '../data';
 import { appSource, secondAppSource } from '../testing';
@@ -21,7 +21,7 @@ describe('TopBarComponent', () => {
     expect(words()).toEqual(['Sources', 'Practice', 'Mistakes', 'Settings']);
 
     TestBed.inject(SourceImportStore).sources.set([appSource, secondAppSource]);
-    TestBed.inject(WrongAnswerRetryStore).wrongAnswers.set([{} as never]);
+    TestBed.inject(WrongAnswersStore).wrongAnswers.set([{} as never]);
     fixture.detectChanges();
     expect(words()).toEqual(['Sources 2', 'Practice', 'Mistakes 1', 'Settings']);
   });

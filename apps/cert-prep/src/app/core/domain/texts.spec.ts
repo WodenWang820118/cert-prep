@@ -73,14 +73,14 @@ describe('texts', () => {
   });
 
   it('count one thing in the singular in English', () => {
-    const { start, summaryPage } = PRACTICE_TEXTS.en;
+    const { start, mistakes } = PRACTICE_TEXTS.en;
 
     expect(start.questions(1)).toBe('1 question');
     expect(start.questions(2)).toBe('2 questions');
     expect(start.sourceOption('guide.pdf', 1)).toBe('guide.pdf (1 question)');
-    expect(summaryPage.misses(1)).toBe('1 miss');
-    expect(summaryPage.misses(2)).toBe('2 misses');
-    expect(summaryPage.retryQuestions(1)).toBe('Retry 1 question');
+    expect(mistakes.all(1)).toBe('1 mistake in all');
+    expect(mistakes.missed(2)).toBe('Missed 2 times');
+    expect(mistakes.interval(1)).toBe('After 1 day');
     expect(RUNTIME_TEXTS.en.update.applying('the local service', 1)).toContain(
       '(about 1 second)',
     );

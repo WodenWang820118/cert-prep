@@ -57,8 +57,4 @@ export class ReviewDisplayService {
       ? this.texts().session.citation(source, place)
       : (source ?? place);
   }
-
-  reviewDateLabel(value: string | null): string {
-    return value === null ? this.texts().noDate : value.slice(0, 10);
-  }
 }

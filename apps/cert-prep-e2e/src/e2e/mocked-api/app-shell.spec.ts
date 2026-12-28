@@ -14,7 +14,6 @@ import {
   installMockDesktopHost,
   openCapture,
   openMistakes,
-  openMistakesSummary,
   openProjectForm,
   openPractice,
   openSettings,
@@ -71,11 +70,8 @@ test('reaches every page and function', async ({ page }) => {
     page.getByRole('button', { name: 'Start practice' }),
   ).toBeEnabled();
   await openMistakes(page);
-  await expect(
-    page.getByRole('button', { name: 'Start wrong-answer retry' }),
-  ).toBeVisible();
-  await openMistakesSummary(page);
-  await expect(page.getByText('No weakness data yet.')).toBeVisible();
+  await expect(page.getByText('There are no mistakes.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Go to Practice' })).toBeVisible();
 
   await openSettings(page);
   await expect(page.getByText('Python backend')).toBeVisible();
@@ -216,18 +212,18 @@ test('opens a page at its top, also from the middle of a long one', async ({
   await page.goto('/');
   await createProject(page, api.project);
   // Both pages are loaded and longer than the window.
-  await openMistakesSummary(page);
-  await openMistakes(page);
+  await openSettings(page);
+  await openSources(page);
   const scrolled = () => page.evaluate(() => window.scrollY);
   await page.evaluate(() => window.scrollTo(0, 60));
   await expect.poll(scrolled).toBe(60);
 
   // An event, because the browser driver may scroll before its own click.
   await page
-    .getByRole('main')
-    .getByRole('link', { name: 'Wrong-answer summary' })
+    .getByRole('navigation', { name: 'Main pages' })
+    .getByRole('link', { name: 'Settings' })
     .dispatchEvent('click');
-  await expect(page).toHaveURL(/\/mistakes\/summary$/);
+  await expectRuntimeSettings(page);
   await expect.poll(scrolled).toBe(0);
 });
 

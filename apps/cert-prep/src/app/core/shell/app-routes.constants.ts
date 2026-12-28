@@ -32,18 +32,10 @@ export const appRoutes: AppRoute[] = [
   },
   {
     path: 'mistakes',
-    pathMatch: 'full',
     canActivate: [BackendRuntimeReadyGuard],
     loadComponent: () =>
-      import('../../practice/feature').then((m) => m.WrongAnswerRetryPage),
-    title: 'wrongAnswerRetry',
-  },
-  {
-    path: 'mistakes/summary',
-    canActivate: [BackendRuntimeReadyGuard],
-    loadComponent: () =>
-      import('../../practice/feature').then((m) => m.WrongAnswerSummaryPage),
-    title: 'wrongAnswerSummary',
+      import('../../practice/feature').then((m) => m.MistakesPage),
+    title: 'mistakes',
   },
   {
     path: 'settings',

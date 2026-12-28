@@ -24,7 +24,8 @@ export const ACCEPTANCE_PRIVATE_SCREENSHOT_SELECTORS = [
   '[data-testid="question-card"]',
   '.practice-select-field select',
   '.practice-question-card',
-  '.wrong-answer-card',
+  'app-mistake-list',
+  'app-mistake-detail',
   '[data-testid="capture-result"]',
   // The native Capture Workbench module owns its internal markup and can
   // change selectors independently. Mask its whole host plus Cert Prep's
