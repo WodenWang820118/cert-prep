@@ -258,12 +258,14 @@ test('keeps the bar in one row at 720 pixels', async ({ page }) => {
   await createProject(page, api.project);
   const targets = page.getByRole('banner').locator('a, select, button');
   await expect(targets).toHaveCount(6);
-  const middles = await targets.evaluateAll((elements) =>
+  const boxes = await targets.evaluateAll((elements) =>
     elements.map((element) => {
       const { top, height } = element.getBoundingClientRect();
-      return Math.round(top + height / 2);
+      return { top, height };
     }),
   );
+  expect(Math.min(...boxes.map(({ height }) => height))).toBeGreaterThanOrEqual(44);
+  const middles = boxes.map(({ top, height }) => top + height / 2);
   expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(2);
 });
 
