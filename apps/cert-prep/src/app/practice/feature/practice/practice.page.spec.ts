@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, of, Subject, throwError } from 'rxjs';
 import { CERT_PREP_API, OperationStore } from '../../../core/data';
+import type { PracticeAttemptRead } from '../../../core/domain';
 import {
   appProject,
   appSource,
@@ -28,13 +29,14 @@ describe('PracticePage', () => {
     listSources: vi.fn((): Observable<unknown> => of({ items: [] })),
     listWrongAnswers: vi.fn((): Observable<unknown> => of({ items: [] })),
     createPracticeSession: vi.fn((): Observable<unknown> => of(session)),
+    abandonPracticeSession: vi.fn((): Observable<unknown> => of(session)),
     getPracticeSession: vi.fn((): Observable<unknown> => of(session)),
     recordPracticeAttempt: vi.fn(
       (
         _project: string,
         _session: string,
         sent: { question_id: string; selected_answer: string },
-      ) =>
+      ): Observable<PracticeAttemptRead> =>
         of(practiceAttempt(sent.question_id, sent.selected_answer)),
     ),
   };
@@ -196,6 +198,131 @@ describe('PracticePage', () => {
     button('Abandon practice')?.focus();
     button('Abandon practice')?.click();
     await vi.waitFor(() => expect(document.activeElement).toBe(scope('random_draw')));
+  });
+
+  it('gives up a running practice in two steps, back to the choices', async () => {
+    withQuestions();
+    render();
+    running.open(session);
+    await vi.waitFor(() => expect(heading()).toBe('Question one'));
+
+    button('Abandon')?.click();
+    await shows('You cannot continue it afterwards.');
+    expect(document.activeElement).toBe(button('Keep it'));
+    button('Keep it')?.click();
+    await vi.waitFor(() => {
+      expect(button('Abandon')).not.toBeNull();
+      expect(document.activeElement).toBe(button('Abandon'));
+    });
+    expect(heading()).toBe('Question one');
+    expect(api.abandonPracticeSession).not.toHaveBeenCalled();
+
+    button('Abandon')?.click();
+    await shows('You cannot continue it afterwards.');
+    button('Abandon practice')?.focus();
+    button('Abandon practice')?.click();
+    await vi.waitFor(() => {
+      expect(scope('random_draw')).not.toBeNull();
+      expect(document.activeElement).toBe(scope('random_draw'));
+    });
+    expect(heading()).toBe('What will you practise today?');
+    expect(api.abandonPracticeSession).toHaveBeenCalledWith(
+      appProject.id,
+      session.id,
+      expect.anything(),
+    );
+    expect(button('Start practice')?.disabled).toBe(false);
+  });
+
+  it('keeps the practice and its question when it could not be given up', async () => {
+    const answer = new Subject<unknown>();
+    api.abandonPracticeSession.mockReturnValueOnce(answer);
+    render();
+    running.open(session);
+    running.selectAnswer('B');
+    await vi.waitFor(() => expect(button('Abandon')).not.toBeNull());
+    button('Abandon')?.click();
+    await shows('You cannot continue it afterwards.');
+    button('Abandon practice')?.click();
+    // On its way: neither a change of mind nor an answer could be kept.
+    await vi.waitFor(() => expect(button('Keep it')?.disabled).toBe(true));
+    expect(button('Abandon practice')?.disabled).toBe(true);
+    expect(button('Submit answer')?.disabled).toBe(true);
+    // A browser takes the focus from a disabled button; jsdom does not.
+    page.querySelector('h1')?.focus();
+    page.querySelector('h1')?.blur();
+    press('Enter');
+    expect(api.recordPracticeAttempt).not.toHaveBeenCalled();
+
+    answer.error(new Error('offline'));
+    await vi.waitFor(() => {
+      expect(button('Abandon practice')).not.toBeNull();
+      expect(document.activeElement).toBe(button('Abandon practice'));
+    });
+    expect(TestBed.inject(OperationStore).error()).not.toBeNull();
+    expect(heading()).toBe('Question one');
+    expect(button('Submit answer')?.disabled).toBe(false);
+  });
+
+  it('waits for an answer on its way before the practice can be given up', async () => {
+    const answer = new Subject<PracticeAttemptRead>();
+    api.recordPracticeAttempt.mockReturnValueOnce(answer);
+    render();
+    running.open(session);
+    running.selectAnswer('A');
+    await vi.waitFor(() =>
+      expect(button('Submit answer')?.disabled).toBe(false),
+    );
+    button('Submit answer')?.click();
+    button('Abandon')?.click();
+    await shows('You cannot continue it afterwards.');
+    expect(button('Abandon practice')?.disabled).toBe(true);
+
+    answer.next(practiceAttempt('one', 'A'));
+    await vi.waitFor(() =>
+      expect(button('Abandon practice')?.disabled).toBe(false),
+    );
+    await vi.waitFor(() => expect(button('Next question')).not.toBeNull());
+    // The question that was asked keeps the focus.
+    expect(document.activeElement).toBe(button('Keep it'));
+  });
+
+  it('offers no way to give up a practice after its last answer', async () => {
+    const answer = new Subject<PracticeAttemptRead>();
+    api.recordPracticeAttempt.mockReturnValueOnce(answer);
+    render();
+    running.open(practiceSession([practiceQuestion('one')]));
+    running.selectAnswer('A');
+    await vi.waitFor(() =>
+      expect(button('Submit answer')?.disabled).toBe(false),
+    );
+    button('Submit answer')?.click();
+    button('Abandon')?.click();
+    await shows('You cannot continue it afterwards.');
+
+    answer.next(practiceAttempt('one', 'A'));
+    await vi.waitFor(() => {
+      expect(button('See the result')).not.toBeNull();
+      expect(document.activeElement).toBe(button('See the result'));
+    });
+    expect(page.textContent).not.toContain('You cannot continue it afterwards.');
+    expect(button('Abandon')).toBeNull();
+    button('See the result')?.click();
+    await vi.waitFor(() => expect(heading()).toBe('1 of 1 correct'));
+    expect(button('Abandon')).toBeNull();
+  });
+
+  it('asks again after a visit to another page', async () => {
+    const first = render();
+    running.open(session);
+    await vi.waitFor(() => expect(button('Abandon')).not.toBeNull());
+    button('Abandon')?.click();
+    await shows('You cannot continue it afterwards.');
+    first.destroy();
+
+    render();
+    await vi.waitFor(() => expect(button('Abandon')).not.toBeNull());
+    expect(button('Abandon practice')).toBeNull();
   });
 
   it('goes from the first question to the result with the keyboard', async () => {

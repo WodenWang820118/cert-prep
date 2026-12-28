@@ -11,7 +11,11 @@
       [contentLanguage]="contentLanguage()"
       [citation]="citation()"
       (answerSelected)="running.selectAnswer($event)"
-    />
+    >
+      @if (unfinished.canAbandon()) {
+        <app-abandon-practice />
+      }
+    </app-practice-question>
   } @else if (running.result(); as result) {
     <h1 class="text-2xl focus:outline-none" tabindex="-1">
       {{ texts().result.score(result.correct, result.total) }}
@@ -66,7 +70,10 @@
           type="button"
           class="max-[721px]:min-h-11"
           [busy]="operations.isBusyFor('attempt')"
-          [disabled]="running.selectedAnswer().length === 0"
+          [disabled]="
+            running.selectedAnswer().length === 0 ||
+            operations.isBusyFor('session')
+          "
           (click)="practice.submitAnswer()"
         >
           {{ texts().session.submit }}

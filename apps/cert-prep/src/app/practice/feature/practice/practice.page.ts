@@ -1,10 +1,9 @@
 import {
-  afterNextRender,
+  afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
   effect,
   inject,
-  Injector,
   OnInit,
   viewChild,
 } from '@angular/core';
@@ -28,7 +27,6 @@ import { PracticeStartComponent } from '../practice-start/practice-start.compone
 })
 export class PracticePage implements OnInit {
   protected readonly running = inject(RunningPracticeStore);
-  private readonly injector = inject(Injector);
   private readonly operations = inject(OperationStore);
   private readonly projects = inject(ProjectStore);
   private readonly questionsStore = inject(QuestionsStore);
@@ -37,6 +35,7 @@ export class PracticePage implements OnInit {
   private readonly start = viewChild(PracticeStartComponent);
 
   constructor() {
+    this.returnToTheChoices();
     effect(() => {
       if (
         this.questionsStore.questionsError() ||
@@ -60,10 +59,19 @@ export class PracticePage implements OnInit {
     }
   }
 
-  protected practiseAgain(): void {
-    this.running.closeResult();
-    afterNextRender(() => this.start()?.focusScope(), {
-      injector: this.injector,
+  /** Over or given up: the button that had the focus is gone with the practice. */
+  private returnToTheChoices(): void {
+    let wasRunning = false;
+    afterRenderEffect(() => {
+      const isRunning = this.running.session() !== null;
+      if (
+        wasRunning &&
+        !isRunning &&
+        document.activeElement === document.body
+      ) {
+        this.start()?.focusScope();
+      }
+      wasRunning = isRunning;
     });
   }
 }

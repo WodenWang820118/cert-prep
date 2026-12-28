@@ -14,7 +14,10 @@ import {
   SourceQuoteComponent,
 } from '../../ui';
 
-/** One question with its choices, and once it is graded, its explanation. */
+/**
+ * One question with its choices, and once it is graded, its explanation. What
+ * concerns the whole practice stands as content at its head.
+ */
 @Component({
   selector: 'app-practice-question',
   imports: [AnswerExplanationComponent, ChoiceListComponent, RationaleComponent, SourceQuoteComponent],

@@ -1,7 +1,10 @@
 <article class="practice-question-card">
-  <p id="practice-position" class="text-muted-foreground">
-    {{ texts().session.position(shown().number, shown().total) }}
-  </p>
+  <div class="flex min-h-9.5 flex-wrap items-center justify-between gap-x-5 gap-y-2">
+    <p id="practice-position" class="text-muted-foreground">
+      {{ texts().session.position(shown().number, shown().total) }}
+    </p>
+    <ng-content />
+  </div>
   <h1
     class="practice-question-text mt-2 mb-4 text-xl leading-[1.6] whitespace-pre-line focus:outline-none"
     tabindex="-1"

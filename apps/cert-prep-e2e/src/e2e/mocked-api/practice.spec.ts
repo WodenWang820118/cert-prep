@@ -173,6 +173,57 @@ test('continues an unfinished practice where it stopped, or gives it up', async 
   await expect(page.getByText('You stopped at')).toBeHidden();
 });
 
+test('gives up a running practice with the keyboard and keeps its answers', async ({
+  page,
+}) => {
+  const api = await openWorkspace(page);
+  const [first, second] = api.playableQuestions;
+  await startRandomDraw(page, api);
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toHaveText(first.question);
+  await page.keyboard.press(keyOf(first, wrongChoiceForQuestion(first)));
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Next question' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(heading).toHaveText(second.question);
+  await expect(heading).toBeFocused();
+
+  const abandon = page.getByRole('button', { name: 'Abandon', exact: true });
+  const keep = page.getByRole('button', { name: 'Keep it' });
+  const confirm = page.getByRole('button', { name: 'Abandon practice' });
+  await page.keyboard.press('Shift+Tab');
+  await expect(abandon).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toContainText(
+    'You cannot continue it afterwards.',
+  );
+  await expect(keep).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(abandon).toBeFocused();
+  await expect(heading).toHaveText(second.question);
+
+  // A request that fails leaves the practice and the focus where they were.
+  await page.route(/\/abandon$/, (route) => route.abort(), { times: 1 });
+  await page.keyboard.press('Enter');
+  await expect(keep).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toHaveCount(2);
+  await expect(confirm).toBeFocused();
+  await expect(heading).toHaveText(second.question);
+
+  await page.keyboard.press('Enter');
+  await expect(heading).toHaveText('What will you practise today?');
+  await expect(page.getByRole('radio', { name: 'All questions' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Start practice' })).toBeEnabled();
+  expect(api.currentSession()?.status).toBe('abandoned');
+  expect(api.attempts()).toMatchObject([
+    { question_id: first.id, is_correct: false },
+  ]);
+  await openMistakes(page);
+  await expect(page.getByText(first.question)).toBeVisible();
+});
+
 test('practises the mistakes alone, and says why while there are none', async ({
   page,
 }) => {

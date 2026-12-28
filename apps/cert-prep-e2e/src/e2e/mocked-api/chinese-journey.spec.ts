@@ -82,6 +82,7 @@ test.describe('in Traditional Chinese', () => {
     await fold.click();
     await expect(fold).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByText(second.rationale)).toBeVisible();
+    await expect(page.getByRole('button', { name: '放棄' })).toHaveCount(0);
     await page.getByRole('button', { name: '看結果' }).click();
     await expect(heading).toHaveText('答對 1 題，共 2 題');
 
@@ -96,6 +97,18 @@ test.describe('in Traditional Chinese', () => {
     await expect(mistake.getByLabel('正確答案')).toContainText(
       api.question.answer,
     );
+
+    await page.getByRole('link', { name: '練習', exact: true }).click();
+    await page.getByRole('button', { name: '開始練習' }).click();
+    await expect(heading).toHaveText(first.question);
+    await page.getByRole('button', { name: '放棄' }).click();
+    await expect(page.getByText('放棄後就不能再繼續。')).toBeVisible();
+    await page.getByRole('button', { name: '保留' }).click();
+    await expect(heading).toHaveText(first.question);
+    await page.getByRole('button', { name: '放棄' }).click();
+    await page.getByRole('button', { name: '放棄練習' }).click();
+    await expect(heading).toHaveText('今天要練什麼');
+    await expect(page.getByRole('radio', { name: '全部題目' })).toBeFocused();
   });
 
   test.describe('on a system in Traditional Chinese', () => {
