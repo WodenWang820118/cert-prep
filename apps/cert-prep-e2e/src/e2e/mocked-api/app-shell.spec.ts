@@ -210,6 +210,30 @@ test('counts the sources and the open mistakes beside their names', async ({
   await expect(links).toHaveText([/^\s*Sources\s*1\s*$/, 'Practice', /^\s*Mistakes\s*1\s*$/, 'Settings']);
 });
 
+test('opens a page at its top, also from the middle of a long one', async ({
+  page,
+}) => {
+  const api = await installMockCertPrepApi(page);
+  await seedMockApiConfig(page, apiBaseUrl, devToken);
+  await page.setViewportSize({ width: 400, height: 480 });
+  await page.goto('/');
+  await createProject(page, api.project);
+  // Both pages are loaded and longer than the window.
+  await openMistakesSummary(page);
+  await openMistakes(page);
+  const scrolled = () => page.evaluate(() => window.scrollY);
+  await page.evaluate(() => window.scrollTo(0, 60));
+  await expect.poll(scrolled).toBe(60);
+
+  // An event, because the browser driver may scroll before its own click.
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: 'Wrong-answer summary' })
+    .dispatchEvent('click');
+  await expect(page).toHaveURL(/\/mistakes\/summary$/);
+  await expect.poll(scrolled).toBe(0);
+});
+
 test('keeps every target large enough in a narrow window', async ({ page }) => {
   const api = await installMockCertPrepApi(page);
   await seedMockApiConfig(page, apiBaseUrl, devToken);
