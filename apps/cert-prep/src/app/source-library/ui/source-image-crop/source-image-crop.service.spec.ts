@@ -1,4 +1,9 @@
 import { TestBed } from '@angular/core/testing';
+import {
+  CURRENT_LANGUAGE,
+  messageText,
+  thrownErrorMessage,
+} from '../../../core/domain';
 import { SourceImageCropService } from './source-image-crop.service';
 
 describe('SourceImageCropService', () => {
@@ -104,5 +109,9 @@ describe('SourceImageCropService', () => {
       { x: 0, y: 0, width: 2, height: 2 },
     ).subscribe({ error: (reason: unknown) => error = reason });
     expect(error).toEqual(expect.objectContaining({ message: expect.stringContaining('could not be encoded') }));
+
+    const kept = thrownErrorMessage(error, 'none');
+    TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
+    expect(messageText(kept)).toBe('無法儲存裁切後的圖片。');
   });
 });

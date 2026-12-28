@@ -44,6 +44,6 @@ function hasMessage(value: unknown): value is { message: string } {
 /** The message a thrown `Error` carries, else a text of the app. */
 export function thrownErrorMessage(error: unknown, fallback: Message): Message {
   return error instanceof Error && error.message.trim().length > 0
-    ? error.message
+    ? () => error.message
     : fallback;
 }

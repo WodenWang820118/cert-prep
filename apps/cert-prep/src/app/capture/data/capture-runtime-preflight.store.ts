@@ -6,7 +6,12 @@ import {
   type CaptureRuntimeReady,
   type OcrComputePreflight,
 } from '../domain';
-import { injectTexts, messageSignal, type Message } from '../../core/domain';
+import {
+  injectTexts,
+  messageSignal,
+  withMessages,
+  type Message,
+} from '../../core/domain';
 import { RequestErrorWording } from '../../core/data';
 
 export type CaptureRuntimePreflightStatus =
@@ -53,10 +58,14 @@ export class CaptureRuntimePreflightStore {
     return this.client.getReady().pipe(
       tap((ready) => {
         if (!ready.ready) {
-          throw new Error(ready.message ?? this.texts().runtimeNotReady);
+          throw withMessages(new Error(), {
+            message: ready.message ?? (() => this.texts().runtimeNotReady),
+          });
         }
         if (ready.ocrCompute === null) {
-          throw new Error(this.texts().recognitionCheckMissing);
+          throw withMessages(new Error(), {
+            message: () => this.texts().recognitionCheckMissing,
+          });
         }
         this.ready.set(ready);
         this.status.set('ready');

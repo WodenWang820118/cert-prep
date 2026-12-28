@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { defer, map, Observable } from 'rxjs';
-import { injectTexts } from '../../../core/domain';
+import { injectTexts, withMessages } from '../../../core/domain';
 import {
   CROPPABLE_EXTENSIONS,
   CROPPABLE_MIME_TYPES,
@@ -72,12 +72,12 @@ export class SourceImageCropService {
   ): Observable<File> {
     return defer(() => {
       const rect = this.clampImageCropRect(cropRect, sourceImage.naturalWidth, sourceImage.naturalHeight);
-      if (rect.width === 0 || rect.height === 0) throw new Error(this.texts().crop.noDimensions);
+      if (rect.width === 0 || rect.height === 0) throw this.cropError('noDimensions');
       const canvas = document.createElement('canvas');
       canvas.width = rect.width;
       canvas.height = rect.height;
       const context = canvas.getContext('2d');
-      if (context === null) throw new Error(this.texts().crop.unavailable);
+      if (context === null) throw this.cropError('unavailable');
       context.drawImage(sourceImage, rect.x, rect.y, rect.width, rect.height, 0, 0, rect.width, rect.height);
       const preferredMimeType = this.preferredCropMimeType(sourceFile);
       return this.canvasBlob(canvas, preferredMimeType).pipe(map((blob) => {
@@ -108,7 +108,7 @@ export class SourceImageCropService {
     canvas.toBlob(
       (blob) => {
         if (blob === null) {
-          subscriber.error(new Error(this.texts().crop.notEncoded));
+          subscriber.error(this.cropError('notEncoded'));
           return;
         }
         subscriber.next(blob);
@@ -118,6 +118,14 @@ export class SourceImageCropService {
       quality,
     );
   });
+  }
+
+  private cropError(
+    reason: 'noDimensions' | 'unavailable' | 'notEncoded',
+  ): Error {
+    return withMessages(new Error(), {
+      message: () => this.texts().crop[reason],
+    });
   }
 
   private positiveInteger(value: number): number {

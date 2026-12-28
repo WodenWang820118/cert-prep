@@ -6,7 +6,13 @@ import { PROJECTS_TEXTS } from '../../projects/domain';
 import { RUNTIME_TEXTS } from '../../runtime/domain';
 import { SOURCE_LIBRARY_TEXTS } from '../../source-library/domain';
 import { CORE_TEXTS } from './core.texts';
-import { CURRENT_LANGUAGE, defineTexts, injectTexts, messageSignal } from './texts';
+import {
+  CURRENT_LANGUAGE,
+  defineTexts,
+  injectTexts,
+  messageSignal,
+  withMessages,
+} from './texts';
 
 const CATALOGUES = {
   authoring: AUTHORING_TEXTS,
@@ -45,6 +51,25 @@ describe('texts', () => {
 
     message.set('Said by the service');
     expect(message()).toBe('Said by the service');
+  });
+
+  it('reword the messages of a kept record and of a kept error', () => {
+    const texts = TestBed.runInInjectionContext(() => injectTexts(greeting));
+    const record = withMessages(
+      { id: 1 },
+      { detail: () => texts().hello, error: 'Said by the service' },
+    );
+    const error = withMessages(new Error(), { message: () => texts().hello });
+    expect(record).toEqual({
+      id: 1,
+      detail: 'Hello',
+      error: 'Said by the service',
+    });
+
+    TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
+
+    expect(record.detail).toBe('你好');
+    expect(error.message).toBe('你好');
   });
 
   it.each(Object.entries(CATALOGUES))(

@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { injectTexts, messageText, type Message } from '../../core/domain';
+import { injectTexts, withMessages, type Message } from '../../core/domain';
 import {
   RUNTIME_TEXTS,
   type RuntimeInstallation,
@@ -7,6 +7,17 @@ import {
   type RuntimePhase,
   type RuntimeUpdateNotice,
 } from '../domain';
+
+/** A job the desktop host was asked for and has not answered yet. */
+const STARTING_INSTALLATION = {
+  id: '',
+  status: 'running',
+  completed: null,
+  total: null,
+  createdAt: '',
+  updatedAt: '',
+  error: null,
+} as const;
 
 /**
  * Maps raw runtime command data into stable UI/runtime state primitives.
@@ -16,106 +27,144 @@ export class DesktopRuntimeViewService {
   private readonly texts = injectTexts(RUNTIME_TEXTS);
 
   browserStatus(): RuntimeStatus {
-    return {
-      kind: 'developer_backend',
-      label: 'Developer backend',
-      available: true,
-      running: true,
-      status: 'running',
-      detail: this.texts().backend.developer,
-      unavailableReason: null,
-      version: null,
-      installedPath: null,
-      baseUrl: null,
-      token: null,
-      jobId: null,
-      completed: null,
-      total: null,
-      error: null,
-    };
+    return withMessages(
+      {
+        kind: 'developer_backend',
+        label: 'Developer backend',
+        available: true,
+        running: true,
+        status: 'running',
+        unavailableReason: null,
+        version: null,
+        installedPath: null,
+        baseUrl: null,
+        token: null,
+        jobId: null,
+        completed: null,
+        total: null,
+        error: null,
+      },
+      { detail: () => this.texts().backend.developer },
+    );
   }
 
   browserCaptureRuntimeStatus(): RuntimeStatus {
-    return {
-      kind: 'capture_runtime',
-      label: 'Capture Runtime',
-      available: true,
-      running: true,
-      status: 'running',
-      detail: this.texts().capture.developer,
-      unavailableReason: null,
-      version: null,
-      installedPath: null,
-      baseUrl: null,
-      token: null,
-      jobId: null,
-      completed: null,
-      total: null,
-      error: null,
-    };
+    return withMessages(
+      {
+        kind: 'capture_runtime',
+        label: 'Capture Runtime',
+        available: true,
+        running: true,
+        status: 'running',
+        unavailableReason: null,
+        version: null,
+        installedPath: null,
+        baseUrl: null,
+        token: null,
+        jobId: null,
+        completed: null,
+        total: null,
+        error: null,
+      },
+      { detail: () => this.texts().capture.developer },
+    );
   }
 
   pendingCaptureRuntimeStatus(): RuntimeStatus {
-    return {
-      kind: 'capture_runtime',
-      label: 'Capture Runtime',
-      available: false,
-      running: false,
-      status: 'checking',
-      detail: this.texts().capture.checking,
-      unavailableReason: 'capture_runtime_checking',
-      version: null,
-      installedPath: null,
-      baseUrl: null,
-      token: null,
-      jobId: null,
-      completed: null,
-      total: null,
-      error: null,
-    };
+    return withMessages(
+      {
+        kind: 'capture_runtime',
+        label: 'Capture Runtime',
+        available: false,
+        running: false,
+        status: 'checking',
+        unavailableReason: 'capture_runtime_checking',
+        version: null,
+        installedPath: null,
+        baseUrl: null,
+        token: null,
+        jobId: null,
+        completed: null,
+        total: null,
+        error: null,
+      },
+      { detail: () => this.texts().capture.checking },
+    );
+  }
+
+  startingInstallation(): RuntimeInstallation {
+    return withMessages(
+      {
+        ...STARTING_INSTALLATION,
+        kind: 'python_backend',
+        provider: 'pyinstaller',
+        artifact: 'cert-prep-backend',
+      },
+      { detail: () => this.texts().backend.starting },
+    );
+  }
+
+  startingCaptureRuntimeInstallation(
+    action: 'install' | 'start',
+    status: RuntimeStatus | null,
+  ): RuntimeInstallation {
+    return withMessages(
+      {
+        ...STARTING_INSTALLATION,
+        kind: 'capture_runtime',
+        provider: 'bundled-release',
+        artifact: this.captureRuntimeArtifact(status),
+      },
+      {
+        detail: () =>
+          action === 'install'
+            ? this.texts().capture.installing
+            : this.texts().capture.starting,
+      },
+    );
   }
 
   failedInstallation(
     failure: Message,
     current: RuntimeInstallation | null,
   ): RuntimeInstallation {
-    const message = messageText(failure);
-    return {
-      id: current?.id ?? '',
-      kind: 'python_backend',
-      provider: 'pyinstaller',
-      artifact: 'cert-prep-backend',
-      status: 'failed',
-      detail: message,
-      completed: current?.completed ?? null,
-      total: current?.total ?? null,
-      createdAt: current?.createdAt ?? '',
-      updatedAt: current?.updatedAt ?? '',
-      error: message,
-    };
+    return withMessages(
+      {
+        id: current?.id ?? '',
+        kind: 'python_backend',
+        provider: 'pyinstaller',
+        artifact: 'cert-prep-backend',
+        status: 'failed',
+        completed: current?.completed ?? null,
+        total: current?.total ?? null,
+        createdAt: current?.createdAt ?? '',
+        updatedAt: current?.updatedAt ?? '',
+      },
+      { detail: failure, error: failure },
+    );
   }
 
   failedCaptureRuntimeInstallation(
     failure: Message,
     current: RuntimeInstallation | null,
   ): RuntimeInstallation {
-    const message = messageText(failure);
-    return {
-      id: current?.id ?? '',
-      kind: 'capture_runtime',
-      provider: 'bundled-release',
-      artifact: current?.artifact ?? 'capture-runtime',
-      status: 'failed',
-      detail: message,
-      completed: current?.completed ?? null,
-      total: current?.total ?? null,
-      createdAt: current?.createdAt ?? '',
-      updatedAt: current?.updatedAt ?? '',
-      error: message,
-    };
+    return withMessages(
+      {
+        id: current?.id ?? '',
+        kind: 'capture_runtime',
+        provider: 'bundled-release',
+        artifact: current?.artifact ?? 'capture-runtime',
+        status: 'failed',
+        completed: current?.completed ?? null,
+        total: current?.total ?? null,
+        createdAt: current?.createdAt ?? '',
+        updatedAt: current?.updatedAt ?? '',
+      },
+      { detail: failure, error: failure },
+    );
   }
 
-  captureRuntimeArtifact(status: RuntimeStatus | null): string {
+  private captureRuntimeArtifact(status: RuntimeStatus | null): string {
     const version = status?.version?.trim();
     return version === undefined || version.length === 0
       ? 'capture-runtime'

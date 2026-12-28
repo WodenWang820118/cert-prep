@@ -45,7 +45,28 @@ export function messageText(message: Message): string {
   return typeof message === 'function' ? message() : message;
 }
 
+/**
+ * Gives a record or an error texts that are worded when they are read, so what
+ * a store keeps follows a switch of the language. A copy made by spreading it
+ * keeps the words of that moment.
+ */
+export function withMessages<T extends object, K extends string>(
+  target: T,
+  messages: Readonly<Record<K, Message>>,
+): T & Record<K, string> {
+  for (const [key, message] of Object.entries<Message>(messages)) {
+    Object.defineProperty(target, key, {
+      get: () => messageText(message),
+      enumerable: true,
+      configurable: true,
+    });
+  }
+  return target as T & Record<K, string>;
+}
+
 export interface MessageSignal extends Signal<string | null> {
+  /** What was set, to keep it elsewhere without fixing its language. */
+  readonly message: Signal<Message | null>;
   set(message: Message | null): void;
 }
 
@@ -57,6 +78,7 @@ export function messageSignal(): MessageSignal {
     return current === null ? null : messageText(current);
   });
   return Object.assign(text, {
+    message: message.asReadonly(),
     set: (next: Message | null): void => message.set(next),
   });
 }

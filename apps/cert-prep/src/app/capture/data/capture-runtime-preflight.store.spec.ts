@@ -3,6 +3,7 @@ import { of, throwError } from 'rxjs';
 import { CAPTURE_RUNTIME_VERSION } from '@cert-prep/capture-runtime-version';
 import { CAPTURE_RUNTIME_VERSION as SDK_RUNTIME_VERSION } from '@gx-capture/capture-workbench-ui';
 import { CertPrepCaptureClient } from './cert-prep-capture-client';
+import { CURRENT_LANGUAGE } from '../../core/domain';
 import type { CaptureRuntimeReady } from '../domain';
 import { CaptureRuntimePreflightStore } from './capture-runtime-preflight.store';
 
@@ -98,6 +99,35 @@ describe('CaptureRuntimePreflightStore', () => {
     expect(store.canImport()).toBe(false);
     expect(store.error()).toContain('required OCR compute preflight');
   });
+
+  it.each([
+    [
+      'is not ready',
+      { ready: false },
+      'Capture Runtime is not ready.',
+      '辨識執行環境尚未就緒。',
+    ],
+    [
+      'sends no OCR decision',
+      { ocrCompute: null },
+      'Capture Runtime did not return the required OCR compute preflight.',
+      '辨識執行環境沒有回報運算裝置。',
+    ],
+  ] as const)(
+    'words why the runtime %s in the language on screen',
+    (_reason, patch, english, chinese) => {
+      client.getReady.mockReturnValue(
+        of({ ...runtimeReady('gpu', 'dedicated'), ...patch }),
+      );
+      const store = TestBed.inject(CaptureRuntimePreflightStore);
+      store.load().subscribe();
+      expect(store.error()).toBe(english);
+
+      TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
+
+      expect(store.error()).toBe(chinese);
+    },
+  );
 
   it('preserves an authenticated preflight error and does not become importable', () => {
     client.getReady.mockReturnValue(

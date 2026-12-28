@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { CURRENT_LANGUAGE } from '../../core/domain';
 import type { DownloadPhase } from '../domain';
 import { LLMJobViewService } from './llm-job-view.service';
 
@@ -37,6 +38,31 @@ describe('LLMJobViewService', () => {
       error: null,
       cancellable: true,
     });
+  });
+
+  it('words what it keeps in the language on screen', () => {
+    const failure = service.errorMessage({});
+    const download = service.startingDownload('qwen3.5:4b');
+    const failedDownload = service.failedDownload(failure, null, 'qwen3.5:4b');
+    const install = service.startingLLMEngineInstall('ollama_model');
+    const failedInstall = service.failedLLMEngineInstall(
+      'ollama_model',
+      failure,
+      null,
+    );
+    expect(download.message).toBe('Starting model download...');
+    expect(install.message).toBe('Starting Ollama model installation...');
+    expect(failedDownload.error).toBe('The model download did not complete.');
+
+    TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
+
+    expect(download.message).toBe('準備下載模型…');
+    expect(install.label).toBe('Ollama 模型');
+    expect(install.message).toBe('準備安裝 Ollama 模型…');
+    for (const failed of [failedDownload, failedInstall]) {
+      expect(failed.message).toBe('模型沒有下載完成。');
+      expect(failed.error).toBe('模型沒有下載完成。');
+    }
   });
 
   it('ignores legacy response aliases', () => {

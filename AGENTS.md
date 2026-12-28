@@ -65,7 +65,7 @@
 # User interface
 
 - Colours, type sizes, radius and fonts come from `apps/cert-prep/src/tokens.css`. A literal colour or a class of Tailwind's own palette anywhere else fails `cert-prep:lint` (ESLint through `tools/eslint-colour-tokens.mts`, Stylelint through `cert-prep:lint-styles`). A new colour is a token named by its use, with its text pairs in `tokens.spec.ts`.
-- Every text a user reads, screen reader labels and page titles included, is in `<context>/domain/<context>.texts.ts` in English and Traditional Chinese (usage of Taiwan, terms of the glossary, buttons that name the action, no internal words). Templates and stores read it with `injectTexts`; a store keeps a message as a function, so it follows a switch of the language. The decision is in `.agents/SPECS/domains/product-ux.md`.
+- Every text a user reads, screen reader labels and page titles included, is in `<context>/domain/<context>.texts.ts` in English and Traditional Chinese (usage of Taiwan, terms of the glossary, buttons that name the action, no internal words). Templates and stores read it with `injectTexts`; a store keeps a message as a function (`withMessages` for the fields of a record or an error), so it follows a switch of the language. The decision is in `.agents/SPECS/domains/product-ux.md`.
 - Tests and the desktop acceptance find controls by the English texts and set English explicitly.
 
 # Verification stages

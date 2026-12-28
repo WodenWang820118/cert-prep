@@ -116,7 +116,7 @@ export class WrongAnswerRetryStore {
             saving: false,
             message: null,
             error:
-              this.operations.error() ??
+              this.operations.error.message() ??
               (() => this.texts().retryPage.keyNotCorrected),
           });
           return;
