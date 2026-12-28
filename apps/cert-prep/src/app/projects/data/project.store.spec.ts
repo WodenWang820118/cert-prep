@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { NEVER, of } from 'rxjs';
 import { CERT_PREP_API } from '../../core/data';
 import type { ProjectRead } from '../../core/domain';
 import { OperationStore } from '../../core/data';
@@ -64,6 +64,18 @@ describe('ProjectStore', () => {
     expect(store.projects()).toEqual([project]);
     expect(store.projectName()).toBe('');
     expect(store.projectDescription()).toBe('');
+  });
+
+  it('creates one project when the form is sent twice', () => {
+    apiClient.createProject.mockReturnValue(NEVER);
+    const store = TestBed.inject(ProjectStore);
+    store.setProjectName('Security Study');
+
+    store.createFromForm();
+    store.createFromForm();
+    TestBed.tick();
+
+    expect(apiClient.createProject).toHaveBeenCalledTimes(1);
   });
 
   it('rejects blank project names without calling the API', () => {

@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   inject,
   input,
   output,
@@ -39,6 +40,13 @@ export class ProjectCreateFormComponent {
   protected readonly failure = computed(() =>
     this.showsFailure() && this.submitted() ? this.operations.error() : null,
   );
+
+  constructor() {
+    // The message was about this form: it does not stay on the page behind it.
+    inject(DestroyRef).onDestroy(() => {
+      if (this.failure() !== null) this.operations.error.set(null);
+    });
+  }
 
   protected createProject(): void {
     this.submitted.set(true);

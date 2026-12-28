@@ -51,7 +51,7 @@ export function assertLazyCaptureRuntimeJourney(
     journey.firstShell.settingsVisible !== true
   ) {
     throw new Error(
-      'Fresh shell must expose /runtime before the Python backend consent flow.',
+      'Fresh shell must expose /settings before the Python backend consent flow.',
     );
   }
 

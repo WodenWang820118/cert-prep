@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { CERT_PREP_API } from '../../../core/data';
+import { CERT_PREP_API, OperationStore } from '../../../core/data';
 import { appProject, secondAppProject } from '../../../core/testing';
 import { ProjectStore } from '../../data';
 import { ProjectSelectComponent } from './project-select.component';
@@ -33,6 +33,12 @@ describe('ProjectSelectComponent', () => {
 
   function dialogForm(): HTMLFormElement | null {
     return document.querySelector('[role="dialog"] form');
+  }
+
+  function closeDialog(): void {
+    document
+      .querySelector<HTMLButtonElement>('[role="dialog"] button[hlmDialogClose]')
+      ?.click();
   }
 
   it('shows nothing without a project', () => {
@@ -73,6 +79,27 @@ describe('ProjectSelectComponent', () => {
     dialogForm()?.dispatchEvent(new Event('submit'));
     expect(selected).toEqual([secondAppProject.id]);
     await vi.waitFor(() => expect(dialogForm()).toBeNull());
+    fixture.destroy();
+  });
+
+  it('takes the message of a failed creation with it when it closes', async () => {
+    const operations = TestBed.inject(OperationStore);
+    store.projects.set([appProject]);
+    store.select(appProject.id);
+    vi.spyOn(store, 'createFromForm').mockImplementation(() =>
+      operations.fail('The disk is full.'),
+    );
+    const { fixture, choose } = render();
+    choose('');
+    await vi.waitFor(() => expect(dialogForm()).not.toBeNull());
+    dialogForm()?.dispatchEvent(new Event('submit'));
+    await vi.waitFor(() =>
+      expect(dialogForm()?.textContent).toContain('The disk is full.'),
+    );
+
+    closeDialog();
+    await vi.waitFor(() => expect(dialogForm()).toBeNull());
+    expect(operations.error()).toBeNull();
     fixture.destroy();
   });
 });
