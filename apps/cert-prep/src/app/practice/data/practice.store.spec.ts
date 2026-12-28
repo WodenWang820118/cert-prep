@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
-import { CERT_PREP_API } from '../../core/data';
+import { CERT_PREP_API, OperationStore } from '../../core/data';
 import type {
   SourceRead,
   PracticeSessionRead,
@@ -250,6 +250,53 @@ describe('PracticeStore session modes', () => {
     TestBed.tick();
 
     expect(apiClient.createPracticeSession).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a project', 'random_draw', 'Select a project before starting practice.'],
+    ['a project', 'full_source', 'Select a project before starting practice.'],
+    [
+      'questions',
+      'random_draw',
+      'Generate at least one question before starting a random draw.',
+    ],
+    [
+      'questions',
+      'full_source',
+      'Choose a parsed source with generated questions.',
+    ],
+    [
+      'an end of the last practice',
+      'random_draw',
+      'Resume or abandon the active practice session before starting another.',
+    ],
+    [
+      'an end of the last practice',
+      'full_source',
+      'Resume or abandon the active practice session before starting another.',
+    ],
+  ] as const)('needs %s to start a %s practice', (missing, mode, reason) => {
+    const store = TestBed.inject(PracticeStore);
+    if (missing === 'a project') {
+      TestBed.inject(ProjectStore).projects.set([]);
+    } else if (missing === 'questions') {
+      TestBed.inject(QuestionsStore).questions.set([]);
+    } else {
+      store.resumableSession.set({
+        id: 'session-unfinished',
+        project_id: project.id,
+        mode: 'random_draw',
+        source_id: null,
+        status: 'active',
+        created_at: '2026-06-17T00:00:00Z',
+      });
+    }
+
+    store.createPracticeSession(mode);
+    TestBed.tick();
+
+    expect(apiClient.createPracticeSession).not.toHaveBeenCalled();
+    expect(TestBed.inject(OperationStore).error()).toBe(reason);
   });
 
   it('requires an explicit resume and rebuilds progress from ordered attempts', () => {
