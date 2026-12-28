@@ -297,6 +297,32 @@ describe('ReviewStore', () => {
       ]);
     });
 
+    it('leaves a learner who went on where they are, with the choice made', () => {
+      const late = new Subject<PracticeSessionRead>();
+      api.addSamePassageQuestion.mockReturnValue(late);
+      running.open(review());
+      answer('A');
+      store.addSamePassageQuestion();
+      running.showNext();
+      running.selectAnswer('C');
+
+      late.next(extended);
+      late.complete();
+      settle();
+
+      expect(running.shownQuestion()).toMatchObject({
+        number: 3,
+        total: 3,
+        question: { id: 'two' },
+      });
+      expect(running.selectedAnswer()).toBe('C');
+      expect(running.answerSheet().map(({ state }) => state)).toEqual([
+        'right',
+        'open',
+        'open',
+      ]);
+    });
+
     it('goes on with a review that was complete', () => {
       api.addSamePassageQuestion.mockReturnValue(
         of({

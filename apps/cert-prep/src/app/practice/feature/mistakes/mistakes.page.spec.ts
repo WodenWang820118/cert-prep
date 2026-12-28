@@ -598,6 +598,19 @@ describe('MistakesPage', () => {
       );
     });
 
+    it('says no more of the last correction once the next one begins', () => {
+      open(mistake('1'), mistake('2'));
+      correctTo('C');
+      api.listWrongAnswers.mockReturnValue(of({ items: [mistake('2')] }));
+      press('Save correct answer');
+      render();
+      expect(shown()).toBe('Question 2');
+      expect(text()).toContain('The answer is corrected');
+
+      correctTo('C');
+      expect(text()).not.toContain('The answer is corrected');
+    });
+
     it('keeps the form and its focus when the answer cannot be saved', () => {
       open(mistake('1'));
       correctTo('C');

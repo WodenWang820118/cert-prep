@@ -101,7 +101,7 @@ export class MistakeAnswerComponent {
   }
 
   protected beginCorrection(): void {
-    this.corrections.clear(this.questionId());
+    this.corrections.begin(this.questionId());
     this.newAnswer.set('');
     this.asked.set(true);
     this.focusAfterRender('input[type="radio"]');

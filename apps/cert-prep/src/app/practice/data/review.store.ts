@@ -115,7 +115,7 @@ export class ReviewStore {
           return;
         }
         if (extended.question_ids.length > session.question_ids.length) {
-          this.running.open(extended);
+          this.running.extend(extended, questionId);
         } else {
           this.samePassage.reload();
         }

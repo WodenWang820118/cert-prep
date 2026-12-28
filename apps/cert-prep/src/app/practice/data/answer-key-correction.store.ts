@@ -55,6 +55,18 @@ export class AnswerKeyCorrectionStore {
     );
   }
 
+  /** Forgets how the last one of this question ended, and what went well with others. */
+  begin(questionId: string): void {
+    this.byQuestion.update((corrections) =>
+      Object.fromEntries(
+        Object.entries(corrections).filter(
+          ([id, { saving, message }]) =>
+            saving || (id !== questionId && message === null),
+        ),
+      ),
+    );
+  }
+
   correct(questionId: string, answer: string): void {
     const projectId = this.projects.selectedProjectId();
     if (projectId === null || answer.length === 0) {

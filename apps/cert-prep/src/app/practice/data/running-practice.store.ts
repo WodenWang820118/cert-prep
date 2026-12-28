@@ -187,6 +187,20 @@ export class RunningPracticeStore {
     this.shownIndex.set(this.nextOpenIndex());
   }
 
+  /**
+   * The same session with one question more. It is shown to a learner who still
+   * looks at the question it was asked for; one who went on stays there.
+   */
+  extend(session: PracticeSessionRead, askedFor: string): void {
+    const shownId = this.questionIds()[this.shownIndex()];
+    if (shownId === undefined || shownId === askedFor) {
+      this.open(session);
+      return;
+    }
+    this.openedSession.set(session);
+    this.shownIndex.set(this.questionIds().indexOf(shownId));
+  }
+
   /** Of a session without copies, only what can still be practised is shown. */
   private liveQuestion(questionId: string): PracticeSessionQuestion | null {
     return (
