@@ -241,7 +241,7 @@ def _playable_suggestions(
     return [
         suggestion
         for suggestion in suggestions
-        if suggestion.answer and suggestion.answer in suggestion.choices and suggestion.rationale
+        if suggestion.answer and suggestion.answer in suggestion.choices
     ][:limit]
 
 

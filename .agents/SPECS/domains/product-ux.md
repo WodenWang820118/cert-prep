@@ -6,7 +6,7 @@ Cert Prep is a local-first Windows/Tauri certification-prep app. The core user
 journey is: create/select a project, upload a source, capture and
 review its extracted text, review editable questions, practise all
 questions, one source or the mistakes alone, and clear wrong answers through
-correct attempts.
+correct answers on three days.
 
 The production acceptance path is deterministic/manual first. AI reasoning is
 optional enrichment and must not block capture review, manual question creation,
@@ -86,11 +86,20 @@ practice, or review flows after a source has been captured.
   `Last-Event-ID`; normal capture progress never polls. Bounded polling remains
   limited to unrelated host-owned readiness and reconciliation workflows.
 - Manual answer/rationale entry is a production fallback, not a debug-only path.
+- A mistake leaves after right answers on three days: 1 day after the last wrong
+  answer, then 3 and 7 days after the right answer counted before. A wrong answer
+  starts over; a right answer too early or with a choice removed does not count
+  and does no harm. The days are the learner's calendar days. The rule is said
+  where mistakes are listed, and no date it depends on is hidden.
 - A practice of all questions or of one source takes playable editable
   questions. The service takes at most 100 into one practice.
 - A playable question requires question text, at least two
-  nonempty choices, an answer present in the choices, rationale, and either a
-  citation page or source excerpt.
+  nonempty choices, an answer present in the choices, and either a
+  citation page or source excerpt. An explanation is left out when there is none.
+- What the model wrote may be wrong, so the source comes first. After an answer
+  and among the mistakes the source's own words stand above the explanation. An
+  explanation of the dictionary or the learner stays open. One of the model is
+  folded under "Explanation written by AI" and closed again for each question.
 - Source files, Questions, and the practice of one source share an explicit active source
   selection. Questions defaults to active-source questions and shows active
   counts against the project total.
@@ -126,9 +135,13 @@ practice, or review flows after a source has been captured.
   does not retain the uncropped image, crop coordinates, or a re-edit history.
   No endpoint, DTO, database, OCR-provider, Retry, concurrency, partial-success,
   or active-source contract changes for this feature.
-- Wrong-answer AI help is a per-card, single grounded explanation. Provider
-  failures fall back to deterministic copy and must not block refresh, manual
-  review, or clearing by a later correct attempt.
+- Wrong-answer AI help is a per-card, single explanation on request, in the
+  language of the interface. It is offered only when the question's own
+  explanation came from the dictionary or the learner: the model may not lean on
+  words it wrote itself. It has the words of the question that decide the answer
+  (left out when the model misquotes them), why the answer is right, and what to
+  look at next time. A failure shows its reason and nothing in its place, and
+  must not block refresh, manual review, or later answers.
 - Practice sessions persist the selected playable question fields at session
   creation. Attempts and wrong-answer review grade/read from that session-time
   snapshot, with a live-question fallback only for older sessions.
@@ -138,14 +151,16 @@ practice, or review flows after a source has been captured.
   the existing practice runner and use session-time question snapshots.
 - Wrong-answer summary shows compact weak-area metrics from the backend summary:
   current and cleared counts, last wrong date, repeated misses, and source page
-  clusters. The summary remains project-scoped and distinguishes current wrong
+  clusters. A question is cleared when its review is done. The summary remains project-scoped and distinguishes current wrong
   answers from cleared history.
 - Wrong-answer responses carry `source_id` for per-source grouping. Filenames
   remain client-derived from loaded sources instead of duplicating filename
   metadata on the wrong-answer DTO.
 - A project has one practice at a time. An unfinished one is offered on the
   practice page with the question it stopped at; another can start after it is
-  continued to its end or abandoned.
+  continued to its end or abandoned. A running one can be abandoned at the head
+  of its question, in the same two steps, until its last answer. The answers
+  given so far stay, with their mistakes.
 - `Mark for review` is removed from the practice runner until there is a real
   persisted user flag.
 
@@ -200,20 +215,25 @@ Page requirements:
   `Start practice`. A choice without questions cannot be chosen and says why.
   Without any question there is one sentence and the way to Sources.
 - Practice, one question at a time: the question stays after `Submit answer` and
-  shows the grade in words and colour, the explanation, and the source with its
-  page or time range and excerpt. What is missing is left out without a word.
+  shows the grade in words and colour, the source with its page or time range and
+  excerpt, and the explanation. What is missing is left out without a word.
   `Next question` goes on, after the last one `See the result`.
+- `Abandon` stands at the head of the question, away from the main action.
+  `Keep it` returns the focus to it; `Abandon practice` leads to the start of a
+  practice with the focus on the choices. An answer on its way is waited for, and
+  a failed request leaves the practice as it was.
 - The answer sheet along the lower edge has a column for each question and a
   bubble for each choice: grey for the chosen one, green or red once graded. It
   opens graded questions and the next open one, never a later one.
 - The result keeps the sheet and leads to the mistakes and to the next practice.
 - Practice by keyboard: 1 to 9 choose, Enter submits and goes on, except in a
-  field, a list or a dialog and with a modifier key. A held Enter does nothing.
+  field, a list or a dialog and with a modifier key. A held Enter does nothing,
+  and Enter on a button, such as the folded explanation, is that button's.
   The focus follows: to `Next question` after the grade, then to the question.
 - Leaving the page keeps the question and the chosen answer. Session numbers and
   metrics are not shown.
 - The parts for a question are shared and hold no store: `practice/ui` (choices,
-  explanation, source quote, answer sheet, keys) and `app-action-bar` in
+  grade, source quote, explanation by its origin, answer sheet, keys) and `app-action-bar` in
   `core/ui`.
 - Settings: the language select, Manage runtime with the Python Backend, LLM
   Runtime and Reasoning Model rows and their install, refresh and cancel

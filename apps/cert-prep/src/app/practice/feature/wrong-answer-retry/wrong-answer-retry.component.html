@@ -89,17 +89,23 @@
           </section>
         </div>
 
-        @if (wrong.rationale) {
-          <section [attr.aria-label]="texts().retryPage.rationale">
-            <h3>{{ texts().retryPage.rationale }}</h3>
-            <p>{{ wrong.rationale }}</p>
-          </section>
-        }
-
         @if (wrong.source_excerpt) {
           <section class="rounded-md bg-muted px-4 py-3" [attr.aria-label]="texts().retryPage.sourceExcerpt">
             <h3>{{ texts().retryPage.source }}</h3>
             <p [attr.lang]="contentLanguage(wrong)">{{ wrong.source_excerpt }}</p>
+          </section>
+        }
+
+        @if (wrong.rationale) {
+          <section [attr.aria-label]="texts().retryPage.rationale">
+            @if (!isWrittenByModel(wrong.rationale_origin)) {
+              <h3>{{ texts().retryPage.rationale }}</h3>
+            }
+            <app-rationale
+              [questionId]="wrong.question_id"
+              [rationale]="wrong.rationale"
+              [origin]="wrong.rationale_origin"
+            />
           </section>
         }
 
@@ -131,20 +137,22 @@
               </button>
             }
 
-            <button
-              appButton
-              type="button"
-              icon="lucideMessagesSquare"
-              [busy]="explanation.loading"
-              [disabled]="correctionBusy(wrong)"
-              (click)="review.discussMistake(wrong)"
-            >
-              {{
-                explanation.loading
-                  ? texts().retryPage.discussing
-                  : texts().retryPage.discuss
-              }}
-            </button>
+            @if (aiCanExplain(wrong)) {
+              <button
+                appButton
+                type="button"
+                icon="lucideMessagesSquare"
+                [busy]="explanation.loading"
+                [disabled]="correctionBusy(wrong)"
+                (click)="review.discussMistake(wrong)"
+              >
+                {{
+                  explanation.loading
+                    ? texts().retryPage.discussing
+                    : texts().retryPage.discuss
+                }}
+              </button>
+            }
           </div>
 
           @if (correctionError(wrong); as error) {
@@ -200,20 +208,17 @@
             </fieldset>
           }
 
-          @if (explanation.result) {
-            <div class="ai-explanation" [class.is-fallback]="explanation.fallback">
-              <h3>
-                {{
-                  explanation.fallback
-                    ? texts().retryPage.fallbackExplanation
-                    : texts().retryPage.aiExplanation
-                }}
-              </h3>
-              <p>{{ explanation.result }}</p>
-
-              @if (explanation.error) {
-                <p class="text-sm text-attention">{{ explanation.error }}</p>
+          @if (explanation.error; as error) {
+            <p hlmAlert variant="attention" role="alert">{{ error }}</p>
+          }
+          @if (explanation.result; as result) {
+            <div class="ai-explanation">
+              <h3>{{ texts().retryPage.aiExplanation }}</h3>
+              @if (result.clue; as clue) {
+                <p>{{ texts().retryPage.clue(clue) }}</p>
               }
+              <p>{{ result.why_correct }}</p>
+              <p>{{ texts().retryPage.nextTime(result.check_next_time) }}</p>
             </div>
           }
         </section>

@@ -1,0 +1,28 @@
+@if (unfinished.abandonConfirmationPending()) {
+  <div class="flex flex-wrap items-center gap-3" role="alert">
+    <p>{{ texts().start.abandonWarning }}</p>
+    <button
+      appButton
+      type="button"
+      [disabled]="operations.isBusyFor('session')"
+      (click)="keep()"
+    >
+      {{ texts().start.keep }}
+    </button>
+    <button
+      #confirm
+      appButton
+      variant="danger"
+      type="button"
+      [disabled]="operations.isBusyFor(['session', 'attempt'])"
+      (click)="unfinished.confirmAbandon()"
+    >
+      {{ texts().start.confirmAbandon }}
+    </button>
+  </div>
+} @else {
+  <button appButton type="button" (click)="ask()">
+    {{ texts().start.abandon }}
+  </button>
+  <ng-content />
+}

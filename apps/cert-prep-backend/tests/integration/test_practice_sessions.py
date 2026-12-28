@@ -4,6 +4,8 @@ from threading import Barrier
 from fastapi.testclient import TestClient
 
 from practice_test_support import (
+    _answer,
+    _clear_mistake,
     _create_manual_question,
     _create_project,
     _generate_playable_question,
@@ -36,6 +38,7 @@ def test_practice_session_attempts_and_wrong_answer_review(client: TestClient, a
             "choices": question["choices"],
             "answer": question["answer"],
             "rationale": question["rationale"],
+            "rationale_origin": "model",
             "citation_page": question["citation_page"],
             "source_excerpt": question["source_excerpt"],
             "source_id": source_id,
@@ -63,13 +66,18 @@ def test_practice_session_attempts_and_wrong_answer_review(client: TestClient, a
     assert item["source_id"] == source_id
     assert item["answer_key_source"] == "ai_inferred"
 
-    corrected = client.post(
-        f"/projects/{project_id}/practice-sessions/{session['id']}/attempts",
-        headers=auth_headers,
-        json={"question_id": question["id"], "selected_answer": "Apply the cited concept"},
+    corrected = _answer(
+        client, auth_headers, project_id, session["id"], question["id"], "Apply the cited concept"
     )
-    assert corrected.status_code == 201
-    assert corrected.json()["is_correct"] is True
+    assert corrected["is_correct"] is True
+    kept = client.get(f"/projects/{project_id}/wrong-answers", headers=auth_headers).json()["items"]
+    assert [(entry["attempt_id"], entry["review_days_done"]) for entry in kept] == [
+        (attempt.json()["id"], 0)
+    ]
+
+    _clear_mistake(
+        client, auth_headers, project_id, session["id"], question["id"], "Apply the cited concept"
+    )
 
     resolved_wrong_answers = client.get(
         f"/projects/{project_id}/wrong-answers", headers=auth_headers
@@ -114,6 +122,7 @@ def test_review_retry_session_uses_current_wrong_answer_snapshots(
             "choices": ["Use least privilege", "Allow unrestricted access"],
             "answer": "Use least privilege",
             "rationale": "The document says permissions should remain scoped.",
+            "rationale_origin": "learner",
             "citation_page": 1,
             "source_excerpt": "Least privilege keeps cloud permissions scoped.",
             "source_id": source_id,
@@ -123,16 +132,9 @@ def test_review_retry_session_uses_current_wrong_answer_snapshots(
         }
     ]
 
-    corrected = client.post(
-        f"/projects/{project_id}/practice-sessions/{retry['id']}/attempts",
-        headers=auth_headers,
-        json={
-            "question_id": question["id"],
-            "selected_answer": "Use least privilege",
-        },
+    _clear_mistake(
+        client, auth_headers, project_id, retry["id"], question["id"], "Use least privilege"
     )
-    assert corrected.status_code == 201
-    assert corrected.json()["is_correct"] is True
     assert (
         client.get(f"/projects/{project_id}/wrong-answers", headers=auth_headers).json()[
             "items"
@@ -157,13 +159,8 @@ def test_review_retry_rejects_cleared_wrong_attempt(client: TestClient, auth_hea
             "selected_answer": "Allow unrestricted access",
         },
     ).json()
-    client.post(
-        f"/projects/{project_id}/practice-sessions/{session['id']}/attempts",
-        headers=auth_headers,
-        json={
-            "question_id": question["id"],
-            "selected_answer": "Use least privilege",
-        },
+    _clear_mistake(
+        client, auth_headers, project_id, session["id"], question["id"], "Use least privilege"
     )
 
     retry_response = client.post(
@@ -253,15 +250,14 @@ def test_review_retry_session_uses_selected_current_wrong_answers(
     assert targeted_session["questions"][0]["source_id"] == source_id
     assert targeted_session["questions"][0]["answer"] == "Temporary credentials"
 
-    cleared = client.post(
-        f"/projects/{project_id}/practice-sessions/{targeted_session['id']}/attempts",
-        headers=auth_headers,
-        json={
-            "question_id": second_question["id"],
-            "selected_answer": "Temporary credentials",
-        },
+    _clear_mistake(
+        client,
+        auth_headers,
+        project_id,
+        targeted_session["id"],
+        second_question["id"],
+        "Temporary credentials",
     )
-    assert cleared.status_code == 201
     invalid_retry = client.post(
         f"/projects/{project_id}/practice-sessions",
         headers=auth_headers,
@@ -425,7 +421,7 @@ def test_whole_source_session_excludes_incomplete_questions(
         project_id,
         source_id,
         question="Incomplete source item?",
-        rationale=" ",
+        answer=None,
         source_order=20,
     )
     second = _create_manual_question(

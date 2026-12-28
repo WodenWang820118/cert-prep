@@ -28,11 +28,16 @@ describe('WrongAnswerRetryStore', () => {
     selected_answer: 'B',
     correct_answer: 'A',
     rationale: 'The citation supports A.',
+    rationale_origin: 'learner',
     citation_page: 3,
     source_excerpt: 'Relevant source excerpt.',
     source_id: 'source-1',
     created_at: '2026-06-23T00:00:00Z',
     answer_key_source: null,
+    miss_count: 1,
+    review_days_done: 0,
+    next_review_on: '2026-06-24',
+    is_due: true,
   };
   const summary = {
     current_wrong_count: 1,
@@ -59,24 +64,14 @@ describe('WrongAnswerRetryStore', () => {
       },
     ],
   };
-  const explanationResponse = (
-    explanation: string,
-    fallback: boolean,
-  ): WrongAnswerExplanationRead => ({
+  const explanation: WrongAnswerExplanationRead = {
     attempt_id: wrongAnswer.attempt_id,
-    explanation,
+    clue: 'Which control',
+    why_correct: 'The citation supports A.',
+    check_next_time: 'Look for the control first.',
     provider: 'ollama',
     model: 'qwen3.5:4b',
-    fallback,
-    grounded_fields: {
-      question: wrongAnswer.question,
-      selected_answer: wrongAnswer.selected_answer,
-      correct_answer: wrongAnswer.correct_answer,
-      rationale: wrongAnswer.rationale,
-      citation_page: wrongAnswer.citation_page,
-      source_excerpt: wrongAnswer.source_excerpt,
-    },
-  });
+  };
   let apiClient: {
     listWrongAnswers: ReturnType<typeof vi.fn>;
     summarizeWrongAnswers: ReturnType<typeof vi.fn>;
@@ -147,41 +142,51 @@ describe('WrongAnswerRetryStore', () => {
   });
 
   it('tracks per-attempt loading and AI explanation results', () => {
-    const explanation = new Subject<WrongAnswerExplanationRead>();
-    apiClient.explainWrongAnswer = vi.fn(() => explanation.asObservable());
+    const response = new Subject<WrongAnswerExplanationRead>();
+    apiClient.explainWrongAnswer = vi.fn(() => response.asObservable());
     const store = TestBed.inject(WrongAnswerRetryStore);
 
     store.discussMistake(wrongAnswer);
 
-    expect(apiClient.explainWrongAnswer).toHaveBeenCalledWith(
-      project.id,
-      wrongAnswer.attempt_id,
-      { signal: expect.any(AbortSignal) },
-    );
     expect(store.explanationFor(wrongAnswer.attempt_id)).toEqual({
       loading: true,
       result: null,
       error: null,
-      fallback: false,
     });
 
-    explanation.next(explanationResponse('AI explanation grounded in the source.', false));
-    explanation.complete();
+    response.next(explanation);
+    response.complete();
     TestBed.tick();
 
     expect(store.explanationFor(wrongAnswer.attempt_id)).toEqual({
       loading: false,
-      result: 'AI explanation grounded in the source.',
+      result: explanation,
       error: null,
-      fallback: false,
     });
   });
 
-  it('preserves backend fallback flags on successful explanations', () => {
+  it('asks for the explanation in the language on screen', () => {
+    apiClient.explainWrongAnswer.mockReturnValue(of(explanation));
+    const store = TestBed.inject(WrongAnswerRetryStore);
+
+    for (const language of ['en', 'zh-Hant'] as const) {
+      TestBed.inject(CURRENT_LANGUAGE).set(language);
+      store.discussMistake(wrongAnswer);
+      expect(apiClient.explainWrongAnswer).toHaveBeenLastCalledWith(
+        project.id,
+        wrongAnswer.attempt_id,
+        { language },
+        { signal: expect.any(AbortSignal) },
+      );
+    }
+  });
+
+  it('shows why there is no explanation, and nothing in its place', () => {
     apiClient.explainWrongAnswer.mockReturnValue(
-      of(
-      explanationResponse('Backend fallback grounded in the source.', true),
-      ),
+      throwError(() => ({
+        status: 503,
+        error: { code: 'provider_unavailable', message: 'Not installed.' },
+      })),
     );
     const store = TestBed.inject(WrongAnswerRetryStore);
 
@@ -190,25 +195,13 @@ describe('WrongAnswerRetryStore', () => {
 
     expect(store.explanationFor(wrongAnswer.attempt_id)).toEqual({
       loading: false,
-      result: 'Backend fallback grounded in the source.',
-      error: null,
-      fallback: true,
+      result: null,
+      error: 'Not installed.',
     });
-  });
-
-  it('uses grounded fallback copy when the AI explanation request is rejected', () => {
-    const store = TestBed.inject(WrongAnswerRetryStore);
-
-    store.discussMistake(wrongAnswer);
-    TestBed.tick();
-
-    expect(store.explanationFor(wrongAnswer.attempt_id)).toEqual({
-      loading: false,
-      result:
-        'You chose B, but the recorded correct answer is A. The rationale says: The citation supports A. The source on page 3 says: Relevant source excerpt.',
-      error: 'AI provider unavailable',
-      fallback: true,
-    });
+    TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
+    expect(store.explanationFor(wrongAnswer.attempt_id).error).toBe(
+      CORE_TEXTS['zh-Hant'].requestErrors['provider_unavailable'],
+    );
   });
 
   it('keeps the reason a key was not corrected, in the language on screen', () => {

@@ -46,6 +46,7 @@ from cert_prep_backend.authoring.infrastructure.response_parsing import (
     json_object_or_unavailable,
 )
 from cert_prep_backend.platform.errors import LanguageModelUnavailable
+from cert_prep_contracts.questions import RationaleOrigin
 
 _LOGGER = logging.getLogger(__name__)
 _REASONING_JSON_ATTEMPTS = 4
@@ -207,7 +208,7 @@ class OllamaQuestionWriter:
                     answer_key_source=AnswerKeySource.AI_INFERRED,
                     rationale=solution.rationale,
                     confidence=1.0,
-                    dictionary_generated=True,
+                    rationale_origin=RationaleOrigin.DICTIONARY,
                 )
 
         try:
@@ -256,18 +257,13 @@ class OllamaQuestionWriter:
             return None
 
         rationale = payload.get("rationale")
-        rationale_text = (
-            rationale.strip()
-            if isinstance(rationale, str) and rationale.strip()
-            else "Qwen inferred the answer from the visible stem and choices."
-        )
         return QuestionSuggestion(
             chunk_id=source_chunk.id,
             question=candidate.question,
             choices=candidate.choices,
             answer=answer,
             answer_key_source=AnswerKeySource.AI_INFERRED,
-            rationale=rationale_text,
+            rationale=rationale.strip() if isinstance(rationale, str) else "",
             citation_page=source_chunk.page_number,
             source_excerpt=candidate.source_excerpt,
             confidence=confidence_from_payload(payload.get("confidence")),

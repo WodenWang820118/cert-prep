@@ -15,6 +15,7 @@ from cert_prep_backend.bootstrap.practice_reads import (
 from cert_prep_backend.platform.errors import NotFoundError
 from cert_prep_backend.practice.application.ports import PracticeSourceQuestion
 from cert_prep_backend.projects.domain.project import Project, ProjectName
+from cert_prep_contracts.questions import RationaleOrigin
 
 
 def _question(
@@ -30,6 +31,7 @@ def _question(
         answer="Least privilege",
         answer_key_source=answer_key_source,
         rationale="Keep permissions scoped.",
+        rationale_origin=RationaleOrigin.DICTIONARY,
         citation_page=2,
         citation_locator_kind="page",
         citation_start_ms=None,
@@ -127,6 +129,7 @@ def test_a_question_standing_in_for_a_snapshot_preserves_evidence() -> None:
         correct_answer="A",
         question="Q?",
         rationale=None,
+        rationale_origin=None,
         citation_page=1,
         source_excerpt=None,
         source_id="document",
@@ -141,6 +144,7 @@ def test_a_question_standing_in_for_a_snapshot_preserves_evidence() -> None:
     assert shown.answer_key_source == "source"
     assert current is not None
     assert current.as_question().source_id == "document"
+    assert current.as_question().rationale_origin is RationaleOrigin.DICTIONARY
 
 
 def test_a_non_text_answer_key_source_is_left_out() -> None:

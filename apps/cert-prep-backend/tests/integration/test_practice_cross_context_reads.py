@@ -98,7 +98,7 @@ def test_session_and_history_keep_snapshot_text_and_the_question_answer_key(tmp_
         )
         _question(
             connection, question_id="unplayable-outside", project_id="proj", source_id="doc",
-            question="unplayable outside", rationale="",
+            question=" ",
         )
 
     coalesce = _shown("coalesce", correct_answer="B", rationale=None, source_id=None)
@@ -200,7 +200,7 @@ def test_session_and_history_keep_snapshot_text_and_the_question_answer_key(tmp_
         assert current is not None and current.question == "question retired"
 
 
-def test_answer_history_since_is_the_latest_row_at_or_after_the_target(tmp_path: Path) -> None:
+def test_an_answered_question_is_one_attempt_with_the_question_it_was_asked(tmp_path: Path) -> None:
     database = _database(tmp_path)
     store = _store(database)
     with database.connect() as connection:
@@ -241,13 +241,13 @@ def test_answer_history_since_is_the_latest_row_at_or_after_the_target(tmp_path:
                 created_at="t1",
             )
         )
-        since_earlier = practice.answer_history_since("proj", "attempt-z")
-        assert [item.attempt.id for item in since_earlier] == ["attempt-a"]
-        assert since_earlier[0].question.question == "snapshot q"
-        assert since_earlier[0].question.answer_key_source == "manual"
-        since_later = practice.answer_history_since("proj", "attempt-a")
-        assert [item.attempt.id for item in since_later] == ["attempt-a"]
-        assert practice.answer_history_since("proj", "missing") == []
+        answered = practice.answered_question("proj", "attempt-z")
+        assert answered is not None
+        assert (answered.attempt.id, answered.attempt.selected_answer) == ("attempt-z", "A")
+        assert answered.question.question == "snapshot q"
+        assert answered.question.answer_key_source == "manual"
+        assert practice.answered_question("proj", "missing") is None
+        assert practice.answered_question("other", "attempt-z") is None
 
     with database.connect() as connection:
         connection.execute(
@@ -256,7 +256,9 @@ def test_answer_history_since_is_the_latest_row_at_or_after_the_target(tmp_path:
         connection.execute("UPDATE questions SET project_id = 'other' WHERE id = 'q'")
 
     with store.reading() as practice:
-        assert practice.answer_history_since("proj", "attempt-z") == []
+        # With neither a snapshot nor a question of this project there is nothing to show.
+        assert practice.answered_question("proj", "attempt-a") is None
+        assert practice.answered_question("proj", "attempt-z") is not None
         assert [item.attempt.id for item in practice.answer_history("proj")] == ["attempt-z"]
 
 

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import type { ShownQuestion } from '../../domain';
+import type { PracticeSessionQuestion, ShownQuestion } from '../../domain';
 import {
   practiceAttempt,
   practiceQuestion,
@@ -27,7 +27,7 @@ describe('PracticeQuestionComponent', () => {
     const rows = Array.from(element.querySelectorAll('label'));
     const marks = rows.map((row) => row.querySelector('strong')?.textContent ?? null);
     const status = element.querySelector('[role="status"]')?.textContent?.trim();
-    return { element, rows, marks, answers, status };
+    return { fixture, element, rows, marks, answers, status };
   }
 
   it('asks without giving the answer away', () => {
@@ -74,11 +74,66 @@ describe('PracticeQuestionComponent', () => {
 
   it('leaves out an explanation and an excerpt that are missing', () => {
     const { element } = render({
-      question: practiceQuestion('one', { rationale: null, source_excerpt: null }),
+      question: practiceQuestion('one', {
+        rationale: null,
+        rationale_origin: null,
+        source_excerpt: null,
+      }),
       attempt: practiceAttempt('one', 'A'),
     });
+    expect(fold(element)).toBeNull();
     expect(element.querySelector('figure')).toBeNull();
     expect(element.querySelector('app-answer-explanation')?.textContent?.trim()).toBe('Correct');
+  });
+
+  const graded = (id: string, overrides: Partial<PracticeSessionQuestion> = {}) => ({
+    question: practiceQuestion(id, overrides),
+    attempt: practiceAttempt(id, 'A'),
+  });
+  const fold = (element: HTMLElement) => element.querySelector('button');
+
+  it.each(['learner', 'dictionary'] as const)(
+    'shows the source before an explanation of the %s, which stays open',
+    (origin) => {
+      const { element } = render(graded('one', { rationale_origin: origin }));
+      expect(fold(element)).toBeNull();
+      const text = element.querySelector('app-answer-explanation')?.textContent ?? '';
+      expect(text.indexOf('Source excerpt.')).toBeGreaterThan(-1);
+      expect(text.indexOf('Because A is cited.')).toBeGreaterThan(text.indexOf('Source excerpt.'));
+    },
+  );
+
+  it.each(['model', null] as const)(
+    'folds an explanation of the origin %s below the source, under its name',
+    (origin) => {
+      const { fixture, element } = render(graded('one', { rationale_origin: origin }));
+      const control = fold(element);
+      expect(control?.textContent?.trim()).toBe('Explanation written by AI');
+      expect(control?.getAttribute('aria-expanded')).toBe('false');
+      const folded = element.querySelector(`#${control?.getAttribute('aria-controls')}`);
+      expect(folded?.textContent).toBe('Because A is cited.');
+      expect(folded?.hasAttribute('inert')).toBe(true);
+      expect(
+        element.querySelector('figure')?.compareDocumentPosition(control as Node),
+      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+      control?.click();
+      fixture.detectChanges();
+      expect(control?.getAttribute('aria-expanded')).toBe('true');
+      expect(folded?.hasAttribute('inert')).toBe(false);
+    },
+  );
+
+  it('folds the explanation again for each question, also from one graded to the next', () => {
+    const { fixture, element } = render(graded('one', { rationale_origin: 'model' }));
+    fold(element)?.click();
+    fixture.detectChanges();
+    expect(fold(element)?.getAttribute('aria-expanded')).toBe('true');
+
+    const other = { number: 2, total: 2, ...graded('two', { rationale_origin: 'model' }) };
+    fixture.componentRef.setInput('shown', other);
+    fixture.detectChanges();
+    expect(fold(element)?.getAttribute('aria-expanded')).toBe('false');
   });
 
   it('hides source ordinals but keeps the exact original answer', () => {

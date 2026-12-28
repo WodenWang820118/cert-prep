@@ -9,20 +9,31 @@ import {
 import type { PracticeSessionSummaryRead } from '../../core/domain';
 import { ProjectStore } from '../../projects/data';
 import { practiceQuestionIds } from '../domain';
+import { RunningPracticeStore } from './running-practice.store';
 
-/** The practice a project has left open: where it stopped, and its end. */
+/** The practice a project has not finished: where it stopped, and its end. */
 @Injectable({ providedIn: 'root' })
 export class UnfinishedPracticeStore {
   private readonly api = inject(CERT_PREP_API);
   private readonly operations = inject(OperationStore);
   private readonly projects = inject(ProjectStore);
   private readonly resources = inject(CertPrepHttpResourceClient);
+  private readonly running = inject(RunningPracticeStore);
   private readonly queryEnabled = signal(false);
   private readonly sessionsResource = this.resources.activePracticeSessions(
     () => (this.queryEnabled() ? this.projects.selectedProjectId() : null),
   );
 
   readonly summary = signal<PracticeSessionSummaryRead | null>(null);
+  /** The practice on screen until its last answer, else the one left open. */
+  private readonly abandonable = computed(() =>
+    this.running.session() === null
+      ? this.summary()
+      : this.running.sessionComplete()
+        ? null
+        : this.running.session(),
+  );
+  readonly canAbandon = computed(() => this.abandonable() !== null);
   readonly abandonConfirmationPending = signal(false);
   private readonly summarySync = effect(() => {
     const status = this.sessionsResource.status();
@@ -82,7 +93,7 @@ export class UnfinishedPracticeStore {
   }
 
   requestAbandon(): void {
-    if (this.summary() !== null) {
+    if (this.canAbandon()) {
       this.abandonConfirmationPending.set(true);
     }
   }
@@ -91,26 +102,34 @@ export class UnfinishedPracticeStore {
     this.abandonConfirmationPending.set(false);
   }
 
+  /** Not while an answer is on its way: it would come too late and be lost. */
   confirmAbandon(): void {
-    const summary = this.summary();
-    if (summary === null || !this.abandonConfirmationPending()) {
+    const practice = this.abandonable();
+    if (
+      practice === null ||
+      !this.abandonConfirmationPending() ||
+      this.operations.isBusyFor(['session', 'attempt'])
+    ) {
       return;
     }
     this.operations
       .run('session', 'Practice session abandoned', (signal) =>
         from(
-          this.api.abandonPracticeSession(summary.project_id, summary.id, {
+          this.api.abandonPracticeSession(practice.project_id, practice.id, {
             signal,
           }),
         ),
-        () => this.projects.selectedProjectId() === summary.project_id,
+        () => this.projects.selectedProjectId() === practice.project_id,
       )
       .subscribe((abandoned) => {
         if (
           abandoned !== null &&
-          this.projects.selectedProjectId() === summary.project_id
+          this.projects.selectedProjectId() === practice.project_id
         ) {
           this.clear();
+          if (this.running.session()?.id === practice.id) {
+            this.running.open(null);
+          }
         }
       });
   }

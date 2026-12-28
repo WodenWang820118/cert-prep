@@ -79,6 +79,8 @@
 | 題節指示         | `section_instruction`         | 同段落中題目前最近的題節指示，只在解析與題目建議內部傳遞        |
 | 題目編修         | `QuestionEdit`                   | 學習者對題目的修正；只改有給的欄位，出處不變              |
 | 答案來源         | `AnswerKeySource`             | 答案由學習者給、教材上的答案，或模型推論                        |
+| 題目解說         | `rationale`                   | 和題目存在一起、說明答案為什麼正確的文字；可以沒有，沒有時畫面不顯示，仍可練習 |
+| 題目解說的來源   | `RationaleOrigin`、`rationale_origin` | 題目解說是誰寫的：模型（`model`）、讀音詞典（`dictionary`）或學習者（`learner`）；沒有題目解說時是空值，只有學習者改了文字才變成 `learner` |
 | 題目來源段落     | `SourceChunk`                 | 交給題目編寫器的一段教材文字、頁碼與內容類型                      |
 | 題目建議         | `QuestionSuggestion`             | 題目編寫器寫出、尚未儲存的一題                                |
 | 待檢查的解析題   | `UnavailableQuestionBlock`       | 解析到但沒能補完答案的題目，保留下來讓學習者檢查                |
@@ -111,15 +113,21 @@
 | 錯題總覽 | Wrong-answer summary | `/mistakes/summary`，顯示錯題統計與弱點 |
 | 練習題目     | `PracticeQuestion`        | 練習問的一題：開始時的快照，之後改題目不影響已開始的練習           |
 | 選題         | `QuestionSelection`       | 新練習問哪些題、題數，以及隨機抽題的種子                           |
-| 作答         | `PracticeAttempt`         | 對一題的一次作答與對錯                                             |
+| 作答         | `PracticeAttempt`         | 對一題的一次作答與對錯，以及作答前是否刪去過選項                   |
+| 刪去選項     | `choice_removed`          | 作答前刪去一個錯誤選項；刪去過選項的答對不計入複習。間隔複習之前的作答沒有這項紀錄，是空值 |
 | 作答紀錄     | `AnsweredQuestion`        | 一次作答與當時問的題目；專案的作答紀錄由新到舊排列                 |
-| 錯題         | `WrongAnswer`             | 最近一次作答答錯、待複習的題目                                     |
-| 錯題總覽     | `WrongAnswerSummary`      | 目前的錯題、已訂正（答錯過、最近一次答對）的題數與最近一次答錯時間 |
+| 錯題         | `WrongAnswer`             | 答錯過、間隔複習還沒完成的題目；所選答案是最近一次答錯時選的       |
+| 間隔複習     | `SpacedReview`       | 一題錯題複習到哪裡：答錯次數、已答對的天數，以及下次複習日；答錯後隔 1 天、再隔 3 天、再隔 7 天各答對一次就訂正，中途答錯則重新開始 |
+| 下次複習日   | `next_review_on`          | 從這一天起答對才計入；到期或已過期的題目今天就該複習（`is_due`）   |
+| 學習者的日曆 | `LearnerCalendar`         | 今天是哪一天、一個時間落在哪一天，依這台電腦的時區；複習的間隔以日曆日計算 |
+| 同段的另一題 | `same_passage_question`   | 與錯題同教材同頁（錄音為同一時間區間）的另一題，沒答過的優先，其次是最久沒答的；沒有也是正常結果 |
+| 錯題總覽     | `WrongAnswerSummary`      | 目前的錯題、已訂正（答錯過、間隔複習已完成）的題數與最近一次答錯時間 |
 | 重複答錯     | `RepeatedMiss`            | 答錯超過一次的題目                                                 |
 | 錯題分組     | `WrongAnswerCluster`      | 依教材與頁碼分組的錯題與已訂正題數                                 |
 | 練習規則違反 | `PracticeRuleViolation`   | 作答或開始練習違反規則，例如選項不在題目裡                         |
 | 練習狀態衝突 | `PracticeSessionConflict` | 練習的狀態不允許這個要求，例如已放棄的練習不能再作答               |
-| 解說         | explanation               | 由 LLM 產生、說明錯題的文字                                        |
+| AI 解說      | explanation               | 學習者要求時，由 LLM 依題目與題目解說說明錯題的文字；題目解說來自詞典或學習者時才有 |
+| 解說被拒     | `ExplanationRefused`      | 題目解說由模型撰寫（`rationale_written_by_model`）或不存在（`rationale_missing`），因此不請 AI 解說 |
 
 ## AI 供應
 

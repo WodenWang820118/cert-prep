@@ -12,6 +12,7 @@ from cert_prep_backend.authoring.domain.generation import (
     QuestionGenerationJobStatus,
     ManualQuestionGenerationStatus,
 )
+from cert_prep_contracts.questions import RationaleOrigin
 
 
 class QuestionGenerateRequest(BaseModel):
@@ -63,6 +64,7 @@ class QuestionRead(BaseModel):
     answer: str | None
     answer_key_source: AnswerKeySourceValue
     rationale: str | None
+    rationale_origin: RationaleOrigin | None
     citation_page: int | None
     citation_locator_kind: str = "page"
     citation_start_ms: int | None = None

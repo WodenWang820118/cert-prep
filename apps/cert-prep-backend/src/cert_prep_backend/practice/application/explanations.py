@@ -1,207 +1,182 @@
+"""The explanation a language model gives for a mistake, on request.
+
+The model may only connect the question with an explanation it did not write itself. Measured
+(`.agents/RESEARCH/mistake-analysis-local-model-2026-12-28.md`), 3 % of such explanations were
+wrong; with nothing reliable to lean on, or with a word about the chosen answer, 29 % and more.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 import json
-from typing import Protocol, runtime_checkable
+import unicodedata
 
-from cert_prep_backend.platform.errors import LanguageModelUnavailable
 from cert_prep_backend.ai_providers.domain.provider import (
-    JsonChatProvider,
+    LLMProvider,
     ProviderHealth,
+    StructuredJsonGenerationProvider,
     provider_capability,
 )
-from cert_prep_backend.practice.domain.wrong_answer import WrongAnswer
-
-EXPLANATION_LANGUAGE_INSTRUCTION = (
-    "Write the explanation in Traditional Chinese (繁體中文) as used in Taiwan, "
-    "and quote words from the source, such as the Japanese word being read, "
-    "in their original script."
-)
+from cert_prep_backend.platform.errors import LanguageModelUnavailable
+from cert_prep_backend.practice.domain.exceptions import ExplanationRefused
+from cert_prep_backend.practice.domain.session import PracticeQuestion
+from cert_prep_backend.practice.domain.wrong_answer import AnsweredQuestion
+from cert_prep_contracts.questions import RationaleOrigin
 
 
-@dataclass(frozen=True, slots=True)
-class WrongAnswerGroundedFields:
-    question: str
-    selected_answer: str
-    correct_answer: str | None
-    rationale: str | None
-    citation_page: int | None
-    source_excerpt: str | None
+class ExplanationLanguage(StrEnum):
+    """The languages of the interface."""
 
-    @classmethod
-    def from_wrong_answer(cls, wrong_answer: WrongAnswer) -> WrongAnswerGroundedFields:
-        return cls(
-            question=wrong_answer.question,
-            selected_answer=wrong_answer.selected_answer,
-            correct_answer=wrong_answer.correct_answer,
-            rationale=wrong_answer.rationale,
-            citation_page=wrong_answer.citation_page,
-            source_excerpt=wrong_answer.source_excerpt,
-        )
+    TRADITIONAL_CHINESE = "zh-Hant"
+    ENGLISH = "en"
 
+
+_REPLY_FIELDS = ("clue", "link", "check_next_time")
+_REPLY_SCHEMA = {
+    "type": "object",
+    "properties": {field: {"type": "string"} for field in _REPLY_FIELDS},
+    "required": list(_REPLY_FIELDS),
+}
+_QUOTATION_MARKS = "「」『』“”‘’\"'"
 
 
 @dataclass(frozen=True, slots=True)
 class WrongAnswerExplanation:
     attempt_id: str
-    explanation: str
+    # Words of the question that decide the answer; None when the model's quote is not in it.
+    clue: str | None
+    why_correct: str
+    check_next_time: str
     provider: str
     model: str
-    grounded_fields: WrongAnswerGroundedFields
-    fallback: bool
 
 
+def explain_wrong_answer(
+    provider: LLMProvider, answered: AnsweredQuestion, language: ExplanationLanguage
+) -> WrongAnswerExplanation:
+    """Ask the model how the question leads to its right answer, given the explanation it has."""
 
-@runtime_checkable
-class PracticeExplanationProvider(Protocol):
-    def explain_wrong_answer(self, fields: WrongAnswerGroundedFields) -> str:
-        """Return a concise user-facing explanation grounded in the provided fields.
-
-        The model prompt is ``explanation_prompt``.
-        """
-        pass
-
-
-def explain_wrong_answer(provider: object, wrong_answer: WrongAnswer) -> WrongAnswerExplanation:
-    fields = WrongAnswerGroundedFields.from_wrong_answer(wrong_answer)
-    metadata = _provider_metadata(provider)
-    explanation_provider = provider_capability(provider, PracticeExplanationProvider)
-
-    if metadata.provider == "fake":
-        return WrongAnswerExplanation(
-            attempt_id=wrong_answer.attempt_id,
-            explanation=_deterministic_explanation(fields),
-            provider=metadata.provider,
-            model=metadata.model,
-            grounded_fields=fields,
-            fallback=False,
+    question = answered.question
+    _require_reliable_rationale(question)
+    health = _available(provider)
+    writer = provider_capability(provider, StructuredJsonGenerationProvider)
+    if writer is None:
+        raise LanguageModelUnavailable("The configured provider cannot write explanations.")
+    prompt = explanation_prompt(question, answered.attempt.selected_answer, language)
+    clue, why_correct, check_next_time = _reply_fields(
+        writer.generate_structured_json(
+            messages=[{"role": "user", "content": prompt}],
+            json_schema=_REPLY_SCHEMA,
+            num_ctx=8192,
+            num_predict=512,
         )
-
-    if metadata.available and explanation_provider is not None:
-        try:
-            generated = explanation_provider.explain_wrong_answer(fields).strip()
-        except LanguageModelUnavailable:
-            generated = ""
-        if generated:
-            return WrongAnswerExplanation(
-                attempt_id=wrong_answer.attempt_id,
-                explanation=generated,
-                provider=metadata.provider,
-                model=metadata.model,
-                grounded_fields=fields,
-                fallback=False,
-            )
-
-    if metadata.available:
-        generated = _explanation_from_model(provider, fields)
-        if generated:
-            return WrongAnswerExplanation(
-                attempt_id=wrong_answer.attempt_id,
-                explanation=generated,
-                provider=metadata.provider,
-                model=metadata.model,
-                grounded_fields=fields,
-                fallback=False,
-            )
-
+    )
     return WrongAnswerExplanation(
-        attempt_id=wrong_answer.attempt_id,
-        explanation=_deterministic_explanation(fields),
-        provider=metadata.provider,
-        model=metadata.model,
-        grounded_fields=fields,
-        fallback=True,
+        attempt_id=answered.attempt.id,
+        clue=clue if _stands_in(question.question, clue) else None,
+        why_correct=why_correct,
+        check_next_time=check_next_time,
+        provider=health.provider,
+        model=health.effective_model or health.model,
     )
 
 
-@dataclass(frozen=True, slots=True)
-class _ProviderMetadata:
-    provider: str
-    model: str
-    available: bool
+def explanation_prompt(
+    question: PracticeQuestion, selected_answer: str, language: ExplanationLanguage
+) -> str:
+    """The prompt that was measured, word by word. Measure again before changing it.
+
+    The English one is English throughout: with only its rule about the language in English,
+    the model answered in the language of the other lines.
+    """
+
+    choices = "\n".join(f"- {choice}" for choice in question.choices)
+    correct_answer = question.correct_answer or ""
+    rationale = question.rationale or ""
+    excerpt = question.source_excerpt or ""
+    if language is ExplanationLanguage.ENGLISH:
+        return (
+            "The learner answered the question below wrongly. Using only the question and the "
+            "textbook explanation, help them see why the correct answer holds.\n"
+            "Write in English. Quote Japanese and Chinese words in their original script and do "
+            "not replace them with other words.\n"
+            "The correct answer is settled. Never write what the question and the textbook do not "
+            "say: do not explain what the chosen answer means, and do not add other uses, "
+            "readings, examples or rules. Do not refer to a choice by its number. Write every "
+            "explanation in English, also when the question or the textbook is in Japanese or "
+            "Chinese.\n\n"
+            f"Question: {question.question}\nChoices:\n{choices}\n"
+            f"The learner chose: {selected_answer}\nCorrect answer: {correct_answer}\n"
+            f"Textbook explanation: {rationale}\nTextbook text: {excerpt}\n\n"
+            "Fields:\n"
+            "clue: the words of the question that decide the answer, copied exactly in the "
+            "language of the question, at most ten words or thirty characters.\n"
+            "link: in English, one or two sentences on how these words match the textbook "
+            "explanation and make the correct answer right.\n"
+            "check_next_time: in English, one sentence on which sign in the question to look at "
+            "first in a similar question. Do not say to look for the words of the correct answer."
+        )
+    return (
+        "學習者答錯了下面這一題。請只根據題目與教材的解說，幫助他看懂正確答案為什麼成立。\n"
+        "用繁體中文（臺灣用語）書寫。日文與英文的詞句保留原文，不要翻譯成別的詞。\n"
+        "正確答案已經確定。題目與教材沒有寫的內容一律不要寫：不要解釋所選答案的意思，"
+        "不要補充其他用法、讀音、例句或規則。不要用編號稱呼選項。"
+        "說明一律用中文寫，日文題也一樣。\n\n"
+        f"題目：{question.question}\n選項：\n{choices}\n"
+        f"學習者選了：{selected_answer}\n正確答案：{correct_answer}\n"
+        f"教材的解說：{rationale}\n教材原文：{excerpt}\n\n"
+        "欄位：\n"
+        "clue：從題目原文照抄決定答案的詞句，不超過三十個字。\n"
+        "link：這個詞句如何對應教材的解說，使正確答案成立，一到兩句。\n"
+        "check_next_time：下次遇到同類題目，先看題目中的什麼線索，一句話。不要說去找正確答案的字。"
+    )
 
 
-def _provider_metadata(provider: object) -> _ProviderMetadata:
-    provider_name = str(getattr(provider, "provider", "unknown") or "unknown")
-    model_name = str(getattr(provider, "model", "unknown") or "unknown")
+def _require_reliable_rationale(question: PracticeQuestion) -> None:
+    if not (question.rationale or "").strip():
+        raise ExplanationRefused(
+            "rationale_missing", "The question has no explanation the model could lean on."
+        )
+    if question.rationale_origin not in {RationaleOrigin.DICTIONARY, RationaleOrigin.LEARNER}:
+        raise ExplanationRefused(
+            "rationale_written_by_model",
+            "The question's explanation was written by the model itself.",
+        )
 
+
+def _available(provider: LLMProvider) -> ProviderHealth:
     try:
         health = provider.health()
-    except (LanguageModelUnavailable, RuntimeError, OSError):
-        return _ProviderMetadata(provider=provider_name, model=model_name, available=False)
-
-    if isinstance(health, ProviderHealth):
-        return _ProviderMetadata(
-            provider=health.provider or provider_name,
-            model=health.effective_model or health.model or model_name,
-            available=health.available,
-        )
-    return _ProviderMetadata(provider=provider_name, model=model_name, available=True)
+    except (RuntimeError, OSError) as exc:
+        raise LanguageModelUnavailable(str(exc)) from exc
+    if not health.available:
+        raise LanguageModelUnavailable(health.detail)
+    return health
 
 
-def explanation_prompt(fields: WrongAnswerGroundedFields) -> str:
-    """Prompt for Discuss mistake with AI. The reply is JSON with an explanation string."""
-
-    correct_answer = fields.correct_answer or ""
-    rationale = fields.rationale or ""
-    page = "" if fields.citation_page is None else str(fields.citation_page)
-    excerpt = fields.source_excerpt or ""
-    return (
-        f"{EXPLANATION_LANGUAGE_INSTRUCTION} "
-        "Explain why the selected answer does not match the correct answer, "
-        "using only the grounded fields below. "
-        "Return a JSON object with one string field named explanation.\n"
-        f"Question: {fields.question}\n"
-        f"Selected answer: {fields.selected_answer}\n"
-        f"Correct answer: {correct_answer}\n"
-        f"Rationale: {rationale}\n"
-        f"Citation page: {page}\n"
-        f"Source excerpt: {excerpt}"
-    )
-
-
-def _explanation_from_model(provider: object, fields: WrongAnswerGroundedFields) -> str:
-    chat_provider = provider_capability(provider, JsonChatProvider)
-    if chat_provider is None:
-        return ""
-    prompt = explanation_prompt(fields)
+def _reply_fields(content: str) -> tuple[str, str, str]:
     try:
-        content = chat_provider.json_chat_session(
-            lambda chat: chat(
-                [{"role": "user", "content": prompt}],
-                num_ctx=2048,
-                num_predict=512,
-            )
-        )
-    except LanguageModelUnavailable:
-        return ""
-    return _explanation_text(content)
+        payload = json.loads(content)
+    except json.JSONDecodeError as exc:
+        raise LanguageModelUnavailable("The model returned an unreadable explanation.") from exc
+    values = payload if isinstance(payload, dict) else {}
+    clue, link, check_next_time = (_text(values.get(field)) for field in _REPLY_FIELDS)
+    if not link or not check_next_time:
+        raise LanguageModelUnavailable("The model returned an incomplete explanation.")
+    return clue.strip(_QUOTATION_MARKS), link, check_next_time
 
 
-def _explanation_text(content: object) -> str:
-    if not isinstance(content, str):
-        return ""
-    text = content.strip()
-    if not text:
-        return ""
-    try:
-        payload = json.loads(text)
-    except json.JSONDecodeError:
-        return text
-    if isinstance(payload, dict):
-        explanation = payload.get("explanation")
-        if isinstance(explanation, str) and explanation.strip():
-            return explanation.strip()
-    return ""
+def _text(value: object) -> str:
+    return value.strip() if isinstance(value, str) else ""
 
 
-def _deterministic_explanation(fields: WrongAnswerGroundedFields) -> str:
-    correct_answer = fields.correct_answer or "記錄的正確答案"
-    explanation = f"你選的「{fields.selected_answer}」與正確答案「{correct_answer}」不符。"
-    if fields.rationale:
-        explanation = f"{explanation}{fields.rationale.strip()}"
-    if fields.citation_page is not None:
-        explanation = f"{explanation} 請參考第 {fields.citation_page} 頁。"
-    if fields.source_excerpt:
-        explanation = f"{explanation} 原文：{fields.source_excerpt.strip()}"
-    return explanation
+def _stands_in(question: str, clue: str) -> bool:
+    """Whether the question has these words; spaces and the width of a character may differ."""
+
+    quoted = _comparable(clue)
+    return bool(quoted) and quoted in _comparable(question)
+
+
+def _comparable(text: str) -> str:
+    return "".join(unicodedata.normalize("NFKC", text).split())

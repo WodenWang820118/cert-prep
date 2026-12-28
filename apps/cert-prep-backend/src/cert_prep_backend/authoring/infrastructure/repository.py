@@ -15,6 +15,7 @@ from cert_prep_backend.authoring.domain.models import QuestionSuggestion, Unavai
 from cert_prep_backend.authoring.domain.generation import QuestionJobCanceledError
 from cert_prep_backend.platform.database import Database, utc_now
 from cert_prep_backend.platform.errors import NotFoundError
+from cert_prep_contracts.questions import RationaleOrigin
 
 BindSourceQuestionCount = Callable[[Connection], SourceQuestionCount]
 """Source Library's question count and status of sources on the given connection, so it joins the commit."""
@@ -44,11 +45,12 @@ def create_question(
             """
             INSERT INTO questions(
                 id, project_id, source_id, chunk_id, question, choices_json,
-                answer, answer_key_source, rationale, citation_page, source_excerpt,
+                answer, answer_key_source, rationale, rationale_origin, citation_page,
+                source_excerpt,
                 confidence, source_order, source_question_number, item_kind, group_key, group_prompt,
                 created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 question_id,
@@ -60,6 +62,7 @@ def create_question(
                 payload.answer,
                 payload.answer_key_source,
                 payload.rationale,
+                payload.rationale_origin,
                 payload.citation_page,
                 payload.source_excerpt,
                 payload.confidence,
@@ -269,11 +272,12 @@ def _insert_generated_question(
         """
         INSERT INTO questions(
             id, project_id, source_id, chunk_id, question, choices_json,
-            answer, answer_key_source, rationale, citation_page, source_excerpt,
+            answer, answer_key_source, rationale, rationale_origin, citation_page,
+                source_excerpt,
             confidence, source_order, source_question_number, item_kind, group_key, group_prompt,
             created_at, updated_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             question_id,
@@ -284,7 +288,8 @@ def _insert_generated_question(
             json.dumps(suggestion.choices),
             suggestion.answer,
             suggestion.answer_key_source,
-            suggestion.rationale,
+            suggestion.rationale or None,
+            suggestion.rationale_origin,
             suggestion.citation_page,
             suggestion.source_excerpt,
             suggestion.confidence,
@@ -364,7 +369,7 @@ def update_question(
             """
             UPDATE questions
             SET question = ?, choices_json = ?, answer = ?, answer_key_source = ?, rationale = ?,
-                citation_page = ?, source_excerpt = ?, confidence = ?, source_order = ?,
+                rationale_origin = ?, citation_page = ?, source_excerpt = ?, confidence = ?, source_order = ?,
                 source_question_number = ?, item_kind = ?, group_key = ?, group_prompt = ?,
                 updated_at = ?
             WHERE project_id = ? AND id = ?
@@ -375,6 +380,7 @@ def update_question(
                 edited.answer,
                 edited.answer_key_source,
                 edited.rationale,
+                edited.rationale_origin,
                 edited.citation_page,
                 edited.source_excerpt,
                 edited.confidence,
@@ -523,6 +529,7 @@ def _question_from_row(row: Row) -> Question:
         answer=row["answer"],
         answer_key_source=row["answer_key_source"],
         rationale=row["rationale"],
+        rationale_origin=_rationale_origin(row["rationale_origin"]),
         citation_page=row["citation_page"],
         citation_locator_kind=row["citation_locator_kind"],
         citation_start_ms=row["citation_start_ms"],
@@ -537,6 +544,10 @@ def _question_from_row(row: Row) -> Question:
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
+
+
+def _rationale_origin(value: str | None) -> RationaleOrigin | None:
+    return None if value is None else RationaleOrigin(value)
 
 
 class SqliteQuestionRepository:

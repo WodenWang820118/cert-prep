@@ -99,7 +99,8 @@ export class PracticeStore {
     const session = this.running.session();
     const shown = this.running.shownQuestion();
     const answer = this.running.selectedAnswer();
-    if (shown?.attempt || this.operations.isBusyFor('attempt')) {
+    // An answer would be lost with a practice that is just being given up.
+    if (shown?.attempt || this.operations.isBusyFor(['attempt', 'session'])) {
       return;
     }
     if (session === null || !shown?.question || answer.length === 0) {

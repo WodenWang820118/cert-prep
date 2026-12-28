@@ -23,6 +23,7 @@ def _question() -> Question:
         answer="Least privilege",
         answer_key_source="source",
         rationale="Only needed access.",
+        rationale_origin="dictionary",
         citation_page=2,
         citation_locator_kind="page",
         citation_start_ms=None,

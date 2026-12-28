@@ -8,16 +8,20 @@ import secrets
 from uuid import uuid4
 
 from cert_prep_backend.platform.errors import NotFoundError, ValidationError
+from cert_prep_backend.ai_providers.domain.provider import LLMProvider
 from cert_prep_backend.practice.application.explanations import (
+    ExplanationLanguage,
     WrongAnswerExplanation,
     explain_wrong_answer,
 )
+from cert_prep_backend.practice.application.learner_calendar import learner_calendar
 from cert_prep_backend.practice.application.ports import PracticeRepository, PracticeStore
 from cert_prep_backend.practice.domain.attempt import PracticeAttempt
 from cert_prep_backend.practice.domain.exceptions import (
     PracticeRuleViolation,
     PracticeSessionConflict,
 )
+from cert_prep_backend.practice.domain.same_passage import same_passage_question
 from cert_prep_backend.practice.domain.session import (
     SOURCE_REQUIRED_FOR_FULL_SOURCE_MESSAGE,
     PracticeQuestion,
@@ -28,12 +32,14 @@ from cert_prep_backend.practice.domain.session import (
 from cert_prep_backend.practice.domain.wrong_answer import (
     WrongAnswer,
     WrongAnswerSummary,
-    current_wrong_answers_in,
+    current_wrong_answers,
 )
 
 __all__ = [
     "abandon_practice",
     "answer_question",
+    "add_same_passage_question",
+    "find_same_passage_question",
     "list_active_practice",
     "list_wrong_answers",
     "regrade_question",
@@ -50,6 +56,15 @@ class PracticeSessionDetails:
 
     session: PracticeSession
     attempts: tuple[PracticeAttempt, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SubmittedAnswer:
+    """What the learner sends for one question of a session."""
+
+    question_id: str
+    selected_answer: str
+    choice_removed: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,14 +96,15 @@ def start_practice(
     session_id = str(uuid4())
     with store.writing() as practice:
         _require_project(practice, project_id)
-        active = practice.active_session(project_id)
-        if active is not None:
-            raise PracticeSessionConflict(
-                "active_session_exists",
-                "An active practice session already exists for this project.",
-                active_session=active,
+        _require_no_active_session(practice, project_id)
+        if mode is PracticeSessionMode.REVIEW_RETRY:
+            candidates = _retry_candidates(practice, project_id, wrong_attempt_ids, now=now)
+        else:
+            candidates = _playable_questions(
+                practice,
+                project_id,
+                source_id=source_id if mode is PracticeSessionMode.FULL_SOURCE else None,
             )
-        candidates = _candidates(practice, project_id, mode, source_id, wrong_attempt_ids)
         try:
             selection = select_questions(
                 mode,
@@ -140,24 +156,24 @@ def answer_question(
     store: PracticeStore,
     project_id: str,
     session_id: str,
+    answer: SubmittedAnswer,
     *,
-    question_id: str,
-    selected_answer: str,
     now: str,
 ) -> PracticeAttempt:
     attempt_id = str(uuid4())
     with store.writing() as practice:
         session = _session(practice, project_id, session_id)
         session.ensure_accepts_answers()
-        question = practice.question_for_answer(session, question_id)
+        question = practice.question_for_answer(session, answer.question_id)
         if question is None:
             raise NotFoundError("Playable question not found.")
         try:
             attempt = session.answer(
                 attempt_id=attempt_id,
                 question=question,
-                selected_answer=selected_answer,
+                selected_answer=answer.selected_answer,
                 now=now,
+                choice_removed=answer.choice_removed,
             )
         except PracticeRuleViolation as exc:
             raise ValidationError(str(exc)) from exc
@@ -194,35 +210,100 @@ def regrade_question(store: PracticeStore, project_id: str, question_id: str) ->
     )
 
 
-def list_wrong_answers(store: PracticeStore, project_id: str) -> tuple[WrongAnswer, ...]:
+def find_same_passage_question(
+    store: PracticeStore, project_id: str, session_id: str, question_id: str
+) -> PracticeQuestion | None:
+    """One more question from the passage of a question of this session; None is a normal answer."""
+
+    with store.reading() as practice:
+        session = _session(practice, project_id, session_id)
+        return _same_passage_question(practice, session, question_id)
+
+
+def add_same_passage_question(
+    store: PracticeStore, project_id: str, session_id: str, question_id: str, *, now: str
+) -> PracticeSessionDetails:
+    """Ask that question in this session, right after the other one; without one, nothing changes."""
+
+    with store.writing() as practice:
+        session = _session(practice, project_id, session_id)
+        session.ensure_accepts_answers()
+        added = _same_passage_question(practice, session, question_id)
+        if added is not None:
+            # A session that was completed becomes active again, so no other one may be.
+            _require_no_active_session(practice, project_id, except_for=session_id)
+            practice.save_added_question(
+                session.with_question_after(question_id, added), added, now=now
+            )
+        return _details(practice, project_id, session_id)
+
+
+def list_wrong_answers(
+    store: PracticeStore, project_id: str, *, now: str
+) -> tuple[WrongAnswer, ...]:
     with store.reading() as practice:
         _require_project(practice, project_id)
         history = practice.answer_history(project_id)
-    return current_wrong_answers_in(history)
+    return current_wrong_answers(history, learner_calendar(now))
 
 
-def review_wrong_answers(store: PracticeStore, project_id: str) -> WrongAnswerSummary:
+def review_wrong_answers(store: PracticeStore, project_id: str, *, now: str) -> WrongAnswerSummary:
     with store.reading() as practice:
         _require_project(practice, project_id)
         history = practice.answer_history(project_id)
-    return WrongAnswerSummary.from_history(history)
+    return WrongAnswerSummary.from_history(history, learner_calendar(now))
 
 
 def request_explanation(
-    store: PracticeStore, provider: object, project_id: str, attempt_id: str
+    store: PracticeStore,
+    provider: LLMProvider,
+    project_id: str,
+    attempt_id: str,
+    *,
+    language: ExplanationLanguage,
 ) -> WrongAnswerExplanation:
+    """Explain the question of one wrong answer, also after its mistake is cleared: the learner
+    may ask right after the right answer that cleared it."""
+
     with store.reading() as practice:
         _require_project(practice, project_id)
-        history = practice.answer_history_since(project_id, attempt_id)
-    for wrong_answer in current_wrong_answers_in(history):
-        if wrong_answer.attempt_id == attempt_id:
-            return explain_wrong_answer(provider, wrong_answer)
-    raise NotFoundError("Wrong answer not found.")
+        answered = practice.answered_question(project_id, attempt_id)
+    if answered is None or answered.attempt.is_correct:
+        raise NotFoundError("Wrong answer not found.")
+    return explain_wrong_answer(provider, answered, language)
 
 
 def _require_project(practice: PracticeRepository, project_id: str) -> None:
     if not practice.project_exists(project_id):
         raise NotFoundError("Project not found.")
+
+
+def _require_no_active_session(
+    practice: PracticeRepository, project_id: str, *, except_for: str | None = None
+) -> None:
+    active = practice.active_session(project_id)
+    if active is not None and active.id != except_for:
+        raise PracticeSessionConflict(
+            "active_session_exists",
+            "An active practice session already exists for this project.",
+            active_session=active,
+        )
+
+
+def _same_passage_question(
+    practice: PracticeRepository, session: PracticeSession, question_id: str
+) -> PracticeQuestion | None:
+    question = next((item for item in session.questions if item.id == question_id), None)
+    if question is None:
+        raise NotFoundError("Question not found in this practice session.")
+    if question.source_id is None:
+        return None
+    return same_passage_question(
+        question,
+        practice.source_questions(session.project_id, source_id=question.source_id),
+        practice.answer_history(session.project_id),
+        excluded_ids=session.question_ids,
+    )
 
 
 def _session(practice: PracticeRepository, project_id: str, session_id: str) -> PracticeSession:
@@ -237,19 +318,10 @@ def _details(practice: PracticeRepository, project_id: str, session_id: str) -> 
     return PracticeSessionDetails(session=session, attempts=tuple(practice.attempts_of(session)))
 
 
-def _candidates(
-    practice: PracticeRepository,
-    project_id: str,
-    mode: PracticeSessionMode,
-    source_id: str | None,
-    wrong_attempt_ids: Sequence[str] | None,
+def _playable_questions(
+    practice: PracticeRepository, project_id: str, *, source_id: str | None
 ) -> list[PracticeQuestion]:
-    if mode is PracticeSessionMode.REVIEW_RETRY:
-        return _retry_candidates(practice, project_id, wrong_attempt_ids)
-    questions = practice.source_questions(
-        project_id,
-        source_id=source_id if mode is PracticeSessionMode.FULL_SOURCE else None,
-    )
+    questions = practice.source_questions(project_id, source_id=source_id)
     return [question for question in questions if question.is_playable()]
 
 
@@ -257,8 +329,11 @@ def _retry_candidates(
     practice: PracticeRepository,
     project_id: str,
     wrong_attempt_ids: Sequence[str] | None,
+    *,
+    now: str,
 ) -> list[PracticeQuestion]:
-    current = list(current_wrong_answers_in(practice.answer_history(project_id)))
+    history = practice.answer_history(project_id)
+    current = list(current_wrong_answers(history, learner_calendar(now)))
     if wrong_attempt_ids is not None:
         by_attempt_id = {wrong_answer.attempt_id: wrong_answer for wrong_answer in current}
         try:

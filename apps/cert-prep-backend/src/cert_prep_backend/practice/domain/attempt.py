@@ -20,6 +20,9 @@ class PracticeAttempt:
     selected_answer: str
     is_correct: bool
     created_at: str
+    # Whether a wrong choice was removed before the answer; None for an attempt from before
+    # that was recorded, when one right answer still cleared a mistake.
+    choice_removed: bool | None = None
 
     def regraded(self, correct_answer: str | None) -> PracticeAttempt:
         """This attempt graded again against a key. Unchanged attempts stay the same object."""

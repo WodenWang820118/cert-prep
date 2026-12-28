@@ -14,6 +14,7 @@ from cert_prep_backend.authoring.infrastructure.question_writing import (
 )
 from cert_prep_backend.authoring.infrastructure.question_jobs import _generate_fast_first_questions
 from cert_prep_backend.platform.errors import LanguageModelUnavailable
+from cert_prep_contracts.questions import RationaleOrigin
 
 
 def _page(number: int, *, parsed: bool = False) -> SourceChunk:
@@ -60,7 +61,7 @@ class RecordingHybridProvider:
             candidate,
             answer=candidate.choices[0],
             rationale="The source supports alpha.",
-            dictionary_generated=self.dictionary,
+            rationale_origin=RationaleOrigin.DICTIONARY if self.dictionary else RationaleOrigin.MODEL,
         )
 
     def write_reasoning_questions(self, chunks, limit):
@@ -87,7 +88,10 @@ def test_mixed_pages_use_fast_first_then_reasoning_for_remaining_count():
     assert provider.fast_calls == ["page-1"]
     assert provider.reasoning_calls == [(["page-2"], 1)]
     assert [item.chunk_id for item in result.suggestions] == ["page-1", "page-2"]
-    assert [item.dictionary_generated for item in result.suggestions] == [True, False]
+    assert [item.rationale_origin for item in result.suggestions] == [
+        RationaleOrigin.DICTIONARY,
+        RationaleOrigin.MODEL,
+    ]
     assert result.unavailable_blocks == []
 
 

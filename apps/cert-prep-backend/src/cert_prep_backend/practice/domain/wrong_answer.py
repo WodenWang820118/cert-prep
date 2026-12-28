@@ -3,16 +3,24 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 
 from cert_prep_backend.practice.domain.attempt import PracticeAttempt
 from cert_prep_backend.practice.domain.session import PracticeQuestion
+from cert_prep_backend.practice.domain.spaced_review import (
+    LearnerCalendar,
+    SpacedReview,
+    review_after,
+)
+from cert_prep_contracts.questions import RationaleOrigin
 
 
 @dataclass(frozen=True, slots=True)
 class WrongAnswer:
-    """A question whose latest answer was wrong, with what the learner chose."""
+    """A question to review until its right answers are spaced far enough apart, with what
+    the learner chose the last time it was wrong."""
 
     attempt_id: str
     session_id: str
@@ -26,14 +34,20 @@ class WrongAnswer:
     source_excerpt: str | None
     source_id: str | None
     created_at: str
+    miss_count: int
+    review_days_done: int
+    next_review_on: date
+    is_due: bool
+    rationale_origin: RationaleOrigin | None = None
     answer_key_source: str | None = None
     citation_start_ms: int | None = None
     citation_end_ms: int | None = None
 
     @classmethod
-    def from_attempt_and_question(
-        cls, attempt: PracticeAttempt, question: PracticeQuestion
+    def under_review(
+        cls, last_miss: AnsweredQuestion, review: SpacedReview, *, today: date
     ) -> WrongAnswer:
+        attempt, question = last_miss.attempt, last_miss.question
         return cls(
             attempt_id=attempt.id,
             session_id=attempt.session_id,
@@ -47,6 +61,11 @@ class WrongAnswer:
             source_excerpt=question.source_excerpt,
             source_id=question.source_id,
             created_at=attempt.created_at,
+            miss_count=review.miss_count,
+            review_days_done=review.days_done,
+            next_review_on=review.next_day(today),
+            is_due=review.is_due(today),
+            rationale_origin=question.rationale_origin,
             answer_key_source=question.answer_key_source,
             citation_start_ms=question.citation_start_ms,
             citation_end_ms=question.citation_end_ms,
@@ -61,6 +80,7 @@ class WrongAnswer:
             choices=self.choices,
             correct_answer=self.correct_answer,
             rationale=self.rationale,
+            rationale_origin=self.rationale_origin,
             citation_page=self.citation_page,
             source_excerpt=self.source_excerpt,
             source_id=self.source_id,
@@ -80,28 +100,26 @@ class AnsweredQuestion:
 
 
 def current_wrong_answers(
-    attempts: Iterable[PracticeAttempt],
-    questions_by_id: Mapping[str, PracticeQuestion],
+    history: Sequence[AnsweredQuestion], calendar: LearnerCalendar
 ) -> tuple[WrongAnswer, ...]:
-    """Questions whose latest attempt is wrong, newest first."""
+    """The mistakes of an answer history that are not cleared, the latest miss first."""
 
-    latest_attempt_by_question: dict[str, PracticeAttempt] = {}
-    for attempt in sorted(attempts, key=lambda item: item.created_at, reverse=True):
-        latest_attempt_by_question.setdefault(attempt.question_id, attempt)
-    return tuple(
-        WrongAnswer.from_attempt_and_question(attempt, questions_by_id[attempt.question_id])
-        for attempt in latest_attempt_by_question.values()
-        if not attempt.is_correct
-    )
-
-
-def current_wrong_answers_in(history: Sequence[AnsweredQuestion]) -> tuple[WrongAnswer, ...]:
-    """Current wrong answers of an answer history (newest first)."""
-
-    questions: dict[str, PracticeQuestion] = {}
+    attempts_by_question: defaultdict[str, list[PracticeAttempt]] = defaultdict(list)
+    for answered in reversed(history):
+        attempts_by_question[answered.attempt.question_id].append(answered.attempt)
+    last_misses: dict[str, AnsweredQuestion] = {}
     for answered in history:
-        questions.setdefault(answered.attempt.question_id, answered.question)
-    return current_wrong_answers([answered.attempt for answered in history], questions)
+        if not answered.attempt.is_correct:
+            last_misses.setdefault(answered.attempt.question_id, answered)
+    reviews = {
+        question_id: review_after(attempts_by_question[question_id], calendar.day_of)
+        for question_id in last_misses
+    }
+    return tuple(
+        WrongAnswer.under_review(last_miss, review, today=calendar.today)
+        for question_id, last_miss in last_misses.items()
+        if (review := reviews[question_id]) is not None
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,7 +151,7 @@ class WrongAnswerCluster:
 @dataclass(frozen=True, slots=True)
 class WrongAnswerSummary:
     """How a learner is doing with the questions they got wrong. A question is cleared
-    once its latest answer is right after at least one wrong answer."""
+    once its review is done."""
 
     current_wrong_count: int
     cleared_count: int
@@ -142,10 +160,11 @@ class WrongAnswerSummary:
     clusters: tuple[WrongAnswerCluster, ...]
 
     @classmethod
-    def from_history(cls, history: Sequence[AnsweredQuestion]) -> WrongAnswerSummary:
-        attempts = [answered.attempt for answered in history]
+    def from_history(
+        cls, history: Sequence[AnsweredQuestion], calendar: LearnerCalendar
+    ) -> WrongAnswerSummary:
         wrong = [answered for answered in history if not answered.attempt.is_correct]
-        current = current_wrong_answers_in(history)
+        current = current_wrong_answers(history, calendar)
         wrong_count_by_question = Counter(answered.attempt.question_id for answered in wrong)
         last_wrong_by_question: dict[str, str] = {}
         questions: dict[str, PracticeQuestion] = {}
@@ -153,14 +172,7 @@ class WrongAnswerSummary:
             last_wrong_by_question.setdefault(answered.attempt.question_id, answered.attempt.created_at)
             questions.setdefault(answered.attempt.question_id, answered.question)
 
-        latest_attempt_by_question: dict[str, PracticeAttempt] = {}
-        for attempt in sorted(attempts, key=lambda item: item.created_at, reverse=True):
-            latest_attempt_by_question.setdefault(attempt.question_id, attempt)
-        cleared_question_ids = {
-            question_id
-            for question_id, attempt in latest_attempt_by_question.items()
-            if attempt.is_correct and wrong_count_by_question[question_id] > 0
-        }
+        cleared_question_ids = set(questions) - {item.question_id for item in current}
         return cls(
             current_wrong_count=len(current),
             cleared_count=len(cleared_question_ids),

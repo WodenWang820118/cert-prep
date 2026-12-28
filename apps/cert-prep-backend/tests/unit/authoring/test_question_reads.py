@@ -19,6 +19,7 @@ def _question(question_id: str, *, source_order: int | None = None) -> Question:
         answer="A",
         answer_key_source="manual",
         rationale="Because",
+        rationale_origin="learner",
         citation_page=1,
         citation_locator_kind="page",
         citation_start_ms=None,

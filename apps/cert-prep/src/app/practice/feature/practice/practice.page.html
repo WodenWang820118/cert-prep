@@ -1,5 +1,5 @@
 @if (running.session()) {
-  <app-practice-session (again)="practiseAgain()" />
+  <app-practice-session (again)="running.closeResult()" />
 } @else {
   <app-practice-start />
 }

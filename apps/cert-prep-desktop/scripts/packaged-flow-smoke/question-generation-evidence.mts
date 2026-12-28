@@ -163,13 +163,11 @@ function positiveInteger(value: unknown): number | null {
 function practiceReadyQuestion(question: Record<string, unknown>): boolean {
   const prompt = nullableTrimmedString(question.question);
   const answer = nullableTrimmedString(question.answer);
-  const rationale = nullableTrimmedString(question.rationale);
   const sourceExcerpt = nullableTrimmedString(question.source_excerpt);
   const citationPage = positiveInteger(question.citation_page);
   if (
     !prompt ||
     !answer ||
-    !rationale ||
     (!sourceExcerpt && citationPage === null) ||
     !Array.isArray(question.choices)
   ) {

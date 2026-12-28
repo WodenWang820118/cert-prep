@@ -13,7 +13,11 @@ import {
   type Message,
   type WrongAnswerRead,
 } from '../../../core/domain';
-import { PRACTICE_TEXTS } from '../../domain';
+import {
+  aiCanExplain,
+  isWrittenByModel,
+  PRACTICE_TEXTS,
+} from '../../domain';
 import { ReviewDisplayService } from '../../data';
 import { displayChoice } from '../../../authoring/domain';
 import { QuestionsStore } from '../../../authoring/data';
@@ -22,6 +26,7 @@ import { ReviewRetryNavigationService } from '../../data';
 import { ProjectStore } from '../../../projects/data';
 import { SourceImportStore } from '../../../source-library/data';
 import { WrongAnswerRetryStore } from '../../data';
+import { RationaleComponent } from '../../ui';
 import {
   AiInferredAnswerBadgeComponent,
   AppIconComponent,
@@ -35,7 +40,7 @@ import { HlmEmpty } from '@spartan-ng/helm/empty';
 
 @Component({
   selector: 'app-wrong-answer-retry',
-  imports: [RouterLink, AiInferredAnswerBadgeComponent, AppIconComponent, ButtonComponent, PageHeadComponent, RadioRowDirective, HlmAlert, HlmBadge, HlmEmpty],
+  imports: [RouterLink, AiInferredAnswerBadgeComponent, AppIconComponent, ButtonComponent, PageHeadComponent, RadioRowDirective, RationaleComponent, HlmAlert, HlmBadge, HlmEmpty],
   templateUrl: './wrong-answer-retry.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './wrong-answer-retry.component.css',
@@ -50,6 +55,8 @@ export class WrongAnswerRetryComponent {
   private readonly questionsStore = inject(QuestionsStore);
   private readonly retryNavigation = inject(ReviewRetryNavigationService);
 
+  protected readonly aiCanExplain = aiCanExplain;
+  protected readonly isWrittenByModel = isWrittenByModel;
   protected readonly busyActions = ['review', 'session'] as const;
   protected readonly correctingQuestionId = signal<string | null>(null);
   protected readonly selectedCorrection = signal('');

@@ -2,6 +2,7 @@ import { effect, inject, Injectable, signal } from '@angular/core';
 import { catchError, from, of, switchMap } from 'rxjs';
 import { CERT_PREP_API } from '../../core/data';
 import {
+  CURRENT_LANGUAGE,
   injectTexts,
   messageText,
   type Message,
@@ -24,6 +25,7 @@ export class WrongAnswerRetryStore {
   private readonly api = inject(CERT_PREP_API);
   private readonly requestErrors = inject(RequestErrorWording);
   private readonly texts = injectTexts(PRACTICE_TEXTS);
+  private readonly language = inject(CURRENT_LANGUAGE);
   private readonly operations = inject(OperationStore);
   private readonly projects = inject(ProjectStore);
   private readonly resources = inject(CertPrepHttpResourceClient);
@@ -156,38 +158,40 @@ export class WrongAnswerRetryStore {
     const state = this.explanations()[attemptId] ?? EMPTY_EXPLANATION_STATE;
     return {
       ...state,
-      result: state.result === null ? null : messageText(state.result),
       error: state.error === null ? null : messageText(state.error),
     };
   }
 
   discussMistake(wrongAnswer: WrongAnswerRead): void {
+    const attemptId = wrongAnswer.attempt_id;
     const project = this.projects.selectedProject();
     if (project === null) {
-      this.setFallback(
-        wrongAnswer,
-        () => this.texts().retryPage.projectRequiredForExplanation,
-      );
+      this.setExplanation(attemptId, {
+        ...EMPTY_EXPLANATION_STATE,
+        error: () => this.texts().retryPage.projectRequiredForExplanation,
+      });
       return;
     }
 
-    this.setExplanation(wrongAnswer.attempt_id, {
+    this.setExplanation(attemptId, {
+      ...EMPTY_EXPLANATION_STATE,
       loading: true,
-      result: null,
-      error: null,
-      fallback: false,
     });
 
-    let requestError: Message | null = null;
+    let requestError: Message = () =>
+      this.texts().retryPage.explanationUnavailable;
     this.operations
       .run(
         'review',
         'AI explanation ready',
         (signal) =>
           from(
-            this.api.explainWrongAnswer(project.id, wrongAnswer.attempt_id, {
-              signal,
-            }),
+            this.api.explainWrongAnswer(
+              project.id,
+              attemptId,
+              { language: this.language() },
+              { signal },
+            ),
           ).pipe(
             catchError((error: unknown) => {
               requestError = this.errorMessage(error);
@@ -197,61 +201,13 @@ export class WrongAnswerRetryStore {
           ),
         () => true,
       )
-      .subscribe((response) => {
-        if (response === null) {
-          this.setFallback(
-            wrongAnswer,
-            requestError ?? (() => this.texts().retryPage.explanationUnavailable),
-          );
-          return;
-        }
-        const explanation = this.extractExplanation(response);
-        if (explanation === null) {
-          this.setFallback(
-            wrongAnswer,
-            () => this.texts().retryPage.explanationEmpty,
-          );
-          return;
-        }
-
-        this.setExplanation(wrongAnswer.attempt_id, {
+      .subscribe((result) => {
+        this.setExplanation(attemptId, {
           loading: false,
-          result: explanation,
-          error: null,
-          fallback: response.fallback,
+          result,
+          error: result === null ? requestError : null,
         });
       });
-  }
-
-  private extractExplanation(
-    response: WrongAnswerExplanationRead,
-  ): string | null {
-    return this.nonEmpty(response.explanation);
-  }
-
-  private nonEmpty(value: unknown): string | null {
-    return typeof value === 'string' && value.trim().length > 0
-      ? value.trim()
-      : null;
-  }
-
-  private setFallback(wrongAnswer: WrongAnswerRead, error: Message): void {
-    this.setExplanation(wrongAnswer.attempt_id, {
-      loading: false,
-      result: () => this.fallbackExplanation(wrongAnswer),
-      error,
-      fallback: true,
-    });
-  }
-
-  private fallbackExplanation(wrongAnswer: WrongAnswerRead): string {
-    return this.texts().retryPage.fallback({
-      selected: wrongAnswer.selected_answer,
-      correct: wrongAnswer.correct_answer,
-      rationale: wrongAnswer.rationale,
-      source: wrongAnswer.source_excerpt,
-      page: wrongAnswer.citation_page,
-    });
   }
 
   private errorMessage(error: unknown): Message {

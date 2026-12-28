@@ -18,6 +18,7 @@ export function questionFixture(
     answer: 'A',
     answer_key_source: 'ai_inferred',
     rationale: 'The source supports A.',
+    rationale_origin: 'learner',
     citation_page: 1,
     source_excerpt: 'The cited source supports answer A.',
     confidence: null,

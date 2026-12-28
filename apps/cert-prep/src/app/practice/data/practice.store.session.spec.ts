@@ -265,6 +265,72 @@ describe('PracticeStore during a session', () => {
     expect(running.session()).toBeNull();
   });
 
+  it('gives up the running practice, and keeps it when that fails', () => {
+    api.abandonPracticeSession.mockReturnValueOnce(
+      throwError(() => new Error('refused')),
+    );
+    running.open(session);
+    unfinished.requestAbandon();
+    unfinished.confirmAbandon();
+    settle();
+    expect(running.session()).toEqual(session);
+    expect(operations.error()).not.toBeNull();
+
+    api.abandonPracticeSession.mockReturnValue(
+      of({ ...session, status: 'abandoned' }),
+    );
+    unfinished.confirmAbandon();
+    settle();
+    expect(api.abandonPracticeSession).toHaveBeenLastCalledWith(
+      project.id,
+      session.id,
+      { signal: expect.any(AbortSignal) },
+    );
+    expect(running.session()).toBeNull();
+    expect(unfinished.abandonConfirmationPending()).toBe(false);
+  });
+
+  it('has nothing to give up once every question has an answer', () => {
+    running.open({
+      ...session,
+      attempts: session.question_ids.map((id) => attemptOf(id, 'A', true)),
+    });
+    unfinished.requestAbandon();
+    unfinished.confirmAbandon();
+    settle();
+
+    expect(unfinished.canAbandon()).toBe(false);
+    expect(api.abandonPracticeSession).not.toHaveBeenCalled();
+  });
+
+  it('sends neither an answer nor the giving up while the other is on its way', () => {
+    const answer = new Subject<PracticeAttemptRead>();
+    const abandoned = new Subject<PracticeSessionRead>();
+    api.recordPracticeAttempt.mockReturnValue(answer);
+    api.abandonPracticeSession.mockReturnValue(abandoned);
+    running.open(session);
+    running.selectAnswer('A');
+    store.submitAnswer();
+    settle();
+    unfinished.requestAbandon();
+    unfinished.confirmAbandon();
+    settle();
+    expect(api.abandonPracticeSession).not.toHaveBeenCalled();
+
+    answer.next(attemptOf('question-1', 'A', true));
+    settle();
+    unfinished.confirmAbandon();
+    settle();
+    unfinished.confirmAbandon();
+    settle();
+    expect(api.abandonPracticeSession).toHaveBeenCalledTimes(1);
+    running.showNext();
+    running.selectAnswer('A');
+    store.submitAnswer();
+    settle();
+    expect(api.recordPracticeAttempt).toHaveBeenCalledTimes(1);
+  });
+
   it('leaves the practice of the next project alone when an abandoning ends late', () => {
     offerUnfinished();
     const answer = new Subject<PracticeSessionRead>();
@@ -295,6 +361,7 @@ function sessionOf(questionIds: string[]): PracticeSessionRead {
       choices: ['A', 'B'],
       answer: 'A',
       rationale: 'Because A is cited.',
+      rationale_origin: 'learner',
       citation_page: 1,
       source_excerpt: 'Source excerpt.',
       source_id: 'source-1',
@@ -325,5 +392,6 @@ function attemptOf(
     selected_answer: answer,
     is_correct: isCorrect,
     created_at: '2026-06-17T00:01:00Z',
+    choice_removed: false,
   };
 }

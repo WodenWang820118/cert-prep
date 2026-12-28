@@ -1,0 +1,542 @@
+{
+  "ja-1": [
+    {
+      "question": "引き受けた（　　）、どこから手をつければよいかわからない。",
+      "choices": ["ものの", "からには", "とあって", "ばかりに"],
+      "correct": "ものの",
+      "chosen": "からには",
+      "point": "逆接の文法",
+      "kind": "confused",
+      "page": 13
+    },
+    {
+      "question": "二人は頻繁に連絡を取り合っている。「頻繁」の読み方はどれか。",
+      "choices": ["ひんはん", "ひんぱん", "ひんばん", "びんぱん"],
+      "correct": "ひんぱん",
+      "chosen": "ひんばん",
+      "point": "清音・濁音・半濁音の読み分け",
+      "kind": "confused",
+      "page": 4
+    },
+    {
+      "question": "彼の説明は要点をついていて、とても（　　）だった。",
+      "choices": ["簡潔", "簡素", "簡易", "手軽"],
+      "correct": "簡潔",
+      "chosen": "簡素",
+      "point": "「簡」を含む類義語",
+      "kind": "confused",
+      "page": 20
+    },
+    {
+      "question": "会議は10時からの予定でしたが、部長の出張が延びたため、午後2時に変更します。場所は変わらず第3会議室です。資料は各自で印刷してお持ちください。\n問：このメールで変更を知らせているものはどれか。",
+      "choices": ["会議の場所", "資料の内容", "部長の出張先", "会議の時間"],
+      "correct": "会議の時間",
+      "chosen": "会議の場所",
+      "point": "お知らせの条件を読み取る",
+      "kind": "overlooked",
+      "page": 31
+    },
+    {
+      "question": "春（　　）、朝晩はまだ冷える。",
+      "choices": ["とはいえ", "とあって", "ならでは", "なりに"],
+      "correct": "とはいえ",
+      "chosen": "とあって",
+      "point": "逆接の文法",
+      "kind": "confused",
+      "page": 15
+    },
+    {
+      "question": "被災者のために、（　　）ベッドが用意された。",
+      "choices": ["平易", "簡易", "簡潔", "安易"],
+      "correct": "簡易",
+      "chosen": "簡潔",
+      "point": "「簡」を含む類義語",
+      "kind": "confused",
+      "page": 21
+    },
+    {
+      "question": "彼は今にも泣き出さ（　　）の顔をしていた。",
+      "choices": ["ないまで", "んばかり", "んがため", "ずにはおかない"],
+      "correct": "んばかり",
+      "chosen": "んがため",
+      "point": "んばかり：幾乎要……的樣子",
+      "kind": "confused",
+      "page": 12
+    },
+    {
+      "question": "貧富の差が広がっている。「貧富」の読み方はどれか。",
+      "choices": ["びんぷ", "ひんぶ", "ひんふう", "ひんぷ"],
+      "correct": "ひんぷ",
+      "chosen": "びんぷ",
+      "point": "清音・濁音・半濁音の読み分け",
+      "kind": "confused",
+      "page": 4
+    },
+    {
+      "question": "残念（　　）、本日の試合は中止となりました。",
+      "choices": ["ながら", "ゆえに", "なりに", "ばかりに"],
+      "correct": "ながら",
+      "chosen": "ゆえに",
+      "point": "逆接の文法",
+      "kind": "confused",
+      "page": 12
+    },
+    {
+      "question": "長年の努力が（　　）、ついに念願の賞を受けた。",
+      "choices": ["茂って", "稼いで", "実って", "満ちて"],
+      "correct": "実って",
+      "chosen": "満ちて",
+      "point": "努力が実る：慣用搭配",
+      "kind": "unknown",
+      "page": 21
+    },
+    {
+      "question": "式は身内だけで（　　）に行われた。",
+      "choices": ["容易", "平易", "簡素", "簡潔"],
+      "correct": "簡素",
+      "chosen": "簡潔",
+      "point": "「簡」を含む類義語",
+      "kind": "confused",
+      "page": 22
+    },
+    {
+      "question": "書類をメールに添付して送った。「添付」の読み方はどれか。",
+      "choices": ["てんぶ", "でんぷ", "てんふう", "てんぷ"],
+      "correct": "てんぷ",
+      "chosen": "てんぶ",
+      "point": "清音・濁音・半濁音の読み分け",
+      "kind": "confused",
+      "page": 3
+    }
+  ],
+  "ja-2": [
+    {
+      "question": "油断した（　　）、最後の最後で逆転されてしまった。",
+      "choices": ["ばかりに", "ものの", "ながらも", "とはいえ"],
+      "correct": "ばかりに",
+      "chosen": "ものの",
+      "point": "原因・理由の文法",
+      "kind": "confused",
+      "page": 12
+    },
+    {
+      "question": "趣旨を説明する。「趣旨」の読み方はどれか。",
+      "choices": ["しゅうじ", "しゅし", "しゅうし", "しゅじ"],
+      "correct": "しゅし",
+      "chosen": "しゅうし",
+      "point": "長音と短音の読み分け",
+      "kind": "confused",
+      "page": 3
+    },
+    {
+      "question": "【図書館からのお知らせ】設備点検のため、1月15日（金）は午後3時で閉館いたします。なお、返却ポストは点検中も通常どおりご利用いただけます。16日（土）は平常どおり開館します。\n問：1月15日の午後5時にできることはどれか。",
+      "choices": [
+        "閲覧室で勉強する",
+        "館内で本を借りる",
+        "窓口で利用者カードを作る",
+        "借りた本を返却ポストに返す"
+      ],
+      "correct": "借りた本を返却ポストに返す",
+      "chosen": "閲覧室で勉強する",
+      "point": "お知らせの条件を読み取る",
+      "kind": "overlooked",
+      "page": 33
+    },
+    {
+      "question": "何度も話し合った末、両社はようやく（　　）点を見いだした。",
+      "choices": ["妥当", "同調", "妥協", "協調"],
+      "correct": "妥協",
+      "chosen": "協調",
+      "point": "妥協点",
+      "kind": "confused",
+      "page": 23
+    },
+    {
+      "question": "連休の初日（　　）、高速道路は朝から渋滞している。",
+      "choices": ["とあって", "とはいえ", "ながらも", "にして"],
+      "correct": "とあって",
+      "chosen": "とはいえ",
+      "point": "原因・理由の文法",
+      "kind": "confused",
+      "page": 13
+    },
+    {
+      "question": "結婚披露宴に招かれた。「披露」の読み方はどれか。",
+      "choices": ["ひいろう", "ひろう", "ひろ", "びろう"],
+      "correct": "ひろう",
+      "chosen": "ひろ",
+      "point": "長音と短音の読み分け",
+      "kind": "confused",
+      "page": 4
+    },
+    {
+      "question": "申込は3月10日必着です。ただし、窓口へ直接お持ちになる場合は、3月12日まで受け付けます。\n問：3月11日に申し込むには、どうすればよいか。",
+      "choices": [
+        "郵便で送る",
+        "ウェブサイトから申し込む",
+        "窓口へ直接持って行く",
+        "もう申し込めない"
+      ],
+      "correct": "窓口へ直接持って行く",
+      "chosen": "もう申し込めない",
+      "point": "お知らせの条件を読み取る",
+      "kind": "overlooked",
+      "page": 32
+    },
+    {
+      "question": "この程度のけがなら、わざわざ病院へ行く（　　）。",
+      "choices": [
+        "わけにはいかない",
+        "にかたくない",
+        "までもない",
+        "に越したことはない"
+      ],
+      "correct": "までもない",
+      "chosen": "に越したことはない",
+      "point": "までもない：不必",
+      "kind": "confused",
+      "page": 15
+    },
+    {
+      "question": "慣れぬ（　　）、ご迷惑をおかけいたしました。",
+      "choices": ["こととて", "にせよ", "ものの", "どころか"],
+      "correct": "こととて",
+      "chosen": "にせよ",
+      "point": "原因・理由の文法",
+      "kind": "confused",
+      "page": 14
+    },
+    {
+      "question": "市が主催する音楽会に行った。「主催」の読み方はどれか。",
+      "choices": ["しゅうざい", "しゅさい", "しゅうさい", "しゅざい"],
+      "correct": "しゅさい",
+      "chosen": "しゅうさい",
+      "point": "長音と短音の読み分け",
+      "kind": "confused",
+      "page": 6
+    },
+    {
+      "question": "入館料は大人800円、65歳以上の方は半額です。毎月第1日曜日は、すべての方が無料でご覧いただけます。\n問：70歳の人が第1日曜日に入館する場合、料金はいくらか。",
+      "choices": ["800円", "200円", "無料", "400円"],
+      "correct": "無料",
+      "chosen": "400円",
+      "point": "お知らせの条件を読み取る",
+      "kind": "overlooked",
+      "page": 34
+    },
+    {
+      "question": "彼女は忙しさに（　　）、健康診断を先延ばしにしてきた。",
+      "choices": ["ひきかえ", "もまして", "即して", "かまけて"],
+      "correct": "かまけて",
+      "chosen": "ひきかえ",
+      "point": "にかまけて：只顧……而疏忽",
+      "kind": "unknown",
+      "page": 15
+    }
+  ],
+  "zh-1": [
+    {
+      "question": "某承辦人員只需查詢客戶資料，系統管理員卻給予其修改與刪除的權限。此做法最直接違反下列哪一項原則？",
+      "choices": ["縱深防禦原則", "不可否認性", "最小權限原則", "職責分離原則"],
+      "correct": "最小權限原則",
+      "chosen": "職責分離原則",
+      "point": "最小權限",
+      "kind": "confused",
+      "page": 41
+    },
+    {
+      "question": "甲要以數位簽章讓乙確認文件確實由甲發出，甲應使用哪一把金鑰簽章？",
+      "choices": ["乙的公鑰", "甲的公鑰", "乙的私鑰", "甲的私鑰"],
+      "correct": "甲的私鑰",
+      "chosen": "乙的公鑰",
+      "point": "數位簽章與加密所用的金鑰",
+      "kind": "confused",
+      "page": 43
+    },
+    {
+      "question": "服務中斷後，「必須在四小時內恢復運作」。這項要求屬於下列哪一項指標？",
+      "choices": [
+        "平均故障間隔（MTBF）",
+        "可用頻寬",
+        "復原時間目標（RTO）",
+        "復原點目標（RPO）"
+      ],
+      "correct": "復原時間目標（RTO）",
+      "chosen": "復原點目標（RPO）",
+      "point": "RPO 與 RTO",
+      "kind": "confused",
+      "page": 44
+    },
+    {
+      "question": "乙希望甲傳來的檔案只有乙自己能解開。甲應以哪一把金鑰加密？",
+      "choices": ["甲的私鑰", "乙的私鑰", "甲的公鑰", "乙的公鑰"],
+      "correct": "乙的公鑰",
+      "chosen": "甲的私鑰",
+      "point": "數位簽章與加密所用的金鑰",
+      "kind": "confused",
+      "page": 43
+    },
+    {
+      "question": "組織採取控制措施之後，仍然存在的風險稱為什麼？",
+      "choices": ["風險移轉", "殘餘風險", "固有風險", "風險胃納"],
+      "correct": "殘餘風險",
+      "chosen": "固有風險",
+      "point": "殘餘風險與固有風險",
+      "kind": "confused",
+      "page": 45
+    },
+    {
+      "question": "網站程式以擁有全部權限的管理者帳號連線資料庫。最應先改善的是下列哪一項？",
+      "choices": [
+        "更換資料庫廠牌",
+        "改用只具必要權限的帳號",
+        "加長管理者帳號的密碼",
+        "每天備份資料庫"
+      ],
+      "correct": "改用只具必要權限的帳號",
+      "chosen": "加長管理者帳號的密碼",
+      "point": "最小權限",
+      "kind": "unknown",
+      "page": 48
+    },
+    {
+      "question": "管理階層要求：系統故障時，「最多只能遺失一小時的資料」。這項要求所訂的是下列哪一項指標？",
+      "choices": [
+        "復原點目標（RPO）",
+        "復原時間目標（RTO）",
+        "平均修復時間（MTTR）",
+        "最大可容忍中斷時間（MTD）"
+      ],
+      "correct": "復原點目標（RPO）",
+      "chosen": "復原時間目標（RTO）",
+      "point": "RPO 與 RTO",
+      "kind": "confused",
+      "page": 44
+    },
+    {
+      "question": "要防止 SQL 注入攻擊，下列哪一項做法最直接有效？",
+      "choices": [
+        "網站全面啟用 HTTPS",
+        "提高密碼的複雜度",
+        "定期備份資料庫",
+        "使用參數化查詢"
+      ],
+      "correct": "使用參數化查詢",
+      "chosen": "網站全面啟用 HTTPS",
+      "point": "防止 SQL 注入",
+      "kind": "unknown",
+      "page": 47
+    },
+    {
+      "question": "員工由財務部調至行銷部三個月後，仍可開啟財務系統。最應採取下列哪一項措施？",
+      "choices": [
+        "收回新職務不需要的權限",
+        "要求該員工更換密碼",
+        "在該員工的電腦安裝防毒軟體",
+        "提高財務系統的備份頻率"
+      ],
+      "correct": "收回新職務不需要的權限",
+      "chosen": "要求該員工更換密碼",
+      "point": "最小權限",
+      "kind": "unknown",
+      "page": 41
+    },
+    {
+      "question": "收到附有數位簽章的合約，要驗證該簽章時，應使用哪一把金鑰？",
+      "choices": [
+        "收件者的公鑰",
+        "簽署者的公鑰",
+        "收件者的私鑰",
+        "簽署者的私鑰"
+      ],
+      "correct": "簽署者的公鑰",
+      "chosen": "收件者的私鑰",
+      "point": "數位簽章與加密所用的金鑰",
+      "kind": "confused",
+      "page": 43
+    },
+    {
+      "question": "下列何者「不屬於」多因子驗證？",
+      "choices": [
+        "輸入密碼後，再輸入手機收到的一次性密碼",
+        "按壓指紋後，再輸入密碼",
+        "輸入密碼後，再回答預設的安全問題",
+        "插入智慧卡後，再輸入 PIN 碼"
+      ],
+      "correct": "輸入密碼後，再回答預設的安全問題",
+      "chosen": "插入智慧卡後，再輸入 PIN 碼",
+      "point": "多因子驗證的因子種類",
+      "kind": "overlooked",
+      "page": 46
+    },
+    {
+      "question": "把備份間隔由一天縮短為一小時，主要改善下列哪一項？",
+      "choices": [
+        "復原時間目標（RTO）",
+        "平均故障間隔（MTBF）",
+        "可用頻寬",
+        "復原點目標（RPO）"
+      ],
+      "correct": "復原點目標（RPO）",
+      "chosen": "復原時間目標（RTO）",
+      "point": "RPO 與 RTO",
+      "kind": "confused",
+      "page": 44
+    }
+  ],
+  "en-1": [
+    {
+      "question": "A user who is already logged in to the payroll system asks to open a colleague's record. Which step decides whether this request is allowed?",
+      "choices": [
+        "Authorization",
+        "Authentication",
+        "Identification",
+        "Accounting"
+      ],
+      "correct": "Authorization",
+      "chosen": "Authentication",
+      "point": "Authentication and authorization",
+      "kind": "confused",
+      "page": 51
+    },
+    {
+      "question": "An intrusion detection system raises an alarm for harmless, normal traffic. What is this called?",
+      "choices": [
+        "False negative",
+        "True positive",
+        "True negative",
+        "False positive"
+      ],
+      "correct": "False positive",
+      "chosen": "False negative",
+      "point": "False positive and false negative",
+      "kind": "confused",
+      "page": 60
+    },
+    {
+      "question": "Which recovery site is an empty building with power and network connections but no computers?",
+      "choices": ["Hot site", "Mirrored site", "Cold site", "Warm site"],
+      "correct": "Cold site",
+      "chosen": "Warm site",
+      "point": "Hot, warm and cold sites",
+      "kind": "confused",
+      "page": 61
+    },
+    {
+      "question": "A malware scanner reports an infected file as clean. What is this called?",
+      "choices": [
+        "False positive",
+        "True negative",
+        "True positive",
+        "False negative"
+      ],
+      "correct": "False negative",
+      "chosen": "False positive",
+      "point": "False positive and false negative",
+      "kind": "confused",
+      "page": 60
+    },
+    {
+      "question": "An attacker phones an employee, pretends to be from the IT help desk and asks for a password. What is this attack called?",
+      "choices": ["Tailgating", "Shoulder surfing", "Vishing", "Smishing"],
+      "correct": "Vishing",
+      "chosen": "Smishing",
+      "point": "Vishing and smishing",
+      "kind": "confused",
+      "page": 58
+    },
+    {
+      "question": "A fingerprint reader confirms that the person at the door is really the employee she claims to be. Which step is this?",
+      "choices": [
+        "Provisioning",
+        "Authentication",
+        "Authorization",
+        "Accounting"
+      ],
+      "correct": "Authentication",
+      "chosen": "Authorization",
+      "point": "Authentication and authorization",
+      "kind": "confused",
+      "page": 51
+    },
+    {
+      "question": "Which backup site already has the hardware and up-to-date data and can take over almost immediately?",
+      "choices": [
+        "Hot site",
+        "Warm site",
+        "Cold site",
+        "Offsite storage vault"
+      ],
+      "correct": "Hot site",
+      "chosen": "Warm site",
+      "point": "Hot, warm and cold sites",
+      "kind": "confused",
+      "page": 61
+    },
+    {
+      "question": "A company wants to make sure that a sender cannot later deny having sent a message. Which security service does it need?",
+      "choices": [
+        "Confidentiality",
+        "Availability",
+        "Non-repudiation",
+        "Authorization"
+      ],
+      "correct": "Non-repudiation",
+      "chosen": "Authorization",
+      "point": "Non-repudiation",
+      "kind": "unknown",
+      "page": 50
+    },
+    {
+      "question": "A spam filter moves a customer's genuine order into the junk folder. What is this called?",
+      "choices": [
+        "False positive",
+        "False negative",
+        "True positive",
+        "True negative"
+      ],
+      "correct": "False positive",
+      "chosen": "False negative",
+      "point": "False positive and false negative",
+      "kind": "confused",
+      "page": 60
+    },
+    {
+      "question": "Membership in the role \"Auditor\" gives read access to all reports. Which process does the role support?",
+      "choices": [
+        "Non-repudiation",
+        "Authorization",
+        "Authentication",
+        "Identification"
+      ],
+      "correct": "Authorization",
+      "chosen": "Authentication",
+      "point": "Authentication and authorization",
+      "kind": "confused",
+      "page": 52
+    },
+    {
+      "question": "Why is a unique random salt added to each password before it is hashed?",
+      "choices": [
+        "So that the hash can be decrypted when a user forgets the password",
+        "So that hashing becomes faster",
+        "So that users can safely choose shorter passwords",
+        "So that identical passwords have different hashes and precomputed tables become useless"
+      ],
+      "correct": "So that identical passwords have different hashes and precomputed tables become useless",
+      "chosen": "So that the hash can be decrypted when a user forgets the password",
+      "point": "Purpose of a salt",
+      "kind": "unknown",
+      "page": 56
+    },
+    {
+      "question": "A recovery site has the hardware installed, but the latest data must first be restored from backup. Which type is it?",
+      "choices": ["Hot site", "Cold site", "Mobile phone tree", "Warm site"],
+      "correct": "Warm site",
+      "chosen": "Hot site",
+      "point": "Hot, warm and cold sites",
+      "kind": "confused",
+      "page": 61
+    }
+  ]
+}

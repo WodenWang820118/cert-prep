@@ -646,6 +646,27 @@
       "retired": false
     },
     {
+      "id": "authoring.rationale-origin.model",
+      "label": "模型撰寫的題目解說",
+      "codeName": "RationaleOrigin.MODEL",
+      "enum": { "enumId": "RationaleOrigin", "value": "model" },
+      "retired": false
+    },
+    {
+      "id": "authoring.rationale-origin.dictionary",
+      "label": "詞典提供的題目解說",
+      "codeName": "RationaleOrigin.DICTIONARY",
+      "enum": { "enumId": "RationaleOrigin", "value": "dictionary" },
+      "retired": false
+    },
+    {
+      "id": "authoring.rationale-origin.learner",
+      "label": "學習者撰寫的題目解說",
+      "codeName": "RationaleOrigin.LEARNER",
+      "enum": { "enumId": "RationaleOrigin", "value": "learner" },
+      "retired": false
+    },
+    {
       "id": "authoring.generation-strategy.deterministic-only",
       "label": "只用確定性解析",
       "codeName": "DraftGenerationStrategy.DETERMINISTIC_ONLY",

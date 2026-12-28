@@ -159,7 +159,7 @@ def test_practice_attempt_rejects_incomplete_questions_as_not_playable(
         auth_headers,
         project_id,
         source_id,
-        rationale=" ",
+        answer=None,
     )
     session = client.post(
         f"/projects/{project_id}/practice-sessions",
@@ -172,7 +172,7 @@ def test_practice_attempt_rejects_incomplete_questions_as_not_playable(
         headers=auth_headers,
         json={
             "question_id": incomplete["id"],
-            "selected_answer": incomplete["answer"],
+            "selected_answer": "Use least privilege",
         },
     )
 

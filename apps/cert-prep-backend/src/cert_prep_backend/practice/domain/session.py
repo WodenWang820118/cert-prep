@@ -12,6 +12,7 @@ from cert_prep_backend.practice.domain.exceptions import (
     PracticeRuleViolation,
     PracticeSessionConflict,
 )
+from cert_prep_contracts.questions import RationaleOrigin
 
 DEFAULT_RANDOM_QUESTION_COUNT = 10
 NO_PLAYABLE_QUESTIONS_MESSAGE = "No playable questions are available for practice."
@@ -41,6 +42,7 @@ class PracticeQuestion:
     correct_answer: str | None
     question: str = ""
     rationale: str | None = None
+    rationale_origin: RationaleOrigin | None = None
     citation_page: int | None = None
     source_excerpt: str | None = None
     source_id: str | None = None
@@ -51,6 +53,8 @@ class PracticeQuestion:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "choices", tuple(self.choices))
+        if self.rationale_origin is not None:
+            object.__setattr__(self, "rationale_origin", RationaleOrigin(self.rationale_origin))
 
     def has_choice(self, selected_answer: str) -> bool:
         return selected_answer in self.choices
@@ -59,8 +63,8 @@ class PracticeQuestion:
         return answer_matches_key(selected_answer, self.correct_answer)
 
     def is_playable(self) -> bool:
-        """A question, two real choices, the answer among them, a rationale
-        and a citation page or source excerpt to point back to."""
+        """A question, two real choices, the answer among them, and a citation page or
+        source excerpt to point back to. An explanation is welcome but not needed."""
 
         if not self.question.strip():
             return False
@@ -70,9 +74,19 @@ class PracticeQuestion:
         correct_answer = (self.correct_answer or "").strip()
         if not correct_answer or correct_answer not in nonempty_choices:
             return False
-        if not (self.rationale or "").strip():
-            return False
         return self.citation_page is not None or bool((self.source_excerpt or "").strip())
+
+    def cites_same_passage(self, other: PracticeQuestion) -> bool:
+        """The same page of the same source, or the same time range of the same recording."""
+
+        if self.source_id is None or self.source_id != other.source_id:
+            return False
+        if self.citation_start_ms is not None and self.citation_end_ms is not None:
+            return (self.citation_start_ms, self.citation_end_ms) == (
+                other.citation_start_ms,
+                other.citation_end_ms,
+            )
+        return self.citation_page is not None and self.citation_page == other.citation_page
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,6 +221,7 @@ class PracticeSession:
         question: PracticeQuestion,
         selected_answer: str,
         now: str,
+        choice_removed: bool = False,
     ) -> PracticeAttempt:
         """Grade an answer to one of this session's questions."""
 
@@ -223,6 +238,23 @@ class PracticeSession:
             selected_answer=selected_answer,
             is_correct=question.is_correct(selected_answer),
             created_at=now,
+            choice_removed=choice_removed,
+        )
+
+    def with_question_after(
+        self, question_id: str, added: PracticeQuestion
+    ) -> PracticeSession:
+        """This session with one more question right after another one. It is active until
+        that one has an answer, also when every other question was already answered."""
+
+        self.ensure_accepts_answers()
+        place = self.question_ids.index(question_id) + 1
+        return replace(
+            self,
+            question_ids=(*self.question_ids[:place], added.id, *self.question_ids[place:]),
+            questions=(*self.questions[:place], added, *self.questions[place:]),
+            status=PracticeSessionStatus.ACTIVE,
+            completed_at=None,
         )
 
     def complete_if_all_answered(

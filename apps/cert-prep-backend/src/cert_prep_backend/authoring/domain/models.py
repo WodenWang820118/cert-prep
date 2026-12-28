@@ -6,6 +6,7 @@ from enum import StrEnum
 from typing import TypeAlias
 
 from cert_prep_backend.source_library.domain import source
+from cert_prep_contracts.questions import RationaleOrigin
 from cert_prep_backend.source_library.domain.exam_content import (
     ContentProfileValue,
     QuestionItemKind,
@@ -104,8 +105,8 @@ class QuestionSuggestion:
     item_kind: QuestionItemKindValue = QuestionItemKind.UNKNOWN
     group_key: str | None = None
     group_prompt: str | None = None
-    # Internal provenance only; deliberately absent from to_serialized and API DTOs.
-    dictionary_generated: bool = False
+    # What a question writer writes is the model's, unless it looked it up in the dictionary.
+    rationale_origin: RationaleOrigin | None = RationaleOrigin.MODEL
     section_instruction: str | None = None
 
     def __post_init__(self) -> None:
@@ -116,6 +117,8 @@ class QuestionSuggestion:
             answer_key_source_from_value(self.answer_key_source),
         )
         object.__setattr__(self, "item_kind", question_item_kind_from_value(self.item_kind))
+        if not self.rationale.strip():
+            object.__setattr__(self, "rationale_origin", None)
         if self.confidence is not None:
             object.__setattr__(self, "confidence", float(self.confidence))
 

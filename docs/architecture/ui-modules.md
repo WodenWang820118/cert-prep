@@ -35,6 +35,7 @@ flowchart LR
   n_libs_ui_alert_src["libs/ui/alert/src<br/>layer:shared-ui"]
   n_libs_ui_badge_src["libs/ui/badge/src<br/>layer:shared-ui"]
   n_libs_ui_button_src["libs/ui/button/src<br/>layer:shared-ui"]
+  n_libs_ui_collapsible_src["libs/ui/collapsible/src<br/>layer:shared-ui"]
   n_libs_ui_dialog_src["libs/ui/dialog/src<br/>layer:shared-ui"]
   n_libs_ui_empty_src["libs/ui/empty/src<br/>layer:shared-ui"]
   n_libs_ui_field_src["libs/ui/field/src<br/>layer:shared-ui"]
@@ -142,6 +143,7 @@ flowchart LR
   n_apps_cert_prep_src_app_practice_ui --> n_apps_cert_prep_src_app_core_domain
   n_apps_cert_prep_src_app_practice_ui --> n_apps_cert_prep_src_app_core_ui
   n_apps_cert_prep_src_app_practice_ui --> n_apps_cert_prep_src_app_practice_domain
+  n_apps_cert_prep_src_app_practice_ui --> n_libs_ui_collapsible_src
   n_apps_cert_prep_src_app_practice_ui --> n_libs_ui_field_src
   n_apps_cert_prep_src_app_practice_ui --> n_libs_ui_item_src
   n_apps_cert_prep_src_app_practice_ui --> n_libs_ui_radio_group_src
@@ -206,6 +208,7 @@ flowchart LR
   n_libs_ui_alert_src --> n_libs_ui_utils_src
   n_libs_ui_badge_src --> n_libs_ui_utils_src
   n_libs_ui_button_src --> n_libs_ui_utils_src
+  n_libs_ui_collapsible_src --> n_libs_ui_utils_src
   n_libs_ui_dialog_src --> n_libs_ui_button_src
   n_libs_ui_dialog_src --> n_libs_ui_utils_src
   n_libs_ui_empty_src --> n_libs_ui_utils_src

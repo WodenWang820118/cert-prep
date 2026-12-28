@@ -19,15 +19,17 @@ import {
   PracticeStore,
   ReviewDisplayService,
   RunningPracticeStore,
+  UnfinishedPracticeStore,
 } from '../../data';
 import { PRACTICE_TEXTS } from '../../domain';
 import { AnswerSheetComponent, PracticeKeysDirective } from '../../ui';
+import { AbandonPracticeComponent } from '../abandon-practice/abandon-practice.component';
 import { PracticeQuestionComponent } from '../practice-question/practice-question.component';
 
 /** The running practice with its answer sheet, by mouse or keyboard alone. */
 @Component({
   selector: 'app-practice-session',
-  imports: [RouterLink, ActionBarComponent, AnswerSheetComponent, ButtonComponent, PracticeKeysDirective, PracticeQuestionComponent],
+  imports: [RouterLink, AbandonPracticeComponent, ActionBarComponent, AnswerSheetComponent, ButtonComponent, PracticeKeysDirective, PracticeQuestionComponent],
   templateUrl: './practice-session.component.html',
   styleUrl: './practice-session.component.css',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -39,6 +41,7 @@ export class PracticeSessionComponent {
   protected readonly operations = inject(OperationStore);
   protected readonly practice = inject(PracticeStore);
   protected readonly running = inject(RunningPracticeStore);
+  protected readonly unfinished = inject(UnfinishedPracticeStore);
   private readonly display = inject(ReviewDisplayService);
   private readonly sourceImport = inject(SourceImportStore);
   private readonly injector = inject(Injector);
@@ -96,7 +99,10 @@ export class PracticeSessionComponent {
     }
   }
 
-  /** The grade of the question on screen brings the focus to what comes next. */
+  /**
+   * The grade of the question on screen brings the focus to what comes next,
+   * but not away from the question whether to give the practice up.
+   */
   private goOnWhenGraded(): void {
     let waitingFor: number | null = null;
     effect(() => {
@@ -104,7 +110,10 @@ export class PracticeSessionComponent {
       const graded = shown?.attempt != null;
       if (graded && shown?.number === waitingFor) {
         this.afterRender(() => {
-          this.next()?.nativeElement.focus();
+          const asked = this.query('app-abandon-practice [role="alert"]');
+          if (!asked?.contains(document.activeElement)) {
+            this.next()?.nativeElement.focus();
+          }
           this.query('app-answer-explanation')?.scrollIntoView?.({
             block: 'nearest',
           });

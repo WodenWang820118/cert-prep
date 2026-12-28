@@ -10,6 +10,15 @@ class PracticeRuleViolation(ValueError):
     """An answer or a new session breaks a practice rule."""
 
 
+class ExplanationRefused(ValueError):
+    """The language model may not explain this question, because nothing reliable carries it."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
 class PracticeSessionConflict(RuntimeError):
     """The session's state does not allow the request, e.g. it was abandoned."""
 

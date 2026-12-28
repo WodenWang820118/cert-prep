@@ -42,6 +42,7 @@ export interface Components {
     DevicePreferenceUpdate: { "mode": Components['schemas']['DevicePreferenceMode']; "adapter_key"?: string | null };
     DeviceTarget: string;
     DeviceVerification: string;
+    ExplanationLanguage: string;
     ExtractionMethod: string;
     HTTPValidationError: { "detail"?: Components['schemas']['ValidationError'][] };
     HealthResponse: { "status": string; "app": string; "version": string; "python_version": string; "runtime_mode": string };
@@ -77,12 +78,12 @@ export interface Components {
     OperationFailure: { "code": string; "message": string; "stage"?: string | null; "retryable"?: boolean };
     PageLocator: { "kind"?: "page"; "page": number; "boundingBox"?: unknown[] | null };
     PartialCapture: { "protocolVersion"?: "2"; "captureId": string; "source": Components['schemas']['CaptureSource']; "revision": number; "coveredUntilMs"?: number | null; "segments"?: Components['schemas']['RawCaptureSegment'][]; "sourceText"?: string; "extractionEngine"?: Components['schemas']['CaptureEngine'] | null; "updatedAt": string };
-    PracticeAttemptCreate: { "question_id": string; "selected_answer": string };
-    PracticeAttemptRead: { "id": string; "session_id": string; "project_id": string; "question_id": string; "selected_answer": string; "is_correct": boolean; "created_at": string };
+    PracticeAttemptCreate: { "question_id": string; "selected_answer": string; "choice_removed"?: boolean };
+    PracticeAttemptRead: { "id": string; "session_id": string; "project_id": string; "question_id": string; "selected_answer": string; "is_correct": boolean; "created_at": string; "choice_removed": boolean | null };
     PracticeSessionCreate: { "mode"?: Components['schemas']['PracticeSessionMode']; "source_id"?: string | null; "question_count"?: number | null; "random_seed"?: number | null; "wrong_attempt_ids"?: string[] | null };
     PracticeSessionList: { "items": Components['schemas']['PracticeSessionSummaryRead'][] };
     PracticeSessionMode: string;
-    PracticeSessionQuestionRead: { "id": string; "question": string; "choices": string[]; "answer": string | null; "rationale": string | null; "citation_page": number | null; "source_excerpt": string | null; "source_id": string | null; "answer_key_source": string | null; "citation_start_ms"?: number | null; "citation_end_ms"?: number | null };
+    PracticeSessionQuestionRead: { "id": string; "question": string; "choices": string[]; "answer": string | null; "rationale": string | null; "rationale_origin": Components['schemas']['RationaleOrigin'] | null; "citation_page": number | null; "source_excerpt": string | null; "source_id": string | null; "answer_key_source": string | null; "citation_start_ms"?: number | null; "citation_end_ms"?: number | null };
     PracticeSessionRead: { "id": string; "project_id": string; "question_ids": string[]; "questions": Components['schemas']['PracticeSessionQuestionRead'][]; "mode": Components['schemas']['PracticeSessionMode']; "source_id": string | null; "question_count": number; "random_seed": number | null; "status": Components['schemas']['PracticeSessionStatus']; "created_at": string; "completed_at": string | null; "abandoned_at": string | null; "attempts": Components['schemas']['PracticeAttemptRead'][] };
     PracticeSessionStatus: string;
     PracticeSessionSummaryRead: { "id": string; "project_id": string; "mode": Components['schemas']['PracticeSessionMode']; "source_id": string | null; "status": Components['schemas']['PracticeSessionStatus']; "created_at": string };
@@ -98,9 +99,10 @@ export interface Components {
     QuestionGenerationStrategy: string;
     QuestionItemKind: string;
     QuestionList: { "items": Components['schemas']['QuestionRead'][] };
-    QuestionRead: { "id": string; "project_id": string; "source_id": string | null; "chunk_id": string | null; "question": string; "choices": string[]; "answer": string | null; "answer_key_source": Components['schemas']['AnswerKeySource'] | string; "rationale": string | null; "citation_page": number | null; "citation_locator_kind"?: string; "citation_start_ms"?: number | null; "citation_end_ms"?: number | null; "source_excerpt": string | null; "confidence": number | null; "source_order": number | null; "source_question_number": string | null; "item_kind": Components['schemas']['QuestionItemKind'] | string; "group_key": string | null; "group_prompt": string | null; "created_at": string; "updated_at": string };
+    QuestionRead: { "id": string; "project_id": string; "source_id": string | null; "chunk_id": string | null; "question": string; "choices": string[]; "answer": string | null; "answer_key_source": Components['schemas']['AnswerKeySource'] | string; "rationale": string | null; "rationale_origin": Components['schemas']['RationaleOrigin'] | null; "citation_page": number | null; "citation_locator_kind"?: string; "citation_start_ms"?: number | null; "citation_end_ms"?: number | null; "source_excerpt": string | null; "confidence": number | null; "source_order": number | null; "source_question_number": string | null; "item_kind": Components['schemas']['QuestionItemKind'] | string; "group_key": string | null; "group_prompt": string | null; "created_at": string; "updated_at": string };
     QuestionRegradeRead: { "question_id": string; "regraded_attempts": number; "latest_attempt_wrong": boolean };
     QuestionUpdate: { "question"?: string | null; "choices"?: string[] | null; "answer"?: string | null; "answer_key_source"?: Components['schemas']['AnswerKeySource'] | string | null; "rationale"?: string | null; "citation_page"?: number | null; "source_excerpt"?: string | null; "confidence"?: number | null; "source_order"?: number | null; "source_question_number"?: string | null; "item_kind"?: Components['schemas']['QuestionItemKind'] | string | null; "group_key"?: string | null; "group_prompt"?: string | null };
+    RationaleOrigin: string;
     RawCapture: { "schemaVersion"?: "2"; "diagnosticOnly"?: true; "source": Components['schemas']['CaptureSource']; "segments": Components['schemas']['RawCaptureSegment'][]; "sourceText": string; "extractionEngine": Components['schemas']['CaptureEngine']; "diarizationEngine"?: Components['schemas']['CaptureEngine'] | null; "speakers"?: Components['schemas']['CaptureSpeaker'][]; "suggestedRequirementIds"?: string[]; "warnings"?: string[]; "ocrPageScope"?: Components['schemas']['OcrPageScope'] | null; "createdAt": string };
     RawCaptureSegment: { "segmentId": string; "order": number; "locator": Components['schemas']['PageLocator'] | Components['schemas']['TimeLocator']; "text": string; "speaker"?: string | null; "speakerOverlap"?: boolean };
     ReportStructuringFailureRequest: { "clientRequestId"?: string | null; "code": string; "message": string };
@@ -115,6 +117,7 @@ export interface Components {
     RuntimeRequirement: { "requirementId": string; "kind": string; "displayName": string; "status": Components['schemas']['RuntimeRequirementStatus']; "requiredFor": string[]; "installStrategy": string; "optional"?: boolean; "detail"?: string | null; "artifact"?: Components['schemas']['RuntimeArtifactDescriptor'] | null; "downloadBytes"?: number | null; "installKind"?: Components['schemas']['RuntimeInstallKind'] | null };
     RuntimeRequirementStatus: string;
     RuntimeRequirements: { "items": Components['schemas']['RuntimeRequirement'][] };
+    SamePassageQuestionRead: { "question_id": string | null };
     SourceKind: "pdf" | "image" | "recording";
     SourceList: { "items": Components['schemas']['SourceRead'][] };
     SourceOperationPhase: "uploading" | "processing" | "awaiting_review" | "transcribing" | "translating" | "canceling" | "committing" | "canceled" | "completed" | "failed";
@@ -129,10 +132,10 @@ export interface Components {
     UnavailableQuestionBlockRead: { "status"?: string; "chunk_id": string; "citation_page": number | null; "source_excerpt": string; "source_order"?: number | null; "source_question_number"?: string | null; "reason": string };
     ValidationError: { "loc": (string | number)[]; "msg": string; "type": string; "input"?: unknown; "ctx"?: Record<string, unknown> };
     WrongAnswerClusterRead: { "source_id": string | null; "citation_page": number | null; "current_wrong_count": number; "cleared_count": number; "last_wrong_at": string | null };
-    WrongAnswerExplanationRead: { "attempt_id": string; "explanation": string; "provider": string; "model": string; "grounded_fields": Components['schemas']['WrongAnswerGroundedFields']; "fallback": boolean };
-    WrongAnswerGroundedFields: { "question": string; "selected_answer": string; "correct_answer": string | null; "rationale": string | null; "citation_page": number | null; "source_excerpt": string | null };
+    WrongAnswerExplanationRead: { "attempt_id": string; "clue": string | null; "why_correct": string; "check_next_time": string; "provider": string; "model": string };
+    WrongAnswerExplanationRequest: { "language": Components['schemas']['ExplanationLanguage'] };
     WrongAnswerList: { "items": Components['schemas']['WrongAnswerRead'][] };
-    WrongAnswerRead: { "attempt_id": string; "session_id": string; "question_id": string; "question": string; "selected_answer": string; "correct_answer": string | null; "rationale": string | null; "citation_page": number | null; "source_excerpt": string | null; "source_id": string | null; "created_at": string; "answer_key_source": string | null; "citation_start_ms"?: number | null; "citation_end_ms"?: number | null };
+    WrongAnswerRead: { "attempt_id": string; "session_id": string; "question_id": string; "question": string; "selected_answer": string; "correct_answer": string | null; "rationale": string | null; "rationale_origin": Components['schemas']['RationaleOrigin'] | null; "citation_page": number | null; "source_excerpt": string | null; "source_id": string | null; "created_at": string; "answer_key_source": string | null; "miss_count": number; "review_days_done": number; "next_review_on": string; "is_due": boolean; "citation_start_ms"?: number | null; "citation_end_ms"?: number | null };
     WrongAnswerRepeatedMissRead: { "question_id": string; "question": string; "source_id": string | null; "citation_page": number | null; "source_excerpt": string | null; "miss_count": number; "last_wrong_at": string; "citation_start_ms"?: number | null; "citation_end_ms"?: number | null };
     WrongAnswerSummaryRead: { "current_wrong_count": number; "cleared_count": number; "last_wrong_date": string | null; "repeated_misses": Components['schemas']['WrongAnswerRepeatedMissRead'][]; "clusters": Components['schemas']['WrongAnswerClusterRead'][] };
   };
@@ -174,6 +177,7 @@ export type DevicePreferenceStatus = Components['schemas']['DevicePreferenceStat
 export type DevicePreferenceUpdate = Components['schemas']['DevicePreferenceUpdate'];
 export type DeviceTarget = Components['schemas']['DeviceTarget'];
 export type DeviceVerification = Components['schemas']['DeviceVerification'];
+export type ExplanationLanguage = Components['schemas']['ExplanationLanguage'];
 export type ExtractionMethod = Components['schemas']['ExtractionMethod'];
 export type HTTPValidationError = Components['schemas']['HTTPValidationError'];
 export type HealthResponse = Components['schemas']['HealthResponse'];
@@ -233,6 +237,7 @@ export type QuestionList = Components['schemas']['QuestionList'];
 export type QuestionRead = Components['schemas']['QuestionRead'];
 export type QuestionRegradeRead = Components['schemas']['QuestionRegradeRead'];
 export type QuestionUpdate = Components['schemas']['QuestionUpdate'];
+export type RationaleOrigin = Components['schemas']['RationaleOrigin'];
 export type RawCapture = Components['schemas']['RawCapture'];
 export type RawCaptureSegment = Components['schemas']['RawCaptureSegment'];
 export type ReportStructuringFailureRequest = Components['schemas']['ReportStructuringFailureRequest'];
@@ -247,6 +252,7 @@ export type RuntimeReady = Components['schemas']['RuntimeReady'];
 export type RuntimeRequirement = Components['schemas']['RuntimeRequirement'];
 export type RuntimeRequirementStatus = Components['schemas']['RuntimeRequirementStatus'];
 export type RuntimeRequirements = Components['schemas']['RuntimeRequirements'];
+export type SamePassageQuestionRead = Components['schemas']['SamePassageQuestionRead'];
 export type SourceKind = Components['schemas']['SourceKind'];
 export type SourceList = Components['schemas']['SourceList'];
 export type SourceOperationPhase = Components['schemas']['SourceOperationPhase'];
@@ -262,7 +268,7 @@ export type UnavailableQuestionBlockRead = Components['schemas']['UnavailableQue
 export type ValidationError = Components['schemas']['ValidationError'];
 export type WrongAnswerClusterRead = Components['schemas']['WrongAnswerClusterRead'];
 export type WrongAnswerExplanationRead = Components['schemas']['WrongAnswerExplanationRead'];
-export type WrongAnswerGroundedFields = Components['schemas']['WrongAnswerGroundedFields'];
+export type WrongAnswerExplanationRequest = Components['schemas']['WrongAnswerExplanationRequest'];
 export type WrongAnswerList = Components['schemas']['WrongAnswerList'];
 export type WrongAnswerRead = Components['schemas']['WrongAnswerRead'];
 export type WrongAnswerRepeatedMissRead = Components['schemas']['WrongAnswerRepeatedMissRead'];
@@ -323,9 +329,11 @@ export interface CertPrepGeneratedClient {
   getPracticeSession(projectId: string, sessionId: string, options?: CertPrepRequestOptions): Observable<Components['schemas']['PracticeSessionRead']>;
   abandonPracticeSession(projectId: string, sessionId: string, options?: CertPrepRequestOptions): Observable<Components['schemas']['PracticeSessionRead']>;
   recordPracticeAttempt(projectId: string, sessionId: string, body: Components['schemas']['PracticeAttemptCreate'], options?: CertPrepRequestOptions): Observable<Components['schemas']['PracticeAttemptRead']>;
+  findSamePassageQuestion(projectId: string, sessionId: string, questionId: string, options?: CertPrepRequestOptions): Observable<Components['schemas']['SamePassageQuestionRead']>;
+  addSamePassageQuestion(projectId: string, sessionId: string, questionId: string, options?: CertPrepRequestOptions): Observable<Components['schemas']['PracticeSessionRead']>;
   listWrongAnswers(projectId: string, options?: CertPrepRequestOptions): Observable<Components['schemas']['WrongAnswerList']>;
   summarizeWrongAnswers(projectId: string, options?: CertPrepRequestOptions): Observable<Components['schemas']['WrongAnswerSummaryRead']>;
-  explainWrongAnswer(projectId: string, attemptId: string, options?: CertPrepRequestOptions): Observable<Components['schemas']['WrongAnswerExplanationRead']>;
+  explainWrongAnswer(projectId: string, attemptId: string, body: Components['schemas']['WrongAnswerExplanationRequest'], options?: CertPrepRequestOptions): Observable<Components['schemas']['WrongAnswerExplanationRead']>;
   regradePracticeQuestion(projectId: string, questionId: string, options?: CertPrepRequestOptions): Observable<Components['schemas']['QuestionRegradeRead']>;
   machineInventory(options?: CertPrepRequestOptions): Observable<Components['schemas']['MachineInventoryRead']>;
   llmHealth(options?: CertPrepRequestOptions): Observable<Components['schemas']['LLMHealthRead']>;
@@ -398,9 +406,11 @@ export interface CertPrepRequestFactory {
   getPracticeSession(projectId: string, sessionId: string, options?: CertPrepRequestOptions): CertPrepHttpRequest;
   abandonPracticeSession(projectId: string, sessionId: string, options?: CertPrepRequestOptions): CertPrepHttpRequest;
   recordPracticeAttempt(projectId: string, sessionId: string, body: Components['schemas']['PracticeAttemptCreate'], options?: CertPrepRequestOptions): CertPrepHttpRequest;
+  findSamePassageQuestion(projectId: string, sessionId: string, questionId: string, options?: CertPrepRequestOptions): CertPrepHttpRequest;
+  addSamePassageQuestion(projectId: string, sessionId: string, questionId: string, options?: CertPrepRequestOptions): CertPrepHttpRequest;
   listWrongAnswers(projectId: string, options?: CertPrepRequestOptions): CertPrepHttpRequest;
   summarizeWrongAnswers(projectId: string, options?: CertPrepRequestOptions): CertPrepHttpRequest;
-  explainWrongAnswer(projectId: string, attemptId: string, options?: CertPrepRequestOptions): CertPrepHttpRequest;
+  explainWrongAnswer(projectId: string, attemptId: string, body: Components['schemas']['WrongAnswerExplanationRequest'], options?: CertPrepRequestOptions): CertPrepHttpRequest;
   regradePracticeQuestion(projectId: string, questionId: string, options?: CertPrepRequestOptions): CertPrepHttpRequest;
   machineInventory(options?: CertPrepRequestOptions): CertPrepHttpRequest;
   llmHealth(options?: CertPrepRequestOptions): CertPrepHttpRequest;
@@ -542,14 +552,20 @@ export function createCertPrepRequestFactory(): CertPrepRequestFactory {
     recordPracticeAttempt: (projectId: string, sessionId: string, body: Components['schemas']['PracticeAttemptCreate'], options?: CertPrepRequestOptions) => {
       return { method: 'POST' as const, path: `/projects/${encodeURIComponent(projectId)}/practice-sessions/${encodeURIComponent(sessionId)}/attempts`, body, ...(options?.headers === undefined ? {} : { headers: options.headers }), ...(options?.signal === undefined ? {} : { signal: options.signal }) };
     },
+    findSamePassageQuestion: (projectId: string, sessionId: string, questionId: string, options?: CertPrepRequestOptions) => {
+      return { method: 'GET' as const, path: `/projects/${encodeURIComponent(projectId)}/practice-sessions/${encodeURIComponent(sessionId)}/questions/${encodeURIComponent(questionId)}/same-passage`, ...(options?.headers === undefined ? {} : { headers: options.headers }), ...(options?.signal === undefined ? {} : { signal: options.signal }) };
+    },
+    addSamePassageQuestion: (projectId: string, sessionId: string, questionId: string, options?: CertPrepRequestOptions) => {
+      return { method: 'POST' as const, path: `/projects/${encodeURIComponent(projectId)}/practice-sessions/${encodeURIComponent(sessionId)}/questions/${encodeURIComponent(questionId)}/same-passage`, ...(options?.headers === undefined ? {} : { headers: options.headers }), ...(options?.signal === undefined ? {} : { signal: options.signal }) };
+    },
     listWrongAnswers: (projectId: string, options?: CertPrepRequestOptions) => {
       return { method: 'GET' as const, path: `/projects/${encodeURIComponent(projectId)}/wrong-answers`, ...(options?.headers === undefined ? {} : { headers: options.headers }), ...(options?.signal === undefined ? {} : { signal: options.signal }) };
     },
     summarizeWrongAnswers: (projectId: string, options?: CertPrepRequestOptions) => {
       return { method: 'GET' as const, path: `/projects/${encodeURIComponent(projectId)}/wrong-answers/summary`, ...(options?.headers === undefined ? {} : { headers: options.headers }), ...(options?.signal === undefined ? {} : { signal: options.signal }) };
     },
-    explainWrongAnswer: (projectId: string, attemptId: string, options?: CertPrepRequestOptions) => {
-      return { method: 'POST' as const, path: `/projects/${encodeURIComponent(projectId)}/wrong-answers/${encodeURIComponent(attemptId)}/explanation`, ...(options?.headers === undefined ? {} : { headers: options.headers }), ...(options?.signal === undefined ? {} : { signal: options.signal }) };
+    explainWrongAnswer: (projectId: string, attemptId: string, body: Components['schemas']['WrongAnswerExplanationRequest'], options?: CertPrepRequestOptions) => {
+      return { method: 'POST' as const, path: `/projects/${encodeURIComponent(projectId)}/wrong-answers/${encodeURIComponent(attemptId)}/explanation`, body, ...(options?.headers === undefined ? {} : { headers: options.headers }), ...(options?.signal === undefined ? {} : { signal: options.signal }) };
     },
     regradePracticeQuestion: (projectId: string, questionId: string, options?: CertPrepRequestOptions) => {
       return { method: 'POST' as const, path: `/projects/${encodeURIComponent(projectId)}/practice-questions/${encodeURIComponent(questionId)}/regrade`, ...(options?.headers === undefined ? {} : { headers: options.headers }), ...(options?.signal === undefined ? {} : { signal: options.signal }) };
@@ -732,12 +748,16 @@ export function createCertPrepGeneratedClient(
       transport.request<Components['schemas']['PracticeSessionRead']>(requests.abandonPracticeSession(projectId, sessionId, options)),
     recordPracticeAttempt: (projectId: string, sessionId: string, body: Components['schemas']['PracticeAttemptCreate'], options?: CertPrepRequestOptions) =>
       transport.request<Components['schemas']['PracticeAttemptRead']>(requests.recordPracticeAttempt(projectId, sessionId, body, options)),
+    findSamePassageQuestion: (projectId: string, sessionId: string, questionId: string, options?: CertPrepRequestOptions) =>
+      transport.request<Components['schemas']['SamePassageQuestionRead']>(requests.findSamePassageQuestion(projectId, sessionId, questionId, options)),
+    addSamePassageQuestion: (projectId: string, sessionId: string, questionId: string, options?: CertPrepRequestOptions) =>
+      transport.request<Components['schemas']['PracticeSessionRead']>(requests.addSamePassageQuestion(projectId, sessionId, questionId, options)),
     listWrongAnswers: (projectId: string, options?: CertPrepRequestOptions) =>
       transport.request<Components['schemas']['WrongAnswerList']>(requests.listWrongAnswers(projectId, options)),
     summarizeWrongAnswers: (projectId: string, options?: CertPrepRequestOptions) =>
       transport.request<Components['schemas']['WrongAnswerSummaryRead']>(requests.summarizeWrongAnswers(projectId, options)),
-    explainWrongAnswer: (projectId: string, attemptId: string, options?: CertPrepRequestOptions) =>
-      transport.request<Components['schemas']['WrongAnswerExplanationRead']>(requests.explainWrongAnswer(projectId, attemptId, options)),
+    explainWrongAnswer: (projectId: string, attemptId: string, body: Components['schemas']['WrongAnswerExplanationRequest'], options?: CertPrepRequestOptions) =>
+      transport.request<Components['schemas']['WrongAnswerExplanationRead']>(requests.explainWrongAnswer(projectId, attemptId, body, options)),
     regradePracticeQuestion: (projectId: string, questionId: string, options?: CertPrepRequestOptions) =>
       transport.request<Components['schemas']['QuestionRegradeRead']>(requests.regradePracticeQuestion(projectId, questionId, options)),
     machineInventory: (options?: CertPrepRequestOptions) =>

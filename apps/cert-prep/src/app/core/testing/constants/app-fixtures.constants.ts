@@ -59,6 +59,7 @@ export const editableAppQuestion: QuestionRead = {
   answer: 'Least privilege',
   answer_key_source: 'manual',
   rationale: 'Permissions stay scoped.',
+  rationale_origin: 'learner',
   citation_page: 2,
   source_excerpt: 'Least privilege limits access.',
   confidence: null,

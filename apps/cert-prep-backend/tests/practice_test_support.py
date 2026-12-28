@@ -1,6 +1,9 @@
+from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
+
 from fastapi.testclient import TestClient
 
-from cert_prep_backend.ai_providers.domain.provider import ProviderHealth
+from cert_prep_backend.practice.api import router as practice_router
 from conftest import minimal_pdf
 
 
@@ -89,18 +92,54 @@ def _create_manual_question(
     assert created.status_code == 201
     return created.json()
 
-class UnavailableExplanationProvider:
-    provider = "unavailable-test"
-    model = "missing-model"
+def _answer(
+    client: TestClient,
+    auth_headers,
+    project_id: str,
+    session_id: str,
+    question_id: str,
+    selected_answer: str,
+    *,
+    at: datetime | None = None,
+    choice_removed: bool | None = None,
+) -> dict:
+    """Answer a question now, or with the service's clock at another moment."""
 
-    def health(self) -> ProviderHealth:
-        return ProviderHealth(
-            provider=self.provider,
-            model=self.model,
-            available=False,
-            detail="provider unavailable",
-            unavailable_reason="provider_unavailable",
+    body: dict = {"question_id": question_id, "selected_answer": selected_answer}
+    if choice_removed is not None:
+        body["choice_removed"] = choice_removed
+    moment = at or datetime.now(timezone.utc)
+    with patch.object(practice_router, "utc_now", lambda: moment.isoformat()):
+        response = client.post(
+            f"/projects/{project_id}/practice-sessions/{session_id}/attempts",
+            headers=auth_headers,
+            json=body,
         )
+    assert response.status_code == 201, response.text
+    return response.json()
 
-    def write_questions(self, chunks, limit):
-        raise AssertionError("explanation fallback must not generate questions")
+
+def _clear_mistake(
+    client: TestClient,
+    auth_headers,
+    project_id: str,
+    session_id: str,
+    question_id: str,
+    answer: str,
+    *,
+    missed_at: datetime | None = None,
+) -> None:
+    """Three right answers, 1, 3 and 7 days apart, after a mistake made just now."""
+
+    missed_at = missed_at or datetime.now(timezone.utc)
+    for days in (1, 4, 11):
+        attempt = _answer(
+            client,
+            auth_headers,
+            project_id,
+            session_id,
+            question_id,
+            answer,
+            at=missed_at + timedelta(days=days),
+        )
+        assert attempt["is_correct"] is True

@@ -63,6 +63,7 @@ export const PRACTICE_TEXTS = defineTexts(
       correctAnswer: 'Correct answer',
       yourAnswer: 'Your answer',
       yourCorrectAnswer: 'Your answer, correct',
+      writtenByModel: 'Explanation written by AI',
       questionGone: 'This question is no longer available.',
       citation: (source: string, place: string) => `${source}, ${place}`,
     },
@@ -74,7 +75,7 @@ export const PRACTICE_TEXTS = defineTexts(
     result: {
       score: (correct: number, total: number) => `${correct} of ${total} correct`,
       mistakes:
-        'The ones you missed are now in Mistakes. Answer them correctly later to clear them.',
+        'The ones you missed are now in Mistakes. Answer them correctly after 1, 3 and 7 days to clear them.',
       noMistakes: 'No mistakes this time.',
       openMistakes: 'See mistakes',
       again: 'Practise again',
@@ -111,20 +112,19 @@ export const PRACTICE_TEXTS = defineTexts(
       chooseCorrect: 'Choose the correct answer',
       saveCorrect: 'Save correct answer',
       aiExplanation: 'AI explanation',
-      fallbackExplanation: 'Grounded fallback explanation',
+      clue: (words: string) => `Look at these words of the question: “${words}”`,
+      nextTime: (advice: string) => `Next time: ${advice}`,
       emptyTitle: 'No wrong answers yet.',
       emptyDetail:
-        'Wrong answers will appear here after a practice attempt needs review. Answer correctly in a later session to clear them.',
-      footnote: 'Answer correctly in a later session to clear them.',
+        'Wrong answers will appear here after a practice attempt needs review. Answer a question correctly after 1, 3 and 7 days, and it leaves this page.',
+      footnote:
+        'Answer a question correctly after 1, 3 and 7 days, and it leaves this page.',
       keyCorrected: (attempts: number) =>
         `Answer key corrected. ${attempts} attempt(s) regraded.`,
       keyNotCorrected: 'The answer key could not be corrected.',
       projectRequiredForExplanation:
         'Select a project before requesting an AI explanation.',
-      explanationEmpty: 'The AI explanation response was empty.',
       explanationUnavailable: 'AI explanation is unavailable right now.',
-      fallback: (parts: ExplanationParts) =>
-        `You chose ${parts.selected || 'the selected answer'}, but the recorded correct answer is ${parts.correct || 'the recorded correct answer'}. The rationale says: ${parts.rationale || 'The stored rationale was not provided for this attempt.'} The source on ${parts.page === null ? 'the cited source' : `page ${parts.page}`} says: ${parts.source || 'No source excerpt was recorded for this attempt.'}`,
     },
     summaryPage: {
       heading: 'Wrong-answer summary',
@@ -215,6 +215,7 @@ export const PRACTICE_TEXTS = defineTexts(
       correctAnswer: '正確答案',
       yourAnswer: '您的答案',
       yourCorrectAnswer: '您的答案，正確',
+      writtenByModel: 'AI 撰寫的解說',
       questionGone: '這一題已經不在了。',
       citation: (source: string, place: string) => `${source}，${place}`,
     },
@@ -226,7 +227,7 @@ export const PRACTICE_TEXTS = defineTexts(
     result: {
       score: (correct: number, total: number) =>
         `答對 ${correct} 題，共 ${total} 題`,
-      mistakes: '答錯的題目已放進「錯題」，之後答對就會移除。',
+      mistakes: '答錯的題目已放進「錯題」，隔 1、3、7 天各答對一次，就會從錯題移除。',
       noMistakes: '這次沒有錯題。',
       openMistakes: '看錯題',
       again: '再練一次',
@@ -260,24 +261,16 @@ export const PRACTICE_TEXTS = defineTexts(
       chooseCorrect: '選擇正確的答案',
       saveCorrect: '儲存正確答案',
       aiExplanation: 'AI 解說',
-      fallbackExplanation: '依教材整理的解說',
+      clue: (words: string) => `請看題目裡的這幾個字：「${words}」`,
+      nextTime: (advice: string) => `下次遇到時：${advice}`,
       emptyTitle: '還沒有錯題。',
-      emptyDetail: '練習時答錯的題目會列在這裡，之後答對就會移除。',
-      footnote: '之後練習時答對，就會從這裡移除。',
+      emptyDetail: '練習時答錯的題目會列在這裡，隔 1、3、7 天各答對一次，就會從錯題移除。',
+      footnote: '隔 1、3、7 天各答對一次，就會從錯題移除。',
       keyCorrected: (attempts: number) =>
         `答案已更正，並重新計算了 ${attempts} 次作答的對錯。`,
       keyNotCorrected: '無法更正答案。',
       projectRequiredForExplanation: '請先選擇專案，再請 AI 解說。',
-      explanationEmpty: 'AI 沒有給出解說。',
       explanationUnavailable: 'AI 解說目前無法使用。',
-      fallback: (parts: ExplanationParts) =>
-        [
-          `您選了「${parts.selected || '未作答'}」，正確答案是「${parts.correct || '尚未設定'}」。`,
-          parts.rationale ? `解說：${parts.rationale}` : '',
-          parts.source
-            ? `${parts.page === null ? '教材原文' : `教材第 ${parts.page} 頁`}：${parts.source}`
-            : '',
-        ].join(''),
     },
     summaryPage: {
       heading: '錯題總覽',
@@ -310,12 +303,3 @@ export const PRACTICE_TEXTS = defineTexts(
     },
   },
 );
-
-/** What an explanation made without the AI model is built from. */
-export interface ExplanationParts {
-  readonly selected: string;
-  readonly correct: string | null;
-  readonly rationale: string | null;
-  readonly source: string | null;
-  readonly page: number | null;
-}
