@@ -8,9 +8,11 @@ import {
   clickButtonPattern,
   clickConsentInstall,
   log,
-  openRuntimeDrawer,
+  openCaptureWorkbench,
+  openMainPage,
+  openRuntimeSettings,
   screenshot,
-  waitRuntimeDrawerText,
+  waitRuntimeSettingsText,
   waitText,
 } from './runner-context.mts';
 import { captureProjectApiAfterRestart } from './generation-readiness.mts';
@@ -29,7 +31,7 @@ export async function installPythonRuntimeIfNeeded(
   }
 
   await screenshot(run, 'runtime-python-missing');
-  await openRuntimeDrawer(run);
+  await openRuntimeSettings(run);
   const start = Date.now();
   await clickButtonPattern(run, /^\s*Install runtime\s*$/);
   await waitText(
@@ -40,7 +42,7 @@ export async function installPythonRuntimeIfNeeded(
   );
   await screenshot(run, 'python-install-consent');
   await clickConsentInstall(run);
-  await waitRuntimeDrawerText(
+  await waitRuntimeSettingsText(
     run,
     pythonRuntimeReadyPattern(),
     90_000,
@@ -83,12 +85,7 @@ export async function ensureCaptureRuntimeReady(
   requirementTimeoutMs = CAPTURE_REQUIREMENT_INSTALL_TIMEOUT_MS,
 ): Promise<void> {
   const page = activePage(run);
-  await page
-    .getByRole('link', { name: 'Capture Workbench', exact: true })
-    .click();
-  await page
-    .getByRole('heading', { name: 'Capture Workbench' })
-    .waitFor({ timeout: 60_000 });
+  await openCaptureWorkbench(page);
 
   const installButton = page.getByRole('button', {
     name: 'Install Capture Runtime',
@@ -161,12 +158,12 @@ export async function ensureCaptureRuntimeReady(
     .locator('capture-workbench input[type="file"]')
     .waitFor({ state: 'attached', timeout: 30_000 });
 
-  await page.getByRole('link', { name: 'Questions', exact: true }).click();
+  await openMainPage(page, 'Sources');
   await waitText(
     run,
     /Workspace ready|Select a source to begin generating questions/i,
     60_000,
-    'Questions page restored after Capture Runtime start',
+    'sources restored after Capture Runtime start',
   );
 }
 

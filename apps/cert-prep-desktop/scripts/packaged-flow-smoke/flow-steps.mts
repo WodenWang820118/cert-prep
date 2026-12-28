@@ -8,9 +8,10 @@ import {
   bodyText,
   clickButtonPattern,
   clickButtonText,
-  closeRuntimeDrawer,
   escapeRegExp,
   log,
+  openMainPage,
+  projectSelect,
   screenshot,
   waitLocatorText,
   waitText,
@@ -38,12 +39,18 @@ export const PDF_PARSE_TERMINAL_TEXT_PATTERN =
   /Ready to review|\d+\/\d+ pages|ready\s*Page|Source could not be read|Parsing failed|Text recognition is unavailable|requires text recognition/i;
 
 export async function createProject(run: SmokeRunState): Promise<void> {
-  await closeRuntimeDrawer(run);
+  const page = activePage(run);
+  await openMainPage(page, 'Sources');
+  // Without a project the page holds the form; else the select opens it.
+  const name = page.locator('#projectName');
+  await name.or(projectSelect(page)).first().waitFor({ timeout: 30_000 });
+  if (!(await name.isVisible())) {
+    await projectSelect(page).selectOption({ label: 'New project' });
+  }
   // The acceptance app-data directory is isolated per run, so a stable name
   // keeps the project-created screenshot deterministic across retries.
   const projectName = 'Parallel Parsing QA';
-  await clickButtonText(run, 'Create project');
-  await activePage(run).locator('#projectName').fill(projectName);
+  await name.fill(projectName);
   await activePage(run)
     .locator('#projectDescription')
     .fill(
@@ -295,6 +302,7 @@ export async function verifyGeneratedQuestionsPracticeReady(
   run: SmokeRunState,
 ): Promise<void> {
   const parseStart = run.questionObservationStartedAt ?? Date.now();
+  await openMainPage(activePage(run), 'Practice');
   await clickButtonPattern(run, /^\s*Whole source\s*$/);
   await waitText(
     run,
@@ -343,6 +351,7 @@ export async function verifyGeneratedQuestionsPracticeReady(
 export async function runWholeSourceWrongAnswer(
   run: SmokeRunState,
 ): Promise<void> {
+  await openMainPage(activePage(run), 'Practice');
   await clickButtonPattern(run, /^\s*Whole source\s*$/);
   await waitText(run, /Start whole source|Whole source/i, 10_000, 'whole source mode');
   await screenshot(run, 'whole-source-ready');
@@ -393,7 +402,7 @@ export async function runWholeSourceWrongAnswer(
   );
   await screenshot(run, 'practice-wrong-answer');
 
-  await clickButtonPattern(run, /^\s*Wrong-answer retry\s*$/);
+  await openMainPage(activePage(run), 'Mistakes');
   await waitText(
     run,
     /Wrong-answer retry|1 recorded|Selected:/i,
@@ -406,6 +415,7 @@ export async function runWholeSourceWrongAnswer(
 export async function runRandomDrawCorrectClear(
   run: SmokeRunState,
 ): Promise<void> {
+  await openMainPage(activePage(run), 'Practice');
   await clickButtonPattern(run, /^\s*Random draw\s*$/);
   await waitText(
     run,
@@ -456,7 +466,7 @@ export async function runRandomDrawCorrectClear(
 
   await screenshot(run, 'random-draw-correct-answer');
 
-  await clickButtonPattern(run, /^\s*Wrong-answer retry\s*$/);
+  await openMainPage(activePage(run), 'Mistakes');
   await waitText(
     run,
     /0 recorded|Wrong answers will appear here/i,

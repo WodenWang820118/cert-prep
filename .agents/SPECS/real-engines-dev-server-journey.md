@@ -59,11 +59,11 @@ inherited exception. Explicit settings are applied after that filter.
    runtime reports only then) names a dedicated or integrated adapter; that
    class is the reported value, and the designed class comes from the adapter
    list. A project is created.
-2. PDF, then image, through the `/capture` page file input. Every anchor is
+2. PDF, then image, through the `/sources/capture` page file input. Every anchor is
    in the normalized raw text. The review is confirmed in the UI. `/result`
    reports engine `text-recognition` and device `directml`. The source is
    stored with chunks. Samples cover OCR only, until the review heading.
-3. Recording through the `/questions` upload. The source-language select is
+3. Recording through the `/sources` upload. The source-language select is
    set to `auto` before upload (the page default is `ja`). The source becomes
    `ready`, chunk text contains every anchor, `effective_transcription_model`
    is the speech model, and `transcription_device` is `cuda`.

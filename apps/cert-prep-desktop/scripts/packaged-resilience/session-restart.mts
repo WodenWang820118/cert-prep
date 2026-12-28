@@ -91,7 +91,7 @@ export async function runSessionRestartScenario({
     throw new Error('First restart did not expose the exact active session.');
   }
 
-  await openRandomDraw(page);
+  await openPractice(page);
   const resumeResponsePromise = page.waitForResponse(
     (response) =>
       response.request().method().toUpperCase() === 'GET' &&
@@ -217,11 +217,8 @@ interface ValidatedSession {
   readonly attempts: readonly SessionAttempt[];
 }
 
-async function openRandomDraw(page: Page): Promise<void> {
-  const navigation = page
-    .getByRole('button', { name: /^\s*Random draw\s*$/ })
-    .or(page.getByRole('link', { name: /^\s*Random draw\s*$/ }))
-    .first();
+async function openPractice(page: Page): Promise<void> {
+  const navigation = page.getByRole('link', { name: 'Practice', exact: true });
   if (await navigation.isVisible().catch(() => false)) {
     await navigation.click();
   }

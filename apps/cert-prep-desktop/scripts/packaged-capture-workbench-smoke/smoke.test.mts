@@ -335,7 +335,7 @@ function validLazyJourney(): LazyCaptureRuntimeJourney {
   return {
     firstShell: {
       ...phase('missing', false),
-      runtimeRouteVisible: true,
+      settingsVisible: true,
     },
     backendReadyCaptureMissing: {
       ...phase('missing', true),
