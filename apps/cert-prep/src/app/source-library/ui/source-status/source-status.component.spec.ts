@@ -144,6 +144,17 @@ describe('SourceStatusComponent', () => {
     expect(badge?.getAttribute('data-variant')).toBe(variant);
   });
 
+  it('shows the active source as chosen when it is not the first', () => {
+    const second = { ...appSource, id: 'source-2', filename: 'network.pdf' };
+    const fixture = createFixture({
+      sources: [appSource, second],
+      activeSourceId: second.id,
+      source: second,
+    });
+
+    expect(fixture.nativeElement.querySelector('select').value).toBe(second.id);
+  });
+
   it('omits the retry action for a non-retryable capture failure', () => {
     const fixture = createFixture({
       source: sourceRead({

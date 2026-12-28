@@ -70,7 +70,10 @@
           >
             <option value="">{{ texts().selectAnswer }}</option>
             @for (choice of edit.choices; track $index) {
-              <option [value]="choice">
+              <option
+                [value]="choice"
+                [selected]="choice !== '' && choice === edit.answer"
+              >
                 {{ displayChoice(edit.choices, choice) || texts().choice($index + 1) }}
               </option>
             }

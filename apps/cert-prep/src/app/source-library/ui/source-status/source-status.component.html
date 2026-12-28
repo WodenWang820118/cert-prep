@@ -7,7 +7,12 @@
       (change)="selectSource($any($event.target).value)"
     >
       @for (source of model().sources; track source.id) {
-        <option [value]="source.id">{{ source.filename }}</option>
+        <option
+          [value]="source.id"
+          [selected]="source.id === model().activeSourceId"
+        >
+          {{ source.filename }}
+        </option>
       }
     </select>
   </label>
