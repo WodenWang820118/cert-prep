@@ -121,7 +121,7 @@ export const CAPTURE_TEXTS = defineTexts(
       'speech-recognition': '語音辨識',
     },
     requirementUnavailable: (requirement: string) =>
-      `${requirement}目前無法使用，請先安裝。`,
+      `${requirement}目前無法使用，可能尚未安裝，或安裝後無法執行。`,
     requirementChecking: (requirement: string) =>
       `更新後正在檢查已安裝的${requirement}，請稍後再試。`,
     review: {
@@ -145,7 +145,7 @@ export const CAPTURE_TEXTS = defineTexts(
         processing: '處理中',
         cancel_requested: '取消中',
         canceled: '已取消',
-        ready: '可以練習',
+        ready: '可用',
         no_text_detected: '沒有辨識到文字',
         extraction_failed: '擷取失敗',
         transcription_failed: '錄音處理失敗',

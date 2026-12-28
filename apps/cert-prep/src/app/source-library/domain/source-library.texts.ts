@@ -7,7 +7,8 @@ export const SOURCE_LIBRARY_TEXTS = defineTexts(
     chooseFiles: 'Choose files',
     fileInput: 'Source files',
     noFileSelected: 'No source file selected',
-    filesSelected: (count: number) => `${count} files selected`,
+    filesSelected: (count: number) =>
+      count === 1 ? '1 file selected' : `${count} files selected`,
     selected: 'Selected',
     waitingForSource: 'Waiting for a source',
     uploadStatusList: 'Selected source file upload status',
@@ -63,12 +64,6 @@ export const SOURCE_LIBRARY_TEXTS = defineTexts(
       whyItFailed: 'Why it failed:',
       notUpdated: 'We could not update the source status.',
       retryStatus: 'Retry source status',
-      /** Null shows nothing: the app gives no opinion on recognition quality. */
-      checkRecording:
-        'Some recording segments need a quick review before practice.' as
-          | string
-          | null,
-      checkText: 'Check the extracted text before practice.' as string | null,
     },
     evidence: {
       heading: 'Source evidence',
@@ -77,7 +72,9 @@ export const SOURCE_LIBRARY_TEXTS = defineTexts(
       retryPlayback: 'Retry recording playback',
       playback: 'Recording playback',
       location: (page: number | null, position: number) =>
-        `Page ${page} · Evidence ${position}`,
+        page === null
+          ? `Evidence ${position}`
+          : `Page ${page} · Evidence ${position}`,
       playFrom: (time: string) => `Play recording from ${time}`,
       playSegment: 'Play this segment',
       transcript: 'Transcript',
@@ -203,8 +200,6 @@ export const SOURCE_LIBRARY_TEXTS = defineTexts(
       whyItFailed: '失敗原因：',
       notUpdated: '無法更新教材狀態。',
       retryStatus: '重新取得教材狀態',
-      checkRecording: null,
-      checkText: null,
     },
     evidence: {
       heading: '教材原文',

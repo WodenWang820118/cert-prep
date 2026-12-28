@@ -64,7 +64,6 @@ describe('SourceStatusComponent', () => {
     expect(failedFixture.nativeElement.querySelector('h3')?.textContent?.trim()).toBe('Source could not be read');
     expect(failedFixture.nativeElement.textContent).toContain('Retry source processing');
     expect(failedFixture.nativeElement.textContent).toContain('Text recognition is unavailable.');
-    expect(failedFixture.nativeElement.textContent).not.toContain('Check the extracted text');
   });
 
   it.each([
@@ -141,15 +140,19 @@ describe('SourceStatusComponent', () => {
       source: sourceRead({
         status: 'ready',
         extraction_warnings: 'Internal extraction warning',
+        transcription_warning: 'Internal transcription warning',
       }),
       streamError: 'SSE connection error: status=503',
     });
 
     const text = fixture.nativeElement.textContent as string;
-    expect(text).toContain('Check the extracted text before practice.');
     expect(text).toContain('We could not update the source status.');
     expect(text).toContain('Retry source status');
     expect(text).not.toContain('Internal extraction warning');
+    expect(text).not.toContain('Internal transcription warning');
+    // The app gives no opinion on the quality of what was recognized.
+    expect(text).not.toMatch(/before practice/i);
+    expect(fixture.nativeElement.querySelector('[data-slot="alert"]')).toBeNull();
     expect(text).not.toContain('SSE connection error');
   });
 });

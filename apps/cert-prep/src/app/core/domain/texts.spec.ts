@@ -72,6 +72,39 @@ describe('texts', () => {
     expect(error.message).toBe('你好');
   });
 
+  it('count one thing in the singular in English', () => {
+    const { session, summaryPage } = PRACTICE_TEXTS.en;
+
+    expect(session.selectedSourceQuestions(1)).toBe('1 question in selected source');
+    expect(session.availableQuestions(1)).toBe('1 question available');
+    expect(session.availableQuestions(2)).toBe('2 questions available');
+    expect(session.sourceOption('guide.pdf', 1)).toBe('guide.pdf - 1 question');
+    expect(summaryPage.misses(1)).toBe('1 miss');
+    expect(summaryPage.misses(2)).toBe('2 misses');
+    expect(summaryPage.retryQuestions(1)).toBe('Retry 1 question');
+    expect(RUNTIME_TEXTS.en.update.applying('the local service', 1)).toContain(
+      '(about 1 second)',
+    );
+    expect(SOURCE_LIBRARY_TEXTS.en.filesSelected(1)).toBe('1 file selected');
+  });
+
+  it('leave out the page of a passage that has none', () => {
+    const { en, 'zh-Hant': zhHant } = SOURCE_LIBRARY_TEXTS;
+
+    expect(en.evidence.location(3, 2)).toBe('Page 3 · Evidence 2');
+    expect(en.evidence.location(null, 2)).toBe('Evidence 2');
+    expect(zhHant.evidence.location(null, 2)).toBe('第 2 段');
+  });
+
+  it('do not say in Chinese that an engine is missing when it may be broken', () => {
+    const text = CAPTURE_TEXTS['zh-Hant'].requirementUnavailable(
+      '文字辨識',
+      'The engine failed its check.',
+    );
+
+    expect(text).toBe('文字辨識目前無法使用，可能尚未安裝，或安裝後無法執行。');
+  });
+
   it.each(Object.entries(CATALOGUES))(
     'of %s are complete Chinese without internal words',
     (_context, catalogue) => {

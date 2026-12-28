@@ -15,7 +15,6 @@ import type {
 } from '../../domain';
 import { injectTexts } from '../../../core/domain';
 import { ButtonComponent } from '../../../core/ui';
-import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmBadge, type BadgeVariants } from '@spartan-ng/helm/badge';
 import { HlmNativeSelect } from '@spartan-ng/helm/native-select';
 
@@ -28,7 +27,7 @@ const FAILURE_STATUSES: ReadonlySet<string> = new Set([
 
 @Component({
   selector: 'app-source-status',
-  imports: [ButtonComponent, HlmAlert, HlmBadge, HlmNativeSelect],
+  imports: [ButtonComponent, HlmBadge, HlmNativeSelect],
   templateUrl: './source-status.component.html',
   host: { class: 'grid gap-4' },
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -104,20 +103,6 @@ export class SourceStatusComponent {
       return this.texts().status.notPrepared;
     }
     return this.texts().status.resolveIssue;
-  }
-
-  protected sourceWarning(): string | null {
-    const source = this.model().source;
-    if (
-      source?.transcription_warning !== null &&
-      source?.transcription_warning !== undefined
-    ) {
-      return this.texts().status.checkRecording;
-    }
-    if (source?.status === 'ready' && source.extraction_warnings) {
-      return this.texts().status.checkText;
-    }
-    return null;
   }
 
   protected failureMessage(): string | null {

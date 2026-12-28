@@ -1,5 +1,10 @@
 import { defineTexts } from '../../core/domain';
 
+/** An English count, such as `1 question` and `2 questions`. */
+function counted(count: number, one: string, many = `${one}s`): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
 export const PRACTICE_TEXTS = defineTexts(
   {
     wholeSource: 'Whole source',
@@ -16,8 +21,9 @@ export const PRACTICE_TEXTS = defineTexts(
     notSet: 'Not set',
     session: {
       selectedSourceQuestions: (count: number) =>
-        `${count} questions in selected source`,
-      availableQuestions: (count: number) => `${count} questions available`,
+        `${counted(count, 'question')} in selected source`,
+      availableQuestions: (count: number) =>
+        `${counted(count, 'question')} available`,
       resumeTitle: 'Continue your unfinished practice?',
       resumeDetail: (mode: string, id: string) =>
         `${mode} session ${id} is still active. Resume restores answered questions and opens the next unanswered item.`,
@@ -29,7 +35,7 @@ export const PRACTICE_TEXTS = defineTexts(
       resume: 'Resume session',
       source: 'Source',
       sourceOption: (filename: string, count: number) =>
-        `${filename} - ${count} questions`,
+        `${filename} - ${counted(count, 'question')}`,
       drawSizeField: 'Random draw size',
       startWholeSource: 'Start whole source',
       startRandomDraw: 'Start random draw',
@@ -142,7 +148,7 @@ export const PRACTICE_TEXTS = defineTexts(
       noClusters: 'No source clusters yet.',
       repeated: 'Repeated misses',
       repeatedDetail: 'Questions that have missed more than once.',
-      misses: (count: number) => `${count} misses`,
+      misses: (count: number) => counted(count, 'miss', 'misses'),
       noRepeated: 'No repeated misses yet.',
       patterns: 'Answer patterns',
       patternsDetail:
@@ -150,7 +156,7 @@ export const PRACTICE_TEXTS = defineTexts(
       noPatterns: 'No current wrong-answer patterns.',
       blankAnswer: 'Blank answer',
       retryQuestions: (count: number) =>
-        count === 1 ? 'Retry 1 question' : `Retry ${count} questions`,
+        `Retry ${counted(count, 'question')}`,
       emptyTitle: 'No weakness data yet.',
       emptyDetail:
         'Practice questions in this project first. Missed answers will appear here as source clusters, repeated misses, and answer patterns.',

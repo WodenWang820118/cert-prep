@@ -186,7 +186,7 @@ export const RUNTIME_TEXTS = defineTexts(
       applying: (subject: string, seconds: number | null) =>
         seconds === null
           ? `Applying the update: updating ${subject}`
-          : `Applying the update: updating ${subject} (about ${seconds} seconds)`,
+          : `Applying the update: updating ${subject} (about ${seconds} ${seconds === 1 ? 'second' : 'seconds'})`,
       progress: 'Update progress',
       completed: (completed: number, total: number) =>
         `${completed}/${total} done`,
