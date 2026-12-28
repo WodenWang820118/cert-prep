@@ -72,6 +72,11 @@ describe('QuestionsStore editable questions', () => {
   it('excludes questions that are missing playable question fields', () => {
     const store = TestBed.inject(QuestionsStore);
     const playable = questionFixture({ id: 'playable-question' });
+    const unexplained = questionFixture({
+      id: 'unexplained-question',
+      rationale: null,
+      rationale_origin: null,
+    });
     const incompleteCases: ReadonlyArray<{
       readonly overrides: Partial<QuestionRead>;
     }> = [
@@ -79,7 +84,6 @@ describe('QuestionsStore editable questions', () => {
       { overrides: { choices: ['A', '   '] } },
       { overrides: { choices: ['A', 'B'], answer: '   ' } },
       { overrides: { choices: ['A', 'B'], answer: 'C' } },
-      { overrides: { rationale: '   ' } },
       { overrides: { citation_page: null, source_excerpt: null } },
       { overrides: { citation_page: null, source_excerpt: '   ' } },
       { overrides: { source_question_number: null } },
@@ -92,9 +96,9 @@ describe('QuestionsStore editable questions', () => {
       }),
     );
 
-    store.questions.set([playable, ...incompleteQuestions]);
+    store.questions.set([playable, unexplained, ...incompleteQuestions]);
 
-    expect(store.playableQuestions()).toEqual([playable]);
+    expect(store.playableQuestions()).toEqual([playable, unexplained]);
     for (const question of incompleteQuestions) {
       expect(store.isPlayableQuestion(question)).toBe(false);
     }

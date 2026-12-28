@@ -20,10 +20,10 @@ import {
   expectWrongAnswerRetry,
   runMultiPdfBatchUploadScenario,
   runMultiPdfIsolationScenario,
-  retryWrongAnswerAndClearReview,
+  retryWrongAnswerUntilItIsCleared,
   seedMockApiConfig,
   startWrongAnswerSummaryWeakAreaRetry,
-  startRetryForAllWrongAnswersAndClearReview,
+  startRetryForAllWrongAnswers,
   startRandomDraw,
   uploadSourceAndExpectQuestion,
   wrongChoiceForQuestion,
@@ -401,7 +401,7 @@ test('optionally crops selected images before preserving mixed upload order', as
   expect(cornerPixels.bottomRight.slice(0, 3)).toEqual([147, 51, 234]);
 });
 
-test('retries a wrong answer from Review and clears it after a correct answer', async ({
+test('retries a wrong answer until right answers on three days clear it', async ({
   page,
 }) => {
   const api = await installMockCertPrepApi(page);
@@ -420,7 +420,7 @@ test('retries a wrong answer from Review and clears it after a correct answer', 
     wrongChoiceForQuestion,
   );
   await expectWrongAnswerRetry(page, api, [api.question]);
-  await retryWrongAnswerAndClearReview(page, api);
+  await retryWrongAnswerUntilItIsCleared(page, api);
   expect(api.wrongAnswers()).toHaveLength(0);
 });
 
@@ -432,8 +432,7 @@ test('starts a retry from all current wrong answers', async ({
 
   await createWorkspaceWithUploadedSource(page, api);
   await startRandomDraw(page, api, 2);
-  await startRetryForAllWrongAnswersAndClearReview(page, api);
-  expect(api.wrongAnswers()).toHaveLength(0);
+  await startRetryForAllWrongAnswers(page, api);
 });
 
 test('shows wrong-answer summary weak areas and starts a focused retry', async ({

@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+from datetime import date
+
 from pydantic import BaseModel, Field
 
+from cert_prep_backend.practice.application.explanations import ExplanationLanguage
 from cert_prep_backend.practice.domain.session import PracticeSessionMode, PracticeSessionStatus
+from cert_prep_contracts.questions import RationaleOrigin
 
 
 class PracticeSessionCreate(BaseModel):
@@ -19,6 +23,7 @@ class PracticeSessionQuestionRead(BaseModel):
     choices: list[str]
     answer: str | None
     rationale: str | None
+    rationale_origin: RationaleOrigin | None
     citation_page: int | None
     source_excerpt: str | None
     source_id: str | None
@@ -35,6 +40,8 @@ class PracticeAttemptRead(BaseModel):
     selected_answer: str
     is_correct: bool
     created_at: str
+    # Null for an answer from before it was recorded whether a choice had been removed.
+    choice_removed: bool | None
 
 
 class PracticeSessionSummaryRead(BaseModel):
@@ -69,6 +76,13 @@ class PracticeSessionRead(BaseModel):
 class PracticeAttemptCreate(BaseModel):
     question_id: str
     selected_answer: str = Field(min_length=1)
+    # A wrong choice was taken away first: a right answer then does not count as a review.
+    choice_removed: bool = False
+
+
+class SamePassageQuestionRead(BaseModel):
+    # Null when the passage has no other question to ask.
+    question_id: str | None
 
 
 class WrongAnswerRead(BaseModel):
@@ -79,11 +93,18 @@ class WrongAnswerRead(BaseModel):
     selected_answer: str
     correct_answer: str | None
     rationale: str | None
+    rationale_origin: RationaleOrigin | None
     citation_page: int | None
     source_excerpt: str | None
     source_id: str | None
     created_at: str
     answer_key_source: str | None
+    miss_count: int
+    # Right answers that counted since the last wrong one; the third one clears the mistake.
+    review_days_done: int
+    # The learner's local day from which a right answer counts; due when it is today or past.
+    next_review_on: date
+    is_due: bool
     citation_start_ms: int | None = None
     citation_end_ms: int | None = None
 
@@ -120,22 +141,18 @@ class WrongAnswerSummaryRead(BaseModel):
     clusters: list[WrongAnswerClusterRead]
 
 
-class WrongAnswerGroundedFields(BaseModel):
-    question: str
-    selected_answer: str
-    correct_answer: str | None
-    rationale: str | None
-    citation_page: int | None
-    source_excerpt: str | None
+class WrongAnswerExplanationRequest(BaseModel):
+    language: ExplanationLanguage
 
 
 class WrongAnswerExplanationRead(BaseModel):
     attempt_id: str
-    explanation: str
+    # Words of the question that decide the answer; null when the model did not quote the question.
+    clue: str | None
+    why_correct: str
+    check_next_time: str
     provider: str
     model: str
-    grounded_fields: WrongAnswerGroundedFields
-    fallback: bool
 
 
 class QuestionRegradeRead(BaseModel):

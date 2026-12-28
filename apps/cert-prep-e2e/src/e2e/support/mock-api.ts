@@ -78,6 +78,8 @@ export interface MockCertPrepApi {
     projectId?: string,
   ): readonly MockWrongAnswerExplanationRead[];
   wrongAnswers(projectId?: string): readonly WrongAnswerRead[];
+  /** Moves the clock of the service. */
+  passDays(days: number, projectId?: string): void;
   wrongAnswerSummary(projectId?: string): WrongAnswerSummaryRead;
   devicePreferenceUpdates(): readonly DevicePreferenceUpdate[];
   settleDeviceSwitch(): void;
@@ -114,6 +116,8 @@ interface MockProjectState {
   readonly attempts: PracticeAttemptRead[];
   readonly wrongAnswerExplanations: MockWrongAnswerExplanationRead[];
   readonly wrongAnswers: WrongAnswerRead[];
+  /** Days the clock of the service has moved since the first one. */
+  day: number;
   sourceUploaded: boolean;
   currentSession: PracticeSessionRead | null;
   practiceSessionPayload: PracticeSessionCreate | null;
@@ -180,6 +184,7 @@ export async function installMockCertPrepApi(
       ],
       answer: 'Apply least privilege',
       rationale: 'Least privilege keeps permissions scoped to the task.',
+      rationale_origin: 'learner',
       citation_page: 1,
       source_excerpt: 'Least privilege limits access to required permissions.',
       source_order: 10001,
@@ -685,7 +690,7 @@ export async function installMockCertPrepApi(
     }
 
     if (method === 'GET' && path === `/projects/${projectId}/wrong-answers`) {
-      await fulfillJson(route, 200, { items: projectState.wrongAnswers });
+      await fulfillJson(route, 200, { items: wrongAnswersToday(projectState) });
       return;
     }
 
@@ -830,6 +835,7 @@ export async function installMockCertPrepApi(
 
         const attempt = createAttempt({
           attemptNumber: ++projectState.attemptCounter,
+          day: projectState.day,
           payload,
           projectId,
           session,
@@ -838,9 +844,9 @@ export async function installMockCertPrepApi(
         projectState.attempts.push(attempt);
         session.attempts.push(attempt);
         if (!attempt.is_correct) {
-          projectState.wrongAnswers.push(createWrongAnswer(attempt, question));
+          startReview(projectState, attempt, question);
         } else {
-          clearWrongAnswersForQuestion(projectState, attempt.question_id);
+          countReview(projectState, attempt);
         }
 
         await fulfillJson(route, 201, attempt);
@@ -918,8 +924,13 @@ export async function installMockCertPrepApi(
         .wrongAnswerExplanations,
     ],
     wrongAnswers: (projectId) => [
-      ...stateFor(projectStates, projectId, lastProjectState).wrongAnswers,
+      ...wrongAnswersToday(
+        stateFor(projectStates, projectId, lastProjectState),
+      ),
     ],
+    passDays: (days, projectId) => {
+      stateFor(projectStates, projectId, lastProjectState).day += days;
+    },
     wrongAnswerSummary: (projectId) =>
       createWrongAnswerSummary(
         stateFor(projectStates, projectId, lastProjectState),
@@ -959,6 +970,7 @@ function createMockProjectState(args: {
     attempts: [],
     wrongAnswerExplanations: [],
     wrongAnswers: [],
+    day: 0,
     sourceUploaded: false,
     currentSession: null,
     practiceSessionPayload: null,
@@ -1311,6 +1323,7 @@ function completeQuestion(
     answer: 'A',
     answer_key_source: 'ai_inferred',
     rationale: 'The source supports A.',
+    rationale_origin: 'model',
     citation_page: 1,
     source_excerpt: 'The cited source supports answer A.',
     confidence: 0.94,
@@ -1424,6 +1437,7 @@ function practiceSessionQuestion(
     choices: [...question.choices],
     answer: question.answer,
     rationale: question.rationale,
+    rationale_origin: question.rationale_origin,
     citation_page: question.citation_page,
     source_excerpt: question.source_excerpt,
     source_id: question.source_id,
@@ -1433,6 +1447,7 @@ function practiceSessionQuestion(
 
 function createAttempt(args: {
   readonly attemptNumber: number;
+  readonly day: number;
   readonly payload: PracticeAttemptCreate;
   readonly projectId: string;
   readonly session: PracticeSessionRead;
@@ -1445,13 +1460,15 @@ function createAttempt(args: {
     question_id: args.payload.question_id,
     selected_answer: args.payload.selected_answer,
     is_correct: args.payload.selected_answer === args.question.answer,
-    created_at: '2026-06-09T00:02:00Z',
+    created_at: `${mockDate(args.day)}T00:02:00Z`,
+    choice_removed: args.payload.choice_removed ?? false,
   };
 }
 
 function createWrongAnswer(
   attempt: PracticeAttemptRead,
   question: QuestionRead,
+  review: Pick<WrongAnswerRead, 'miss_count' | 'next_review_on'>,
 ): WrongAnswerRead {
   return {
     attempt_id: attempt.id,
@@ -1461,27 +1478,82 @@ function createWrongAnswer(
     selected_answer: attempt.selected_answer,
     correct_answer: question.answer,
     rationale: question.rationale,
+    rationale_origin: question.rationale_origin,
     citation_page: question.citation_page,
     source_excerpt: question.source_excerpt,
     source_id: question.source_id,
     created_at: attempt.created_at,
     answer_key_source: question.answer_key_source,
+    review_days_done: 0,
+    is_due: false,
+    ...review,
   };
 }
 
-function clearWrongAnswersForQuestion(
+/** The rule of the service: right answers after 1, 3 and 7 days clear a mistake. */
+const REVIEW_INTERVALS_IN_DAYS = [1, 3, 7];
+
+function mockDate(day: number): string {
+  return new Date(Date.UTC(2026, 5, 9 + day)).toISOString().slice(0, 10);
+}
+
+function wrongAnswersToday(projectState: MockProjectState): WrongAnswerRead[] {
+  const today = mockDate(projectState.day);
+  return projectState.wrongAnswers.map((wrongAnswer) => ({
+    ...wrongAnswer,
+    is_due: wrongAnswer.next_review_on <= today,
+  }));
+}
+
+function startReview(
   projectState: MockProjectState,
-  questionId: string,
+  attempt: PracticeAttemptRead,
+  question: QuestionRead,
 ): void {
-  for (
-    let index = projectState.wrongAnswers.length - 1;
-    index >= 0;
-    index -= 1
+  const { wrongAnswers, attempts, day } = projectState;
+  const known = wrongAnswers.findIndex(
+    (wrongAnswer) => wrongAnswer.question_id === question.id,
+  );
+  wrongAnswers.splice(
+    known < 0 ? wrongAnswers.length : known,
+    known < 0 ? 0 : 1,
+    createWrongAnswer(attempt, question, {
+      miss_count: attempts.filter(
+        (made) => made.question_id === question.id && !made.is_correct,
+      ).length,
+      next_review_on: mockDate(day + REVIEW_INTERVALS_IN_DAYS[0]),
+    }),
+  );
+}
+
+function countReview(
+  projectState: MockProjectState,
+  attempt: PracticeAttemptRead,
+): void {
+  const { wrongAnswers, day } = projectState;
+  const place = wrongAnswers.findIndex(
+    (wrongAnswer) => wrongAnswer.question_id === attempt.question_id,
+  );
+  const reviewed = wrongAnswers[place];
+  if (
+    reviewed === undefined ||
+    attempt.choice_removed === true ||
+    mockDate(day) < reviewed.next_review_on
   ) {
-    if (projectState.wrongAnswers[index]?.question_id === questionId) {
-      projectState.wrongAnswers.splice(index, 1);
-    }
+    return;
   }
+
+  const daysDone = reviewed.review_days_done + 1;
+  const interval = REVIEW_INTERVALS_IN_DAYS[daysDone];
+  if (interval === undefined) {
+    wrongAnswers.splice(place, 1);
+    return;
+  }
+  wrongAnswers[place] = {
+    ...reviewed,
+    review_days_done: daysDone,
+    next_review_on: mockDate(day + interval),
+  };
 }
 
 function createWrongAnswerSummary(
@@ -1574,38 +1646,14 @@ function wrongAnswerClusters(
 function createWrongAnswerExplanation(
   wrongAnswer: WrongAnswerRead,
 ): MockWrongAnswerExplanationRead {
-  const fallback = isFallbackAttempt(wrongAnswer.attempt_id);
-  const correctAnswer = wrongAnswer.correct_answer ?? 'the recorded answer key';
-  const rationale =
-    wrongAnswer.rationale ??
-    'Review the recorded rationale and source excerpt.';
-  const sourceExcerpt =
-    wrongAnswer.source_excerpt ?? 'No source excerpt was recorded.';
-  const explanation = fallback
-    ? `Local AI is not ready, so use the recorded rationale: ${rationale}`
-    : `The selected answer "${wrongAnswer.selected_answer}" misses the source evidence. The correct answer is "${correctAnswer}" because ${sourceExcerpt}`;
-
   return {
     attempt_id: wrongAnswer.attempt_id,
-    explanation,
-    provider: fallback ? 'deterministic-fallback' : 'fake',
+    clue: wrongAnswer.question.split(' ').slice(0, 2).join(' '),
+    why_correct: `The explanation of the source leads to "${wrongAnswer.correct_answer}".`,
+    check_next_time: 'Look for the control the question names.',
+    provider: 'ollama',
     model: 'qwen3.5:4b',
-    grounded_fields: {
-      question: wrongAnswer.question,
-      selected_answer: wrongAnswer.selected_answer,
-      correct_answer: wrongAnswer.correct_answer,
-      rationale: wrongAnswer.rationale,
-      citation_page: wrongAnswer.citation_page,
-      source_excerpt: wrongAnswer.source_excerpt,
-    },
-    fallback,
   };
-}
-
-function isFallbackAttempt(attemptId: string): boolean {
-  const [, attemptNumberText] = attemptId.match(/^attempt-(\d+)$/) ?? [];
-  const attemptNumber = Number(attemptNumberText);
-  return Number.isInteger(attemptNumber) && attemptNumber % 2 === 0;
 }
 
 function isCompletePlayableQuestion(
@@ -1620,7 +1668,6 @@ function isCompletePlayableQuestion(
     question.answer.length > 0 &&
     question.choices.includes(question.answer) &&
     question.rationale !== null &&
-    question.rationale.length > 0 &&
     hasGrounding
   );
 }

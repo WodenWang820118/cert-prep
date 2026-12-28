@@ -132,6 +132,7 @@ def test_project_scoped_records_are_invisible_to_other_projects(
         client.post(
             f"/projects/{other_project_id}/wrong-answers/{owner_attempt['id']}/explanation",
             headers=auth_headers,
+            json={"language": "en"},
         ),
         "Wrong answer not found.",
     )

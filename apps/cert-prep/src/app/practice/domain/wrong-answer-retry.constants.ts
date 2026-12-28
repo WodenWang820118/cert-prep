@@ -7,7 +7,6 @@ export const EMPTY_EXPLANATION_STATE: WrongAnswerExplanationState = {
   loading: false,
   result: null,
   error: null,
-  fallback: false,
 };
 
 export const EMPTY_ANSWER_KEY_CORRECTION: AnswerKeyCorrectionState = {

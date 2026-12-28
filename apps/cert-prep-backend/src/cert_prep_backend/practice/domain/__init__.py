@@ -2,6 +2,7 @@
 
 from cert_prep_backend.practice.domain.attempt import PracticeAttempt, answer_matches_key
 from cert_prep_backend.practice.domain.exceptions import (
+    ExplanationRefused,
     PracticeRuleViolation,
     PracticeSessionConflict,
 )
@@ -17,6 +18,12 @@ from cert_prep_backend.practice.domain.session import (
     QuestionSelection,
     select_questions,
 )
+from cert_prep_backend.practice.domain.same_passage import same_passage_question
+from cert_prep_backend.practice.domain.spaced_review import (
+    LearnerCalendar,
+    SpacedReview,
+    review_after,
+)
 from cert_prep_backend.practice.domain.wrong_answer import (
     AnsweredQuestion,
     RepeatedMiss,
@@ -24,7 +31,6 @@ from cert_prep_backend.practice.domain.wrong_answer import (
     WrongAnswerCluster,
     WrongAnswerSummary,
     current_wrong_answers,
-    current_wrong_answers_in,
 )
 
 __all__ = [
@@ -33,6 +39,8 @@ __all__ = [
     "QUESTION_NOT_IN_SESSION_MESSAGE",
     "SELECTED_ANSWER_NOT_AVAILABLE_MESSAGE",
     "AnsweredQuestion",
+    "ExplanationRefused",
+    "LearnerCalendar",
     "PracticeAttempt",
     "PracticeQuestion",
     "PracticeRuleViolation",
@@ -44,9 +52,11 @@ __all__ = [
     "RepeatedMiss",
     "WrongAnswer",
     "WrongAnswerCluster",
+    "SpacedReview",
     "WrongAnswerSummary",
     "answer_matches_key",
     "current_wrong_answers",
-    "current_wrong_answers_in",
+    "review_after",
+    "same_passage_question",
     "select_questions",
 ]

@@ -13,7 +13,7 @@ import {
   type Message,
   type WrongAnswerRead,
 } from '../../../core/domain';
-import { PRACTICE_TEXTS } from '../../domain';
+import { aiCanExplain, PRACTICE_TEXTS } from '../../domain';
 import { ReviewDisplayService } from '../../data';
 import { displayChoice } from '../../../authoring/domain';
 import { QuestionsStore } from '../../../authoring/data';
@@ -50,6 +50,7 @@ export class WrongAnswerRetryComponent {
   private readonly questionsStore = inject(QuestionsStore);
   private readonly retryNavigation = inject(ReviewRetryNavigationService);
 
+  protected readonly aiCanExplain = aiCanExplain;
   protected readonly busyActions = ['review', 'session'] as const;
   protected readonly correctingQuestionId = signal<string | null>(null);
   protected readonly selectedCorrection = signal('');

@@ -1,4 +1,5 @@
-"""The measured prompts. `present` repeats the product's prompt; the others are candidates."""
+"""The measured prompts. `present` is what the product asked when it was measured; the others were
+candidates. The product now explains a mistake with `explain_grounded`, word by word."""
 
 from __future__ import annotations
 
@@ -24,7 +25,7 @@ def _lines(choices: list[str]) -> str:
 
 
 def explain_present(item: dict) -> dict:
-    """The prompt of `practice/application/explanations.py` with its limits."""
+    """The former prompt of `practice/application/explanations.py`, with its limits."""
 
     prompt = (
         "Write the explanation in Traditional Chinese (繁體中文) as used in Taiwan, "

@@ -20,6 +20,16 @@ from cert_prep_backend.practice.domain.session import PracticeQuestion, Practice
 from cert_prep_backend.practice.domain.wrong_answer import AnsweredQuestion
 
 
+# The attempts in the order they were made. The clock can be put back, so a time does not tell
+# it; the row number does. Attempts from before reviews were spaced keep the order by time that
+# decided then which mistakes were cleared.
+_LAST_MADE_FIRST = """
+    choice_removed IS NULL,
+    CASE WHEN choice_removed IS NULL THEN created_at END DESC,
+    rowid DESC
+"""
+
+
 class SqlitePracticeStore:
     def __init__(
         self,
@@ -92,35 +102,24 @@ class SqlitePracticeRepository:
 
     def answer_history(self, project_id: str) -> list[AnsweredQuestion]:
         attempts = self._attempt_rows(
-            """
+            f"""
             SELECT
                 id AS attempt_id,
                 session_id,
                 question_id,
                 selected_answer,
                 is_correct,
-                created_at
+                created_at,
+                choice_removed
             FROM practice_attempts
             WHERE project_id = ?
-            ORDER BY created_at DESC, rowid DESC
+            ORDER BY {_LAST_MADE_FIRST}
             """,
             (project_id,),
         )
         return self._answered_questions(project_id, attempts)
 
-    def answer_history_since(self, project_id: str, attempt_id: str) -> list[AnsweredQuestion]:
-        # The latest attempt of the target's question at or after that attempt. Rank 1
-        # with no snapshot and no question drops the row, rather than falling through.
-        target = self._connection.execute(
-            """
-            SELECT question_id, created_at, rowid AS attempt_sequence
-            FROM practice_attempts
-            WHERE project_id = ? AND id = ?
-            """,
-            (project_id, attempt_id),
-        ).fetchone()
-        if target is None:
-            return []
+    def answered_question(self, project_id: str, attempt_id: str) -> AnsweredQuestion | None:
         attempts = self._attempt_rows(
             """
             SELECT
@@ -129,25 +128,14 @@ class SqlitePracticeRepository:
                 question_id,
                 selected_answer,
                 is_correct,
-                created_at
+                created_at,
+                choice_removed
             FROM practice_attempts
-            WHERE project_id = ? AND question_id = ?
-                AND (
-                    created_at > ?
-                    OR (created_at = ? AND rowid >= ?)
-                )
-            ORDER BY created_at DESC, rowid DESC
-            LIMIT 1
+            WHERE project_id = ? AND id = ?
             """,
-            (
-                project_id,
-                target["question_id"],
-                target["created_at"],
-                target["created_at"],
-                target["attempt_sequence"],
-            ),
+            (project_id, attempt_id),
         )
-        return self._answered_questions(project_id, attempts)
+        return next(iter(self._answered_questions(project_id, attempts)), None)
 
     def add_session(self, session: PracticeSession) -> None:
         self._connection.execute(
@@ -170,34 +158,66 @@ class SqlitePracticeRepository:
                 session.created_at,
             ),
         )
-        self._connection.executemany(
+        for index, question in enumerate(session.questions):
+            self._add_snapshot(session, question, order=index, now=session.created_at)
+
+    def save_added_question(
+        self, session: PracticeSession, question: PracticeQuestion, *, now: str
+    ) -> None:
+        self._connection.execute(
+            """
+            UPDATE practice_sessions
+            SET question_ids_json = ?, status = ?, completed_at = ?
+            WHERE project_id = ? AND id = ?
+            """,
+            (
+                json.dumps(list(session.question_ids)),
+                session.status.value,
+                session.completed_at,
+                session.project_id,
+                session.id,
+            ),
+        )
+        order = session.question_ids.index(question.id)
+        self._connection.execute(
+            """
+            UPDATE practice_session_questions
+            SET question_order = question_order + 1
+            WHERE project_id = ? AND session_id = ? AND question_order >= ?
+            """,
+            (session.project_id, session.id, order),
+        )
+        self._add_snapshot(session, question, order=order, now=now)
+
+    def _add_snapshot(
+        self, session: PracticeSession, question: PracticeQuestion, *, order: int, now: str
+    ) -> None:
+        self._connection.execute(
             """
             INSERT INTO practice_session_questions(
                 session_id, project_id, question_id, question_order, question,
-                choices_json, correct_answer, rationale, citation_page, source_excerpt,
-                created_at, source_id, citation_start_ms, citation_end_ms
+                choices_json, correct_answer, rationale, rationale_origin, citation_page,
+                source_excerpt, created_at, source_id, citation_start_ms, citation_end_ms
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            [
-                (
-                    session.id,
-                    session.project_id,
-                    question.id,
-                    index,
-                    question.question,
-                    json.dumps(list(question.choices)),
-                    question.correct_answer,
-                    question.rationale,
-                    question.citation_page,
-                    question.source_excerpt,
-                    session.created_at,
-                    question.source_id,
-                    question.citation_start_ms,
-                    question.citation_end_ms,
-                )
-                for index, question in enumerate(session.questions)
-            ],
+            (
+                session.id,
+                session.project_id,
+                question.id,
+                order,
+                question.question,
+                json.dumps(list(question.choices)),
+                question.correct_answer,
+                question.rationale,
+                question.rationale_origin,
+                question.citation_page,
+                question.source_excerpt,
+                now,
+                question.source_id,
+                question.citation_start_ms,
+                question.citation_end_ms,
+            ),
         )
 
     def session(self, project_id: str, session_id: str) -> PracticeSession | None:
@@ -233,6 +253,7 @@ class SqlitePracticeRepository:
                 correct_answer AS answer,
                 question,
                 rationale,
+                rationale_origin,
                 citation_page,
                 citation_start_ms,
                 citation_end_ms,
@@ -259,26 +280,27 @@ class SqlitePracticeRepository:
 
     def attempts_for_question(self, project_id: str, question_id: str) -> list[PracticeAttempt]:
         rows = self._connection.execute(
-            """
+            f"""
             SELECT *
             FROM practice_attempts
             WHERE project_id = ? AND question_id = ?
-            ORDER BY created_at ASC, rowid ASC
+            ORDER BY {_LAST_MADE_FIRST}
             """,
             (project_id, question_id),
         ).fetchall()
-        return [_attempt_from_row(row) for row in rows]
+        return [_attempt_from_row(row) for row in reversed(rows)]
 
     def refresh_snapshot_keys(self, project_id: str, question: PracticeQuestion) -> int:
         updated = self._connection.execute(
             """
             UPDATE practice_session_questions
-            SET correct_answer = ?, rationale = ?
+            SET correct_answer = ?, rationale = ?, rationale_origin = ?
             WHERE project_id = ? AND question_id = ? AND question = ? AND choices_json = ?
             """,
             (
                 question.correct_answer,
                 question.rationale,
+                question.rationale_origin,
                 project_id,
                 question.id,
                 question.question,
@@ -305,9 +327,9 @@ class SqlitePracticeRepository:
             """
             INSERT INTO practice_attempts(
                 id, session_id, project_id, question_id, selected_answer,
-                is_correct, created_at
+                is_correct, created_at, choice_removed
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 attempt.id,
@@ -317,6 +339,7 @@ class SqlitePracticeRepository:
                 attempt.selected_answer,
                 int(attempt.is_correct),
                 attempt.created_at,
+                attempt.choice_removed,
             ),
         )
 
@@ -356,6 +379,7 @@ class SqlitePracticeRepository:
                 choices_json,
                 correct_answer AS answer,
                 rationale,
+                rationale_origin,
                 citation_page,
                 citation_start_ms,
                 citation_end_ms,
@@ -411,6 +435,7 @@ class SqlitePracticeRepository:
                 choices_json,
                 correct_answer,
                 rationale,
+                rationale_origin,
                 citation_page,
                 citation_start_ms,
                 citation_end_ms,
@@ -455,6 +480,7 @@ def _question_from_row(row: Row) -> PracticeQuestion:
         correct_answer=row["answer"],
         question=row["question"],
         rationale=row["rationale"],
+        rationale_origin=row["rationale_origin"],
         citation_page=row["citation_page"],
         source_excerpt=row["source_excerpt"],
         source_id=row["source_id"],
@@ -473,7 +499,13 @@ def _attempt_from_row(row: Row) -> PracticeAttempt:
         selected_answer=row["selected_answer"],
         is_correct=bool(row["is_correct"]),
         created_at=row["created_at"],
+        choice_removed=_choice_removed(row),
     )
+
+
+def _choice_removed(row: Row) -> bool | None:
+    value = row["choice_removed"]
+    return None if value is None else bool(value)
 
 
 def _answered_question(project_id: str, row: Row, question: PracticeQuestion) -> AnsweredQuestion:
@@ -486,6 +518,7 @@ def _answered_question(project_id: str, row: Row, question: PracticeQuestion) ->
             selected_answer=row["selected_answer"],
             is_correct=bool(row["is_correct"]),
             created_at=row["created_at"],
+            choice_removed=_choice_removed(row),
         ),
         question=question,
     )
@@ -503,6 +536,7 @@ def _snapshot_question(snapshot: Row, authored_question: PracticeSourceQuestion 
         correct_answer=snapshot["answer"],
         question=snapshot["question"],
         rationale=snapshot["rationale"],
+        rationale_origin=snapshot["rationale_origin"],
         citation_page=snapshot["citation_page"],
         source_excerpt=snapshot["source_excerpt"],
         source_id=source_id,
@@ -533,6 +567,7 @@ def _question_as_answered(
         correct_answer=snapshot["correct_answer"],
         question=snapshot["question"],
         rationale=snapshot["rationale"],
+        rationale_origin=snapshot["rationale_origin"],
         citation_page=snapshot["citation_page"],
         source_excerpt=snapshot["source_excerpt"],
         source_id=source_id,

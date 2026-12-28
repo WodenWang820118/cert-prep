@@ -74,11 +74,3 @@ dd {
   border-radius: var(--radius-md);
   background: var(--color-selected);
 }
-
-.ai-explanation.is-fallback {
-  background: var(--color-attention-soft);
-}
-
-.ai-explanation.is-fallback h3 {
-  color: var(--color-attention);
-}

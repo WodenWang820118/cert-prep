@@ -35,11 +35,16 @@ describe('WrongAnswerRetryComponent', () => {
     selected_answer: 'B',
     correct_answer: 'A',
     rationale: 'The citation supports A.',
+    rationale_origin: 'learner',
     citation_page: 3,
     source_excerpt: 'Relevant source excerpt.',
     source_id: 'source-1',
     created_at: '2026-06-23T00:00:00Z',
     answer_key_source: null,
+    miss_count: 1,
+    review_days_done: 0,
+    next_review_on: '2026-06-24',
+    is_due: true,
   };
   const source: SourceRead = {
     id: wrongAnswer.source_id ?? 'source-1',
@@ -99,6 +104,7 @@ describe('WrongAnswerRetryComponent', () => {
         choices: ['A', 'B'],
         answer: wrongAnswer.correct_answer,
         rationale: wrongAnswer.rationale,
+        rationale_origin: wrongAnswer.rationale_origin,
         citation_page: wrongAnswer.citation_page,
         source_excerpt: wrongAnswer.source_excerpt,
         source_id: wrongAnswer.source_id,
@@ -115,24 +121,14 @@ describe('WrongAnswerRetryComponent', () => {
     abandoned_at: null,
     attempts: [],
   };
-  const explanationResponse = (
-    explanation: string,
-    fallback: boolean,
-  ): WrongAnswerExplanationRead => ({
+  const explanation: WrongAnswerExplanationRead = {
     attempt_id: wrongAnswer.attempt_id,
-    explanation,
+    clue: 'Which control',
+    why_correct: 'The citation supports A.',
+    check_next_time: 'Look for the control first.',
     provider: 'ollama',
     model: 'qwen3.5:4b',
-    fallback,
-    grounded_fields: {
-      question: wrongAnswer.question,
-      selected_answer: wrongAnswer.selected_answer,
-      correct_answer: wrongAnswer.correct_answer,
-      rationale: wrongAnswer.rationale,
-      citation_page: wrongAnswer.citation_page,
-      source_excerpt: wrongAnswer.source_excerpt,
-    },
-  });
+  };
   let apiClient: {
     createPracticeSession: ReturnType<typeof vi.fn>;
     getPracticeSession: ReturnType<typeof vi.fn>;
@@ -208,7 +204,7 @@ describe('WrongAnswerRetryComponent', () => {
     expect(element.textContent).toContain('The citation supports A.');
     expect(element.textContent).toContain('Relevant source excerpt.');
     expect(element.textContent).toContain(
-      'Answer correctly in a later session',
+      'Answer a question correctly after 1, 3 and 7 days, and it leaves this page.',
     );
     expect(element.textContent).toContain('Retry');
     expect(element.textContent).toContain('Discuss mistake with AI');
@@ -358,7 +354,7 @@ describe('WrongAnswerRetryComponent', () => {
     );
   });
 
-  it('shows deterministic fallback copy when AI is unavailable', () => {
+  it('says why the AI gives no explanation, and shows none in its place', () => {
     const fixture = TestBed.createComponent(WrongAnswerRetryComponent);
     selectProject();
     TestBed.inject(WrongAnswerRetryStore).wrongAnswers.set([wrongAnswer]);
@@ -368,44 +364,61 @@ describe('WrongAnswerRetryComponent', () => {
     TestBed.tick();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain(
-      'Grounded fallback explanation',
-    );
-    expect(fixture.nativeElement.textContent).toContain(
-      'You chose B, but the recorded correct answer is A.',
-    );
-    expect(fixture.nativeElement.textContent).toContain(
-      'AI provider unavailable',
-    );
+    const alert = fixture.nativeElement.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('AI provider unavailable');
+    expect(fixture.nativeElement.querySelector('.ai-explanation')).toBeNull();
   });
 
-  it('shows generated AI explanation results', () => {
-    apiClient.explainWrongAnswer = vi.fn().mockReturnValue(
-      of(
-        explanationResponse(
-          'AI result grounded in the recorded source excerpt.',
-          false,
-        ),
-      ),
-    );
+  it('shows the parts of an AI explanation, and no clue without one', () => {
+    apiClient.explainWrongAnswer.mockReturnValue(of(explanation));
     const fixture = TestBed.createComponent(WrongAnswerRetryComponent);
     selectProject();
     TestBed.inject(WrongAnswerRetryStore).wrongAnswers.set([wrongAnswer]);
     fixture.detectChanges();
+    const shown = (): string[] => {
+      clickAiButton(fixture.nativeElement as HTMLElement);
+      TestBed.tick();
+      fixture.detectChanges();
+      return [
+        ...fixture.nativeElement.querySelectorAll('.ai-explanation > *'),
+      ].map((part: Element) => part.textContent?.trim() ?? '');
+    };
 
-    clickAiButton(fixture.nativeElement as HTMLElement);
-    TestBed.tick();
+    expect(shown()).toEqual([
+      'AI explanation',
+      'Look at these words of the question: “Which control”',
+      'The citation supports A.',
+      'Next time: Look for the control first.',
+    ]);
+
+    apiClient.explainWrongAnswer.mockReturnValue(
+      of({ ...explanation, clue: null }),
+    );
+    expect(shown()).toEqual([
+      'AI explanation',
+      'The citation supports A.',
+      'Next time: Look for the control first.',
+    ]);
+  });
+
+  it.each([
+    ['dictionary', true],
+    ['learner', true],
+    ['model', false],
+    [null, false],
+  ])('offers an AI explanation for words from %s: %s', (origin, offered) => {
+    const fixture = TestBed.createComponent(WrongAnswerRetryComponent);
+    selectProject();
+    TestBed.inject(WrongAnswerRetryStore).wrongAnswers.set([
+      { ...wrongAnswer, rationale_origin: origin },
+    ]);
     fixture.detectChanges();
 
-    expect(apiClient.explainWrongAnswer).toHaveBeenCalledWith(
-      project.id,
-      wrongAnswer.attempt_id,
-      { signal: expect.any(AbortSignal) },
+    const button = buttonByText(
+      fixture.nativeElement,
+      'Discuss mistake with AI',
     );
-    expect(fixture.nativeElement.textContent).toContain('AI explanation');
-    expect(fixture.nativeElement.textContent).toContain(
-      'AI result grounded in the recorded source excerpt.',
-    );
+    expect(button !== null).toBe(offered);
   });
 
   it('marks an AI-inferred correct answer and offers to replace the key', () => {
@@ -570,35 +583,6 @@ describe('WrongAnswerRetryComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Question update failed');
     expect(fixture.nativeElement.textContent).not.toContain('Answer key corrected');
     expect(buttonByText(fixture.nativeElement, 'Save correct answer')).not.toBeNull();
-  });
-
-  it('labels backend fallback explanation results', () => {
-    apiClient.explainWrongAnswer = vi.fn().mockReturnValue(
-      of(
-        explanationResponse(
-          'Backend fallback grounded in the recorded source excerpt.',
-          true,
-        ),
-      ),
-    );
-    const fixture = TestBed.createComponent(WrongAnswerRetryComponent);
-    selectProject();
-    TestBed.inject(WrongAnswerRetryStore).wrongAnswers.set([wrongAnswer]);
-    fixture.detectChanges();
-
-    clickAiButton(fixture.nativeElement as HTMLElement);
-    TestBed.tick();
-    fixture.detectChanges();
-
-    expect(fixture.nativeElement.textContent).toContain(
-      'Grounded fallback explanation',
-    );
-    expect(fixture.nativeElement.textContent).toContain(
-      'Backend fallback grounded in the recorded source excerpt.',
-    );
-    expect(
-      fixture.nativeElement.querySelector('.ai-explanation.is-fallback'),
-    ).not.toBeNull();
   });
 
   function selectProject(): void {

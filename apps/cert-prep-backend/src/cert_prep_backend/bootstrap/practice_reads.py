@@ -92,6 +92,7 @@ def _practice_source_question(authored_question: Question) -> PracticeSourceQues
         correct_answer=authored_question.answer,
         question=authored_question.question,
         rationale=authored_question.rationale,
+        rationale_origin=authored_question.rationale_origin,
         citation_page=authored_question.citation_page,
         source_excerpt=authored_question.source_excerpt,
         source_id=authored_question.source_id,

@@ -137,7 +137,7 @@ sequenceDiagram
 ## 與其他上下文的關係
 
 - 題目編寫：用 `question_writer_for` 為設定的供應者挑選題目編寫器，Ollama 經 JSON 對話寫題目；背景產生使用背景產生參數、產生歸屬與釋放資源。
-- 練習與複習：用供應者的健康狀態決定能不能請模型解說錯題；解說能力 `PracticeExplanationProvider` 由練習與複習自己定義。
+- 練習與複習：用供應者的健康狀態決定能不能請模型解說錯題；解說以結構化 JSON 取得，提示由練習與複習自己定義。
 - 擷取整合：用結構化 JSON 整理擷取結果。
 - 錄音匯入與重新翻譯都用 `application/traditional_chinese.py` 的 `to_traditional` 處理模型譯文，保留讀者自行修改的內容。以標點、引號與換行分段後，只統計不含假名的段落。若簡體專用字多於繁體專用字，就依各段語境轉成繁體，保留含假名的段落。否則，含假名的譯文全文保留，其餘譯文只修正可判定為簡體的字。
 - 語言模型佈建：用模型下載、模型上線檢查與需要安裝的執行環境安裝 Ollama 與模型；安裝設定檔模型時用 `choose_ollama_profile`；`/llm/machine-inventory` 用 `inspect_machine`，回應用 AI 供應的 `MachineInventoryRead`。模型安裝使用 `POST /llm/installations`，JSON 內的 `kind` 為 `ollama_model`。

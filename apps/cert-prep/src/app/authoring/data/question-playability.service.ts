@@ -11,7 +11,6 @@ export class QuestionPlayabilityService {
       choices.length >= 2 &&
       answer.length > 0 &&
       choices.includes(answer) &&
-      this.hasText(question.rationale) &&
       this.hasEvidence(question) &&
       this.hasSourceQuestionIdentity(question)
     );

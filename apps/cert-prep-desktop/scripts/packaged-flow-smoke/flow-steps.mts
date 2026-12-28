@@ -268,7 +268,7 @@ export async function createAndEditQuestion(run: SmokeRunState): Promise<void> {
   await editingArticle
     .locator('textarea')
     .fill(
-      'Edited packaged smoke rationale validates save, practice, and wrong-answer clearing in the packaged app.',
+      'Edited packaged smoke rationale validates save, practice, and wrong-answer review in the packaged app.',
     );
   await screenshot(run, 'editable-question-editing');
 
@@ -479,11 +479,13 @@ export async function runRandomDrawCorrectClear(
   await openMainPage(activePage(run), 'Mistakes');
   await waitText(
     run,
-    /0 recorded|Wrong answers will appear here/i,
+    // A right answer on the day of the mistake does not clear it: the first one
+    // that counts is due the next day.
+    /\b1 recorded/i,
     30_000,
-    'wrong-answer review cleared',
+    'wrong answer still under review',
   );
-  await screenshot(run, 'wrong-answer-panel-cleared');
+  await screenshot(run, 'wrong-answer-panel-under-review');
 }
 
 async function findChoiceThatIsNotAnswer(

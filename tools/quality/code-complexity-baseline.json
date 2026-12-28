@@ -682,13 +682,6 @@
     "tool": "ruff",
     "rule": "PLR0913",
     "file": "apps/cert-prep-backend/src/cert_prep_backend/practice/application/use_cases.py",
-    "symbol": "answer_question",
-    "value": 6
-  },
-  {
-    "tool": "ruff",
-    "rule": "PLR0913",
-    "file": "apps/cert-prep-backend/src/cert_prep_backend/practice/application/use_cases.py",
     "symbol": "start_practice",
     "value": 9
   },

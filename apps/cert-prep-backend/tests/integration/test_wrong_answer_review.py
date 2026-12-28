@@ -1,10 +1,16 @@
+from datetime import datetime
 import json
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
 from cert_prep_backend.practice.api import router as practice_router
-from practice_test_support import _create_manual_question, _create_project, _upload_source
+from practice_test_support import (
+    _clear_mistake,
+    _create_manual_question,
+    _create_project,
+    _upload_source,
+)
 
 
 def test_wrong_answer_summary_counts_current_cleared_and_repeated_misses(
@@ -32,7 +38,6 @@ def test_wrong_answer_summary_counts_current_cleared_and_repeated_misses(
     for question, selected in [
         (first, "Allow unrestricted access"),
         (first, "Allow unrestricted access"),
-        (first, "Use least privilege"),
         (second, "Guess from memory"),
     ]:
         response = client.post(
@@ -41,6 +46,9 @@ def test_wrong_answer_summary_counts_current_cleared_and_repeated_misses(
             json={"question_id": question["id"], "selected_answer": selected},
         )
         assert response.status_code == 201
+    _clear_mistake(
+        client, auth_headers, project_id, session["id"], first["id"], "Use least privilege"
+    )
 
     summary = client.get(
         f"/projects/{project_id}/wrong-answers/summary", headers=auth_headers
@@ -105,12 +113,15 @@ def test_wrong_answer_summary_groups_same_timestamp_attempts_by_insert_sequence(
         json={"question_id": cleared_question["id"], "selected_answer": "Permanent"},
     )
     assert response.status_code == 201
-    response = client.post(
-        f"/projects/{project_id}/practice-sessions/{session['id']}/attempts",
-        headers=auth_headers,
-        json={"question_id": cleared_question["id"], "selected_answer": "Short-lived"},
+    _clear_mistake(
+        client,
+        auth_headers,
+        project_id,
+        session["id"],
+        cleared_question["id"],
+        "Short-lived",
+        missed_at=datetime.fromisoformat("2026-07-16T00:00:00+00:00"),
     )
-    assert response.status_code == 201
 
     summary_response = client.get(
         f"/projects/{project_id}/wrong-answers/summary",

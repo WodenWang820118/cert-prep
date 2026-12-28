@@ -10,7 +10,11 @@ from cert_prep_backend.api.errors import (
 )
 from cert_prep_backend.ai_providers.domain.provider import LLMProvider
 from cert_prep_backend.platform.database import utc_now
-from cert_prep_backend.platform.errors import NotFoundError, ValidationError
+from cert_prep_backend.platform.errors import (
+    LanguageModelUnavailable,
+    NotFoundError,
+    ValidationError,
+)
 from cert_prep_backend.practice.api.schemas import (
     PracticeAttemptCreate,
     PracticeAttemptRead,
@@ -20,9 +24,10 @@ from cert_prep_backend.practice.api.schemas import (
     PracticeSessionRead,
     PracticeSessionSummaryRead,
     QuestionRegradeRead,
+    SamePassageQuestionRead,
     WrongAnswerClusterRead,
     WrongAnswerExplanationRead,
-    WrongAnswerGroundedFields,
+    WrongAnswerExplanationRequest,
     WrongAnswerList,
     WrongAnswerRead,
     WrongAnswerRepeatedMissRead,
@@ -34,9 +39,13 @@ from cert_prep_backend.practice.application.ports import PracticeStore
 from cert_prep_backend.practice.application.use_cases import (
     PracticeSessionDetails,
     QuestionRegrade,
+    SubmittedAnswer,
 )
 from cert_prep_backend.practice.domain.attempt import PracticeAttempt
-from cert_prep_backend.practice.domain.exceptions import PracticeSessionConflict
+from cert_prep_backend.practice.domain.exceptions import (
+    ExplanationRefused,
+    PracticeSessionConflict,
+)
 from cert_prep_backend.practice.domain.session import PracticeQuestion, PracticeSession
 from cert_prep_backend.practice.domain.wrong_answer import WrongAnswer, WrongAnswerSummary
 
@@ -47,6 +56,17 @@ PRACTICE_SESSION_CONFLICT_RESPONSES = {
         "model": ApiErrorRead,
         "description": "The practice session state conflicts with the requested operation.",
     }
+}
+
+EXPLANATION_RESPONSES = {
+    status.HTTP_409_CONFLICT: {
+        "model": ApiErrorRead,
+        "description": "The question has no explanation from a dictionary or the learner.",
+    },
+    status.HTTP_503_SERVICE_UNAVAILABLE: {
+        "model": ApiErrorRead,
+        "description": "The language model is unavailable or its reply cannot be used.",
+    },
 }
 
 
@@ -151,8 +171,11 @@ def record_practice_attempt(
             store,
             project_id,
             session_id,
-            question_id=payload.question_id,
-            selected_answer=payload.selected_answer,
+            SubmittedAnswer(
+                question_id=payload.question_id,
+                selected_answer=payload.selected_answer,
+                choice_removed=payload.choice_removed,
+            ),
             now=utc_now(),
         )
     except NotFoundError as exc:
@@ -164,13 +187,52 @@ def record_practice_attempt(
     return _attempt_read(attempt)
 
 
+@router.get(
+    "/practice-sessions/{session_id}/questions/{question_id}/same-passage",
+    response_model=SamePassageQuestionRead,
+)
+def find_same_passage_question(
+    project_id: str,
+    session_id: str,
+    question_id: str,
+    store: PracticeStore = Depends(get_practice_store),
+) -> SamePassageQuestionRead:
+    try:
+        found = use_cases.find_same_passage_question(store, project_id, session_id, question_id)
+    except NotFoundError as exc:
+        raise not_found_error(str(exc)) from exc
+    return SamePassageQuestionRead(question_id=None if found is None else found.id)
+
+
+@router.post(
+    "/practice-sessions/{session_id}/questions/{question_id}/same-passage",
+    response_model=PracticeSessionRead,
+    responses=PRACTICE_SESSION_CONFLICT_RESPONSES,
+)
+def add_same_passage_question(
+    project_id: str,
+    session_id: str,
+    question_id: str,
+    store: PracticeStore = Depends(get_practice_store),
+) -> PracticeSessionRead:
+    try:
+        details = use_cases.add_same_passage_question(
+            store, project_id, session_id, question_id, now=utc_now()
+        )
+    except NotFoundError as exc:
+        raise not_found_error(str(exc)) from exc
+    except PracticeSessionConflict as exc:
+        raise _practice_session_conflict_error(exc) from exc
+    return _session_read(details)
+
+
 @router.get("/wrong-answers", response_model=WrongAnswerList)
 def list_wrong_answers(
     project_id: str,
     store: PracticeStore = Depends(get_practice_store),
 ) -> WrongAnswerList:
     try:
-        wrong_answers = use_cases.list_wrong_answers(store, project_id)
+        wrong_answers = use_cases.list_wrong_answers(store, project_id, now=utc_now())
     except NotFoundError as exc:
         raise not_found_error(str(exc)) from exc
     return WrongAnswerList(items=[_wrong_answer_read(item) for item in wrong_answers])
@@ -182,7 +244,7 @@ def summarize_wrong_answers(
     store: PracticeStore = Depends(get_practice_store),
 ) -> WrongAnswerSummaryRead:
     try:
-        summary = use_cases.review_wrong_answers(store, project_id)
+        summary = use_cases.review_wrong_answers(store, project_id, now=utc_now())
     except NotFoundError as exc:
         raise not_found_error(str(exc)) from exc
     return _summary_of_wrong_answers(summary)
@@ -191,17 +253,27 @@ def summarize_wrong_answers(
 @router.post(
     "/wrong-answers/{attempt_id}/explanation",
     response_model=WrongAnswerExplanationRead,
+    responses=EXPLANATION_RESPONSES,
 )
 def explain_wrong_answer(
     project_id: str,
     attempt_id: str,
+    payload: WrongAnswerExplanationRequest,
     store: PracticeStore = Depends(get_practice_store),
     llm_provider: LLMProvider = Depends(get_llm_provider),
 ) -> WrongAnswerExplanationRead:
     try:
-        explanation = use_cases.request_explanation(store, llm_provider, project_id, attempt_id)
+        explanation = use_cases.request_explanation(
+            store, llm_provider, project_id, attempt_id, language=payload.language
+        )
     except NotFoundError as exc:
         raise not_found_error(str(exc)) from exc
+    except ExplanationRefused as exc:
+        raise api_error(status.HTTP_409_CONFLICT, exc.code, exc.message) from exc
+    except LanguageModelUnavailable as exc:
+        raise api_error(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "provider_unavailable", str(exc)
+        ) from exc
     return _explanation_read(explanation)
 
 
@@ -267,6 +339,7 @@ def _question_read(question: PracticeQuestion) -> PracticeSessionQuestionRead:
         choices=list(question.choices),
         answer=question.correct_answer,
         rationale=question.rationale,
+        rationale_origin=question.rationale_origin,
         citation_page=question.citation_page,
         source_excerpt=question.source_excerpt,
         source_id=question.source_id,
@@ -285,6 +358,7 @@ def _attempt_read(attempt: PracticeAttempt) -> PracticeAttemptRead:
         selected_answer=attempt.selected_answer,
         is_correct=attempt.is_correct,
         created_at=attempt.created_at,
+        choice_removed=attempt.choice_removed,
     )
 
 
@@ -297,11 +371,16 @@ def _wrong_answer_read(wrong_answer: WrongAnswer) -> WrongAnswerRead:
         selected_answer=wrong_answer.selected_answer,
         correct_answer=wrong_answer.correct_answer,
         rationale=wrong_answer.rationale,
+        rationale_origin=wrong_answer.rationale_origin,
         citation_page=wrong_answer.citation_page,
         source_excerpt=wrong_answer.source_excerpt,
         source_id=wrong_answer.source_id,
         created_at=wrong_answer.created_at,
         answer_key_source=wrong_answer.answer_key_source,
+        miss_count=wrong_answer.miss_count,
+        review_days_done=wrong_answer.review_days_done,
+        next_review_on=wrong_answer.next_review_on,
+        is_due=wrong_answer.is_due,
         citation_start_ms=wrong_answer.citation_start_ms,
         citation_end_ms=wrong_answer.citation_end_ms,
     )
@@ -348,19 +427,11 @@ def _regrade_read(result: QuestionRegrade) -> QuestionRegradeRead:
 
 
 def _explanation_read(explanation: WrongAnswerExplanation) -> WrongAnswerExplanationRead:
-    fields = explanation.grounded_fields
     return WrongAnswerExplanationRead(
         attempt_id=explanation.attempt_id,
-        explanation=explanation.explanation,
+        clue=explanation.clue,
+        why_correct=explanation.why_correct,
+        check_next_time=explanation.check_next_time,
         provider=explanation.provider,
         model=explanation.model,
-        grounded_fields=WrongAnswerGroundedFields(
-            question=fields.question,
-            selected_answer=fields.selected_answer,
-            correct_answer=fields.correct_answer,
-            rationale=fields.rationale,
-            citation_page=fields.citation_page,
-            source_excerpt=fields.source_excerpt,
-        ),
-        fallback=explanation.fallback,
     )

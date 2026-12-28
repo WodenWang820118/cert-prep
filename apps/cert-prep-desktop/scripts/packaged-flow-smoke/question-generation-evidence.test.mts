@@ -257,7 +257,8 @@ test('Whole source evidence rejects stale counts, scope drift, and unusable ques
       missingRationale,
       expected,
     ),
-    null,
+    2,
+    'a question can be practised without an explanation',
   );
 
   const missingEvidence = validWholeSourceResponse();

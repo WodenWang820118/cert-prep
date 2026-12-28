@@ -1,9 +1,14 @@
+from dataclasses import replace
+from datetime import date, datetime
+
 import pytest
 
 from cert_prep_backend.practice.domain import (
     NO_PLAYABLE_QUESTIONS_MESSAGE,
     QUESTION_NOT_IN_SESSION_MESSAGE,
     SELECTED_ANSWER_NOT_AVAILABLE_MESSAGE,
+    AnsweredQuestion,
+    LearnerCalendar,
     PracticeAttempt,
     PracticeQuestion,
     PracticeRuleViolation,
@@ -102,14 +107,6 @@ def test_playable_question_requires_complete_grounded_content() -> None:
             citation_page=question.citation_page,
         ),
         PracticeQuestion(
-            id="blank-rationale",
-            question=question.question,
-            choices=question.choices,
-            correct_answer=question.correct_answer,
-            rationale=" ",
-            citation_page=question.citation_page,
-        ),
-        PracticeQuestion(
             id="no-evidence",
             question=question.question,
             choices=question.choices,
@@ -120,6 +117,8 @@ def test_playable_question_requires_complete_grounded_content() -> None:
         ),
     ]
     assert [item.id for item in unplayable if item.is_playable()] == []
+    # An explanation is left out of the page when there is none; the question can be asked.
+    assert replace(question, rationale=None).is_playable() is True
 
 
 def test_answering_checks_membership_and_choice_and_grades_the_answer() -> None:
@@ -150,6 +149,7 @@ def test_answering_checks_membership_and_choice_and_grades_the_answer() -> None:
         selected_answer="Ignore the cited source",
         is_correct=False,
         created_at="2026-06-11T00:01:00Z",
+        choice_removed=False,
     )
     corrected = session.answer(
         attempt_id="attempt-2",
@@ -178,7 +178,7 @@ def test_answering_checks_membership_and_choice_and_grades_the_answer() -> None:
     assert str(outside_session.value) == QUESTION_NOT_IN_SESSION_MESSAGE
 
 
-def test_current_wrong_answers_uses_latest_attempt_per_question() -> None:
+def test_current_wrong_answers_are_the_questions_still_under_review() -> None:
     questions = {
         "question-1": PracticeQuestion(
             id="question-1",
@@ -218,6 +218,8 @@ def test_current_wrong_answers_uses_latest_attempt_per_question() -> None:
             selected_answer="Apply the cited concept",
             is_correct=True,
             created_at="2026-06-11T00:03:00Z",
+            # Null: from before reviews were spaced, when it cleared the mistake.
+            choice_removed=None,
         ),
         PracticeAttempt(
             id="attempt-latest-wrong",
@@ -230,7 +232,15 @@ def test_current_wrong_answers_uses_latest_attempt_per_question() -> None:
         ),
     ]
 
-    wrong_answers = current_wrong_answers(attempts, questions)
+    history = [
+        AnsweredQuestion(attempt=attempt, question=questions[attempt.question_id])
+        for attempt in reversed(attempts)
+    ]
+    calendar = LearnerCalendar(
+        today=date(2026, 6, 12), day_of=lambda moment: datetime.fromisoformat(moment).date()
+    )
+
+    wrong_answers = current_wrong_answers(history, calendar)
 
     assert [item.question_id for item in wrong_answers] == ["question-2"]
     wrong = wrong_answers[0]
@@ -244,6 +254,8 @@ def test_current_wrong_answers_uses_latest_attempt_per_question() -> None:
         None,
         "2026-06-11T00:04:00Z",
     )
+    assert (wrong.miss_count, wrong.review_days_done) == (1, 0)
+    assert (wrong.next_review_on, wrong.is_due) == (date(2026, 6, 12), True)
     assert wrong.answer_key_source == "ai_inferred"
     assert wrong.as_question().answer_key_source == "ai_inferred"
 

@@ -10,6 +10,7 @@ from typing import Protocol
 from cert_prep_backend.practice.domain.attempt import PracticeAttempt
 from cert_prep_backend.practice.domain.session import PracticeQuestion, PracticeSession
 from cert_prep_backend.practice.domain.wrong_answer import AnsweredQuestion
+from cert_prep_contracts.questions import RationaleOrigin
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,6 +22,7 @@ class PracticeSourceQuestion:
     correct_answer: str | None
     question: str
     rationale: str | None
+    rationale_origin: RationaleOrigin | None
     citation_page: int | None
     source_excerpt: str | None
     source_id: str | None
@@ -38,6 +40,7 @@ class PracticeSourceQuestion:
             correct_answer=self.correct_answer,
             question=self.question,
             rationale=self.rationale,
+            rationale_origin=self.rationale_origin,
             citation_page=self.citation_page,
             source_excerpt=self.source_excerpt,
             source_id=self.source_id,
@@ -97,14 +100,20 @@ class PracticeRepository(Protocol):
         ...
 
     def answer_history(self, project_id: str) -> list[AnsweredQuestion]:
-        """Every attempt with its question as asked, newest first."""
+        """Every attempt with its question as asked, the last one made first."""
         ...
 
-    def answer_history_since(self, project_id: str, attempt_id: str) -> list[AnsweredQuestion]:
-        """The latest attempts at the question of one attempt, from that attempt on."""
+    def answered_question(self, project_id: str, attempt_id: str) -> AnsweredQuestion | None:
+        """One attempt with its question as asked."""
         ...
 
     def add_session(self, session: PracticeSession) -> None: ...
+
+    def save_added_question(
+        self, session: PracticeSession, question: PracticeQuestion, *, now: str
+    ) -> None:
+        """Store a session that got one more question, with the snapshot of that question."""
+        ...
 
     def session(self, project_id: str, session_id: str) -> PracticeSession | None:
         """A session with its question snapshot."""
@@ -125,7 +134,7 @@ class PracticeRepository(Protocol):
         ...
 
     def attempts_for_question(self, project_id: str, question_id: str) -> list[PracticeAttempt]:
-        """Every stored attempt of one question, oldest first. The last one is the latest."""
+        """Every stored attempt of one question, the last one made last."""
         ...
 
     def save_attempt_grades(self, attempts: list[PracticeAttempt]) -> None:
@@ -133,7 +142,7 @@ class PracticeRepository(Protocol):
         ...
 
     def refresh_snapshot_keys(self, project_id: str, question: PracticeQuestion) -> int:
-        """Copy the question's current key and rationale into the session snapshots that show
+        """Copy the question's current key and explanation into the session snapshots that show
         the same question text and choices. Snapshots of an edited question keep what was shown."""
         ...
 

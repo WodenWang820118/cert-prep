@@ -295,6 +295,7 @@ function sessionOf(questionIds: string[]): PracticeSessionRead {
       choices: ['A', 'B'],
       answer: 'A',
       rationale: 'Because A is cited.',
+      rationale_origin: 'learner',
       citation_page: 1,
       source_excerpt: 'Source excerpt.',
       source_id: 'source-1',
@@ -325,5 +326,6 @@ function attemptOf(
     selected_answer: answer,
     is_correct: isCorrect,
     created_at: '2026-06-17T00:01:00Z',
+    choice_removed: false,
   };
 }

@@ -15,6 +15,7 @@ export function practiceQuestion(
     choices: ['A', 'B'],
     answer: 'A',
     rationale: 'Because A is cited.',
+    rationale_origin: 'learner',
     citation_page: 1,
     source_excerpt: 'Source excerpt.',
     source_id: 'source-1',
@@ -57,5 +58,6 @@ export function practiceAttempt(
     selected_answer: answer,
     is_correct: answer === 'A',
     created_at: '2026-06-17T00:01:00Z',
+    choice_removed: false,
   };
 }

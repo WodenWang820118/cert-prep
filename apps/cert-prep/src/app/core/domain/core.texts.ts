@@ -32,6 +32,8 @@ const CHINESE_REQUEST_ERRORS: RequestErrorTexts = {
   practice_session_abandoned: '這次練習已經放棄，不能再作答。',
   practice_session_completed: '這次練習已經完成，不能放棄。',
   provider_unavailable: '出題與解說模型目前無法使用。',
+  rationale_missing: '這一題沒有解說，無法請 AI 說明。',
+  rationale_written_by_model: '這一題的解說由 AI 撰寫，不能再請 AI 依它說明。',
   source_file_missing: '找不到這份教材的原始檔，請重新加入檔案。',
   source_retry_conflict: '這份教材已經有一項進行中的作業。',
   source_retry_not_allowed: '這份教材目前的狀態不能重試。',
