@@ -26,10 +26,10 @@ import { ActionButtonComponent } from '../../core/ui';
           </h3></hlm-dialog-header
         >
         <div class="grid gap-3">
-          <p class="m-0 text-sm leading-6 text-foreground">
+          <p class="m-0 text-base leading-6 text-foreground">
             Download the packaged Python backend runtime?
           </p>
-          <p class="m-0 text-sm leading-6 text-muted-foreground">
+          <p class="m-0 text-base leading-6 text-muted-foreground">
             The app verifies the downloaded runtime before it is extracted under
             your user app data.
           </p>
@@ -67,11 +67,11 @@ import { ActionButtonComponent } from '../../core/ui';
           ><h3 hlmDialogTitle class="text-lg font-semibold">Download reasoning model</h3></hlm-dialog-header
         >
         <div class="grid gap-3">
-          <p class="m-0 text-sm leading-6 text-foreground">
+          <p class="m-0 text-base leading-6 text-foreground">
             Download {{ health.configuredModelName() }} with
             {{ health.llmProviderLabel() }}?
           </p>
-          <p class="m-0 text-sm leading-6 text-muted-foreground">
+          <p class="m-0 text-base leading-6 text-muted-foreground">
             This starts a background download and can take several minutes on a
             slower connection.
           </p>
@@ -109,10 +109,10 @@ import { ActionButtonComponent } from '../../core/ui';
           ><h3 hlmDialogTitle class="text-lg font-semibold">Install Ollama</h3></hlm-dialog-header
         >
         <div class="grid gap-3">
-          <p class="m-0 text-sm leading-6 text-foreground">
+          <p class="m-0 text-base leading-6 text-foreground">
             Install Ollama for local AI generation?
           </p>
-          <p class="m-0 text-sm leading-6 text-muted-foreground">
+          <p class="m-0 text-base leading-6 text-muted-foreground">
             This starts the official Windows installer. Return here and refresh
             the status if Windows asks for confirmation.
           </p>

@@ -99,15 +99,15 @@ import type {
   styles: [
     `
       .runtime-device-section {
-        border-bottom: 1px solid var(--workbench-border, #c2c6d4);
+        border-bottom: 1px solid var(--color-border);
         border-radius: 8px;
-        background: var(--workbench-surface, #ffffff);
+        background: var(--color-background);
         padding: 1rem;
       }
 
       .runtime-device-header h3 {
         margin: 0;
-        color: var(--workbench-text, #191c1d);
+        color: var(--color-foreground);
         font-size: 0.875rem;
         font-weight: 800;
         line-height: 1.25rem;
@@ -116,15 +116,15 @@ import type {
       .runtime-device-external-note {
         margin: 0 0 0.75rem;
         border: 1px solid
-          color-mix(in srgb, #f59e0b 35%, var(--workbench-border, #c2c6d4));
+          color-mix(in srgb, var(--color-attention) 35%, var(--color-border));
         border-radius: 6px;
         background: color-mix(
           in srgb,
-          #f59e0b 8%,
-          var(--workbench-surface, #ffffff)
+          var(--color-attention) 8%,
+          var(--color-background)
         );
         padding: 0.75rem 1rem;
-        color: var(--workbench-text, #191c1d);
+        color: var(--color-foreground);
         font-size: 0.8125rem;
         line-height: 1.25rem;
       }
@@ -164,7 +164,7 @@ import type {
       }
 
       .runtime-device-option:hover:not(.is-disabled) {
-        background: var(--workbench-surface-low, #f8f9fa);
+        background: var(--color-muted);
       }
 
       .runtime-device-option.is-disabled {
@@ -192,40 +192,40 @@ import type {
 
       .runtime-device-option-label {
         font-weight: 600;
-        color: var(--workbench-text, #191c1d);
+        color: var(--color-foreground);
       }
 
       .runtime-device-option-classification {
-        color: var(--workbench-muted, #424752);
+        color: var(--color-muted-foreground);
         font-size: 0.8125rem;
       }
 
       .runtime-device-option-backend {
         border-radius: 4px;
-        background: var(--workbench-surface-muted, #edeeef);
+        background: var(--color-muted);
         padding: 0.0625rem 0.375rem;
-        color: var(--workbench-muted, #424752);
+        color: var(--color-muted-foreground);
         font-size: 0.75rem;
         font-weight: 600;
       }
 
       .runtime-device-option-note {
         margin: 0.125rem 0 0;
-        color: var(--workbench-muted, #424752);
+        color: var(--color-muted-foreground);
         font-size: 0.75rem;
         line-height: 1rem;
       }
 
       .runtime-device-status-line {
         margin: 0.75rem 0 0;
-        color: var(--workbench-muted, #424752);
+        color: var(--color-muted-foreground);
         font-size: 0.8125rem;
         line-height: 1.25rem;
       }
 
       .runtime-device-error {
         margin: 0.5rem 0 0;
-        color: #d32f2f;
+        color: var(--color-attention);
         font-size: 0.8125rem;
         font-weight: 600;
         line-height: 1.25rem;

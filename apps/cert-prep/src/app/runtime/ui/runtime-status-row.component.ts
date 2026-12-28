@@ -30,13 +30,13 @@ import { HlmBadge } from '@spartan-ng/helm/badge';
         grid-template-columns: minmax(0, 1fr) auto minmax(5.5rem, auto);
         align-items: center;
         gap: 1rem;
-        border-bottom: 1px solid var(--workbench-border, #c2c6d4);
-        background: var(--workbench-surface, #ffffff);
+        border-bottom: 1px solid var(--color-border);
+        background: var(--color-background);
         padding: 1rem;
       }
 
       .runtime-status-row:hover {
-        background: var(--workbench-surface-low, #f8f9fa);
+        background: var(--color-muted);
       }
 
       .runtime-status-row:first-child {
@@ -60,7 +60,7 @@ import { HlmBadge } from '@spartan-ng/helm/badge';
       }
 
       .runtime-status-row-copy h3 {
-        color: var(--workbench-text, #191c1d);
+        color: var(--color-foreground);
         font-size: 0.875rem;
         font-weight: 800;
         line-height: 1.25rem;
@@ -68,7 +68,7 @@ import { HlmBadge } from '@spartan-ng/helm/badge';
 
       .runtime-status-row-copy p {
         margin-top: 0.25rem;
-        color: var(--workbench-muted, #424752);
+        color: var(--color-muted-foreground);
         font-size: 0.8125rem;
         line-height: 1.25rem;
       }

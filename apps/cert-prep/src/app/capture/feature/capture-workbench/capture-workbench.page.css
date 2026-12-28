@@ -20,7 +20,7 @@
 
 .capture-eyebrow {
   margin: 0 0 0.35rem;
-  color: var(--text-color-secondary);
+  color: var(--color-muted-foreground);
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0;
@@ -29,33 +29,33 @@
 h2,
 h3 {
   margin: 0;
-  color: var(--text-color);
+  color: var(--color-foreground);
 }
 
 .capture-description {
   max-width: 48rem;
   margin: 0.65rem 0 0;
-  color: var(--text-color-secondary);
+  color: var(--color-muted-foreground);
 }
 
 .capture-badge,
 .capture-status,
 .capture-result {
-  border: 1px solid var(--surface-border);
+  border: 1px solid var(--color-border);
   border-radius: 0.75rem;
-  background: var(--surface-card);
+  background: var(--color-background);
 }
 
 .capture-badge {
   flex: 0 0 auto;
   padding: 0.5rem 0.75rem;
-  color: var(--text-color-secondary);
+  color: var(--color-muted-foreground);
   font-size: 0.8rem;
   text-transform: capitalize;
 }
 
 .capture-badge[data-state='ready'] {
-  color: var(--green-700);
+  color: var(--color-primary);
 }
 
 .capture-status {
@@ -66,7 +66,7 @@ h3 {
 }
 
 .capture-status app-icon {
-  color: var(--primary-color);
+  color: var(--color-primary);
 }
 
 .capture-preflight,
@@ -80,26 +80,26 @@ h3 {
 }
 
 .capture-preflight {
-  color: var(--text-color-secondary);
-  background: var(--surface-ground);
+  color: var(--color-muted-foreground);
+  background: var(--color-muted);
 }
 
 .capture-compute-status {
-  color: var(--green-700);
-  background: var(--green-50);
+  color: var(--color-primary);
+  background: var(--color-selected);
 }
 
 .capture-compute-notice {
-  color: var(--orange-800);
-  background: var(--orange-50);
+  color: var(--color-attention);
+  background: var(--color-attention-soft);
 }
 
 .capture-error {
   margin: 0;
   padding: 0.85rem 1rem;
   border-radius: 0.75rem;
-  color: var(--red-700);
-  background: var(--red-50);
+  color: var(--color-attention);
+  background: var(--color-attention-soft);
 }
 
 .capture-result {
@@ -121,7 +121,7 @@ h3 {
 }
 
 .capture-result dt {
-  color: var(--text-color-secondary);
+  color: var(--color-muted-foreground);
   font-size: 0.75rem;
 }
 
@@ -135,16 +135,16 @@ h3 {
   border: 0;
   border-radius: 0.5rem;
   padding: 0.6rem 0.85rem;
-  color: var(--primary-color-text);
-  background: var(--primary-color);
+  color: var(--color-primary-foreground);
+  background: var(--color-primary);
   font: inherit;
   font-weight: 700;
   cursor: pointer;
 }
 
 .capture-download-button:disabled {
-  background: var(--workbench-surface-muted, #edeeef);
-  color: var(--workbench-muted, #424752);
+  background: var(--color-muted);
+  color: var(--color-muted-foreground);
   cursor: not-allowed;
 }
 

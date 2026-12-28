@@ -101,9 +101,9 @@
         @if (hasLLMEngineInstallation()) { @if (health.llmEngineInstall(); as
         install) {
         <div progress class="grid gap-2 sm:col-span-2" aria-live="polite">
-          <p class="m-0 text-sm text-muted-foreground">{{ install.message }}</p>
+          <p class="m-0 text-base text-muted-foreground">{{ install.message }}</p>
           @if (health.llmEngineInstallStreamError(); as streamError) {
-          <p class="m-0 text-sm text-red-500" role="status" aria-live="polite">
+          <p class="m-0 text-base text-attention" role="status" aria-live="polite">
             {{ streamError }}
           </p>
           }
@@ -126,9 +126,9 @@
         </ng-container>
         @if (health.modelDownload(); as download) {
         <div progress class="grid gap-2 sm:col-span-2" aria-live="polite">
-          <p class="m-0 text-sm text-muted-foreground">{{ download.message }}</p>
+          <p class="m-0 text-base text-muted-foreground">{{ download.message }}</p>
           @if (health.modelDownloadStreamError(); as streamError) {
-          <p class="m-0 text-sm text-red-500" role="status" aria-live="polite">
+          <p class="m-0 text-base text-attention" role="status" aria-live="polite">
             {{ streamError }}
           </p>
           }

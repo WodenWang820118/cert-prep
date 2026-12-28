@@ -19,7 +19,7 @@
 
       @if (saveResult(); as result) {
         <p
-          class="mt-2 rounded-md border border-green-200 bg-green-50 p-3 text-sm font-semibold text-green-900"
+          class="mt-2 rounded-md border border-border bg-selected p-3 text-base font-semibold text-foreground"
           aria-live="polite"
           data-testid="question-save-result"
         >
@@ -43,7 +43,7 @@
           (ngModelChange)="questionsStore.setQuestionLimit($event)"
         />
       </label>
-      <span class="text-sm text-muted-foreground">
+      <span class="text-base text-muted-foreground">
         Only questions tied to a source item can be used for practice.
       </span>
     </div>
@@ -71,12 +71,12 @@
 
     @if (hasPlayableQuestions()) {
       <aside
-        class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-blue-200 bg-blue-50 p-4"
+        class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-selected p-4"
         data-testid="question-practice-next-step"
       >
         <div>
-          <strong class="block text-blue-950">Next step: Practice</strong>
-          <span class="text-sm text-blue-900">
+          <strong class="block text-foreground">Next step: Practice</strong>
+          <span class="text-base text-foreground">
             Your questions are ready for a random draw.
           </span>
         </div>

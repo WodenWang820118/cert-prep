@@ -17,11 +17,11 @@
       </div>
 
       @if (source.source_kind === 'recording') {
-        <div class="rounded-md border border-slate-200 bg-slate-50 p-3">
+        <div class="rounded-md border border-border bg-muted p-3">
           @if (model().audio.loading) {
-            <p class="m-0 text-sm font-semibold text-muted-foreground">Loading recording...</p>
+            <p class="m-0 text-base font-semibold text-muted-foreground">Loading recording...</p>
           } @else if (model().audio.error; as audioError) {
-            <p class="m-0 text-sm font-semibold text-red-700" role="alert">{{ audioError }}</p>
+            <p class="m-0 text-base font-semibold text-attention" role="alert">{{ audioError }}</p>
             <button class="workbench-secondary-button mt-2" type="button" (click)="retryAudio()">
               <app-icon name="lucideRefreshCw" />
               <span>Retry recording playback</span>
@@ -94,7 +94,7 @@
                 {{ chunk.translated_text || 'Translation is not available yet.' }}
               </p>
               @if (chunk.translation_stale) {
-                <p class="text-sm font-semibold text-amber-700">Translation needs updating.</p>
+                <p class="text-base font-semibold text-attention">Translation needs updating.</p>
               }
             } @else {
               <p class="whitespace-pre-wrap">{{ chunk.text }}</p>
@@ -103,7 +103,7 @@
         }
         @if (model().hiddenChunkCount > 0) {
           <div class="flex flex-wrap items-center justify-between gap-2 p-3">
-            <p class="m-0 text-sm text-muted-foreground">More source evidence is available.</p>
+            <p class="m-0 text-base text-muted-foreground">More source evidence is available.</p>
             <button class="workbench-secondary-button" type="button" (click)="showMoreEvidence()">
               <app-icon name="lucideChevronDown" />
               <span>Show more</span>
@@ -113,12 +113,12 @@
       </div>
     </section>
   } @else {
-    <p class="m-0 rounded-md border border-dashed border-slate-300 bg-white p-3 text-sm text-muted-foreground">
+    <p class="m-0 rounded-md border border-dashed border-border bg-background p-3 text-base text-muted-foreground">
       No source evidence is available yet.
     </p>
   }
 } @else {
-  <p class="m-0 rounded-md border border-dashed border-slate-300 bg-white p-3 text-sm text-muted-foreground">
+  <p class="m-0 rounded-md border border-dashed border-border bg-background p-3 text-base text-muted-foreground">
     Select a source to inspect its evidence.
   </p>
 }

@@ -1,10 +1,10 @@
 <section
-  class="mt-2 rounded-md border border-slate-200 bg-slate-50 p-3"
+  class="mt-2 rounded-md border border-border bg-muted p-3"
   aria-live="polite"
   data-testid="question-generation-status"
 >
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <p class="text-sm font-semibold text-slate-900">{{ model().message }}</p>
+    <p class="text-base font-semibold text-foreground">{{ model().message }}</p>
     <div class="flex flex-wrap gap-2">
       @if (model().canGenerate) {
         <button
@@ -47,7 +47,7 @@
 
   @if (model().reviewEvidence.length > 0) {
     <div
-      class="mt-3 rounded-md border border-orange-200 bg-orange-50 p-3 text-sm text-orange-950"
+      class="mt-3 rounded-md border border-attention bg-attention-soft p-3 text-base text-attention"
       data-testid="questions-evidence"
     >
       <strong>Some source items need review</strong>

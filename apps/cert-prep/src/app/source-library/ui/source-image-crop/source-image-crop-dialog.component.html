@@ -16,20 +16,20 @@
         <div>
           <p
             #reviewStatus
-            class="m-0 text-sm font-semibold text-foreground"
+            class="m-0 text-base font-semibold text-foreground"
             aria-label="Crop review status"
             tabindex="-1"
           >
             Image {{ position() }} of {{ total() }}
           </p>
-          <p class="m-0 mt-1 text-xs leading-5 text-muted-foreground">
+          <p class="m-0 mt-1 text-sm leading-5 text-muted-foreground">
             Drag across the preview to redraw the crop, or enter exact pixel
             bounds.
           </p>
         </div>
         @if (imageReady()) {
           <span
-            class="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-xs text-muted-foreground"
+            class="rounded-md border border-border bg-muted px-2 py-1 tabular-nums text-sm text-muted-foreground"
           >
             {{ sourceWidth() }} × {{ sourceHeight() }} px
           </span>
@@ -132,7 +132,7 @@
         </div>
 
         <p
-          class="m-0 rounded-md border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-muted-foreground"
+          class="m-0 rounded-md border border-border bg-muted p-3 tabular-nums text-sm text-muted-foreground"
           aria-live="polite"
         >
           {{ cropAnnouncement() }}
@@ -141,7 +141,7 @@
 
       @if (loadError() || encodeError(); as errorMessage) {
         <p
-          class="m-0 rounded-md border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-900"
+          class="m-0 rounded-md border border-attention bg-attention-soft p-3 text-base font-semibold text-attention"
           role="alert"
         >
           {{ errorMessage }}

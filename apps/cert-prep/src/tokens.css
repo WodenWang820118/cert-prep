@@ -1,0 +1,73 @@
+/*
+ * Every colour, type size, radius and font of the app, and nowhere else.
+ *
+ * Tailwind makes the utilities from these names (`bg-primary`, `text-sm`,
+ * `rounded-md`), and the app's own styles read the same names as variables
+ * (`var(--color-primary)`). A name says what the value is for. Tailwind's own
+ * palette, sizes and radii are dropped first, so a class of theirs draws
+ * nothing. The app has a light appearance only.
+ *
+ * `tokens.spec.ts` checks the contrast of the pairs that carry text.
+ */
+@theme static {
+  --color-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --font-sans: initial;
+  --font-mono: initial;
+
+  /* The page, what lies back on it, and text. */
+  --color-background: #ffffff;
+  --color-foreground: #17191c;
+  --color-muted: #f3f3f1;
+  --color-muted-foreground: #565b62;
+  --color-pressed: #d8d9d6;
+
+  /* Rules between things, and the stronger edge of a field or button. */
+  --color-border: #d8d9d6;
+  --color-input: #8b8f95;
+
+  /* What the learner acts on, and what is chosen. */
+  --color-primary: #00488d;
+  --color-primary-pressed: #00376c;
+  --color-primary-foreground: #ffffff;
+  --color-selected: #e4edf8;
+
+  /* An answer that was graded. Green and red mean nothing else. */
+  --color-graded-right: #17633c;
+  --color-graded-right-soft: #e6f2ea;
+  --color-graded-wrong: #a8261d;
+  --color-graded-wrong-soft: #faeae8;
+
+  /* An error, a warning, or an action that cannot be undone. */
+  --color-attention: #8a4200;
+  --color-attention-soft: #fdf0e3;
+
+  /* Lies over the page behind a dialog. */
+  --color-scrim: rgb(23 25 28 / 45%);
+
+  --text-sm: 13px;
+  --text-sm--line-height: 1.55;
+  --text-base: 15px;
+  --text-base--line-height: 1.55;
+  --text-lg: 17px;
+  --text-lg--line-height: 1.4;
+  --text-xl: 21px;
+  --text-xl--line-height: 1.4;
+  --text-2xl: 26px;
+  --text-2xl--line-height: 1.25;
+
+  --spacing: 4px;
+  --radius-md: 6px;
+
+  --font-sans:
+    'Segoe UI Variable Text', 'Segoe UI', 'Microsoft JhengHei UI',
+    'Yu Gothic UI', system-ui, sans-serif;
+  /* The same characters have other shapes in Japanese and Simplified Chinese. */
+  --font-japanese:
+    'Segoe UI Variable Text', 'Segoe UI', 'Yu Gothic UI',
+    'Microsoft JhengHei UI', system-ui, sans-serif;
+  --font-simplified-chinese:
+    'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI',
+    'Microsoft JhengHei UI', system-ui, sans-serif;
+}
