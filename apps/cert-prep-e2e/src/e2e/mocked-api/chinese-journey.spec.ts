@@ -77,6 +77,11 @@ test.describe('in Traditional Chinese', () => {
     await page.getByRole('radio', { name: second.answer }).check();
     await page.getByRole('button', { name: '送出答案' }).click();
     await expect(page.getByRole('status')).toHaveText('答對了');
+    const fold = page.getByRole('button', { name: 'AI 撰寫的解說' });
+    await expect(page.getByText(second.rationale)).toBeHidden();
+    await fold.click();
+    await expect(fold).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByText(second.rationale)).toBeVisible();
     await page.getByRole('button', { name: '看結果' }).click();
     await expect(heading).toHaveText('答對 1 題，共 2 題');
 

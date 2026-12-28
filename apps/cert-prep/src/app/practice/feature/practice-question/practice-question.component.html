@@ -20,13 +20,17 @@
     <app-answer-explanation
       class="mt-4"
       [grade]="grade()"
-      [explanation]="question.rationale"
       [answerKeySource]="question.answer_key_source"
     >
       <app-source-quote
         [citation]="citation()"
         [excerpt]="question.source_excerpt"
         [contentLanguage]="contentLanguage()"
+      />
+      <app-rationale
+        [questionId]="question.id"
+        [rationale]="question.rationale"
+        [origin]="question.rationale_origin"
       />
     </app-answer-explanation>
   }

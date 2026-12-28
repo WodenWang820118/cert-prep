@@ -10,13 +10,14 @@ import { PRACTICE_TEXTS, type ShownQuestion } from '../../domain';
 import {
   AnswerExplanationComponent,
   ChoiceListComponent,
+  RationaleComponent,
   SourceQuoteComponent,
 } from '../../ui';
 
 /** One question with its choices, and once it is graded, its explanation. */
 @Component({
   selector: 'app-practice-question',
-  imports: [AnswerExplanationComponent, ChoiceListComponent, SourceQuoteComponent],
+  imports: [AnswerExplanationComponent, ChoiceListComponent, RationaleComponent, SourceQuoteComponent],
   templateUrl: './practice-question.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

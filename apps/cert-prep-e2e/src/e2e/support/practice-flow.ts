@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import type { SourceRead, ProjectRead } from '@cert-prep/api';
 import type {
   CompleteQuestion,
@@ -333,7 +333,7 @@ export async function completePracticeQuestions(
         exact: true,
       }),
     ).toHaveAttribute('aria-current', 'true');
-    await expect(page.getByText(question.rationale)).toBeVisible();
+    await expectRationale(page.locator('app-answer-explanation'), question);
     await page
       .getByRole('button', {
         name: index + 1 < questions.length ? 'Next question' : 'See the result',
@@ -348,6 +348,23 @@ export async function completePracticeQuestions(
     }),
   ).toBeVisible();
   expect(api.attempts()).toHaveLength(initialAttemptCount + questions.length);
+}
+
+/** The explanation of a question; what the model wrote has to be opened. */
+async function expectRationale(
+  part: Locator,
+  question: CompleteQuestion,
+): Promise<void> {
+  const text = part.getByText(question.rationale);
+  const fold = part.getByRole('button', { name: 'Explanation written by AI' });
+  if (question.rationale_origin === 'model') {
+    await expect(fold).toHaveAttribute('aria-expanded', 'false');
+    await expect(text).toBeHidden();
+    await fold.click();
+  } else {
+    await expect(fold).toHaveCount(0);
+  }
+  await expect(text).toBeVisible();
 }
 
 export async function retryWrongAnswerUntilItIsCleared(
@@ -552,7 +569,7 @@ export async function expectWrongAnswerRetry(
     await expect(
       correctAnswerPanel.getByText(question.answer, { exact: true }),
     ).toBeVisible();
-    await expect(rationalePanel.getByText(question.rationale)).toBeVisible();
+    await expectRationale(rationalePanel, question);
     if (question.source_excerpt !== null) {
       await expect(sourcePanel.getByText(question.source_excerpt)).toBeVisible();
     }

@@ -22,6 +22,7 @@
       "@spartan-ng/helm/badge": ["./libs/ui/badge/src/index.ts"],
       "@spartan-ng/helm/input": ["./libs/ui/input/src/index.ts"],
       "@spartan-ng/helm/textarea": ["./libs/ui/textarea/src/index.ts"],
+      "@spartan-ng/helm/collapsible": ["./libs/ui/collapsible/src/index.ts"],
       "@spartan-ng/helm/dialog": ["./libs/ui/dialog/src/index.ts"],
       "@spartan-ng/helm/switch": ["./libs/ui/switch/src/index.ts"],
       "@spartan-ng/helm/progress": ["./libs/ui/progress/src/index.ts"],

@@ -1,6 +1,6 @@
 // The practice page against the mocked API: with the keyboard alone, its answer
 // sheet, and what stays when the learner leaves it.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   answerSheet,
   openMistakes,
@@ -28,6 +28,14 @@ async function openWorkspace(page: Page) {
   return api;
 }
 
+async function tabTo(page: Page, target: Locator, key = 'Tab'): Promise<void> {
+  for (let step = 0; step < 12; step += 1) {
+    if (await target.evaluate((element) => element === document.activeElement)) return;
+    await page.keyboard.press(key);
+  }
+  await expect(target).toBeFocused();
+}
+
 /** The key that chooses an answer: its place among the choices. */
 function keyOf(question: CompleteQuestion, answer: string): string {
   return String(question.choices.indexOf(answer) + 1);
@@ -46,13 +54,7 @@ test('goes from the start to the mistakes with the keyboard alone', async ({
   const scope = page.getByRole('radio', { name: 'All questions' });
   await expect(scope).toBeEnabled();
 
-  const reach = async (target: ReturnType<Page['getByRole']>) => {
-    for (let step = 0; step < 12; step += 1) {
-      if (await target.evaluate((element) => element === document.activeElement)) return;
-      await page.keyboard.press('Tab');
-    }
-    await expect(target).toBeFocused();
-  };
+  const reach = (target: Locator) => tabTo(page, target);
   await reach(scope);
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('radio', { name: 'One source' })).toBeChecked();
@@ -81,7 +83,22 @@ test('goes from the start to the mistakes with the keyboard alone', async ({
   await page.keyboard.press(keyOf(second, second.answer));
   await page.keyboard.press('Enter');
   await expect(page.getByRole('status')).toHaveText('Correct');
-  await expect(page.getByRole('button', { name: 'See the result' })).toBeFocused();
+  const seeResult = page.getByRole('button', { name: 'See the result' });
+  await expect(seeResult).toBeFocused();
+
+  // Enter on the folded explanation opens it and does not go on.
+  const fold = page.getByRole('button', { name: 'Explanation written by AI' });
+  await tabTo(page, fold, 'Shift+Tab');
+  await expect(page.getByText(second.rationale)).toBeHidden();
+  await page.keyboard.press('Enter');
+  await expect(fold).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByText(second.rationale)).toBeVisible();
+  await page.keyboard.press('1');
+  await expect(fold).toBeFocused();
+  await expect(heading).toHaveText(second.question);
+  await page.keyboard.press('Space');
+  await expect(page.getByText(second.rationale)).toBeHidden();
+  await reach(seeResult);
   await page.keyboard.press('Enter');
 
   await expect(heading).toHaveText('1 of 2 correct');

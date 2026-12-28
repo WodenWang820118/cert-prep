@@ -89,17 +89,23 @@
           </section>
         </div>
 
-        @if (wrong.rationale) {
-          <section [attr.aria-label]="texts().retryPage.rationale">
-            <h3>{{ texts().retryPage.rationale }}</h3>
-            <p>{{ wrong.rationale }}</p>
-          </section>
-        }
-
         @if (wrong.source_excerpt) {
           <section class="rounded-md bg-muted px-4 py-3" [attr.aria-label]="texts().retryPage.sourceExcerpt">
             <h3>{{ texts().retryPage.source }}</h3>
             <p [attr.lang]="contentLanguage(wrong)">{{ wrong.source_excerpt }}</p>
+          </section>
+        }
+
+        @if (wrong.rationale) {
+          <section [attr.aria-label]="texts().retryPage.rationale">
+            @if (!isWrittenByModel(wrong.rationale_origin)) {
+              <h3>{{ texts().retryPage.rationale }}</h3>
+            }
+            <app-rationale
+              [questionId]="wrong.question_id"
+              [rationale]="wrong.rationale"
+              [origin]="wrong.rationale_origin"
+            />
           </section>
         }
 

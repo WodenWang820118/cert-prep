@@ -6,8 +6,9 @@ import { PRACTICE_TEXTS } from '../../domain';
 
 /**
  * What follows an answer: the grade, said to a screen reader, the mark of an
- * inferred answer, the explanation, and as content the quote of the source.
- * It is on the page before the grade, so that the grade is announced.
+ * inferred answer, and as content the quote of the source, then the
+ * explanation. It is on the page before the grade, so that the grade is
+ * announced.
  */
 @Component({
   selector: 'app-answer-explanation',
@@ -29,16 +30,13 @@ import { PRACTICE_TEXTS } from '../../domain';
       }
     </div>
     @if (grade()) {
-      @if (explanation(); as text) {
-        <p class="whitespace-pre-line">{{ text }}</p>
-      }
-      <ng-content />
+      <ng-content select="app-source-quote" />
+      <ng-content select="app-rationale" />
     }
   `,
 })
 export class AnswerExplanationComponent {
   readonly grade = input.required<'right' | 'wrong' | null>();
-  readonly explanation = input<string | null>(null);
   readonly answerKeySource = input<string | null>(null);
 
   protected readonly texts = injectTexts(PRACTICE_TEXTS);

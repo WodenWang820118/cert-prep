@@ -421,6 +421,44 @@ describe('WrongAnswerRetryComponent', () => {
     expect(button !== null).toBe(offered);
   });
 
+  it('shows the source, then the explanation, folded when the model wrote it', () => {
+    const fixture = TestBed.createComponent(WrongAnswerRetryComponent);
+    selectProject();
+    TestBed.inject(WrongAnswerRetryStore).wrongAnswers.set([
+      { ...wrongAnswer, rationale_origin: 'model' },
+      { ...wrongAnswer, attempt_id: 'attempt-2', question_id: 'question-2' },
+      {
+        ...wrongAnswer,
+        attempt_id: 'attempt-3',
+        question_id: 'question-3',
+        rationale: null,
+        rationale_origin: null,
+      },
+    ]);
+    fixture.detectChanges();
+    const cards = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('article'),
+    );
+    const labels = (card: HTMLElement) =>
+      Array.from(card.querySelectorAll('section[aria-label]')).map((section) =>
+        section.getAttribute('aria-label'),
+      );
+    const written = ['Source excerpt', 'Rationale', 'Discuss mistake with AI'];
+    expect(cards.map((card) => labels(card).slice(2))).toEqual([
+      written,
+      written,
+      ['Source excerpt', 'Discuss mistake with AI'],
+    ]);
+    expect(
+      cards.map((card) =>
+        card.querySelector('button[aria-expanded]')?.textContent?.trim(),
+      ),
+    ).toEqual(['Explanation written by AI', undefined, undefined]);
+    expect(
+      cards[1].querySelector('section[aria-label="Rationale"]')?.textContent,
+    ).toContain('The citation supports A.');
+  });
+
   it('marks an AI-inferred correct answer and offers to replace the key', () => {
     const fixture = TestBed.createComponent(WrongAnswerRetryComponent);
     TestBed.inject(WrongAnswerRetryStore).wrongAnswers.set([
