@@ -74,6 +74,19 @@ describe('PracticePage', () => {
     );
   }
 
+  function offerUnfinished(): UnfinishedPracticeStore {
+    const unfinished = TestBed.inject(UnfinishedPracticeStore);
+    unfinished.summary.set({
+      id: session.id,
+      project_id: appProject.id,
+      mode: 'random_draw',
+      source_id: null,
+      status: 'active',
+      created_at: session.created_at,
+    });
+    return unfinished;
+  }
+
   const heading = () => page.querySelector('h1')?.textContent?.trim();
   const button = (text: string) => buttonByText(page, text) ?? null;
   const scope = (value: string) =>
@@ -151,14 +164,7 @@ describe('PracticePage', () => {
   it('starts nothing until the unfinished practice is continued or given up', async () => {
     withQuestions();
     render();
-    TestBed.inject(UnfinishedPracticeStore).summary.set({
-      id: session.id,
-      project_id: appProject.id,
-      mode: 'random_draw',
-      source_id: null,
-      status: 'active',
-      created_at: session.created_at,
-    });
+    offerUnfinished();
     await shows('You stopped at question 1 of 2');
     await shows(
       'Continue or abandon your unfinished practice before starting another.',
@@ -167,10 +173,29 @@ describe('PracticePage', () => {
 
     button('Abandon')?.click();
     await shows('You cannot continue it afterwards.');
+    expect(document.activeElement).toBe(button('Keep it'));
     button('Keep it')?.click();
     await vi.waitFor(() => expect(button('Continue practice')).not.toBeNull());
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(button('Abandon')),
+    );
     button('Continue practice')?.click();
     await vi.waitFor(() => expect(heading()).toBe('Question one'));
+  });
+
+  it('brings the focus to the choices once a practice is given up', async () => {
+    withQuestions();
+    render();
+    const unfinished = offerUnfinished();
+    await shows('You stopped at question 1 of 2');
+    button('Abandon')?.click();
+    await shows('You cannot continue it afterwards.');
+    vi.spyOn(unfinished, 'confirmAbandon').mockImplementation(() =>
+      unfinished.reset(),
+    );
+    button('Abandon practice')?.focus();
+    button('Abandon practice')?.click();
+    await vi.waitFor(() => expect(document.activeElement).toBe(scope('random_draw')));
   });
 
   it('goes from the first question to the result with the keyboard', async () => {

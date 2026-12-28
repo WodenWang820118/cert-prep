@@ -58,6 +58,14 @@ describe('PracticeQuestionComponent', () => {
     expect(element.querySelector('blockquote')?.lang).toBe('ja');
   });
 
+  it('does not call a wrong answer right when the key was corrected meanwhile', () => {
+    const { marks, status } = render({
+      attempt: { ...practiceAttempt('one', 'A'), is_correct: false },
+    });
+    expect(status).toBe('Not correct');
+    expect(marks).toEqual(['Your answer', null]);
+  });
+
   it('marks one answer that is chosen and right', () => {
     const { marks, status } = render({ attempt: practiceAttempt('one', 'A') });
     expect(status).toBe('Correct');

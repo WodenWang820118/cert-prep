@@ -461,6 +461,10 @@ export async function runRandomDrawCorrectClear(
       30_000,
       'correct answer recorded',
     );
+    await activePage(run)
+      .locator('app-practice-session [role="status"]')
+      .filter({ hasText: /^\s*Correct/ })
+      .waitFor({ timeout: 30_000 });
     if (/See the result/.test(await bodyText(run))) {
       await clickButtonText(run, 'See the result');
       break;

@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  inject,
+  Injector,
+} from '@angular/core';
 import { OperationStore } from '../../../core/data';
 import { injectTexts } from '../../../core/domain';
 import { ButtonComponent } from '../../../core/ui';
@@ -18,4 +25,24 @@ export class UnfinishedPracticeComponent {
   protected readonly operations = inject(OperationStore);
   protected readonly practice = inject(PracticeStore);
   protected readonly unfinished = inject(UnfinishedPracticeStore);
+  private readonly injector = inject(Injector);
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  protected askAbandon(): void {
+    this.unfinished.requestAbandon();
+    this.focusFirstButton();
+  }
+
+  protected keep(): void {
+    this.unfinished.cancelAbandon();
+    this.focusFirstButton();
+  }
+
+  /** The button that was pressed gives way to others: the focus goes to them. */
+  private focusFirstButton(): void {
+    afterNextRender(
+      () => this.element.nativeElement.querySelector('button')?.focus(),
+      { injector: this.injector },
+    );
+  }
 }

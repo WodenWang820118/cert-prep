@@ -103,6 +103,7 @@ export class UnfinishedPracticeStore {
             signal,
           }),
         ),
+        () => this.projects.selectedProjectId() === summary.project_id,
       )
       .subscribe((abandoned) => {
         if (

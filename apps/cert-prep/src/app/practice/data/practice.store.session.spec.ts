@@ -207,6 +207,20 @@ describe('PracticeStore during a session', () => {
     expect(api.listWrongAnswers).not.toHaveBeenCalled();
   });
 
+  it('does not show the next project why an answer of the last one failed', () => {
+    const answer = new Subject<PracticeAttemptRead>();
+    api.recordPracticeAttempt.mockReturnValue(answer);
+    running.open(session);
+    running.selectAnswer('A');
+    store.submitAnswer();
+    settle();
+
+    projects.select(secondAppProject.id);
+    answer.error(new Error('offline'));
+    settle();
+    expect(operations.error()).toBeNull();
+  });
+
   it('says where the unfinished practice stopped once it is read', async () => {
     const answer = new Subject<PracticeSessionRead>();
     api.getPracticeSession.mockReturnValue(answer);

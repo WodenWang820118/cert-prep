@@ -15,7 +15,7 @@
   @if (unfinished.abandonConfirmationPending()) {
     <div class="flex flex-wrap items-center gap-3" role="alert">
       <p>{{ texts().start.abandonWarning }}</p>
-      <button appButton type="button" (click)="unfinished.cancelAbandon()">
+      <button appButton type="button" (click)="keep()">
         {{ texts().start.keep }}
       </button>
       <button
@@ -30,7 +30,7 @@
     </div>
   } @else {
     <div class="flex flex-wrap gap-3">
-      <button appButton type="button" (click)="unfinished.requestAbandon()">
+      <button appButton type="button" (click)="askAbandon()">
         {{ texts().start.abandon }}
       </button>
       <button

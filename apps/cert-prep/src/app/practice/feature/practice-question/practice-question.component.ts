@@ -39,8 +39,8 @@ export class PracticeQuestionComponent {
   protected readonly correctAnswer = computed(() => {
     const { attempt, question } = this.shown();
     if (attempt === null) return null;
-    return attempt.is_correct
-      ? attempt.selected_answer
-      : (question?.answer ?? '');
+    if (attempt.is_correct) return attempt.selected_answer;
+    const answer = question?.answer ?? '';
+    return answer === attempt.selected_answer ? '' : answer;
   });
 }

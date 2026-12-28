@@ -1,4 +1,5 @@
 import {
+  afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -58,6 +59,18 @@ export class PracticeStartComponent {
       !this.questionsStore.questionsLoading() &&
       !this.questionsStore.questionsError(),
   );
+
+  constructor() {
+    let offered = false;
+    afterRenderEffect(() => {
+      const offers = this.unfinished.summary() !== null;
+      // Given up: the button that had the focus is gone with its block.
+      if (offered && !offers && document.activeElement === document.body) {
+        this.focusScope();
+      }
+      offered = offers;
+    });
+  }
 
   /** For the learner who comes back from a result with the keyboard. */
   focusScope(): void {

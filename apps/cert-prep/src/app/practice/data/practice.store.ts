@@ -90,6 +90,7 @@ export class PracticeStore {
             signal,
           }),
         ),
+        () => this.projects.selectedProjectId() === summary.project_id,
       )
       .subscribe((session) => this.openSession(summary.project_id, session));
   }
@@ -117,6 +118,7 @@ export class PracticeStore {
             { signal },
           ),
         ),
+        () => this.projects.selectedProjectId() === session.project_id,
       )
       .subscribe((attempt) => {
         if (attempt === null || this.running.session()?.id !== session.id) {
@@ -142,6 +144,7 @@ export class PracticeStore {
             ),
           ),
         ),
+        () => this.projects.selectedProjectId() === projectId,
       )
       .pipe(map((session) => this.openSession(projectId, session)));
   }
