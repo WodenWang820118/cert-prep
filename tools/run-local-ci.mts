@@ -126,7 +126,11 @@ const CUSTOM_LANE_RUNNERS: Readonly<Record<string, (options: LocalCiOptions) => 
   'retired-names-gate': () =>
     runNode(['tools/retired-names-gate.mts', '--ci']),
   'code-complexity-gate': (options) =>
-    runNode(['--test', 'tools/code-complexity-gate.test.mts']) &&
+    runNode([
+      '--test',
+      'tools/code-complexity-gate.test.mts',
+      'tools/eslint-colour-tokens.test.mts',
+    ]) &&
     runNode([
       'tools/code-complexity-gate.mts',
       ...codeComplexityGateArgs('typescript-python', options),
