@@ -152,7 +152,7 @@ sequenceDiagram
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `domain`  | 全部型別與常數（`export *`） | 練習模式與題數上限、建立練習的 payload、畫面上的題目、答案卡（`answerSheet`）、錯題總覽 view model、解說與答案訂正狀態、教材標籤與初始狀態 |
 | `data`    | `PracticeStore`、`RunningPracticeStore`、`PracticeScopeStore`、`UnfinishedPracticeStore`、`WrongAnswerRetryStore`、`ReviewRetryNavigationService`、`ReviewDisplayService` | 開始、繼續練習與送出答案（`PracticeStore`）；畫面上的題目、評分與結果（`RunningPracticeStore`）；題目範圍與題數（`PracticeScopeStore`）；沒做完的練習停在哪一題與放棄（`UnfinishedPracticeStore`）；錯題、解說與答案訂正；重練導覽與顯示標籤 |
-| `ui`      | `ChoiceListComponent`、`AnswerExplanationComponent`、`SourceQuoteComponent`、`AnswerSheetComponent`、`PracticeKeysDirective` | 練習與錯題共用的展示元件，只有輸入與輸出，不注入 store：選項、解說、教材出處、答案卡、鍵盤 |
+| `ui`      | `ChoiceListComponent`、`AnswerExplanationComponent`、`SourceQuoteComponent`、`RationaleComponent`、`AnswerSheetComponent`、`PracticeKeysDirective` | 練習與錯題共用的展示元件，只有輸入與輸出，不注入 store：選項、解說、教材出處、答案卡、鍵盤 |
 | `feature` | `PracticePage`、`WrongAnswerSummaryPage`、`WrongAnswerRetryPage` | 三個路由頁面與它們的容器 |
 
 練習只經上游的公開 API 使用題目編寫（`authoring/data` 的 題目 store、`authoring/domain` 的 `displayChoice`）、教材來源（`source-library/data` 的 `SourceImportStore`）、學習專案（`projects/data` 的 `ProjectStore`）及 `core` 的 API、作業狀態、型別與展示元件。沒有反向呼叫，也沒有新增架構例外。

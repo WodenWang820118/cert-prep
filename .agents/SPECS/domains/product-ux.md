@@ -96,6 +96,10 @@ practice, or review flows after a source has been captured.
 - A playable question requires question text, at least two
   nonempty choices, an answer present in the choices, and either a
   citation page or source excerpt. An explanation is left out when there is none.
+- What the model wrote may be wrong, so the source comes first. After an answer
+  and among the mistakes the source's own words stand above the explanation. An
+  explanation of the dictionary or the learner stays open. One of the model is
+  folded under "Explanation written by AI" and closed again for each question.
 - Source files, Questions, and the practice of one source share an explicit active source
   selection. Questions defaults to active-source questions and shows active
   counts against the project total.
@@ -154,7 +158,9 @@ practice, or review flows after a source has been captured.
   metadata on the wrong-answer DTO.
 - A project has one practice at a time. An unfinished one is offered on the
   practice page with the question it stopped at; another can start after it is
-  continued to its end or abandoned.
+  continued to its end or abandoned. A running one can be abandoned at the head
+  of its question, in the same two steps, until its last answer. The answers
+  given so far stay, with their mistakes.
 - `Mark for review` is removed from the practice runner until there is a real
   persisted user flag.
 
@@ -209,20 +215,25 @@ Page requirements:
   `Start practice`. A choice without questions cannot be chosen and says why.
   Without any question there is one sentence and the way to Sources.
 - Practice, one question at a time: the question stays after `Submit answer` and
-  shows the grade in words and colour, the explanation, and the source with its
-  page or time range and excerpt. What is missing is left out without a word.
+  shows the grade in words and colour, the source with its page or time range and
+  excerpt, and the explanation. What is missing is left out without a word.
   `Next question` goes on, after the last one `See the result`.
+- `Abandon` stands at the head of the question, away from the main action.
+  `Keep it` returns the focus to it; `Abandon practice` leads to the start of a
+  practice with the focus on the choices. An answer on its way is waited for, and
+  a failed request leaves the practice as it was.
 - The answer sheet along the lower edge has a column for each question and a
   bubble for each choice: grey for the chosen one, green or red once graded. It
   opens graded questions and the next open one, never a later one.
 - The result keeps the sheet and leads to the mistakes and to the next practice.
 - Practice by keyboard: 1 to 9 choose, Enter submits and goes on, except in a
-  field, a list or a dialog and with a modifier key. A held Enter does nothing.
+  field, a list or a dialog and with a modifier key. A held Enter does nothing,
+  and Enter on a button, such as the folded explanation, is that button's.
   The focus follows: to `Next question` after the grade, then to the question.
 - Leaving the page keeps the question and the chosen answer. Session numbers and
   metrics are not shown.
 - The parts for a question are shared and hold no store: `practice/ui` (choices,
-  explanation, source quote, answer sheet, keys) and `app-action-bar` in
+  grade, source quote, explanation by its origin, answer sheet, keys) and `app-action-bar` in
   `core/ui`.
 - Settings: the language select, Manage runtime with the Python Backend, LLM
   Runtime and Reasoning Model rows and their install, refresh and cancel

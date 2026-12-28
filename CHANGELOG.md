@@ -34,6 +34,14 @@
   answer. A wrong answer starts over. Mistakes that were already cleared stay
   cleared.
 
+- After an answer and among the mistakes, the words of the source come before the
+  explanation. An explanation the model wrote is folded under "Explanation
+  written by AI" and opens on request; those of the reading dictionary and of the
+  learner stay open.
+
+- A running practice can be abandoned at the head of its question, in two steps.
+  The answers given so far stay.
+
 - "Discuss mistake with AI" explains only from words the model did not write:
   it is offered for questions whose explanation came from the reading dictionary
   or the learner, answers in the language of the interface, and checks that the
