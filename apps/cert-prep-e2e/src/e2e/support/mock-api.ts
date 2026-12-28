@@ -20,7 +20,6 @@ import type {
   LLMRequirementsRead,
   WrongAnswerExplanationRead,
   WrongAnswerRead,
-  WrongAnswerSummaryRead,
 } from '@cert-prep/api';
 
 export const apiBaseUrl = 'http://127.0.0.1:8765';
@@ -80,7 +79,6 @@ export interface MockCertPrepApi {
   wrongAnswers(projectId?: string): readonly WrongAnswerRead[];
   /** Moves the clock of the service. */
   passDays(days: number, projectId?: string): void;
-  wrongAnswerSummary(projectId?: string): WrongAnswerSummaryRead;
   devicePreferenceUpdates(): readonly DevicePreferenceUpdate[];
   settleDeviceSwitch(): void;
   setDeviceState(
@@ -93,6 +91,8 @@ export interface MockCertPrepApiOptions {
   readonly device?: OllamaDeviceRead | null;
   readonly devicePreference?: DevicePreferenceRead | null;
   readonly pendingDeviceSwitch?: boolean;
+  /** One more question on the page of the first one. */
+  readonly secondOnFirstPage?: boolean;
 }
 
 interface MockUploadHold {
@@ -190,6 +190,24 @@ export async function installMockCertPrepApi(
       source_order: 10001,
       source_question_number: '1',
     }),
+    ...(options.secondOnFirstPage === true
+      ? [
+          completeQuestion(project.id, sources[0].id, {
+            id: 'question-1-more',
+            question: 'Whose permissions does least privilege limit?',
+            choices: [
+              'Those of every user',
+              'Those of nobody',
+              'Those of the source',
+              'Those of the reader',
+            ],
+            answer: 'Those of every user',
+            rationale: 'The page speaks of all permissions.',
+            citation_page: 1,
+            source_excerpt: 'Permissions of every user stay scoped.',
+          }),
+        ]
+      : []),
     completeQuestion(project.id, sources[0].id, {
       id: 'question-2',
       answer_key_source: 'source',
@@ -681,14 +699,6 @@ export async function installMockCertPrepApi(
       return;
     }
 
-    if (
-      method === 'GET' &&
-      path === `/projects/${projectId}/wrong-answers/summary`
-    ) {
-      await fulfillJson(route, 200, createWrongAnswerSummary(projectState));
-      return;
-    }
-
     if (method === 'GET' && path === `/projects/${projectId}/wrong-answers`) {
       await fulfillJson(route, 200, { items: wrongAnswersToday(projectState) });
       return;
@@ -699,10 +709,14 @@ export async function installMockCertPrepApi(
       projectId,
     );
     if (method === 'POST' && explanationAttemptId !== null) {
-      const wrongAnswer = projectState.wrongAnswers.find(
-        (candidate) => candidate.attempt_id === explanationAttemptId,
+      // Any wrong answer can be explained, also of a mistake that was cleared.
+      const missed = projectState.attempts.find(
+        ({ id, is_correct }) => id === explanationAttemptId && !is_correct,
       );
-      if (wrongAnswer === undefined) {
+      const question = projectState.questions.find(
+        ({ id }) => id === missed?.question_id,
+      );
+      if (missed === undefined || question === undefined) {
         await fulfillJson(route, 404, {
           code: 'not_found',
           message: `Wrong answer ${explanationAttemptId} was not mocked.`,
@@ -710,7 +724,7 @@ export async function installMockCertPrepApi(
         return;
       }
 
-      const explanation = createWrongAnswerExplanation(wrongAnswer);
+      const explanation = createWrongAnswerExplanation(missed, question);
       projectState.wrongAnswerExplanations.push(explanation);
       await fulfillJson(route, 200, explanation);
       return;
@@ -842,14 +856,31 @@ export async function installMockCertPrepApi(
           question,
         });
         projectState.attempts.push(attempt);
+        attempt.review = reviewAnswer(projectState, attempt, question);
         session.attempts.push(attempt);
-        if (!attempt.is_correct) {
-          startReview(projectState, attempt, question);
-        } else {
-          countReview(projectState, attempt);
-        }
 
         await fulfillJson(route, 201, attempt);
+        return;
+      }
+
+      const [, passageQuestionId] =
+        suffix?.match(/^questions\/([^/]+)\/same-passage$/) ?? [];
+      if (passageQuestionId !== undefined) {
+        const found = samePassageQuestion(
+          projectState,
+          session,
+          passageQuestionId,
+        );
+        if (method === 'POST' && found !== null) {
+          const place = session.question_ids.indexOf(passageQuestionId) + 1;
+          session.question_ids.splice(place, 0, found.id);
+          session.questions.splice(place, 0, practiceSessionQuestion(found));
+        }
+        await fulfillJson(
+          route,
+          200,
+          method === 'GET' ? { question_id: found?.id ?? null } : session,
+        );
         return;
       }
     }
@@ -931,10 +962,6 @@ export async function installMockCertPrepApi(
     passDays: (days, projectId) => {
       stateFor(projectStates, projectId, lastProjectState).day += days;
     },
-    wrongAnswerSummary: (projectId) =>
-      createWrongAnswerSummary(
-        stateFor(projectStates, projectId, lastProjectState),
-      ),
     devicePreferenceUpdates: () => [...devicePreferenceUpdates],
     settleDeviceSwitch: () => {
       if (currentDevicePreference?.status === 'pending') {
@@ -1271,10 +1298,15 @@ export function expectedSeenPaths(api: MockCertPrepApi): Set<string> {
       ? [
           `GET /projects/${api.project.id}/practice-sessions/${session.id}`,
           `POST /projects/${api.project.id}/practice-sessions/${session.id}/attempts`,
+          ...(session.mode === 'review_retry'
+            ? session.attempts.map(
+                ({ question_id }) =>
+                  `GET /projects/${api.project.id}/practice-sessions/${session.id}/questions/${question_id}/same-passage`,
+              )
+            : []),
         ]
       : []),
     `GET /projects/${api.project.id}/wrong-answers`,
-    `GET /projects/${api.project.id}/wrong-answers/summary`,
     ...explanationPaths,
   ]);
 }
@@ -1462,6 +1494,7 @@ function createAttempt(args: {
     is_correct: args.payload.selected_answer === args.question.answer,
     created_at: `${mockDate(args.day)}T00:02:00Z`,
     choice_removed: args.payload.choice_removed ?? false,
+    review: null,
   };
 }
 
@@ -1505,151 +1538,105 @@ function wrongAnswersToday(projectState: MockProjectState): WrongAnswerRead[] {
   }));
 }
 
-function startReview(
+/** What an answer does to the review of its question, as the service says it. */
+function reviewAnswer(
   projectState: MockProjectState,
   attempt: PracticeAttemptRead,
   question: QuestionRead,
-): void {
+): PracticeAttemptRead['review'] {
   const { wrongAnswers, attempts, day } = projectState;
-  const known = wrongAnswers.findIndex(
+  const place = wrongAnswers.findIndex(
     (wrongAnswer) => wrongAnswer.question_id === question.id,
   );
-  wrongAnswers.splice(
-    known < 0 ? wrongAnswers.length : known,
-    known < 0 ? 0 : 1,
-    createWrongAnswer(attempt, question, {
+  const known = wrongAnswers[place];
+  if (!attempt.is_correct) {
+    const missed = createWrongAnswer(attempt, question, {
       miss_count: attempts.filter(
         (made) => made.question_id === question.id && !made.is_correct,
       ).length,
       next_review_on: mockDate(day + REVIEW_INTERVALS_IN_DAYS[0]),
-    }),
-  );
-}
-
-function countReview(
-  projectState: MockProjectState,
-  attempt: PracticeAttemptRead,
-): void {
-  const { wrongAnswers, day } = projectState;
-  const place = wrongAnswers.findIndex(
-    (wrongAnswer) => wrongAnswer.question_id === attempt.question_id,
-  );
-  const reviewed = wrongAnswers[place];
-  if (
-    reviewed === undefined ||
-    attempt.choice_removed === true ||
-    mockDate(day) < reviewed.next_review_on
-  ) {
-    return;
+    });
+    if (known === undefined) {
+      wrongAnswers.push(missed);
+    } else {
+      wrongAnswers[place] = missed;
+    }
+    return reviewOf(
+      missed,
+      known === undefined ? 'new_mistake' : 'started_over',
+      day,
+    );
+  }
+  if (known === undefined) {
+    return null;
+  }
+  if (attempt.choice_removed === true) {
+    return reviewOf(known, 'choice_removed', day);
+  }
+  if (mockDate(day) < known.next_review_on) {
+    return reviewOf(known, 'not_due', day);
   }
 
-  const daysDone = reviewed.review_days_done + 1;
+  const daysDone = known.review_days_done + 1;
   const interval = REVIEW_INTERVALS_IN_DAYS[daysDone];
   if (interval === undefined) {
     wrongAnswers.splice(place, 1);
-    return;
+    return {
+      ...reviewOf(known, 'cleared', day),
+      review_days_done: daysDone,
+      next_review_on: null,
+      is_due: false,
+    };
   }
   wrongAnswers[place] = {
-    ...reviewed,
+    ...known,
     review_days_done: daysDone,
     next_review_on: mockDate(day + interval),
   };
+  return reviewOf(wrongAnswers[place], 'counted', day);
 }
 
-function createWrongAnswerSummary(
-  projectState: MockProjectState,
-): WrongAnswerSummaryRead {
-  const wrongAttempts = projectState.attempts.filter(
-    (attempt) => !attempt.is_correct,
-  );
-  const correctQuestionIds = new Set(
-    projectState.attempts
-      .filter((attempt) => attempt.is_correct)
-      .map((attempt) => attempt.question_id),
-  );
-  const currentQuestionIds = new Set(
-    projectState.wrongAnswers.map((wrongAnswer) => wrongAnswer.question_id),
-  );
-  const clearedWrongAttempts = wrongAttempts.filter(
-    (attempt) =>
-      correctQuestionIds.has(attempt.question_id) &&
-      !currentQuestionIds.has(attempt.question_id),
-  );
-
+function reviewOf(
+  mistake: WrongAnswerRead,
+  effect: string,
+  day: number,
+): NonNullable<PracticeAttemptRead['review']> {
   return {
-    current_wrong_count: projectState.wrongAnswers.length,
-    cleared_count: clearedWrongAttempts.length,
-    last_wrong_date: projectState.wrongAnswers.at(-1)?.created_at ?? null,
-    repeated_misses: repeatedMisses(projectState, wrongAttempts),
-    clusters: wrongAnswerClusters(projectState),
+    effect,
+    review_days_done: mistake.review_days_done,
+    next_review_on: mistake.next_review_on,
+    is_due: mistake.next_review_on <= mockDate(day),
+    last_miss_attempt_id: mistake.attempt_id,
+    last_miss_answer: mistake.selected_answer,
   };
 }
 
-function repeatedMisses(
+/** Another question of the same source and page that the session does not ask. */
+function samePassageQuestion(
   projectState: MockProjectState,
-  wrongAttempts: readonly PracticeAttemptRead[],
-): WrongAnswerSummaryRead['repeated_misses'] {
-  const counts = new Map<string, number>();
-  for (const attempt of wrongAttempts) {
-    counts.set(attempt.question_id, (counts.get(attempt.question_id) ?? 0) + 1);
-  }
-
-  return [...counts.entries()]
-    .filter(([, missCount]) => missCount > 1)
-    .flatMap(([questionId, missCount]) => {
-      const question = projectState.questions.find(
-        (candidate) => candidate.id === questionId,
-      );
-      const lastWrongAt = wrongAttempts
-        .filter((attempt) => attempt.question_id === questionId)
-        .at(-1)?.created_at;
-      if (question === undefined || lastWrongAt === undefined) {
-        return [];
-      }
-
-      return [
-        {
-          question_id: questionId,
-          question: question.question,
-          source_id: question.source_id,
-          citation_page: question.citation_page,
-          source_excerpt: question.source_excerpt,
-          miss_count: missCount,
-          last_wrong_at: lastWrongAt,
-        },
-      ];
-    });
-}
-
-function wrongAnswerClusters(
-  projectState: MockProjectState,
-): WrongAnswerSummaryRead['clusters'] {
-  const clusters = new Map<
-    string,
-    WrongAnswerSummaryRead['clusters'][number]
-  >();
-  for (const wrongAnswer of projectState.wrongAnswers) {
-    const key = `${wrongAnswer.source_id ?? 'none'}:${wrongAnswer.citation_page ?? 'none'}`;
-    const current = clusters.get(key);
-    clusters.set(key, {
-      source_id: wrongAnswer.source_id,
-      citation_page: wrongAnswer.citation_page,
-      current_wrong_count: (current?.current_wrong_count ?? 0) + 1,
-      cleared_count: current?.cleared_count ?? 0,
-      last_wrong_at: wrongAnswer.created_at,
-    });
-  }
-
-  return [...clusters.values()];
+  session: PracticeSessionRead,
+  questionId: string,
+): CompleteQuestion | null {
+  const question = projectState.questions.find(({ id }) => id === questionId);
+  return (
+    projectState.playableQuestions.find(
+      (candidate) =>
+        !session.question_ids.includes(candidate.id) &&
+        candidate.source_id === question?.source_id &&
+        candidate.citation_page !== null &&
+        candidate.citation_page === question.citation_page,
+    ) ?? null
+  );
 }
 
 function createWrongAnswerExplanation(
-  wrongAnswer: WrongAnswerRead,
+  missed: PracticeAttemptRead,
+  question: QuestionRead,
 ): MockWrongAnswerExplanationRead {
   return {
-    attempt_id: wrongAnswer.attempt_id,
-    clue: wrongAnswer.question.split(' ').slice(0, 2).join(' '),
-    why_correct: `The explanation of the source leads to "${wrongAnswer.correct_answer}".`,
+    attempt_id: missed.id,
+    clue: question.question.split(' ').slice(0, 2).join(' '),
+    why_correct: `The explanation of the source leads to "${question.answer}".`,
     check_next_time: 'Look for the control the question names.',
     provider: 'ollama',
     model: 'qwen3.5:4b',

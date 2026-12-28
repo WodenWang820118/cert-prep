@@ -20,11 +20,11 @@ export type {
   ProjectRead,
   QuestionRead,
   QuestionUpdate,
+  ReviewedAnswerRead,
   LLMInstallationRead,
   LLMRequirementKind,
   LLMRequirementRead,
   WrongAnswerExplanationRead,
   WrongAnswerList,
   WrongAnswerRead,
-  WrongAnswerSummaryRead,
 } from '@cert-prep/api';

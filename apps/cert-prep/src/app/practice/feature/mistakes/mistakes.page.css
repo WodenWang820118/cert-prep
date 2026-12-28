@@ -1,0 +1,35 @@
+.split {
+  display: grid;
+  grid-template-columns: minmax(240px, 340px) minmax(0, 1fr);
+  gap: calc(var(--spacing) * 8);
+  padding-top: calc(var(--spacing) * 5);
+  border-top: 1px solid var(--color-border);
+}
+
+/* Beside a long question the list stays, below the bar at the top. */
+.split > :first-child {
+  position: sticky;
+  top: calc(var(--spacing) * 18);
+  align-self: start;
+}
+
+app-mistake-list {
+  max-height: max(240px, 100dvh - 260px);
+  border-bottom: 1px solid var(--color-border);
+}
+
+@media (max-width: 720px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(var(--spacing) * 5);
+  }
+
+  .split > :first-child {
+    position: static;
+  }
+
+  /* Short enough that the chosen question starts on the same screen. */
+  app-mistake-list {
+    max-height: 32dvh;
+  }
+}

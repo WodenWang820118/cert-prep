@@ -1,0 +1,45 @@
+@let wrong = wrongAnswer();
+<h2
+  id="chosen-mistake"
+  class="text-xl leading-[1.6] whitespace-pre-line wrap-anywhere"
+  [attr.lang]="contentLanguage()"
+>{{ wrong.question }}</h2>
+
+<app-review-days [days]="days()" [next]="nextLabel()" />
+<p class="text-muted-foreground">
+  {{ texts().mistakes.missed(wrong.miss_count) }}
+</p>
+<p>{{ note() }}</p>
+
+<div class="flex flex-wrap gap-3">
+  <button
+    appButton
+    type="button"
+    [attr.aria-describedby]="startBlocker()"
+    [busy]="operations.isBusyFor('session')"
+    [disabled]="startBlocker() !== null || corrections.saving()"
+    (click)="reviewRequested.emit()"
+  >
+    {{ texts().mistakes.reviewThisOne }}
+  </button>
+  <button
+    appButton
+    type="button"
+    [attr.aria-expanded]="answerShown()"
+    (click)="answerShown.set(!answerShown())"
+  >
+    {{
+      answerShown()
+        ? texts().mistakes.hideAnswer
+        : texts().mistakes.showAnswer
+    }}
+  </button>
+</div>
+
+@if (answerShown()) {
+  <app-mistake-answer
+    [wrongAnswer]="wrong"
+    [citation]="citation()"
+    [contentLanguage]="contentLanguage()"
+  />
+}

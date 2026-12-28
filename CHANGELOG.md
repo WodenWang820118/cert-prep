@@ -11,10 +11,10 @@
 - One bar at the top replaces the sidebar, the header and the footer. It holds
   the project select, the button "New project" beside it, and four
   destinations: Sources, Practice, Mistakes and Settings, the first and the
-  third with their number. The Capture Workbench is reached from Sources and
-  the wrong-answer summary from Mistakes. Settings holds what the runtime and
+  third with their number. The Capture Workbench is reached from Sources.
+  Settings holds what the runtime and
   about dialogs and the footer held. The addresses are now `/sources`,
-  `/sources/capture`, `/practice`, `/mistakes`, `/mistakes/summary` and
+  `/sources/capture`, `/practice`, `/mistakes` and
   `/settings`; the app opens on the practice. A project list that cannot be
   loaded is reported, with a button that loads it again.
 
@@ -34,6 +34,28 @@
   answer. A wrong answer starts over. Mistakes that were already cleared stay
   cleared.
 
+- The mistakes have one page. Its head says how many are due today and starts a
+  review of those alone, or names the next day. The list shows every mistake by
+  source and page with its day; beside it stand the three review days of the
+  chosen question, a practice of it alone, its answer on request, and the
+  correction of a wrong answer key, now for every question. The wrong-answer
+  summary with its statistics is gone.
+
+- The review of a mistake asks it again first. One wrong choice can be removed
+  before the answer, never the right one nor the last wrong answer; a right
+  answer then does not count, and the page says so beforehand. The choice stays
+  removed when the learner leaves and comes back. After the answer stand the last
+  wrong answer beside the right one, whether the answer counted and why not, and
+  the next date. One more question from the same page, or the same part of a
+  recording, can follow, and the end lists the next day of every question, or
+  that it is due by then.
+
+- A source that is no longer there is named "Removed source" among the mistakes,
+  not by its internal id. Several faults of the page of the mistakes are gone:
+  corrections of two questions no longer mix, loading again after a failure keeps
+  the focus and does not say that there are no mistakes, an AI explanation does
+  not outlast the answer it explained, and no empty choice is marked as correct.
+
 - After an answer and among the mistakes, the words of the source come before the
   explanation. An explanation the model wrote is folded under "Explanation
   written by AI" and opens on request; those of the reading dictionary and of the
@@ -42,10 +64,11 @@
 - A running practice can be abandoned at the head of its question, in two steps.
   The answers given so far stay.
 
-- "Discuss mistake with AI" explains only from words the model did not write:
-  it is offered for questions whose explanation came from the reading dictionary
-  or the learner, answers in the language of the interface, and checks that the
-  words it quotes are in the question. When the model is unavailable it says so
+- The AI explains a mistake only from words the model did not write: it is
+  offered for questions whose explanation came from the reading dictionary or the
+  learner, in the Chinese interface alone, and checks that the words it quotes
+  are in the question. An answer that comes after a switch of the project is
+  dropped, and a failed one is no longer reported as ready. When the model is unavailable it says so
   instead of showing a substitute. Where an explanation comes from is now stored;
   for existing questions it counts as the model's unless the reading dictionary
   wrote it. The fixed sentences that stood in for a missing explanation are gone,
@@ -59,11 +82,13 @@
   memory. Close other programs and start this recording again." Cert Prep does
   not offer the optional high-accuracy speech recognition unit.
 
+- Without a connection to the local service the English interface says so instead
+  of showing the browser's own words.
+
 - Practice session questions, wrong answers, and repeated misses in the
-  wrong-answer summary return a recording question's time range as
-  `citation_start_ms` and `citation_end_ms`; wrong-answer retry and the
-  repeated misses show it (`3:12 – 3:40`) in place of `Page n/a`. Weak areas
-  stay grouped by source and page. Migration 37 adds the two columns to
+  wrong-answer summary of the service return a recording question's time range as
+  `citation_start_ms` and `citation_end_ms`; the mistakes show it
+  (`3:12 – 3:40`) in place of `Page n/a`. Migration 37 adds the two columns to
   `practice_session_questions` and fills them for an earlier session's copy
   only when its question still exists and stores a time range; other copies
   keep no range.

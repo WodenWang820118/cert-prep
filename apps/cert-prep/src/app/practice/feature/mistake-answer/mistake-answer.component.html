@@ -1,0 +1,83 @@
+@let wrong = wrongAnswer();
+@if (correcting()) {
+  <fieldset class="m-0 grid gap-3 border-0 p-0">
+    <legend class="pb-3 font-semibold">{{ texts().mistakes.chooseCorrect }}</legend>
+    <app-choice-list
+      [choices]="presentChoices()"
+      [chosenAnswer]="newAnswer()"
+      [contentLanguage]="contentLanguage()"
+      (answerSelected)="newAnswer.set($event)"
+    />
+    @if (wrong.rationale) {
+      <p class="text-muted-foreground">{{ texts().mistakes.explanationGoes }}</p>
+    }
+    @if (error(); as error) {
+      <p hlmAlert variant="attention" role="alert">{{ error }}</p>
+    }
+    <div class="flex flex-wrap gap-3">
+      <button
+        appButton
+        data-save
+        variant="main"
+        type="button"
+        [busy]="correction().saving"
+        [disabled]="newAnswer().length === 0"
+        (click)="save()"
+      >
+        {{ texts().mistakes.saveCorrect }}
+      </button>
+      <button
+        appButton
+        type="button"
+        [disabled]="correction().saving"
+        (click)="cancelCorrection()"
+      >
+        {{ texts().cancel }}
+      </button>
+    </div>
+  </fieldset>
+} @else {
+  <app-choice-list
+    [choices]="choices()"
+    [chosenAnswer]="wrong.selected_answer"
+    [correctAnswer]="wrong.correct_answer ?? ''"
+    [contentLanguage]="contentLanguage()"
+  />
+  @if (wrong.correct_answer === null) {
+    <p>{{ texts().mistakes.answerNotSet }}</p>
+  }
+  <div class="flex flex-wrap items-center gap-3 empty:hidden">
+    <app-ai-inferred-answer-badge [source]="wrong.answer_key_source" />
+    @if (presentChoices().length > 0) {
+      <button
+        appButton
+        data-correct
+        type="button"
+        [busy]="correction().saving"
+        (click)="beginCorrection()"
+      >
+        {{ texts().mistakes.correctKey }}
+      </button>
+    }
+  </div>
+  @if (error(); as error) {
+    <p hlmAlert variant="attention" role="alert">{{ error }}</p>
+  }
+  <app-source-quote
+    [citation]="citation()"
+    [excerpt]="wrong.source_excerpt"
+    [contentLanguage]="contentLanguage()"
+  />
+  <app-rationale
+    [questionId]="wrong.question_id"
+    [rationale]="wrong.rationale"
+    [origin]="wrong.rationale_origin"
+  />
+  @if (offersAi()) {
+    <app-ai-explanation
+      [attemptId]="wrong.attempt_id"
+      [disabled]="correction().saving"
+      [contentLanguage]="contentLanguage()"
+    />
+  }
+}

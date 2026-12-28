@@ -27,6 +27,8 @@ export class ChoiceListComponent {
   readonly chosenAnswer = input.required<string>();
   /** The correct answer once the question is graded, else nothing. */
   readonly correctAnswer = input<string | null>(null);
+  /** The wrong choice that was taken away and cannot be chosen any more. */
+  readonly removedChoice = input<string | null>(null);
   /** The `lang` of the source's own text. */
   readonly contentLanguage = input<string | null>(null);
   readonly answerSelected = output<string>();
@@ -34,20 +36,24 @@ export class ChoiceListComponent {
   protected readonly texts = injectTexts(PRACTICE_TEXTS);
   protected readonly graded = computed(() => this.correctAnswer() !== null);
   protected readonly rows = computed(() => {
-    const texts = this.texts().session;
+    const { review, session: texts } = this.texts();
     const correct = this.correctAnswer();
     return this.choices().map((value) => {
       const chosen = value === this.chosenAnswer();
-      const right = value === correct;
+      // Without a known right answer no choice is right, an empty one neither.
+      const right = correct !== '' && value === correct;
       const wrong = correct !== null && chosen && !right;
       const rightMark = chosen ? texts.yourCorrectAnswer : texts.correctAnswer;
-      const wrongMark = wrong ? texts.yourAnswer : null;
+      const removed = value === this.removedChoice();
+      const removedMark = removed ? review.removed : null;
+      const wrongMark = wrong ? texts.yourAnswer : removedMark;
       return {
         value,
         text: displayChoice(this.choices(), value),
         chosen,
         right,
         wrong,
+        removed,
         mark: right ? rightMark : wrongMark,
       };
     });

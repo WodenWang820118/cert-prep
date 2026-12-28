@@ -52,7 +52,6 @@ export function createCertPrepHttpResourceClientFake(api: FakeApi): CertPrepHttp
     questions: (projectId: CertPrepResourceKey) => fakeResource(key(projectId), [], (id) => invoke('listQuestions', id).pipe(mapItems(items))),
     activePracticeSessions: (projectId: CertPrepResourceKey) => fakeResource(key(projectId), [], (id) => invoke('listActivePracticeSessions', id).pipe(mapItems(items))),
     wrongAnswers: (projectId: CertPrepResourceKey) => fakeResource(key(projectId), [], (id) => invoke('listWrongAnswers', id).pipe(mapItems(items))),
-    wrongAnswerSummary: (projectId: CertPrepResourceKey) => fakeResource(key(projectId), null, (id) => invoke('summarizeWrongAnswers', id)),
   } as unknown as CertPrepHttpResourceClient;
 }
 

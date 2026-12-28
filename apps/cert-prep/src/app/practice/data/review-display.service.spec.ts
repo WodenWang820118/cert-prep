@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { CURRENT_LANGUAGE } from '../../core/domain';
 import { ReviewDisplayService } from './review-display.service';
 
 describe('ReviewDisplayService', () => {
@@ -9,15 +10,19 @@ describe('ReviewDisplayService', () => {
     service = TestBed.inject(ReviewDisplayService);
   });
 
-  it('resolves source labels with a stable fallback', () => {
+  it('names a source, or says that it was removed, in both languages', () => {
     const sources = [{ id: 'source-1', filename: 'guide.pdf' }];
+    const labels = () =>
+      ['source-1', 'missing', null].map((id) => service.sourceLabel(sources, id));
 
-    expect(service.sourceLabel(sources, 'source-1')).toBe('guide.pdf');
-    expect(service.sourceLabel(sources, 'missing')).toBe('missing');
-    expect(service.sourceLabel(sources, null)).toBeNull();
-    expect(service.requiredSourceLabel(sources, null)).toBe(
-      'No source',
-    );
+    expect(labels()).toEqual(['guide.pdf', 'Removed source', 'No source']);
+    TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
+    expect(labels()).toEqual(['guide.pdf', '已移除的教材', '沒有教材']);
+  });
+
+  it('does not take a source for removed before the sources are known', () => {
+    expect(service.sourceLabel(null, 'source-1')).toBe('Source');
+    expect(service.sourceLabel(null, null)).toBe('No source');
   });
 
   it('cites a page question by its page', () => {
@@ -52,10 +57,8 @@ describe('ReviewDisplayService', () => {
     ).toBe('Page n/a');
   });
 
-  it('formats page and review date labels', () => {
+  it('formats page labels', () => {
     expect(service.pageLabel(3)).toBe('Page 3');
     expect(service.pageLabel(null)).toBe('Page n/a');
-    expect(service.reviewDateLabel('2026-07-23T10:00:00Z')).toBe('2026-07-23');
-    expect(service.reviewDateLabel(null)).toBe('None');
   });
 });

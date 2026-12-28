@@ -1,7 +1,6 @@
 import type {
   HealthResponse,
   LLMHealthRead,
-  WrongAnswerSummaryRead,
 } from '../domain';
 export {
   appSource,
@@ -28,16 +27,6 @@ export function availableLlmHealth(): LLMHealthRead {
     available: true,
     detail: 'deterministic local fake provider',
     unavailable_reason: null,
-  };
-}
-
-export function emptyWrongAnswerSummary(): WrongAnswerSummaryRead {
-  return {
-    current_wrong_count: 0,
-    cleared_count: 0,
-    last_wrong_date: null,
-    repeated_misses: [],
-    clusters: [],
   };
 }
 

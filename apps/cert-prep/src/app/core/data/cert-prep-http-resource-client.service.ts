@@ -18,7 +18,6 @@ import type {
   QuestionRead,
   LLMRequirementRead,
   WrongAnswerRead,
-  WrongAnswerSummaryRead,
 } from '../domain';
 
 import type {
@@ -161,21 +160,6 @@ export class CertPrepHttpResourceClient {
           : this.requests.listWrongAnswers(id);
       },
       'wrong-answers',
-    );
-  }
-
-  wrongAnswerSummary(
-    projectId: CertPrepResourceKey,
-  ): CertPrepHttpResource<WrongAnswerSummaryRead | null> {
-    return this.requestResource(
-      () => {
-        const id = projectId();
-        return id === undefined || id === null
-          ? undefined
-          : this.requests.summarizeWrongAnswers(id);
-      },
-      null,
-      'wrong-answer-summary',
     );
   }
 

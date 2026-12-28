@@ -107,6 +107,14 @@ and practice.
   `attempt_id` and `selected_answer` stay the same during its review. It carries
   `miss_count`, `review_days_done` (0 to 2), `next_review_on` (a local date) and
   `is_due`.
+- `PracticeAttemptRead.review` says what the answer did to the review of its
+  question: `effect` (`new_mistake`, `started_over`, `counted`, `cleared`,
+  `not_due`, `choice_removed`), `review_days_done` (3 once cleared),
+  `next_review_on` (null once cleared), `is_due`, and the last wrong answer up to
+  this one (`last_miss_attempt_id`, `last_miss_answer`). It is null for a right
+  answer to a question that was no mistake. It is computed from the attempts of
+  the question, as of the day of the answer, for a new attempt and for those of a
+  session that is read again; the interface repeats it and computes nothing.
 - `WrongAnswerRead` includes nullable `source_id` and the time range, and the
   project-scoped wrong-answer summary endpoint is
   `GET /projects/{project_id}/wrong-answers/summary`; its repeated misses carry

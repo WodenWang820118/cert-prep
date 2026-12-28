@@ -10,14 +10,18 @@ import {
   type PracticeSessionQuestion,
   type ShownQuestion,
 } from '../domain';
+import { RemovedChoicesService } from './removed-choices.service';
 
 /** The practice on screen: one question at a time, their grades, the result. */
 @Injectable({ providedIn: 'root' })
 export class RunningPracticeStore {
   private readonly questionsStore = inject(QuestionsStore);
+  private readonly removedChoices = inject(RemovedChoicesService);
 
   private readonly openedSession = signal<PracticeSessionRead | null>(null);
   readonly session = this.openedSession.asReadonly();
+  /** A practice of mistakes: it says of each answer what it did to its review. */
+  readonly isReview = computed(() => this.session()?.mode === 'review_retry');
   /** The answer chosen for the next open question, until it is graded. */
   private readonly chosenAnswer = signal('');
   readonly selectedAnswer = this.chosenAnswer.asReadonly();
@@ -62,6 +66,14 @@ export class RunningPracticeStore {
           attempt: this.attempts().get(id) ?? null,
         };
   });
+  /** The choice taken away from the open question on screen. */
+  readonly removedChoice = computed(() => {
+    const session = this.session();
+    const shown = this.shownQuestion();
+    return session === null || !shown?.question || shown.attempt !== null
+      ? null
+      : this.removedChoices.from(session, shown.question.id);
+  });
   /** Where a graded question leads: the next open one, or with none the result. */
   readonly nextOpenNumber = computed(() =>
     this.sessionComplete() ? null : this.nextOpenIndex() + 1,
@@ -76,6 +88,24 @@ export class RunningPracticeStore {
         }
       : null,
   );
+  /** The graded questions in their order. */
+  readonly answered = computed(() =>
+    this.questionIds().flatMap((id, index) => {
+      const attempt = this.attempts().get(id);
+      return attempt === undefined
+        ? []
+        : [{ question: this.questions()[index], attempt }];
+    }),
+  );
+  /** The wrong answers its graded questions were missed with, the last of each. */
+  readonly lastMisses = computed(
+    () =>
+      new Set(
+        [...this.attempts().values()].map(
+          (attempt) => attempt.review?.last_miss_attempt_id,
+        ),
+      ),
+  );
   readonly answerSheet = computed(() =>
     answerSheet({
       questionIds: this.questionIds(),
@@ -88,8 +118,29 @@ export class RunningPracticeStore {
   );
 
   selectAnswer(choice: string): void {
-    if (this.shownQuestion()?.attempt === null) {
+    if (
+      this.shownQuestion()?.attempt === null &&
+      choice !== this.removedChoice()
+    ) {
       this.chosenAnswer.set(choice);
+    }
+  }
+
+  /** From the open question on screen; one choice of a question at most. */
+  removeChoice(choice: string): void {
+    const session = this.session();
+    const shown = this.shownQuestion();
+    if (
+      session === null ||
+      !shown?.question ||
+      shown.attempt !== null ||
+      this.removedChoice() !== null
+    ) {
+      return;
+    }
+    this.removedChoices.remember(session, shown.question.id, choice);
+    if (this.chosenAnswer() === choice) {
+      this.chosenAnswer.set('');
     }
   }
 
@@ -97,6 +148,10 @@ export class RunningPracticeStore {
     this.attempts.update((attempts) =>
       new Map(attempts).set(attempt.question_id, attempt),
     );
+    const session = this.session();
+    if (session !== null) {
+      this.removedChoices.forget(session, attempt.question_id);
+    }
     this.chosenAnswer.set('');
   }
 
@@ -130,6 +185,20 @@ export class RunningPracticeStore {
     );
     this.chosenAnswer.set('');
     this.shownIndex.set(this.nextOpenIndex());
+  }
+
+  /**
+   * The same session with one question more. It is shown to a learner who still
+   * looks at the question it was asked for; one who went on stays there.
+   */
+  extend(session: PracticeSessionRead, askedFor: string): void {
+    const shownId = this.questionIds()[this.shownIndex()];
+    if (shownId === undefined || shownId === askedFor) {
+      this.open(session);
+      return;
+    }
+    this.openedSession.set(session);
+    this.shownIndex.set(this.questionIds().indexOf(shownId));
   }
 
   /** Of a session without copies, only what can still be practised is shown. */

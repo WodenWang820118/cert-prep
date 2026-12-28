@@ -15,6 +15,8 @@ import {
   type CompleteQuestion,
 } from '../support/mock-api';
 import {
+  chosenMistake,
+  completePracticeQuestions,
   createWorkspaceWithUploadedSource,
   seedMockApiConfig,
   startRandomDraw,
@@ -107,8 +109,113 @@ test('goes from the start to the mistakes with the keyboard alone', async ({
   await expect(page.getByRole('link', { name: 'See mistakes' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/mistakes$/);
-  await expect(page.getByText(first.question)).toBeVisible();
+  await expect(heading).toHaveText('Nothing to review until Jun 10');
+  await expect(chosenMistake(page)).toHaveText(first.question);
+
+  // Not due yet: it can be practised, and the answer is a key away.
+  const show = page.getByRole('button', { name: 'Show the answer' });
+  await reach(show);
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('radio', { name: `${first.answer} Correct answer` }),
+  ).toBeVisible();
+  const single = page.getByRole('button', { name: 'Review only this one' });
+  await tabTo(page, single, 'Shift+Tab');
+  await page.keyboard.press('Enter');
+  await expect(heading).toHaveText(first.question);
+  await expect(heading).toBeFocused();
 });
+
+test('chooses among the mistakes with the keyboard, and reviews what is due', async ({
+  page,
+}) => {
+  const api = await openWorkspace(page);
+  const questions = api.playableQuestions.slice(0, 2);
+  await startRandomDraw(page, api, 2);
+  await completePracticeQuestions(page, api, questions, wrongChoiceForQuestion);
+  api.passDays(1);
+  await openMistakes(page);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    '2 to review today',
+  );
+  await page
+    .getByRole('navigation', { name: 'Main pages' })
+    .getByRole('link', { name: 'Settings' })
+    .focus();
+
+  const start = page.getByRole('button', { name: 'Start review' });
+  await page.keyboard.press('Tab');
+  await expect(start).toBeFocused();
+  // The whole list is one stop; the arrows choose, and Tab goes to the question.
+  await page.keyboard.press('Tab');
+  await expect(
+    page.getByRole('radio', { name: questions[0].question }),
+  ).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(chosenMistake(page)).toHaveText(questions[1].question);
+  await page.keyboard.press('Tab');
+  await expect(
+    page.getByRole('button', { name: 'Review only this one' }),
+  ).toBeFocused();
+
+  await tabTo(page, start, 'Shift+Tab');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Question 1 of 2')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+});
+
+for (const width of [1280, 720]) {
+  test(`keeps the chosen mistake in view beside a hundred, ${width} px wide`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const api = await openWorkspace(page);
+    const passage =
+      '次の文章を読んで、後の問いに対する答えとして最もよいものを、１・２・３・４から一つ選びなさい。'.repeat(8);
+    const mistakes = Array.from({ length: 100 }, (_, index) => ({
+      attempt_id: `attempt-${index + 1}`,
+      session_id: 'session-long',
+      question_id: `question-${index + 1}`,
+      question: `問${index + 1}。${passage}`,
+      selected_answer: '一概に',
+      correct_answer: '念入りに',
+      rationale: null,
+      rationale_origin: null,
+      citation_page: Math.floor(index / 3) + 1,
+      source_excerpt: passage,
+      source_id: api.source.id,
+      created_at: '2026-06-09T00:00:00Z',
+      answer_key_source: 'manual',
+      miss_count: 1,
+      review_days_done: 0,
+      next_review_on: '2026-06-10',
+      is_due: index === 59,
+    }));
+    await page.route(/\/wrong-answers$/, (route) =>
+      route.fulfill({
+        headers: { 'access-control-allow-origin': '*' },
+        json: { items: mistakes },
+      }),
+    );
+    await page.reload();
+    await openMistakes(page);
+
+    const radio = (number: number) =>
+      page.getByRole('radio', { name: `問${number}。` });
+    await expect(chosenMistake(page)).toHaveText(mistakes[59].question);
+    await expect(radio(60)).toBeInViewport({ ratio: 1 });
+
+    for (const number of [100, 1]) {
+      await radio(number).check();
+      await expect(chosenMistake(page)).toHaveText(mistakes[number - 1].question);
+      await expect(chosenMistake(page)).toBeInViewport();
+      await expect(radio(number)).toBeInViewport();
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+      await page.evaluate(() => document.documentElement.clientWidth),
+    );
+  });
+}
 
 test('shows an answered question again and keeps the place of the open one', async ({
   page,
@@ -195,7 +302,7 @@ test('gives up a running practice with the keyboard and keeps its answers', asyn
   await expect(abandon).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('alert')).toContainText(
-    'You cannot continue it afterwards.',
+    'You cannot continue it afterwards. The answers you gave are kept.',
   );
   await expect(keep).toBeFocused();
   await page.keyboard.press('Enter');
@@ -221,7 +328,7 @@ test('gives up a running practice with the keyboard and keeps its answers', asyn
     { question_id: first.id, is_correct: false },
   ]);
   await openMistakes(page);
-  await expect(page.getByText(first.question)).toBeVisible();
+  await expect(chosenMistake(page)).toHaveText(first.question);
 });
 
 test('practises the mistakes alone, and says why while there are none', async ({

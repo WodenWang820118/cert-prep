@@ -135,24 +135,52 @@ practice, or review flows after a source has been captured.
   does not retain the uncropped image, crop coordinates, or a re-edit history.
   No endpoint, DTO, database, OCR-provider, Retry, concurrency, partial-success,
   or active-source contract changes for this feature.
-- Wrong-answer AI help is a per-card, single explanation on request, in the
-  language of the interface. It is offered only when the question's own
-  explanation came from the dictionary or the learner: the model may not lean on
-  words it wrote itself. It has the words of the question that decide the answer
-  (left out when the model misquotes them), why the answer is right, and what to
-  look at next time. A failure shows its reason and nothing in its place, and
-  must not block refresh, manual review, or later answers.
+- The AI explains one mistake on request, below its answer, with three parts: the
+  words of the question that decide the answer (left out when the model misquotes
+  them), why the answer is right, and what to look at next time. It is offered
+  only when the question's own explanation came from the dictionary or the
+  learner: the model may not lean on words it wrote itself. It is offered in the
+  Chinese interface alone, because more of the measured English explanations
+  were wrong than is acceptable; the interface decides this (`aiCanExplain`) and
+  says nothing about it. An answer that arrives after a switch of the project is
+  dropped. A failure shows its reason once, beside the button of its question and
+  not in the strip for the whole app, with nothing in its place, and must not
+  block the review or the correction of an answer.
 - Practice sessions persist the selected playable question fields at session
   creation. Attempts and wrong-answer review grade/read from that session-time
   snapshot, with a live-question fallback only for older sessions.
-- Wrong-answer retry supports focused retry paths: per-card `Retry` starts a
-  `review_retry` session for that attempt, and `Start wrong-answer retry` starts a
-  `review_retry` session for all current wrong answers. Both flows navigate to
-  the existing practice runner and use session-time question snapshots.
-- Wrong-answer summary shows compact weak-area metrics from the backend summary:
-  current and cleared counts, last wrong date, repeated misses, and source page
-  clusters. A question is cleared when its review is done. The summary remains project-scoped and distinguishes current wrong
-  answers from cleared history.
+- A review of the mistakes is a `review_retry` practice: "Start review" takes the
+  mistakes that are due today, "Review only this one" the chosen one, due or not.
+  Both open the practice page and use session-time question snapshots. "Mistakes
+  only" on the practice page still takes all of them.
+- In such a practice one wrong choice can be taken away before the answer: never
+  the right one, never the last wrong answer, once for a question, and only
+  while two others are left. Which one goes follows from the practice and the
+  question, not from the order of the choices, which would give the answer away.
+  The page says beforehand that a right answer then does not count. The service
+  learns of it with the answer. Until then the interface keeps it on this
+  computer, with the practice and the question, so that leaving the page or the
+  app neither brings the choice back nor takes a second one. It is offered for
+  mistakes alone: a question that is none has no review day to lose.
+- What an answer did to the review comes from the service with the answer. The
+  interface words it, with the date and never with "today", which would become
+  wrong on a page left open. When the question comes back is said as it is now:
+  the loaded mistakes decide whether it is due and since when, because a review
+  can take several days. A list that is older than the answer does not count;
+  the answer's own date holds until the list is loaded again.
+- "One more from the same page", or "One more from this part of the recording",
+  puts a question that cites the same place right after the graded one. It is an
+  ordinary question of the practice, and is only offered when the service has one.
+- The mistakes have one page. It shows no statistics: the counts of cleared
+  questions and repeated misses and the grouping by chosen answer are gone, since
+  none of them says what to do next. How often a question and its page were
+  missed is said beside them.
+- The learner can correct the answer key of any mistake whose question still
+  exists. The texts say "answer key" (標準答案), since "correct the answer" reads
+  as changing one's own. The explanation goes with the answer it argued for, and
+  the form says so; an
+  AI explanation asked for before goes, too. How a correction ends is said with
+  its own question.
 - Wrong-answer responses carry `source_id` for per-source grouping. Filenames
   remain client-derived from loaded sources instead of duplicating filename
   metadata on the wrong-answer DTO.
@@ -171,8 +199,7 @@ practice, or review flows after a source has been captured.
 | `/sources`          | Source files and their questions, side by side                                        |
 | `/sources/capture`  | Capture Workbench                                                                     |
 | `/practice`         | Practice: the choice of the questions, then the running practice; also the start page |
-| `/mistakes`         | Wrong-answer retry                                                                    |
-| `/mistakes/summary` | Wrong-answer summary                                                                  |
+| `/mistakes`         | Mistakes: what is due today, all mistakes, and the chosen one                         |
 | `/settings`         | Language, the local service and its devices, the version and the documents            |
 
 An unknown address opens `/practice`; the app has no bookmarks, so a removed
@@ -184,8 +211,9 @@ The bar at the top stays in view:
   never open a form. The button "New project" beside it opens the form in a small
   dialog. The focus returns to the button when the dialog closes, and goes to the
   page when a project was created.
-- Sources carries the number of sources, Mistakes the number of open mistakes; a
-  number of zero is not shown. `aria-current="page"` marks the destination, also
+- Sources carries the number of sources, Mistakes the number of all open mistakes,
+  due or not, which the page repeats in words ("4 mistakes in all"); a number of
+  zero is not shown. `aria-current="page"` marks the destination, also
   on its second page and while a practice runs.
 - A destination with two pages links them in its page head, by the name of the
   other page.
@@ -219,13 +247,24 @@ Page requirements:
   excerpt, and the explanation. What is missing is left out without a word.
   `Next question` goes on, after the last one `See the result`.
 - `Abandon` stands at the head of the question, away from the main action.
-  `Keep it` returns the focus to it; `Abandon practice` leads to the start of a
+  The confirmation says that the practice cannot be continued and that the answers
+  given are kept. `Keep it` returns the focus to it; `Abandon practice` leads to
+  the start of a
   practice with the focus on the choices. An answer on its way is waited for, and
   a failed request leaves the practice as it was.
 - The answer sheet along the lower edge has a column for each question and a
   bubble for each choice: grey for the chosen one, green or red once graded. It
   opens graded questions and the next open one, never a later one.
 - The result keeps the sheet and leads to the mistakes and to the next practice.
+- A practice of mistakes adds, before the answer, `Remove one wrong choice` with
+  what it costs; the choice stays in its place, struck out and marked "Removed",
+  and no key, click or screen reader chooses it. After the answer it adds, from
+  the top: what the answer did and the next date, said with the grade; after a
+  right answer the last wrong answer beside the right one (after a wrong one the
+  choices show both); below the explanation `Ask the AI to explain` and `One more
+  from the same page`, each only where there is one. Its end lists every
+  question with its next day or that it has left the mistakes, and leads back to
+  them. An ordinary practice shows none of this.
 - Practice by keyboard: 1 to 9 choose, Enter submits and goes on, except in a
   field, a list or a dialog and with a modifier key. A held Enter does nothing,
   and Enter on a button, such as the folded explanation, is that button's.
@@ -233,15 +272,32 @@ Page requirements:
 - Leaving the page keeps the question and the chosen answer. Session numbers and
   metrics are not shown.
 - The parts for a question are shared and hold no store: `practice/ui` (choices,
-  grade, source quote, explanation by its origin, answer sheet, keys) and `app-action-bar` in
+  grade, source quote, explanation by its origin, last wrong answer beside the
+  right one, answer sheet, keys) and `app-action-bar` in
   `core/ui`.
 - Settings: the language select, Manage runtime with the Python Backend, LLM
   Runtime and Reasoning Model rows and their install, refresh and cancel
   controls, and the version with its notes and the packaged documents. Capture
   Workbench owns Capture Runtime setup.
-- Wrong-answer retry: show recorded count, refresh, question cards, page chips,
-  side-by-side answer panels, rationale/source metadata, and compact footer
-  guidance.
+- Mistakes, the head: how many are due today, the rule in one line and
+  `Start review`, which takes those alone. With none due it names the next day
+  and has no such button. Without a mistake there is one sentence and the way to
+  Practice. While a practice is unfinished, `Continue practice` stands in place of
+  `Start review`, with the reason. The list is loaded again when the page opens
+  and when the learner comes back to the window, because the day may have changed.
+  A failure to load it stands alone, never beside "There are no mistakes", and
+  stays with its button until a load succeeds.
+- Mistakes, the heading of a source that is no longer there is "Removed source".
+- Mistakes, the list: by source, then by page or part of the recording, each
+  question with `Today` or its next day. It is one group of radio buttons that
+  scrolls in itself: one stop of the Tab key, the arrows choose. The first
+  question that is due is chosen at the start.
+- Mistakes, the chosen question: beside the list, at 720 px and below under it on
+  the same screen. It shows the three review days (which are done, the date of
+  the next), and for a question that is not due that practising it does not count
+  yet. The answer, its source and its explanations are not on the page, for a
+  screen reader neither, before `Show the answer`; choosing another question
+  closes them again.
 
 ## Original Product Guardrails
 

@@ -19,6 +19,7 @@
 | 作答紀錄 | `AnsweredQuestion`   | 一次作答與當時問的題目                                   |
 | 錯題     | `WrongAnswer`        | 答錯過、間隔複習還沒完成的題目                           |
 | 間隔複習 | `SpacedReview`  | 一題錯題的答錯次數、已答對的天數與下次複習日             |
+| 作答對複習的影響 | `ReviewedAnswer` | 一次作答是否計入複習、為什麼，以及下次複習日 |
 | 錯題總覽 | `WrongAnswerSummary` | 目前錯題、已訂正與重複答錯的題目，依教材頁碼分組         |
 
 完整對照見 [glossary](glossary.md)；API 的列舉值對應到[概念集](../../packages/cert-prep-contracts/vocabulary/cert-prep-vocabulary-v1.json)。
@@ -57,6 +58,14 @@ classDiagram
     due_on
     review_after(attempts, day_of)$
   }
+  class ReviewedAnswer {
+    effect: ReviewEffect
+    days_done
+    next_day
+    is_due
+    last_miss: PracticeAttempt
+    reviewed_answers(attempts, day_of)$
+  }
   class WrongAnswerSummary {
     current_wrong_count
     cleared_count
@@ -67,6 +76,7 @@ classDiagram
   PracticeSession *-- PracticeQuestion : 題目快照
   PracticeSession ..> PracticeAttempt : 作答
   SpacedReview ..> PracticeAttempt : 由作答紀錄算出
+  ReviewedAnswer ..> PracticeAttempt : 由作答紀錄算出
   WrongAnswerSummary ..> SpacedReview : 目前的錯題與已訂正
 ```
 
@@ -77,6 +87,7 @@ classDiagram
 - 每一題都有作答後，進行中的練習變成完成；已完成的練習不能放棄，已放棄的再放棄維持原樣。
 - 答錯的題目成為錯題，隔 1 天、再隔 3 天、再隔 7 天各答對一次才訂正（`review_after`）。間隔從上一次計入的作答算起；答錯就重新開始；還沒到期的答對與刪去過選項的答對都不計入，也沒有壞處。
 - 複習進度每次都由作答紀錄算出，不另外儲存；只多記錄每次作答前是否刪去過選項（`choice_removed`）。間隔複習之前的作答沒有這項紀錄：那時答對一次就訂正，已訂正的題目因此保持已訂正。
+- 每次作答都帶著它對複習的影響（`reviewed_answers`，API 的 `PracticeAttemptRead.review`）：當天的結果，之後的作答不會改變它；重評答案後才會重算。答對一題不是錯題的題目沒有影響，是空值。畫面只轉述它，不自行計算。
 - 「天」是學習者的日曆日（`LearnerCalendar`）。作答時間以 UTC 儲存，讀取時換算成這台電腦的時區；服務在學習者自己的電腦上執行，所以就是學習者的時區。換了時區，所有作答都用新的時區重算；Windows 在程式啟動時決定時區，所以下次啟動 App 時生效。
 - 作答依寫入順序排列，不依時間：電腦時鐘可能曾經調快。上一次計入的日期晚於今天時，這題視為到期。
 - 同段的另一題（`same_passage_question`）與錯題同教材同頁，錄音則是同一時間區間；加入正在進行的練習時排在那一題之後。已完成的練習加題後恢復進行中，全部答過後再次完成。
@@ -102,7 +113,7 @@ stateDiagram-v2
 | 作答       | `answer_question`      | 評分並記錄作答，每題都答過時完成練習                         |
 | 重評作答   | `regrade_question`     | 用題目目前的答案重評這個專案裡該題的每一次作答               |
 | 列出錯題   | `list_wrong_answers`   | 目前的錯題，由新到舊                                         |
-| 錯題總覽   | `review_wrong_answers` | 目前錯題、已訂正、重複答錯與依頁分組                         |
+| 錯題總覽   | `review_wrong_answers` | 目前錯題、已訂正、重複答錯與依頁分組；畫面已不使用           |
 | 找同段的另一題 | `find_same_passage_question` | 練習中某一題的同段另一題；沒有也是正常結果 |
 | 加入同段的另一題 | `add_same_passage_question` | 把它排在那一題之後；沒有時練習不變，已有其他進行中的練習時衝突 |
 | 請求解說   | `request_explanation`  | 依題目與題目解說，用 LLM 解說一次答錯的作答；題目解說來自模型或不存在時拒絕，LLM 無法使用時回報錯誤 |
@@ -123,7 +134,9 @@ sequenceDiagram
   UC->>Repo: answered_question_ids(session)
   UC->>UC: session.complete_if_all_answered(...)
   UC->>Repo: save_status(completed)（每題都答過時）
-  UC-->>API: PracticeAttempt
+  UC->>Repo: attempts_for_question(question_id)
+  UC->>UC: reviewed_answers(...) → ReviewedAnswer
+  UC-->>API: GradedAnswer（作答與它對複習的影響）
 ```
 
 `create_app` 建立 `SqlitePracticeStore` 放在 `app.state.practice_store`，並接上 `bind_practice_reads` 與 `practice_sources`；router 只依 `PracticeStore` 這個 port 呼叫用例。寫入的用例在同一個 `BEGIN IMMEDIATE` 交易裡讀、判斷、寫，兩個請求同時開始練習時只有一個成功。這個交易裡對專案與題目的讀取用同一條連線。確認教材（`require_source`）在寫入交易之前，用自己的連線。
@@ -150,11 +163,11 @@ sequenceDiagram
 
 | 層        | 公開 API（`index.ts`）                                                                                                                                                      | 負責                                                                                                                               |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `domain`  | 全部型別與常數（`export *`） | 練習模式與題數上限、建立練習的 payload、畫面上的題目、答案卡（`answerSheet`）、錯題總覽 view model、解說與答案訂正狀態、教材標籤與初始狀態 |
-| `data`    | `PracticeStore`、`RunningPracticeStore`、`PracticeScopeStore`、`UnfinishedPracticeStore`、`WrongAnswerRetryStore`、`ReviewRetryNavigationService`、`ReviewDisplayService` | 開始、繼續練習與送出答案（`PracticeStore`）；畫面上的題目、評分與結果（`RunningPracticeStore`）；題目範圍與題數（`PracticeScopeStore`）；沒做完的練習停在哪一題與放棄（`UnfinishedPracticeStore`）；錯題、解說與答案訂正；重練導覽與顯示標籤 |
-| `ui`      | `ChoiceListComponent`、`AnswerExplanationComponent`、`SourceQuoteComponent`、`RationaleComponent`、`AnswerSheetComponent`、`PracticeKeysDirective` | 練習與錯題共用的展示元件，只有輸入與輸出，不注入 store：選項、解說、教材出處、答案卡、鍵盤 |
-| `feature` | `PracticePage`、`WrongAnswerSummaryPage`、`WrongAnswerRetryPage` | 三個路由頁面與它們的容器 |
+| `domain`  | 全部型別與常數（`export *`） | 練習模式與題數上限、建立練習的 payload、畫面上的題目、答案卡（`answerSheet`）、依教材與頁碼排列的錯題（`mistakesBySource`）、複習日（`reviewDays`、`calendarDayLabel`）、可以刪去的選項（`removableChoice`）、複習影響（`ReviewEffect`）、AI 能不能解說（`aiCanExplain`）、解說與答案更正狀態、教材標籤與初始狀態 |
+| `data`    | `PracticeStore`、`RunningPracticeStore`、`ReviewStore`、`PracticeScopeStore`、`UnfinishedPracticeStore`、`WrongAnswersStore`、`WrongAnswerExplanationStore`、`AnswerKeyCorrectionStore`、`ReviewRetryNavigationService`、`ReviewDisplayService` | 開始、繼續練習與送出答案（`PracticeStore`）；畫面上的題目、評分與結果（`RunningPracticeStore`）；錯題重練才有的刪去選項與同段的另一題（`ReviewStore`，刪去的選項由 `RemovedChoicesService` 記在這台電腦）；題目範圍與題數（`PracticeScopeStore`）；沒做完的練習停在哪一題與放棄（`UnfinishedPracticeStore`）；錯題與今天到期的錯題（`WrongAnswersStore`）、AI 解說（`WrongAnswerExplanationStore`）、更正答案（`AnswerKeyCorrectionStore`）；複習導覽與顯示標籤 |
+| `ui`      | `ChoiceListComponent`、`AnswerExplanationComponent`、`AnswerComparisonComponent`、`SourceQuoteComponent`、`RationaleComponent`、`AnswerSheetComponent`、`MistakeListComponent`、`ReviewDaysComponent`、`PracticeKeysDirective` | 練習與錯題共用的展示元件，只有輸入與輸出，不注入 store：選項、解說、上次選的答案與正確答案並排、教材出處、答案卡、錯題清單、複習日、鍵盤 |
+| `feature` | `PracticePage`、`MistakesPage` | 兩個路由頁面與它們的容器 |
 
 練習只經上游的公開 API 使用題目編寫（`authoring/data` 的 題目 store、`authoring/domain` 的 `displayChoice`）、教材來源（`source-library/data` 的 `SourceImportStore`）、學習專案（`projects/data` 的 `ProjectStore`）及 `core` 的 API、作業狀態、型別與展示元件。沒有反向呼叫，也沒有新增架構例外。
 
-殼層的 `loadComponent` 改經 `practice/feature` 公開 API；頁面路由為 `/practice`（選擇題目範圍，練習時在同一頁一次一題）、`/mistakes`（錯題重練）與 `/mistakes/summary`（錯題總覽）。執行環境健康（`RuntimeHealthViewModel*`）與「管理執行環境」屬於 `runtime` 上下文（見[語言模型佈建](llm_provisioning.md)）；`api`、`utils`、`testing` 不搬移。
+殼層的 `loadComponent` 改經 `practice/feature` 公開 API；頁面路由為 `/practice`（選擇題目範圍，練習時在同一頁一次一題）與 `/mistakes`（錯題：今天到期的、全部的，以及所選的一題）。執行環境健康（`RuntimeHealthViewModel*`）與「管理執行環境」屬於 `runtime` 上下文（見[語言模型佈建](llm_provisioning.md)）；`api`、`utils`、`testing` 不搬移。

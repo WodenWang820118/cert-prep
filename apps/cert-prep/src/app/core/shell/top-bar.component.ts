@@ -6,7 +6,7 @@ import {
   output,
 } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
-import { WrongAnswerRetryStore } from '../../practice/data';
+import { WrongAnswersStore } from '../../practice/data';
 import { ProjectSelectComponent } from '../../projects/feature';
 import { SourceImportStore } from '../../source-library/data';
 import { CORE_TEXTS, injectTexts } from '../domain';
@@ -22,7 +22,7 @@ import { CORE_TEXTS, injectTexts } from '../domain';
 export class TopBarComponent {
   protected readonly texts = injectTexts(CORE_TEXTS);
   private readonly sources = inject(SourceImportStore).sources;
-  private readonly mistakes = inject(WrongAnswerRetryStore).wrongAnswers;
+  private readonly mistakes = inject(WrongAnswersStore).wrongAnswers;
 
   readonly projectSelected = output<string>();
   readonly projectCreated = output<string>();

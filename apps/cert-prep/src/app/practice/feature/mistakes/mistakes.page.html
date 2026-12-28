@@ -1,0 +1,78 @@
+<section class="app-page">
+  <app-page-head
+    [heading]="heading()"
+    [description]="chosen() ? texts().mistakes.rule : null"
+  >
+    @if (chosen()) {
+      @if (startBlocker()) {
+        <a appButton variant="main" routerLink="/practice">
+          {{ texts().start.resume }}
+        </a>
+      } @else if (mistakes.due().length > 0) {
+        <button
+          appButton
+          variant="main"
+          type="button"
+          [busy]="operations.isBusyFor('session')"
+          [disabled]="corrections.saving()"
+          (click)="reviewDue()"
+        >
+          {{ texts().mistakes.start }}
+        </button>
+      }
+    }
+  </app-page-head>
+
+  @if (mistakes.loadFailed()) {
+    <div hlmAlert variant="attention" role="alert" class="flex-wrap items-center">
+      <p>{{ texts().mistakes.notLoaded }}</p>
+      <button
+        #again
+        appButton
+        type="button"
+        [busy]="mistakes.loading()"
+        (click)="loadAgain()"
+      >
+        {{ texts().mistakes.loadAgain }}
+      </button>
+    </div>
+  }
+  @if (correctionMessage(); as message) {
+    <p #corrected hlmAlert tabindex="-1">{{ message }}</p>
+  }
+
+  @if (chosen(); as wrongAnswer) {
+    @if (startBlocker(); as reason) {
+      <p id="review-blocker">{{ reason() }}</p>
+    }
+    @if (mistakes.due().length > questionLimit) {
+      <p class="text-muted-foreground">
+        {{ texts().start.limit(questionLimit) }}
+      </p>
+    }
+    <div class="split">
+      <div class="grid content-start gap-3">
+        <h2 class="text-lg">
+          {{ texts().mistakes.all(mistakes.wrongAnswers().length) }}
+        </h2>
+        <app-mistake-list
+          [sources]="listed()"
+          [chosenId]="wrongAnswer.question_id"
+          (mistakeChosen)="choose($event)"
+        />
+      </div>
+      <app-mistake-detail
+        [wrongAnswer]="wrongAnswer"
+        [startBlocker]="startBlocker() ? 'review-blocker' : null"
+        (reviewRequested)="review([wrongAnswer.attempt_id])"
+      />
+    </div>
+  } @else if (mistakes.loaded() && !mistakes.loadFailed()) {
+    <div class="grid justify-items-start gap-2">
+      <p>{{ texts().mistakes.empty }}</p>
+      <a class="workbench-link" routerLink="/practice">
+        {{ texts().mistakes.openPractice }}
+      </a>
+    </div>
+  }
+</section>

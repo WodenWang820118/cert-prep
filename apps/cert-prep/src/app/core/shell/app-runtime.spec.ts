@@ -14,7 +14,6 @@ import {
   editableAppQuestion,
   availableLlmHealth,
   backendHealth,
-  emptyWrongAnswerSummary,
 } from '../testing';
 import { DesktopRuntimeBridgeService } from '../../runtime/data/desktop-runtime-bridge.service';
 import type { RuntimeStatus } from '../../runtime/domain';
@@ -532,9 +531,6 @@ function createApiClient() {
       .mockReturnValue(of({ items: [editableAppQuestion] })),
     listActivePracticeSessions: vi.fn().mockReturnValue(of({ items: [] })),
     listWrongAnswers: vi.fn().mockReturnValue(of({ items: [] })),
-    summarizeWrongAnswers: vi
-      .fn()
-      .mockReturnValue(of(emptyWrongAnswerSummary())),
   };
 }
 

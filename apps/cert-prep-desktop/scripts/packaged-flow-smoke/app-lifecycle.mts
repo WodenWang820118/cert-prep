@@ -451,12 +451,12 @@ export async function restartAndVerifyPersistence(
     await openMainPage(page, 'Mistakes');
     await waitText(
       run,
-      /Wrong-answer retry|1 recorded|Selected:/i,
+      /\d+ mistakes? in all/i,
       30_000,
-      'persisted wrong-answer review',
+      'persisted mistakes',
     );
     await screenshot(run, 'restart-persistence-review');
-    reviewPersisted = /Wrong-answer retry|1 recorded|Selected:/i.test(
+    reviewPersisted = /\d+ mistakes? in all/i.test(
       await bodyText(run),
     );
     await ensureCaptureRuntimeReady(run);

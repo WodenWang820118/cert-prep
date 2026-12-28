@@ -15,6 +15,8 @@ test('acceptance screenshot privacy contract covers source, OCR, and generated c
     '.workbench-preview-list',
     '[data-testid="question-card"]',
     '.practice-question-card',
+    'app-mistake-list',
+    'app-mistake-detail',
     '[data-testid="capture-result"]',
     'capture-workbench',
     '.capture-status',

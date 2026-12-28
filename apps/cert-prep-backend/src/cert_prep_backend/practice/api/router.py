@@ -24,6 +24,7 @@ from cert_prep_backend.practice.api.schemas import (
     PracticeSessionRead,
     PracticeSessionSummaryRead,
     QuestionRegradeRead,
+    ReviewedAnswerRead,
     SamePassageQuestionRead,
     WrongAnswerClusterRead,
     WrongAnswerExplanationRead,
@@ -47,6 +48,7 @@ from cert_prep_backend.practice.domain.exceptions import (
     PracticeSessionConflict,
 )
 from cert_prep_backend.practice.domain.session import PracticeQuestion, PracticeSession
+from cert_prep_backend.practice.domain.spaced_review import ReviewedAnswer
 from cert_prep_backend.practice.domain.wrong_answer import WrongAnswer, WrongAnswerSummary
 
 
@@ -167,7 +169,7 @@ def record_practice_attempt(
     store: PracticeStore = Depends(get_practice_store),
 ) -> PracticeAttemptRead:
     try:
-        attempt = use_cases.answer_question(
+        graded = use_cases.answer_question(
             store,
             project_id,
             session_id,
@@ -184,7 +186,7 @@ def record_practice_attempt(
         raise validation_error(str(exc)) from exc
     except PracticeSessionConflict as exc:
         raise _practice_session_conflict_error(exc) from exc
-    return _attempt_read(attempt)
+    return _attempt_read(graded.attempt, graded.review)
 
 
 @router.get(
@@ -328,7 +330,9 @@ def _session_read(details: PracticeSessionDetails) -> PracticeSessionRead:
         created_at=session.created_at,
         completed_at=session.completed_at,
         abandoned_at=session.abandoned_at,
-        attempts=[_attempt_read(attempt) for attempt in details.attempts],
+        attempts=[
+            _attempt_read(attempt, details.reviews.get(attempt.id)) for attempt in details.attempts
+        ],
     )
 
 
@@ -349,7 +353,7 @@ def _question_read(question: PracticeQuestion) -> PracticeSessionQuestionRead:
     )
 
 
-def _attempt_read(attempt: PracticeAttempt) -> PracticeAttemptRead:
+def _attempt_read(attempt: PracticeAttempt, review: ReviewedAnswer | None) -> PracticeAttemptRead:
     return PracticeAttemptRead(
         id=attempt.id,
         session_id=attempt.session_id,
@@ -359,6 +363,18 @@ def _attempt_read(attempt: PracticeAttempt) -> PracticeAttemptRead:
         is_correct=attempt.is_correct,
         created_at=attempt.created_at,
         choice_removed=attempt.choice_removed,
+        review=None if review is None else _review_read(review),
+    )
+
+
+def _review_read(review: ReviewedAnswer) -> ReviewedAnswerRead:
+    return ReviewedAnswerRead(
+        effect=review.effect,
+        review_days_done=review.days_done,
+        next_review_on=review.next_day,
+        is_due=review.is_due,
+        last_miss_attempt_id=review.last_miss.id,
+        last_miss_answer=review.last_miss.selected_answer,
     )
 
 

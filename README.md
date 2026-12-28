@@ -11,7 +11,7 @@ The main user journey is:
 3. Review the captured text and source evidence.
 4. Edit multiple-choice questions on the **Sources** page (`/sources`).
 5. Practise all questions, one source or the mistakes alone (`/practice`).
-6. Review wrong answers and retry weak areas (`/mistakes`).
+6. Review the mistakes that are due today (`/mistakes`).
 
 ## Architecture
 

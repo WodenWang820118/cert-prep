@@ -1,33 +1,67 @@
-import { Injectable } from '@angular/core';
-import { injectTexts, recordingTimeRange } from '../../core/domain';
+import { inject, Injectable } from '@angular/core';
 import {
+  CURRENT_LANGUAGE,
+  injectTexts,
+  recordingTimeRange,
+  type PracticeAttemptRead,
+} from '../../core/domain';
+import {
+  calendarDayLabel,
   PRACTICE_TEXTS,
+  presentReview,
   type QuestionCitation,
+  type ReviewEffect,
   type SourceLabel,
 } from '../domain';
+import { WrongAnswersStore } from './wrong-answers.store';
 
 @Injectable({ providedIn: 'root' })
 export class ReviewDisplayService {
+  private readonly language = inject(CURRENT_LANGUAGE);
   private readonly texts = injectTexts(PRACTICE_TEXTS);
+  private readonly mistakes = inject(WrongAnswersStore).wrongAnswers;
 
+  /**
+   * What an answer did to the review of its question, and when that goes on as
+   * it is now; nothing for an answer without a review. The date is said, never
+   * "today": it stays true on a page that is left open.
+   */
+  reviewOutcome(attempt: PracticeAttemptRead): readonly string[] {
+    const { review } = attempt;
+    if (review === null) {
+      return [];
+    }
+    const texts = this.texts().review;
+    const effect = texts.effects[review.effect as ReviewEffect](
+      review.review_days_done,
+    );
+    const { is_due, next_review_on } = presentReview(
+      attempt,
+      review,
+      this.mistakes(),
+    );
+    if (next_review_on === null) {
+      return [effect];
+    }
+    const day = calendarDayLabel(next_review_on, this.language());
+    return [effect, is_due ? texts.stillDue(day) : texts.next(day)];
+  }
+
+  /** `null` for the sources while it is not known which there are. */
   sourceLabel(
-    sources: readonly SourceLabel[],
+    sources: readonly SourceLabel[] | null,
     sourceId: string | null,
-  ): string | null {
+  ): string {
     if (sourceId === null) {
-      return null;
+      return this.texts().noSource;
+    }
+    if (sources === null) {
+      return this.texts().start.source;
     }
     return (
       sources.find((source) => source.id === sourceId)?.filename ??
-      sourceId
+      this.texts().removedSource
     );
-  }
-
-  requiredSourceLabel(
-    sources: readonly SourceLabel[],
-    sourceId: string | null,
-  ): string {
-    return this.sourceLabel(sources, sourceId) ?? this.texts().noSource;
   }
 
   pageLabel(page: number | null): string {
@@ -56,9 +90,5 @@ export class ReviewDisplayService {
     return source !== null && place !== null
       ? this.texts().session.citation(source, place)
       : (source ?? place);
-  }
-
-  reviewDateLabel(value: string | null): string {
-    return value === null ? this.texts().noDate : value.slice(0, 10);
   }
 }

@@ -22,3 +22,8 @@ label.is-wrong {
 .is-wrong strong {
   color: var(--color-graded-wrong);
 }
+
+/* `data-disabled` of the field already mutes a choice that was taken away. */
+.is-removed .choice-text {
+  text-decoration: line-through;
+}

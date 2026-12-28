@@ -404,31 +404,31 @@
   {
     "name": "WrongAnswerReview",
     "match": "substring",
-    "replacement": "WrongAnswerRetry",
+    "replacement": "MistakesPage",
     "allowed": []
   },
   {
     "name": "wrong-answer-review",
     "match": "substring",
-    "replacement": "wrong-answer-retry",
+    "replacement": "mistakes",
     "allowed": []
   },
   {
     "name": "openReviewPage",
     "match": "word",
-    "replacement": "openWrongAnswerRetryPage",
+    "replacement": "openMistakes",
     "allowed": []
   },
   {
     "name": "Start review quiz",
     "match": "substring",
-    "replacement": "Start wrong-answer retry",
+    "replacement": "Start review",
     "allowed": []
   },
   {
     "name": "ReviewQuiz",
     "match": "substring",
-    "replacement": "WrongAnswerRetry",
+    "replacement": "MistakesPage",
     "allowed": []
   },
   {
@@ -440,79 +440,79 @@
   {
     "name": "path: 'review'",
     "match": "substring",
-    "replacement": "path: 'wrong-answer-retry'",
+    "replacement": "path: 'mistakes'",
     "allowed": []
   },
   {
     "name": "'/review'",
     "match": "substring",
-    "replacement": "'/wrong-answer-retry'",
+    "replacement": "'/mistakes'",
     "allowed": []
   },
   {
     "name": "\"/review\"",
     "match": "substring",
-    "replacement": "\"/wrong-answer-retry\"",
+    "replacement": "\"/mistakes\"",
     "allowed": []
   },
   {
     "name": "`/review`",
     "match": "substring",
-    "replacement": "`/wrong-answer-retry`",
+    "replacement": "`/mistakes`",
     "allowed": []
   },
   {
     "name": "DashboardPage",
     "match": "substring",
-    "replacement": "WrongAnswerSummaryPage",
+    "replacement": "MistakesPage",
     "allowed": []
   },
   {
     "name": "WrongAnswerDashboard",
     "match": "substring",
-    "replacement": "WrongAnswerSummary",
+    "replacement": "MistakesPage",
     "allowed": []
   },
   {
     "name": "wrong-answer-dashboard",
     "match": "substring",
-    "replacement": "wrong-answer-summary",
+    "replacement": "mistakes",
     "allowed": []
   },
   {
     "name": "DashboardMetric",
     "match": "word",
-    "replacement": "WrongAnswerSummaryMetric",
+    "replacement": "MistakesPage",
     "allowed": []
   },
   {
     "name": "dashboard.page",
     "match": "substring",
-    "replacement": "wrong-answer-summary.page",
+    "replacement": "mistakes.page",
     "allowed": []
   },
   {
     "name": "path: 'dashboard'",
     "match": "substring",
-    "replacement": "path: 'wrong-answers/summary'",
+    "replacement": "path: 'mistakes'",
     "allowed": []
   },
   {
     "name": "'/dashboard'",
     "match": "substring",
-    "replacement": "'/wrong-answers/summary'",
+    "replacement": "'/mistakes'",
     "allowed": []
   },
   {
     "name": "\"/dashboard\"",
     "match": "substring",
-    "replacement": "\"/wrong-answers/summary\"",
+    "replacement": "\"/mistakes\"",
     "allowed": []
   },
   {
     "name": "`/dashboard`",
     "match": "substring",
-    "replacement": "`/wrong-answers/summary`",
+    "replacement": "`/mistakes`",
     "allowed": []
   },
   {
@@ -6981,6 +6981,48 @@
     "name": "PracticeExplanationProvider",
     "match": "word",
     "replacement": "StructuredJsonGenerationProvider",
+    "allowed": []
+  },
+  {
+    "name": "WrongAnswerRetry",
+    "match": "substring",
+    "replacement": "MistakesPage, WrongAnswersStore",
+    "allowed": []
+  },
+  {
+    "name": "wrong-answer-retry",
+    "match": "substring",
+    "replacement": "mistakes",
+    "allowed": []
+  },
+  {
+    "name": "Wrong-answer retry",
+    "match": "substring",
+    "replacement": "Mistakes",
+    "allowed": []
+  },
+  {
+    "name": "Start wrong-answer retry",
+    "match": "substring",
+    "replacement": "Start review",
+    "allowed": []
+  },
+  {
+    "name": "WrongAnswerSummaryPage",
+    "match": "substring",
+    "replacement": "MistakesPage",
+    "allowed": []
+  },
+  {
+    "name": "Wrong-answer summary",
+    "match": "substring",
+    "replacement": "Mistakes",
+    "allowed": []
+  },
+  {
+    "name": "openMistakesSummary",
+    "match": "word",
+    "replacement": "openMistakes",
     "allowed": []
   }
 ]

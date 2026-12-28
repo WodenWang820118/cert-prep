@@ -14,7 +14,7 @@ import {
 import {
   completePracticeQuestions,
   createWorkspaceWithUploadedSource,
-  expectWrongAnswerRetry,
+  expectMistakes,
   seedMockApiConfig,
   startRandomDraw,
   wrongChoiceForQuestion,
@@ -55,9 +55,9 @@ test('captures the route-mocked practice journey for UI regression only', async 
     [api.question],
     wrongChoiceForQuestion,
   );
-  await expectWrongAnswerRetry(page, api, [api.question]);
+  await expectMistakes(page, api, [api.question]);
   await page.screenshot({
-    path: resolve(screenshotDirectory, '03-wrong-answer-retry.png'),
+    path: resolve(screenshotDirectory, '03-mistakes.png'),
     fullPage: true,
   });
 });

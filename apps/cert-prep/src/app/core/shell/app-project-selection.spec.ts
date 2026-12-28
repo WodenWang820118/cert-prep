@@ -10,7 +10,6 @@ import {
   editableAppQuestion,
   availableLlmHealth,
   backendHealth,
-  emptyWrongAnswerSummary,
   secondAppSource,
   secondAppProject,
 } from '../testing';
@@ -113,6 +112,5 @@ function createApiClient() {
     listSourceChunks: vi.fn().mockReturnValue(of({ items: [] })),
     listQuestions: vi.fn().mockReturnValue(of({ items: [editableAppQuestion] })),
     listWrongAnswers: vi.fn().mockReturnValue(of({ items: [] })),
-    summarizeWrongAnswers: vi.fn().mockReturnValue(of(emptyWrongAnswerSummary())),
   };
 }

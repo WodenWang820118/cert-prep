@@ -47,8 +47,7 @@ export const CORE_TEXTS = defineTexts(
       sources: 'Sources',
       capture: 'Capture Workbench',
       practice: 'Practice',
-      wrongAnswerRetry: 'Wrong-answer retry',
-      wrongAnswerSummary: 'Wrong-answer summary',
+      mistakes: 'Mistakes',
       settings: 'Settings',
     },
     mainPages: 'Main pages',
@@ -85,7 +84,7 @@ export const CORE_TEXTS = defineTexts(
       'The answer was inferred automatically, by the local AI model or a dictionary rule, and has not been confirmed. Check it against the source.',
     requestFailed: 'The local cert prep service did not complete the request.',
     /** Replaces the browser's own words for a request that got no answer. */
-    noConnection: null as string | null,
+    noConnection: 'The local service could not be reached.',
     requestErrors: ENGLISH_REQUEST_ERRORS,
   },
   {
@@ -93,8 +92,7 @@ export const CORE_TEXTS = defineTexts(
       sources: '教材',
       capture: '擷取教材',
       practice: '練習',
-      wrongAnswerRetry: '錯題重練',
-      wrongAnswerSummary: '錯題總覽',
+      mistakes: '錯題',
       settings: '設定',
     },
     mainPages: '主要頁面',

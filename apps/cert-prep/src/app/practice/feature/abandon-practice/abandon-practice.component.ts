@@ -1,6 +1,5 @@
 import {
   afterNextRender,
-  afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
@@ -11,7 +10,7 @@ import {
 } from '@angular/core';
 import { OperationStore } from '../../../core/data';
 import { injectTexts } from '../../../core/domain';
-import { ButtonComponent } from '../../../core/ui';
+import { ButtonComponent, returnFocusAfter } from '../../../core/ui';
 import { UnfinishedPracticeStore } from '../../data';
 import { PRACTICE_TEXTS } from '../../domain';
 
@@ -39,7 +38,10 @@ export class AbandonPracticeComponent {
   constructor() {
     // A question nobody has answered is not waiting on the next visit.
     inject(DestroyRef).onDestroy(() => this.unfinished.cancelAbandon());
-    this.returnFocusAfterFailure();
+    returnFocusAfter(
+      () => this.operations.isBusyFor('session'),
+      () => this.confirm()?.nativeElement,
+    );
   }
 
   protected ask(): void {
@@ -58,17 +60,5 @@ export class AbandonPracticeComponent {
       () => this.element.nativeElement.querySelector('button')?.focus(),
       { injector: this.injector },
     );
-  }
-
-  /** A button loses the focus while it is disabled; a failed request ends here. */
-  private returnFocusAfterFailure(): void {
-    let wasBusy = false;
-    afterRenderEffect(() => {
-      const isBusy = this.operations.isBusyFor('session');
-      if (wasBusy && !isBusy && document.activeElement === document.body) {
-        this.confirm()?.nativeElement.focus();
-      }
-      wasBusy = isBusy;
-    });
   }
 }

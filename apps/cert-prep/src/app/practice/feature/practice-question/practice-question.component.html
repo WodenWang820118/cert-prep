@@ -17,14 +17,25 @@
       [choices]="question.choices"
       [chosenAnswer]="shown().attempt?.selected_answer ?? selectedAnswer()"
       [correctAnswer]="correctAnswer()"
+      [removedChoice]="removedChoice()"
       [contentLanguage]="contentLanguage()"
       (answerSelected)="answerSelected.emit($event)"
     />
+    <ng-content select="app-choice-removal" />
     <app-answer-explanation
       class="mt-4"
       [grade]="grade()"
       [answerKeySource]="question.answer_key_source"
+      [reviewOutcome]="reviewOutcome()"
     >
+      @if (lastWrongAnswer(); as lastWrongAnswer) {
+        <app-answer-comparison
+          [choices]="question.choices"
+          [lastWrongAnswer]="lastWrongAnswer"
+          [correctAnswer]="correctAnswer() ?? ''"
+          [contentLanguage]="contentLanguage()"
+        />
+      }
       <app-source-quote
         [citation]="citation()"
         [excerpt]="question.source_excerpt"
@@ -35,6 +46,7 @@
         [rationale]="question.rationale"
         [origin]="question.rationale_origin"
       />
+      <ng-content select="app-review-follow-up" />
     </app-answer-explanation>
   }
 </article>

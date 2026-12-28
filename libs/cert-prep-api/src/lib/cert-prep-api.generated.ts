@@ -79,7 +79,7 @@ export interface Components {
     PageLocator: { "kind"?: "page"; "page": number; "boundingBox"?: unknown[] | null };
     PartialCapture: { "protocolVersion"?: "2"; "captureId": string; "source": Components['schemas']['CaptureSource']; "revision": number; "coveredUntilMs"?: number | null; "segments"?: Components['schemas']['RawCaptureSegment'][]; "sourceText"?: string; "extractionEngine"?: Components['schemas']['CaptureEngine'] | null; "updatedAt": string };
     PracticeAttemptCreate: { "question_id": string; "selected_answer": string; "choice_removed"?: boolean };
-    PracticeAttemptRead: { "id": string; "session_id": string; "project_id": string; "question_id": string; "selected_answer": string; "is_correct": boolean; "created_at": string; "choice_removed": boolean | null };
+    PracticeAttemptRead: { "id": string; "session_id": string; "project_id": string; "question_id": string; "selected_answer": string; "is_correct": boolean; "created_at": string; "choice_removed": boolean | null; "review": Components['schemas']['ReviewedAnswerRead'] | null };
     PracticeSessionCreate: { "mode"?: Components['schemas']['PracticeSessionMode']; "source_id"?: string | null; "question_count"?: number | null; "random_seed"?: number | null; "wrong_attempt_ids"?: string[] | null };
     PracticeSessionList: { "items": Components['schemas']['PracticeSessionSummaryRead'][] };
     PracticeSessionMode: string;
@@ -107,6 +107,8 @@ export interface Components {
     RawCaptureSegment: { "segmentId": string; "order": number; "locator": Components['schemas']['PageLocator'] | Components['schemas']['TimeLocator']; "text": string; "speaker"?: string | null; "speakerOverlap"?: boolean };
     ReportStructuringFailureRequest: { "clientRequestId"?: string | null; "code": string; "message": string };
     RequestedDeviceRead: { "target": Components['schemas']['DeviceTarget']; "backend"?: Components['schemas']['DeviceBackend'] | null; "adapter_name"?: string | null };
+    ReviewEffect: string;
+    ReviewedAnswerRead: { "effect": Components['schemas']['ReviewEffect']; "review_days_done": number; "next_review_on": string | null; "is_due": boolean; "last_miss_attempt_id": string; "last_miss_answer": string };
     RuntimeArtifactDescriptor: { "artifactUrl": string; "artifactFileName": string; "bytes": number; "sha256": string };
     RuntimeCapabilities: { "captureKinds": Components['schemas']['CaptureSourceKind'][]; "structuringModes": Components['schemas']['StructuringMode'][]; "supportsCancellation": boolean; "supportsRawDiagnostics": boolean; "maxUploadBytes": number; "maxChunkBytes": number; "checkpointIntervalMs": number; "heartbeatIntervalMs": number; "stallTimeoutMs": number; "supportsProgressiveRecording": boolean };
     RuntimeInstallKind: string;
@@ -242,6 +244,8 @@ export type RawCapture = Components['schemas']['RawCapture'];
 export type RawCaptureSegment = Components['schemas']['RawCaptureSegment'];
 export type ReportStructuringFailureRequest = Components['schemas']['ReportStructuringFailureRequest'];
 export type RequestedDeviceRead = Components['schemas']['RequestedDeviceRead'];
+export type ReviewEffect = Components['schemas']['ReviewEffect'];
+export type ReviewedAnswerRead = Components['schemas']['ReviewedAnswerRead'];
 export type RuntimeArtifactDescriptor = Components['schemas']['RuntimeArtifactDescriptor'];
 export type RuntimeCapabilities = Components['schemas']['RuntimeCapabilities'];
 export type RuntimeInstallKind = Components['schemas']['RuntimeInstallKind'];
