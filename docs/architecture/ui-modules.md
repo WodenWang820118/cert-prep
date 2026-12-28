@@ -19,6 +19,7 @@ flowchart LR
   n_apps_cert_prep_src_app_practice_data["apps/cert-prep/src/app/practice/data<br/>context:practice, type:data"]
   n_apps_cert_prep_src_app_practice_domain["apps/cert-prep/src/app/practice/domain<br/>context:practice, type:domain"]
   n_apps_cert_prep_src_app_practice_feature["apps/cert-prep/src/app/practice/feature<br/>context:practice, type:feature"]
+  n_apps_cert_prep_src_app_practice_ui["apps/cert-prep/src/app/practice/ui<br/>context:practice, type:ui"]
   n_apps_cert_prep_src_app_projects_data["apps/cert-prep/src/app/projects/data<br/>context:projects, type:data"]
   n_apps_cert_prep_src_app_projects_domain["apps/cert-prep/src/app/projects/domain<br/>context:projects, type:domain"]
   n_apps_cert_prep_src_app_projects_feature["apps/cert-prep/src/app/projects/feature<br/>context:projects, type:feature"]
@@ -36,9 +37,13 @@ flowchart LR
   n_libs_ui_button_src["libs/ui/button/src<br/>layer:shared-ui"]
   n_libs_ui_dialog_src["libs/ui/dialog/src<br/>layer:shared-ui"]
   n_libs_ui_empty_src["libs/ui/empty/src<br/>layer:shared-ui"]
+  n_libs_ui_field_src["libs/ui/field/src<br/>layer:shared-ui"]
   n_libs_ui_input_src["libs/ui/input/src<br/>layer:shared-ui"]
+  n_libs_ui_item_src["libs/ui/item/src<br/>layer:shared-ui"]
   n_libs_ui_native_select_src["libs/ui/native-select/src<br/>layer:shared-ui"]
   n_libs_ui_progress_src["libs/ui/progress/src<br/>layer:shared-ui"]
+  n_libs_ui_radio_group_src["libs/ui/radio-group/src<br/>layer:shared-ui"]
+  n_libs_ui_separator_src["libs/ui/separator/src<br/>layer:shared-ui"]
   n_libs_ui_switch_src["libs/ui/switch/src<br/>layer:shared-ui"]
   n_libs_ui_tabs_src["libs/ui/tabs/src<br/>layer:shared-ui"]
   n_libs_ui_textarea_src["libs/ui/textarea/src<br/>layer:shared-ui"]
@@ -123,14 +128,24 @@ flowchart LR
   n_apps_cert_prep_src_app_practice_feature --> n_apps_cert_prep_src_app_core_ui
   n_apps_cert_prep_src_app_practice_feature --> n_apps_cert_prep_src_app_practice_data
   n_apps_cert_prep_src_app_practice_feature --> n_apps_cert_prep_src_app_practice_domain
+  n_apps_cert_prep_src_app_practice_feature --> n_apps_cert_prep_src_app_practice_ui
   n_apps_cert_prep_src_app_practice_feature --> n_apps_cert_prep_src_app_projects_data
   n_apps_cert_prep_src_app_practice_feature --> n_apps_cert_prep_src_app_source_library_data
   n_apps_cert_prep_src_app_practice_feature --> n_libs_ui_alert_src
   n_apps_cert_prep_src_app_practice_feature --> n_libs_ui_badge_src
   n_apps_cert_prep_src_app_practice_feature --> n_libs_ui_empty_src
+  n_apps_cert_prep_src_app_practice_feature --> n_libs_ui_field_src
   n_apps_cert_prep_src_app_practice_feature --> n_libs_ui_input_src
   n_apps_cert_prep_src_app_practice_feature --> n_libs_ui_native_select_src
-  n_apps_cert_prep_src_app_practice_feature --> n_libs_ui_progress_src
+  n_apps_cert_prep_src_app_practice_feature --> n_libs_ui_radio_group_src
+  n_apps_cert_prep_src_app_practice_ui --> n_apps_cert_prep_src_app_authoring_domain
+  n_apps_cert_prep_src_app_practice_ui --> n_apps_cert_prep_src_app_core_domain
+  n_apps_cert_prep_src_app_practice_ui --> n_apps_cert_prep_src_app_core_ui
+  n_apps_cert_prep_src_app_practice_ui --> n_apps_cert_prep_src_app_practice_domain
+  n_apps_cert_prep_src_app_practice_ui --> n_libs_ui_field_src
+  n_apps_cert_prep_src_app_practice_ui --> n_libs_ui_item_src
+  n_apps_cert_prep_src_app_practice_ui --> n_libs_ui_radio_group_src
+  n_apps_cert_prep_src_app_practice_ui --> n_libs_ui_separator_src
   n_apps_cert_prep_src_app_projects_data --> n_apps_cert_prep_src_app_core_data
   n_apps_cert_prep_src_app_projects_data --> n_apps_cert_prep_src_app_core_domain
   n_apps_cert_prep_src_app_projects_data --> n_apps_cert_prep_src_app_projects_domain
@@ -194,9 +209,13 @@ flowchart LR
   n_libs_ui_dialog_src --> n_libs_ui_button_src
   n_libs_ui_dialog_src --> n_libs_ui_utils_src
   n_libs_ui_empty_src --> n_libs_ui_utils_src
+  n_libs_ui_field_src --> n_libs_ui_utils_src
   n_libs_ui_input_src --> n_libs_ui_utils_src
+  n_libs_ui_item_src --> n_libs_ui_utils_src
   n_libs_ui_native_select_src --> n_libs_ui_utils_src
   n_libs_ui_progress_src --> n_libs_ui_utils_src
+  n_libs_ui_radio_group_src --> n_libs_ui_utils_src
+  n_libs_ui_separator_src --> n_libs_ui_utils_src
   n_libs_ui_switch_src --> n_libs_ui_utils_src
   n_libs_ui_tabs_src --> n_libs_ui_utils_src
   n_libs_ui_textarea_src --> n_libs_ui_utils_src

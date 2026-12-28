@@ -6,7 +6,6 @@ import type { Locator } from 'playwright';
 import {
   activePage,
   bodyText,
-  clickButtonPattern,
   clickButtonText,
   escapeRegExp,
   log,
@@ -41,11 +40,11 @@ export const PDF_PARSE_TERMINAL_TEXT_PATTERN =
 export async function createProject(run: SmokeRunState): Promise<void> {
   const page = activePage(run);
   await openMainPage(page, 'Sources');
-  // Without a project the page holds the form; else the select opens it.
+  // Without a project the page holds the form; else a button in the bar opens it.
   const name = page.locator('#projectName');
   await name.or(projectSelect(page)).first().waitFor({ timeout: 30_000 });
   if (!(await name.isVisible())) {
-    await projectSelect(page).selectOption({ label: 'New project' });
+    await clickButtonText(run, 'New project');
   }
   // The acceptance app-data directory is isolated per run, so a stable name
   // keeps the project-created screenshot deterministic across retries.
@@ -298,22 +297,28 @@ export async function createAndEditQuestion(run: SmokeRunState): Promise<void> {
   await screenshot(run, 'editable-question-saved');
 }
 
+/** What the next practice takes its questions from, on the practice page. */
+async function chooseScope(
+  run: SmokeRunState,
+  name: 'All questions' | 'One source',
+  timeout = 30_000,
+): Promise<void> {
+  await activePage(run)
+    .getByRole('radio', { name, exact: true })
+    .check({ timeout });
+}
+
 export async function verifyGeneratedQuestionsPracticeReady(
   run: SmokeRunState,
 ): Promise<void> {
   const parseStart = run.questionObservationStartedAt ?? Date.now();
   await openMainPage(activePage(run), 'Practice');
-  await clickButtonPattern(run, /^\s*Whole source\s*$/);
-  await waitText(
-    run,
-    /Start whole source|Whole source/i,
-    10_000,
-    'streamed whole source mode',
-  );
+  // The scope can be chosen once the first question is there.
+  await chooseScope(run, 'One source', 60_000);
 
   const startButton = activePage(run)
     .locator('button')
-    .filter({ hasText: /^\s*Start whole source\s*$/ })
+    .filter({ hasText: /^\s*Start practice\s*$/ })
     .first();
   await startButton.waitFor({ state: 'visible', timeout: 30_000 });
   const deadline = Date.now() + 60_000;
@@ -329,7 +334,7 @@ export async function verifyGeneratedQuestionsPracticeReady(
       run.metrics.whole_source_question_count = wholeSourceQuestionCount;
       await waitText(
         run,
-        /Submit answer|Choices/,
+        /Submit answer/,
         30_000,
         'streamed practice first question visible',
       );
@@ -352,23 +357,22 @@ export async function runWholeSourceWrongAnswer(
   run: SmokeRunState,
 ): Promise<void> {
   await openMainPage(activePage(run), 'Practice');
-  await clickButtonPattern(run, /^\s*Whole source\s*$/);
-  await waitText(run, /Start whole source|Whole source/i, 10_000, 'whole source mode');
+  await chooseScope(run, 'One source');
   await screenshot(run, 'whole-source-ready');
-  await clickButtonText(run, 'Start whole source');
+  await clickButtonText(run, 'Start practice');
   await waitText(
     run,
-    /Submit answer|Choices/,
+    /Submit answer/,
     30_000,
     'whole source question visible',
   );
-  const article = activePage(run).locator('app-practice-panel article').first();
+  const article = activePage(run).locator('app-practice-session article').first();
   await article.waitFor({ state: 'visible', timeout: 30_000 });
   log(run, 'whole source practice article connected');
   const isFakeProvider = run.options.llmProvider === 'fake';
   const questionText = isFakeProvider
     ? ''
-    : await article.locator('p.practice-question-text').first().innerText();
+    : await article.locator('h1.practice-question-text').first().innerText();
   log(run, 'whole source visible answer selection started');
   // The real acceptance package deliberately uses the deterministic fake
   // provider. Its answer is part of that provider's contract, so avoid a
@@ -396,11 +400,14 @@ export async function runWholeSourceWrongAnswer(
   await clickButtonText(run, 'Submit answer');
   await waitText(
     run,
-    /Last answer: Needs review/i,
+    /Not correct/,
     30_000,
     'wrong answer recorded',
   );
   await screenshot(run, 'practice-wrong-answer');
+  // Its result ends this practice; without it the page would come back to it.
+  await clickButtonText(run, 'See the result');
+  await waitText(run, /0 of 1 correct/, 30_000, 'whole source result visible');
 
   await openMainPage(activePage(run), 'Mistakes');
   await waitText(
@@ -416,53 +423,56 @@ export async function runRandomDrawCorrectClear(
   run: SmokeRunState,
 ): Promise<void> {
   await openMainPage(activePage(run), 'Practice');
-  await clickButtonPattern(run, /^\s*Random draw\s*$/);
-  await waitText(
-    run,
-    /Start random draw|Random draw/i,
-    10_000,
-    'random draw mode',
-  );
-  await activePage(run)
-    .locator('input[name="sessionQuestionCount"]')
-    .fill('100');
+  // Coming back to the page, the result of the last practice has made room.
+  await chooseScope(run, 'All questions');
+  const questionCount = activePage(run).locator('#practice-size');
+  await questionCount.fill('100');
+  await questionCount.blur();
   await screenshot(run, 'random-draw-ready');
-  await clickButtonText(run, 'Start random draw');
+  await clickButtonText(run, 'Start practice');
   await waitText(
     run,
-    /Submit answer|Choices/,
+    /Submit answer/,
     30_000,
     'random draw question visible',
   );
 
   for (let attempt = 0; attempt < 100; attempt += 1) {
     const article = activePage(run)
-      .locator('app-practice-panel article')
+      .locator('app-practice-session article')
       .first();
     if ((await article.count()) === 0) {
       break;
     }
     const questionText = await article
-      .locator('p.practice-question-text')
+      .locator('h1.practice-question-text')
       .first()
       .innerText();
     const answer = await answerForVisiblePracticeQuestion(run, questionText);
     await article
       .locator('label')
-      .filter({ hasText: new RegExp(`^\\s*${escapeRegExp(answer)}\\s*$`) })
+      .filter({ hasText: new RegExp(`^\\s*\\d+\\s*${escapeRegExp(answer)}\\s*$`) })
       .first()
       .click({ timeout: 30_000 });
     await clickButtonText(run, 'Submit answer');
     await waitText(
       run,
-      /Last answer: Correct|Practice set complete/i,
+      /Next question|See the result/,
       30_000,
       'correct answer recorded',
     );
-    if (/Practice set complete/i.test(await bodyText(run))) {
+    await activePage(run)
+      .locator('app-practice-session [role="status"]')
+      .filter({ hasText: /^\s*Correct/ })
+      .waitFor({ timeout: 30_000 });
+    if (/See the result/.test(await bodyText(run))) {
+      await clickButtonText(run, 'See the result');
       break;
     }
+    await clickButtonText(run, 'Next question');
+    await waitText(run, /Submit answer/, 30_000, 'next question visible');
   }
+  await waitText(run, /\d+ of \d+ correct/, 30_000, 'result visible');
 
   await screenshot(run, 'random-draw-correct-answer');
 
@@ -484,7 +494,8 @@ async function findChoiceThatIsNotAnswer(
   const count = await choices.count();
   for (let index = 0; index < count; index += 1) {
     const choice = choices.nth(index);
-    const visibleText = await choice.innerText();
+    // The row starts with the number of the choice.
+    const visibleText = (await choice.innerText()).replace(/^\s*\d+\s+/u, '');
     if (normalizeChoiceText(visibleText) !== normalizedAnswer) return choice;
   }
   throw new Error(

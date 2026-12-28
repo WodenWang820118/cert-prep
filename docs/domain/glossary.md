@@ -7,7 +7,7 @@
 | 中文     | 程式名稱      | 意思                                     |
 | -------- | ------------- | ---------------------------------------- |
 | 學習專案 | `Project`     | 一組教材、題目與練習的範圍，例如一次檢定 |
-| 專案選單 | Project | 上方列最左邊的選單：選擇開啟的專案，最後一項「新增專案」建立新的專案 |
+| 專案選單 | Project | 上方列最左邊的選單：選擇開啟的專案；旁邊的「新增專案」按鈕建立新的專案 |
 | 主要頁面 | Main pages | 上方列的四個去處：教材 `/sources`、練習 `/practice`、錯題 `/mistakes`、設定 `/settings` |
 | 設定 | Settings | `/settings`，介面語言、執行環境與運算裝置，以及這個版本的說明與文件；沒有專案或本機服務時也能打開 |
 | 專案名稱 | `ProjectName` | 專案的名稱，不能是空字串                 |
@@ -105,8 +105,8 @@
 | 練習         | `PracticeSession`         | 一次作答；模式有整份、隨機抽題、錯題重練                           |
 | 練習狀態     | `PracticeSessionStatus`   | 進行中、完成（每題都答過）、放棄                                   |
 | 練習模式     | `PracticeSessionMode`     | 隨機抽題、整份教材（`full_source`）、錯題重練                                       |
-| 整份教材 | Whole source | `/practice` 的一種練習，使用一份教材的所有可練習題目 |
-| 隨機抽題 | Random draw | `/practice` 的一種練習，從可練習題目中隨機抽題 |
+| 題目範圍 | Questions from（`PracticeScopeStore`） | `/practice` 開始練習前的選擇：全部題目（All questions，`random_draw`）、一份教材（One source，`full_source`）、只練錯題（Mistakes only，`review_retry`） |
+| 答案卡 | Answer sheet（`AnswerSheetColumn`） | 練習時下緣的一排題號，每題一欄、每個選項一格：選了是灰色，評分後是綠色或紅色 |
 | 錯題重練 | Wrong-answer retry | `/mistakes`，重練目前的錯題 |
 | 錯題總覽 | Wrong-answer summary | `/mistakes/summary`，顯示錯題統計與弱點 |
 | 練習題目     | `PracticeQuestion`        | 練習問的一題：開始時的快照，之後改題目不影響已開始的練習           |

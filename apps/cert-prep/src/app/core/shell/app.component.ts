@@ -149,7 +149,7 @@ export class App implements OnInit, OnDestroy {
   }
 
   /** The form that had the focus gives way to the page the learner came for. */
-  protected openFirstProject(projectId: string, main: HTMLElement): void {
+  protected openNewProject(projectId: string, main: HTMLElement): void {
     this.selectProject(projectId);
     main.focus();
   }

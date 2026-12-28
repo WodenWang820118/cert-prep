@@ -1,0 +1,24 @@
+/* Over the look of a chosen row, which a graded one no longer has. */
+label.is-graded {
+  border-color: var(--color-border);
+  background: none;
+  cursor: default;
+}
+
+label.is-right {
+  border-color: var(--color-graded-right);
+  background: var(--color-graded-right-soft);
+}
+
+label.is-wrong {
+  border-color: var(--color-graded-wrong);
+  background: var(--color-graded-wrong-soft);
+}
+
+.is-right strong {
+  color: var(--color-graded-right);
+}
+
+.is-wrong strong {
+  color: var(--color-graded-wrong);
+}

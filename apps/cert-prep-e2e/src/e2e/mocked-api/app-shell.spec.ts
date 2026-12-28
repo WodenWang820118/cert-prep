@@ -16,10 +16,10 @@ import {
   openMistakes,
   openMistakesSummary,
   openProjectForm,
-  openRandomDraw,
+  openPractice,
   openSettings,
   openSources,
-  openWholeSource,
+  newProjectButton,
   projectSelect,
   selectProject,
 } from '../support/app-shell';
@@ -65,14 +65,11 @@ test('reaches every page and function', async ({ page }) => {
   await expect(
     page.getByRole('heading', { name: 'Capture Workbench', exact: true }),
   ).toBeVisible();
-  await openWholeSource(page);
+  await openPractice(page);
+  await expect(page.getByRole('radio', { name: 'One source' })).toBeEnabled();
   await expect(
-    page.getByRole('button', { name: 'Start whole source' }),
-  ).toBeVisible();
-  await openRandomDraw(page);
-  await expect(
-    page.getByRole('button', { name: 'Start random draw' }),
-  ).toBeVisible();
+    page.getByRole('button', { name: 'Start practice' }),
+  ).toBeEnabled();
   await openMistakes(page);
   await expect(
     page.getByRole('button', { name: 'Start wrong-answer retry' }),
@@ -147,11 +144,13 @@ test('has only the form until there is a project', async ({ page }) => {
   await main.getByLabel('Name').fill(api.project.name);
   await main.getByLabel('Name').press('Enter');
   await expectSelectedProject(page, api.project);
-  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Random draw');
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText(
+    'What will you practise today?',
+  );
   await expect(main).toBeFocused();
 });
 
-test('gives the focus back to the project select after its form', async ({
+test('gives the focus back to the button of the form, or to the page of the new project', async ({
   page,
 }) => {
   const api = await installMockCertPrepApi(page);
@@ -168,16 +167,14 @@ test('gives the focus back to the project select after its form', async ({
   await page.goto('/');
   await createProject(page, api.project);
 
-  await projectSelect(page).focus();
+  await expect(projectSelect(page).locator('option')).toHaveText([
+    api.project.name,
+  ]);
   const form = await openProjectForm(page);
   await expect(form.getByLabel('Name')).toBeFocused();
-  // The list entry is a command, no project.
-  await expect(
-    page.locator('select[aria-label="Project"]'),
-  ).toHaveValue(api.project.id);
   await page.keyboard.press('Escape');
   await expect(form).toBeHidden();
-  await expect(projectSelect(page)).toBeFocused();
+  await expect(newProjectButton(page)).toBeFocused();
 
   await openProjectForm(page);
   await form.getByLabel('Name').fill('Refused');
@@ -187,7 +184,7 @@ test('gives the focus back to the project select after its form', async ({
   await form.getByLabel('Name').press('Enter');
   await expect(form).toBeHidden();
   await expectSelectedProject(page, api.secondaryProject);
-  await expect(projectSelect(page)).toBeFocused();
+  await expect(page.getByRole('main')).toBeFocused();
 });
 
 test('counts the sources and the open mistakes beside their names', async ({
@@ -241,7 +238,7 @@ test('keeps every target large enough in a narrow window', async ({ page }) => {
   await page.goto('/');
   await createProject(page, api.project);
   const header = page.getByRole('banner');
-  for (const target of await header.locator('a, select').all()) {
+  for (const target of await header.locator('a, select, button').all()) {
     const box = await target.boundingBox();
     expect(box?.height).toBeGreaterThanOrEqual(44);
     expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(360);
@@ -249,6 +246,25 @@ test('keeps every target large enough in a narrow window', async ({ page }) => {
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(360);
+});
+
+test('keeps the bar in one row at 720 pixels', async ({ page }) => {
+  const api = await installMockCertPrepApi(page);
+  await seedMockApiConfig(page, apiBaseUrl, devToken);
+  await page.setViewportSize({ width: 720, height: 800 });
+  await page.goto('/');
+  await createProject(page, api.project);
+  const targets = page.getByRole('banner').locator('a, select, button');
+  await expect(targets).toHaveCount(6);
+  const boxes = await targets.evaluateAll((elements) =>
+    elements.map((element) => {
+      const { top, height } = element.getBoundingClientRect();
+      return { top, height };
+    }),
+  );
+  expect(Math.min(...boxes.map(({ height }) => height))).toBeGreaterThanOrEqual(44);
+  const middles = boxes.map(({ top, height }) => top + height / 2);
+  expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(2);
 });
 
 test.describe('in the desktop host', () => {

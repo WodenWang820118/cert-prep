@@ -1,7 +1,8 @@
 import { Injectable } from '@angular/core';
-import type {
-  PracticeSessionMode,
-  PracticeSessionPayload,
+import {
+  MAX_PRACTICE_QUESTIONS,
+  type PracticeSessionMode,
+  type PracticeSessionPayload,
 } from '../domain';
 
 /**
@@ -10,7 +11,8 @@ import type {
 @Injectable({ providedIn: 'root' })
 export class PracticeSessionPayloadService {
   clampQuestionCount(value: string | number): number {
-    return this.clampInteger(value, 1, 100);
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? this.withinLimit(Math.round(parsed)) : 1;
   }
 
   effectiveRandomQuestionCount(
@@ -30,19 +32,22 @@ export class PracticeSessionPayloadService {
     readonly selectedSourceQuestionCount: number;
     readonly sessionQuestionCount: number;
     readonly questionCount: number;
+    readonly wrongAttemptIds: readonly string[];
   }): PracticeSessionPayload {
+    if (args.mode === 'review_retry') {
+      return this.createRetryPayload(args.wrongAttemptIds);
+    }
     if (args.mode === 'full_source') {
       return {
         mode: args.mode,
         source_id: args.wholeSourceId ?? undefined,
-        question_count: Math.max(1, args.selectedSourceQuestionCount),
+        question_count: this.withinLimit(args.selectedSourceQuestionCount),
       };
     }
 
     return {
       mode: args.mode,
-      question_count: Math.max(
-        1,
+      question_count: this.withinLimit(
         this.effectiveRandomQuestionCount(
           args.sessionQuestionCount,
           args.questionCount,
@@ -51,16 +56,15 @@ export class PracticeSessionPayloadService {
     };
   }
 
-  private clampInteger(
-    value: string | number,
-    minimum: number,
-    maximum: number,
-  ): number {
-    const parsed = Number(value);
-    if (!Number.isFinite(parsed)) {
-      return minimum;
-    }
+  createRetryPayload(attemptIds: readonly string[]): PracticeSessionPayload {
+    return {
+      mode: 'review_retry',
+      wrong_attempt_ids: attemptIds.slice(0, MAX_PRACTICE_QUESTIONS),
+      question_count: this.withinLimit(attemptIds.length),
+    };
+  }
 
-    return Math.min(maximum, Math.max(minimum, Math.round(parsed)));
+  private withinLimit(count: number): number {
+    return Math.min(MAX_PRACTICE_QUESTIONS, Math.max(1, count));
   }
 }

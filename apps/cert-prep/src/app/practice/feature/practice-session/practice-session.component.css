@@ -1,0 +1,19 @@
+:host {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.practice-session-content {
+  width: 100%;
+  max-width: 808px;
+  margin: 0 auto;
+  padding: calc(var(--spacing) * 6);
+}
+
+@media (max-width: 720px) {
+  .practice-session-content {
+    padding-inline: calc(var(--spacing) * 3);
+  }
+}

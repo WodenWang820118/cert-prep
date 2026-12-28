@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
-import { CERT_PREP_API } from '../../core/data';
+import { CERT_PREP_API, OperationStore } from '../../core/data';
 import type {
   SourceRead,
   PracticeSessionRead,
@@ -8,7 +8,10 @@ import type {
   QuestionRead,
 } from '../../core/domain';
 import { QuestionsStore } from '../../authoring/data';
+import { PracticeScopeStore } from './practice-scope.store';
 import { PracticeStore } from './practice.store';
+import { RunningPracticeStore } from './running-practice.store';
+import { UnfinishedPracticeStore } from './unfinished-practice.store';
 import { ProjectStore } from '../../projects/data';
 import { SourceImportStore } from '../../source-library/data';
 import { provideCertPrepHttpResourceClientFake } from '../../core/testing';
@@ -79,9 +82,10 @@ describe('PracticeStore session modes', () => {
 
   it('sends a full-source payload for the selected parsed source', () => {
     const store = TestBed.inject(PracticeStore);
-    store.setSelectedSourceId(sources[1].id);
+    const scopes = TestBed.inject(PracticeScopeStore);
+    scopes.setSelectedSourceId(sources[1].id);
 
-    expect(store.selectedSourceQuestionCount()).toBe(3);
+    expect(scopes.selectedSourceQuestionCount()).toBe(3);
 
     store.createPracticeSession('full_source');
     TestBed.tick();
@@ -114,10 +118,11 @@ describe('PracticeStore session modes', () => {
 
   it('sends a random-draw payload capped to playable question count', () => {
     const store = TestBed.inject(PracticeStore);
-    store.setSessionQuestionCount(10);
+    const scopes = TestBed.inject(PracticeScopeStore);
+    scopes.setSessionQuestionCount(10);
 
-    expect(store.questionCount()).toBe(4);
-    expect(store.effectiveRandomQuestionCount()).toBe(4);
+    expect(scopes.questionCount()).toBe(4);
+    expect(scopes.effectiveRandomQuestionCount()).toBe(4);
 
     store.createPracticeSession('random_draw');
     TestBed.tick();
@@ -130,10 +135,11 @@ describe('PracticeStore session modes', () => {
 
   it('excludes non-playable questions from practice availability', () => {
     const store = TestBed.inject(PracticeStore);
-    store.setSelectedSourceId(sources[1].id);
+    const scopes = TestBed.inject(PracticeScopeStore);
+    scopes.setSelectedSourceId(sources[1].id);
 
-    expect(store.questionCount()).toBe(4);
-    expect(store.selectedSourceQuestionCount()).toBe(3);
+    expect(scopes.questionCount()).toBe(4);
+    expect(scopes.selectedSourceQuestionCount()).toBe(3);
 
     store.createPracticeSession('full_source');
     TestBed.tick();
@@ -146,33 +152,33 @@ describe('PracticeStore session modes', () => {
   });
 
   it('surfaces a complete in-session question from the live question list', () => {
-    const store = TestBed.inject(PracticeStore);
-    store.practiceSession.set({
+    const running = TestBed.inject(RunningPracticeStore);
+    running.open({
       ...session,
       question_ids: ['question-4'],
       question_count: 1,
     });
 
-    expect(store.activeQuestion()).toEqual(questions.find((question) => question.id === 'question-4'));
-    expect(store.sessionComplete()).toBe(false);
+    expect(running.shownQuestion()?.question).toEqual(questions.find((question) => question.id === 'question-4'));
+    expect(running.sessionComplete()).toBe(false);
   });
 
   it('does not surface an incomplete in-session question as active', () => {
-    const store = TestBed.inject(PracticeStore);
-    store.practiceSession.set({
+    const running = TestBed.inject(RunningPracticeStore);
+    running.open({
       ...session,
       id: 'session-incomplete',
       question_ids: ['question-5'],
       question_count: 1,
     });
 
-    expect(store.activeQuestion()).toBeNull();
-    expect(store.sessionComplete()).toBe(false);
+    expect(running.shownQuestion()?.question).toBeNull();
+    expect(running.sessionComplete()).toBe(false);
   });
 
   it('surfaces session snapshot questions before live question rows', () => {
-    const store = TestBed.inject(PracticeStore);
-    store.practiceSession.set({
+    const running = TestBed.inject(RunningPracticeStore);
+    running.open({
       ...session,
       question_ids: ['question-1'],
       questions: [
@@ -190,7 +196,7 @@ describe('PracticeStore session modes', () => {
       ],
     });
 
-    expect(store.activeQuestion()).toEqual({
+    expect(running.shownQuestion()?.question).toEqual({
       id: 'question-1',
       question: 'Snapshot question text?',
       choices: ['Snapshot A', 'Snapshot B'],
@@ -205,6 +211,7 @@ describe('PracticeStore session modes', () => {
 
   it('creates review retry sessions for wrong attempts', () => {
     const store = TestBed.inject(PracticeStore);
+    const running = TestBed.inject(RunningPracticeStore);
     let created = false;
 
     store.createReviewRetrySession(['attempt-1']).subscribe((result) => {
@@ -218,12 +225,13 @@ describe('PracticeStore session modes', () => {
       wrong_attempt_ids: ['attempt-1'],
       question_count: 1,
     }, { signal: expect.any(AbortSignal) });
-    expect(store.practiceSession()).toEqual(session);
+    expect(running.session()).toEqual(session);
   });
 
-  it('blocks a new random session while review retry is still active', () => {
+  it('blocks a new practice while one is running', () => {
     const store = TestBed.inject(PracticeStore);
-    store.practiceSession.set({
+    const running = TestBed.inject(RunningPracticeStore);
+    running.open({
       ...session,
       mode: 'review_retry',
       questions: [
@@ -241,9 +249,8 @@ describe('PracticeStore session modes', () => {
       ],
     });
 
-    expect(store.canCreatePracticeSession('random_draw')).toBe(false);
-    expect(store.sessionStartBlocker('random_draw')).toBe(
-      'Finish the active review retry before starting a new practice session.',
+    expect(store.startBlocker('random_draw')?.()).toBe(
+      'Continue or abandon your unfinished practice before starting another.',
     );
 
     store.createPracticeSession('random_draw');
@@ -252,8 +259,58 @@ describe('PracticeStore session modes', () => {
     expect(apiClient.createPracticeSession).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['a project', 'random_draw', 'Select a project before starting practice.'],
+    ['a project', 'full_source', 'Select a project before starting practice.'],
+    [
+      'questions',
+      'random_draw',
+      'There are no questions yet.',
+    ],
+    [
+      'questions',
+      'full_source',
+      'No source has questions yet.',
+    ],
+    [
+      'an end of the last practice',
+      'random_draw',
+      'Continue or abandon your unfinished practice before starting another.',
+    ],
+    [
+      'an end of the last practice',
+      'full_source',
+      'Continue or abandon your unfinished practice before starting another.',
+    ],
+  ] as const)('needs %s to start a %s practice', (missing, mode, reason) => {
+    const store = TestBed.inject(PracticeStore);
+    const unfinished = TestBed.inject(UnfinishedPracticeStore);
+    if (missing === 'a project') {
+      TestBed.inject(ProjectStore).projects.set([]);
+    } else if (missing === 'questions') {
+      TestBed.inject(QuestionsStore).questions.set([]);
+    } else {
+      unfinished.summary.set({
+        id: 'session-unfinished',
+        project_id: project.id,
+        mode: 'random_draw',
+        source_id: null,
+        status: 'active',
+        created_at: '2026-06-17T00:00:00Z',
+      });
+    }
+
+    store.createPracticeSession(mode);
+    TestBed.tick();
+
+    expect(apiClient.createPracticeSession).not.toHaveBeenCalled();
+    expect(TestBed.inject(OperationStore).error()).toBe(reason);
+  });
+
   it('requires an explicit resume and rebuilds progress from ordered attempts', () => {
     const store = TestBed.inject(PracticeStore);
+    const running = TestBed.inject(RunningPracticeStore);
+    const unfinished = TestBed.inject(UnfinishedPracticeStore);
     const resumable = {
       id: 'session-resume',
       project_id: project.id,
@@ -286,27 +343,32 @@ describe('PracticeStore session modes', () => {
       attempts: [firstAttempt],
     }));
 
-    store.loadActiveSession(project.id);
+    unfinished.load(project.id);
     TestBed.tick();
 
-    expect(store.resumableSession()).toEqual(resumable);
-    expect(store.practiceSession()).toBeNull();
-    expect(store.canCreatePracticeSession('random_draw')).toBe(false);
+    expect(unfinished.summary()).toEqual(resumable);
+    expect(running.session()).toBeNull();
+    expect(store.startBlocker('random_draw')).not.toBeNull();
 
     store.resumeActiveSession();
     TestBed.tick();
     TestBed.tick();
     TestBed.flushEffects();
 
-    expect(store.practiceSession()?.id).toBe(resumable.id);
-    expect(store.resumableSession()).toBeNull();
-    expect(store.answeredQuestionIds()).toEqual(new Set(['question-1']));
-    expect(store.lastAttempt()).toEqual(firstAttempt);
-    expect(store.activeQuestion()?.id).toBe('question-2');
+    expect(running.session()?.id).toBe(resumable.id);
+    expect(unfinished.summary()).toBeNull();
+    expect(running.shownQuestion()).toMatchObject({
+      number: 2,
+      total: 2,
+      question: { id: 'question-2' },
+      attempt: null,
+    });
+    running.showQuestion(1);
+    expect(running.shownQuestion()?.attempt).toEqual(firstAttempt);
   });
 
   it('requires two steps before abandoning a resumable session', () => {
-    const store = TestBed.inject(PracticeStore);
+    const unfinished = TestBed.inject(UnfinishedPracticeStore);
     const resumable = {
       id: 'session-abandon',
       project_id: project.id,
@@ -315,7 +377,7 @@ describe('PracticeStore session modes', () => {
       status: 'active' as const,
       created_at: '2026-07-11T00:00:00Z',
     };
-    store.resumableSession.set(resumable);
+    unfinished.summary.set(resumable);
     apiClient.abandonPracticeSession.mockReturnValue(of({
       ...session,
       id: resumable.id,
@@ -323,12 +385,12 @@ describe('PracticeStore session modes', () => {
       abandoned_at: '2026-07-11T00:02:00Z',
     }));
 
-    store.confirmAbandonActiveSession();
+    unfinished.confirmAbandon();
     expect(apiClient.abandonPracticeSession).not.toHaveBeenCalled();
 
-    store.requestAbandonActiveSession();
-    expect(store.abandonConfirmationPending()).toBe(true);
-    store.confirmAbandonActiveSession();
+    unfinished.requestAbandon();
+    expect(unfinished.abandonConfirmationPending()).toBe(true);
+    unfinished.confirmAbandon();
     TestBed.tick();
 
     expect(apiClient.abandonPracticeSession).toHaveBeenCalledWith(
@@ -336,7 +398,7 @@ describe('PracticeStore session modes', () => {
       resumable.id,
       { signal: expect.any(AbortSignal) },
     );
-    expect(store.resumableSession()).toBeNull();
+    expect(unfinished.summary()).toBeNull();
   });
 });
 

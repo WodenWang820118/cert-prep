@@ -4,10 +4,13 @@ import { DesktopRuntimeStore } from '../../runtime/data';
 import { QuestionsStore } from '../../authoring/data';
 import { HealthStore } from '../../runtime/data';
 import { OperationStore } from '../data';
-import { PracticeStore } from '../../practice/data';
+import {
+  PracticeStore,
+  UnfinishedPracticeStore,
+  WrongAnswerRetryStore,
+} from '../../practice/data';
 import { ProjectStore } from '../../projects/data';
 import { SourceImportStore } from '../../source-library/data';
-import { WrongAnswerRetryStore } from '../../practice/data';
 
 @Injectable({ providedIn: 'root' })
 export class WorkspaceFacade {
@@ -19,6 +22,7 @@ export class WorkspaceFacade {
   private readonly projects = inject(ProjectStore);
   private readonly review = inject(WrongAnswerRetryStore);
   private readonly sourceImport = inject(SourceImportStore);
+  private readonly unfinishedPractice = inject(UnfinishedPracticeStore);
   readonly hasLoadedBackendState = signal(false);
 
   loadStartupState(): void {
@@ -59,7 +63,7 @@ export class WorkspaceFacade {
     this.sourceImport.loadLatestSource(projectId);
     this.questionsStore.load(projectId);
     this.review.load(projectId);
-    this.practice.loadActiveSession(projectId);
+    this.unfinishedPractice.load(projectId);
     this.operations.status.set('Project loaded');
   }
 }

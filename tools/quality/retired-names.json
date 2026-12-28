@@ -6940,5 +6940,35 @@
     "match": "substring",
     "replacement": "openRuntimeSettings",
     "allowed": []
+  },
+  {
+    "name": "PracticePanel",
+    "match": "substring",
+    "replacement": "PracticePage",
+    "allowed": []
+  },
+  {
+    "name": "practice-panel",
+    "match": "substring",
+    "replacement": "practice-session",
+    "allowed": []
+  },
+  {
+    "name": "ChoiceKeyService",
+    "match": "substring",
+    "replacement": "ChoiceListComponent",
+    "allowed": []
+  },
+  {
+    "name": "QuestionNavigatorItem",
+    "match": "substring",
+    "replacement": "AnswerSheetColumn",
+    "allowed": []
+  },
+  {
+    "name": "practice-session-rail",
+    "match": "substring",
+    "replacement": "app-answer-sheet",
+    "allowed": []
   }
 ]

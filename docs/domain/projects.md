@@ -92,7 +92,7 @@ sequenceDiagram
 | 層        | 公開（`index.ts`） | 內容 |
 | --------- | --- | --- |
 | `data`    | `ProjectStore` | 專案清單（`/projects` 的 HTTP resource）、目前選的專案、建立專案表單的狀態與 `createFromForm`；`providedIn: 'root'` |
-| `feature` | `ProjectSelectComponent`、`ProjectCreateFormComponent` | 上方列的專案選單（`app-project-select`），最後一項「新增專案」在對話框裡打開建立專案表單（`app-project-create-form`）；使用者選擇或建立專案時送出 `projectSelected`（專案 id），建立時先送出事件再關閉對話框。還沒有專案時，殼層直接在頁面放同一份表單 |
+| `feature` | `ProjectSelectComponent`、`ProjectCreateFormComponent` | 上方列的專案選單與旁邊的「新增專案」按鈕（`app-project-select`），按鈕在對話框裡打開建立專案表單（`app-project-create-form`）；使用者選擇專案時送出 `projectSelected`（專案 id），建立專案時在對話框關閉之後送出 `projectCreated`，殼層開啟新專案並把焦點移到頁面。還沒有專案時，殼層直接在頁面放同一份表單 |
 
 `domain` 只有介面文字，沒有 `ui`：專案的型別（`ProjectRead`）是產生的 API 型別，放在 `core/domain`。
 

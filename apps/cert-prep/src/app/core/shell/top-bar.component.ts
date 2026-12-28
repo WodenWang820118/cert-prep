@@ -25,6 +25,7 @@ export class TopBarComponent {
   private readonly mistakes = inject(WrongAnswerRetryStore).wrongAnswers;
 
   readonly projectSelected = output<string>();
+  readonly projectCreated = output<string>();
 
   /** A `count` of nothing is not shown. */
   protected readonly destinations = computed(() => [

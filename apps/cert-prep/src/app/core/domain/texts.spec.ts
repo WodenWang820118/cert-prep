@@ -73,12 +73,11 @@ describe('texts', () => {
   });
 
   it('count one thing in the singular in English', () => {
-    const { session, summaryPage } = PRACTICE_TEXTS.en;
+    const { start, summaryPage } = PRACTICE_TEXTS.en;
 
-    expect(session.selectedSourceQuestions(1)).toBe('1 question in selected source');
-    expect(session.availableQuestions(1)).toBe('1 question available');
-    expect(session.availableQuestions(2)).toBe('2 questions available');
-    expect(session.sourceOption('guide.pdf', 1)).toBe('guide.pdf - 1 question');
+    expect(start.questions(1)).toBe('1 question');
+    expect(start.questions(2)).toBe('2 questions');
+    expect(start.sourceOption('guide.pdf', 1)).toBe('guide.pdf (1 question)');
     expect(summaryPage.misses(1)).toBe('1 miss');
     expect(summaryPage.misses(2)).toBe('2 misses');
     expect(summaryPage.retryQuestions(1)).toBe('Retry 1 question');

@@ -1,0 +1,29 @@
+<hlm-radio-group
+  name="practiceAnswer"
+  [attr.aria-label]="texts().session.choices"
+  [value]="chosenAnswer()"
+  [disabled]="graded()"
+  (valueChange)="answerSelected.emit($event)"
+>
+  @for (row of rows(); track $index) {
+    <label
+      hlmFieldLabel
+      class="text-lg"
+      [for]="'practice-choice-' + $index"
+      [class.is-graded]="graded()"
+      [class.is-right]="row.right"
+      [class.is-wrong]="row.wrong"
+    >
+      <hlm-field>
+        <hlm-radio [inputId]="'practice-choice-' + $index" [value]="row.value">
+          <hlm-radio-indicator />
+        </hlm-radio>
+        <span class="text-muted-foreground">{{ $index + 1 }}</span>
+        <span class="min-w-0 flex-1" [attr.lang]="contentLanguage()">{{ row.text }}</span>
+        @if (row.mark) {
+          <strong class="text-sm">{{ row.mark }}</strong>
+        }
+      </hlm-field>
+    </label>
+  }
+</hlm-radio-group>

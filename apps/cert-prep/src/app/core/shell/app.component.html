@@ -1,7 +1,10 @@
 <app-runtime-consent-dialogs />
 
 <div class="app-shell">
-  <app-top-bar (projectSelected)="selectProject($event)" />
+  <app-top-bar
+    (projectSelected)="selectProject($event)"
+    (projectCreated)="openNewProject($event, main)"
+  />
 
   <app-runtime-update-notice />
 
@@ -14,7 +17,7 @@
       <app-icon name="lucideCircleAlert" />
       <span>{{ error }}</span>
     </section>
-  } @else if (operations.busy()) {
+  } @else if (operations.busy() && operations.busy() !== 'attempt') {
     <section class="workbench-message-strip" aria-live="polite">
       <app-icon name="lucideLoaderCircle" [busy]="true" />
       <span>{{ texts().working }}</span>
@@ -45,7 +48,7 @@
       @case ('first-project') {
         <section class="app-page max-w-lg">
           <app-page-head [heading]="texts().createFirstProject" />
-          <app-project-create-form (created)="openFirstProject($event, main)" />
+          <app-project-create-form (created)="openNewProject($event, main)" />
         </section>
       }
     }

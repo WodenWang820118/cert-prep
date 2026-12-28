@@ -1,54 +1,297 @@
 import { TestBed } from '@angular/core/testing';
-import { CERT_PREP_API } from '../../../core/data';
-import { appProject, buttonByText } from '../../../core/testing';
-import { PracticeStore } from '../../data';
+import { provideRouter } from '@angular/router';
+import { Observable, of, throwError } from 'rxjs';
+import { CERT_PREP_API, OperationStore } from '../../../core/data';
+import {
+  appProject,
+  appSource,
+  buttonByText,
+  editableAppQuestion,
+  provideCertPrepHttpResourceClientFake,
+} from '../../../core/testing';
+import { ProjectStore } from '../../../projects/data';
+import { RunningPracticeStore, UnfinishedPracticeStore } from '../../data';
+import {
+  practiceAttempt,
+  practiceQuestion,
+  practiceSession,
+} from '../../testing/practice.fixtures';
 import { PracticePage } from './practice.page';
 
 describe('PracticePage', () => {
+  const session = practiceSession(
+    [practiceQuestion('one'), practiceQuestion('two')],
+    { project_id: appProject.id },
+  );
+  const api = {
+    listQuestions: vi.fn((): Observable<unknown> => of({ items: [] })),
+    listSources: vi.fn((): Observable<unknown> => of({ items: [] })),
+    listWrongAnswers: vi.fn((): Observable<unknown> => of({ items: [] })),
+    createPracticeSession: vi.fn((): Observable<unknown> => of(session)),
+    getPracticeSession: vi.fn((): Observable<unknown> => of(session)),
+    recordPracticeAttempt: vi.fn(
+      (
+        _project: string,
+        _session: string,
+        sent: { question_id: string; selected_answer: string },
+      ) =>
+        of(practiceAttempt(sent.question_id, sent.selected_answer)),
+    ),
+  };
+  let page: HTMLElement;
+  let running: RunningPracticeStore;
+
   beforeEach(() => {
+    vi.clearAllMocks();
+    api.listQuestions.mockReturnValue(of({ items: [] }));
+    api.listSources.mockReturnValue(of({ items: [appSource] }));
     TestBed.configureTestingModule({
       imports: [PracticePage],
-      providers: [{ provide: CERT_PREP_API, useValue: {} }],
+      providers: [
+        provideRouter([]),
+        { provide: CERT_PREP_API, useValue: api },
+        provideCertPrepHttpResourceClientFake(api),
+      ],
     });
+    const projects = TestBed.inject(ProjectStore);
+    projects.projects.set([appProject]);
+    projects.select(appProject.id);
+    running = TestBed.inject(RunningPracticeStore);
   });
 
-  function render(): HTMLElement {
+  function render() {
     const fixture = TestBed.createComponent(PracticePage);
     fixture.autoDetectChanges();
-    return fixture.nativeElement as HTMLElement;
+    page = fixture.nativeElement as HTMLElement;
+    document.body.append(page);
+    return fixture;
   }
 
-  it('starts with drawn questions and switches to a whole source and back', async () => {
-    const page = render();
-    expect(page.querySelector('h1')?.textContent).toBe('Random draw');
-    expect(page.textContent).toContain('Select a project before starting practice.');
-    expect(buttonByText(page, 'Random draw')?.getAttribute('aria-pressed')).toBe('true');
-
-    buttonByText(page, 'Whole source')?.click();
-    await vi.waitFor(() =>
-      expect(page.querySelector('h1')?.textContent).toBe('Whole source'),
+  function withQuestions(): void {
+    const question = { ...editableAppQuestion, source_id: appSource.id };
+    api.listQuestions.mockReturnValue(
+      of({ items: [question, { ...question, id: 'question-2', source_id: null }] }),
     );
-    expect(page.querySelectorAll('app-practice-panel')).toHaveLength(1);
-    expect(buttonByText(page, 'Whole source')?.getAttribute('aria-pressed')).toBe('true');
-    expect(buttonByText(page, 'Random draw')?.getAttribute('aria-pressed')).toBe('false');
+  }
+
+  function offerUnfinished(): UnfinishedPracticeStore {
+    const unfinished = TestBed.inject(UnfinishedPracticeStore);
+    unfinished.summary.set({
+      id: session.id,
+      project_id: appProject.id,
+      mode: 'random_draw',
+      source_id: null,
+      status: 'active',
+      created_at: session.created_at,
+    });
+    return unfinished;
+  }
+
+  const heading = () => page.querySelector('h1')?.textContent?.trim();
+  const button = (text: string) => buttonByText(page, text) ?? null;
+  const scope = (value: string) =>
+    page.querySelector<HTMLInputElement>(
+      `input[name="practiceScope"][value="${value}"]`,
+    );
+  const shows = (text: string) =>
+    vi.waitFor(() => expect(page.textContent).toContain(text));
+  const press = (key: string, init: KeyboardEventInit = {}) =>
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }),
+    );
+
+  it('leads to the sources while there is no question', async () => {
+    render();
+    expect(heading()).toBe('What will you practise today?');
+    await shows('There are no questions yet. Add a source to get some.');
+    expect(page.querySelector('a')?.getAttribute('href')).toBe('/sources');
+    expect(button('Start practice')).toBeNull();
+  });
+
+  it('does not take questions that could not be loaded for none', async () => {
+    api.listQuestions.mockReturnValue(throwError(() => new Error('refused')));
+    render();
+    await vi.waitFor(() =>
+      expect(TestBed.inject(OperationStore).error()).toBe(
+        'Practice data could not be loaded. Try refreshing the project.',
+      ),
+    );
+    expect(page.textContent).not.toContain('There are no questions yet');
+  });
+
+  it('offers what has questions and says why the rest cannot be chosen', async () => {
+    withQuestions();
+    render();
+    await vi.waitFor(() => expect(scope('random_draw')?.checked).toBe(true));
+    expect(scope('review_retry')?.disabled).toBe(true);
+    const reason = scope('review_retry')?.getAttribute('aria-describedby') ?? '';
+    expect(document.getElementById(reason)?.textContent?.trim()).toBe(
+      'There are no mistakes to practise.',
+    );
+    const size = page.querySelector<HTMLInputElement>('input[type="number"]');
+    expect([size?.value, size?.max]).toEqual(['2', '2']);
+
+    scope('full_source')?.click();
+    await vi.waitFor(() =>
+      expect(page.querySelector('select')?.selectedOptions[0]?.text.trim()).toBe(
+        `${appSource.filename} (1 question)`,
+      ),
+    );
+    expect(page.querySelector('input[type="number"]')).toBeNull();
+    button('Start practice')?.click();
+    await vi.waitFor(() =>
+      expect(api.createPracticeSession).toHaveBeenCalledWith(
+        appProject.id,
+        { mode: 'full_source', source_id: appSource.id, question_count: 1 },
+        expect.anything(),
+      ),
+    );
+  });
+
+  it('keeps the number of questions within what there is', async () => {
+    withQuestions();
+    render();
+    await vi.waitFor(() => expect(scope('random_draw')?.checked).toBe(true));
+    const size = page.querySelector<HTMLInputElement>('input[type="number"]');
+    if (size === null) throw new Error('Expected the number of questions.');
+    for (const [typed, kept] of [['1', '1'], ['99', '2'], ['', '1'], ['0', '1']]) {
+      size.value = typed;
+      size.dispatchEvent(new Event('change'));
+      expect(size.value).toBe(kept);
+    }
+  });
+
+  it('starts nothing until the unfinished practice is continued or given up', async () => {
+    withQuestions();
+    render();
+    offerUnfinished();
+    await shows('You stopped at question 1 of 2');
+    await shows(
+      'Continue or abandon your unfinished practice before starting another.',
+    );
+    expect(button('Start practice')?.disabled).toBe(true);
+
+    button('Abandon')?.click();
+    await shows('You cannot continue it afterwards.');
+    expect(document.activeElement).toBe(button('Keep it'));
+    button('Keep it')?.click();
+    await vi.waitFor(() => expect(button('Continue practice')).not.toBeNull());
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(button('Abandon')),
+    );
+    button('Continue practice')?.click();
+    await vi.waitFor(() => expect(heading()).toBe('Question one'));
+  });
+
+  it('brings the focus to the choices once a practice is given up', async () => {
+    withQuestions();
+    render();
+    const unfinished = offerUnfinished();
+    await shows('You stopped at question 1 of 2');
+    button('Abandon')?.click();
+    await shows('You cannot continue it afterwards.');
+    vi.spyOn(unfinished, 'confirmAbandon').mockImplementation(() =>
+      unfinished.reset(),
+    );
+    button('Abandon practice')?.focus();
+    button('Abandon practice')?.click();
+    await vi.waitFor(() => expect(document.activeElement).toBe(scope('random_draw')));
+  });
+
+  it('goes from the first question to the result with the keyboard', async () => {
+    render();
+    running.open(session);
+    await vi.waitFor(() => expect(heading()).toBe('Question one'));
+
+    // Nothing is chosen yet, so there is nothing to send.
+    press('Enter');
+    expect(TestBed.inject(OperationStore).error()).toBeNull();
+    press('2');
+    await vi.waitFor(() =>
+      expect(document.activeElement?.id).toBe('practice-choice-1'),
+    );
+    press('Enter');
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(button('Next question')),
+    );
+    expect(page.querySelector('[role="status"]')?.textContent?.trim()).toBe(
+      'Not correct',
+    );
+    expect(heading()).toBe('Question one');
+
+    button('Next question')?.click();
+    await vi.waitFor(() => {
+      expect(heading()).toBe('Question two');
+      expect(document.activeElement).toBe(page.querySelector('h1'));
+    });
+    press('1');
+    press('Enter');
+    await vi.waitFor(() => expect(button('See the result')).not.toBeNull());
+    button('See the result')?.click();
+    await vi.waitFor(() => expect(heading()).toBe('1 of 2 correct'));
+    expect(page.querySelector('a')?.getAttribute('href')).toBe('/mistakes');
+    expect(api.recordPracticeAttempt).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the same graded question after a visit to another page', async () => {
+    const first = render();
+    running.open(session);
+    running.selectAnswer('B');
+    running.grade(practiceAttempt('one', 'B'));
+    first.destroy();
+
+    render();
+    await vi.waitFor(() => expect(heading()).toBe('Question one'));
+    expect(button('Next question')).not.toBeNull();
+  });
+
+  it('offers the next practice after a result, here and after another page', async () => {
+    withQuestions();
+    const finish = () => {
+      running.open(practiceSession([practiceQuestion('one')]));
+      running.grade(practiceAttempt('one', 'A'));
+      running.showNext();
+    };
+    const first = render();
+    finish();
+    await vi.waitFor(() => expect(heading()).toBe('1 of 1 correct'));
+    expect(page.textContent).toContain('No mistakes this time.');
+    expect(page.querySelector('a')).toBeNull();
+    button('Practise again')?.click();
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(scope('random_draw')),
+    );
+
+    finish();
+    first.destroy();
+    render();
+    expect(heading()).toBe('What will you practise today?');
+  });
+
+  it('shows that an answer is on its way', async () => {
+    render();
+    running.open(session);
+    running.selectAnswer('A');
+    TestBed.inject(OperationStore)
+      .run('attempt', 'Done', () => new Observable())
+      .subscribe();
+    await vi.waitFor(() =>
+      expect(button('Submit answer')?.getAttribute('aria-busy')).toBe('true'),
+    );
   });
 
   it.each([
-    ['full_source', 'Whole source'],
-    ['random_draw', 'Random draw'],
-    ['review_retry', 'Random draw'],
-  ])('comes back to a running practice of %s', (mode, heading) => {
-    TestBed.inject(PracticeStore).practiceSession.set({
-      id: 'session-1',
-      project_id: appProject.id,
-      mode,
-      source_id: null,
-      status: 'active',
-      question_ids: [],
-      questions: [],
-      attempts: [],
-      created_at: '2026-06-17T00:00:00Z',
-    } as never);
-    expect(render().querySelector('h1')?.textContent).toBe(heading);
+    ['ja', 'ja'],
+    ['unknown', null],
+  ])('marks a question from a source in %s with the language %s', async (hint, lang) => {
+    api.listSources.mockReturnValue(
+      of({ items: [{ ...appSource, id: 'source-1', language_hint: hint }] }),
+    );
+    render();
+    running.open(session);
+    running.grade(practiceAttempt('one', 'A'));
+    await shows(`${appSource.filename}, Page 1`);
+    expect(page.querySelector('h1')?.getAttribute('lang')).toBe(lang);
+    expect(page.querySelector('blockquote')?.getAttribute('lang')).toBe(lang);
   });
 });

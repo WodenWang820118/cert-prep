@@ -388,7 +388,7 @@ function resumePage(
   });
   const page = {
     getByRole: (_role: string, options?: { name?: string | RegExp }) =>
-      String(options?.name).includes('Resume session') ? resume : navigation,
+      options?.name === 'Continue practice' ? resume : navigation,
     waitForResponse: async (predicate: (response: Response) => boolean) => {
       actions.push('wait-for-resume-response');
       const response = {

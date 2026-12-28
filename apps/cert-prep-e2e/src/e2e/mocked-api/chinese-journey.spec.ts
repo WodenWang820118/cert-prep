@@ -49,18 +49,39 @@ test.describe('in Traditional Chinese', () => {
     ).toHaveAttribute('lang', 'ja');
 
     await page.getByRole('link', { name: '練習', exact: true }).click();
-    await expect(
-      page.getByRole('heading', { name: '隨機抽題', level: 1 }),
-    ).toBeVisible();
-    await page.getByRole('spinbutton', { name: '抽幾題' }).fill('1');
-    await page.getByRole('button', { name: '開始隨機抽題' }).click();
+    const heading = page.getByRole('heading', { level: 1 });
+    await expect(heading).toHaveText('今天要練什麼');
+    const [first, second] = api.playableQuestions;
+    await page.getByRole('radio', { name: '全部題目' }).check();
+    await page.getByRole('spinbutton', { name: '題數' }).fill('2');
+    await page.getByRole('button', { name: '開始練習' }).click();
+
+    await expect(page.getByText('第 1 題，共 2 題')).toBeVisible();
+    await expect(heading).toHaveAttribute('lang', 'ja');
     await page
-      .getByRole('radio', { name: wrongChoiceForQuestion(api.question) })
+      .getByRole('radio', { name: wrongChoiceForQuestion(first) })
       .check();
     await page.getByRole('button', { name: '送出答案' }).click();
-    await expect(page.getByText('上一題：答錯了')).toBeVisible();
+    await expect(page.getByRole('status')).toHaveText('答錯了');
+    await expect(page.getByText('您的答案', { exact: true })).toBeVisible();
+    await expect(page.getByText('正確答案', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText(`${api.source.filename}，第 ${first.citation_page} 頁`),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: '第 1 題，答錯了' }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: '下一題' }).click();
 
-    await page.getByRole('link', { name: /^錯題 1$/ }).click();
+    await expect(heading).toHaveText(second.question);
+    await page.getByRole('radio', { name: second.answer }).check();
+    await page.getByRole('button', { name: '送出答案' }).click();
+    await expect(page.getByRole('status')).toHaveText('答對了');
+    await page.getByRole('button', { name: '看結果' }).click();
+    await expect(heading).toHaveText('答對 1 題，共 2 題');
+
+    await expect(page.getByRole('link', { name: /^錯題 1$/ })).toBeVisible();
+    await page.getByRole('link', { name: '看錯題' }).click();
     const mistake = page
       .getByRole('article')
       .filter({ hasText: api.question.question });

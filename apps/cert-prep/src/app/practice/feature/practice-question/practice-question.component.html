@@ -1,0 +1,33 @@
+<article class="practice-question-card">
+  <p id="practice-position" class="text-muted-foreground">
+    {{ texts().session.position(shown().number, shown().total) }}
+  </p>
+  <h1
+    class="practice-question-text mt-2 mb-4 text-xl leading-[1.6] whitespace-pre-line focus:outline-none"
+    tabindex="-1"
+    aria-describedby="practice-position"
+    [attr.lang]="shown().question ? contentLanguage() : null"
+  >{{ shown().question?.question ?? texts().session.questionGone }}</h1>
+
+  @if (shown().question; as question) {
+    <app-choice-list
+      [choices]="question.choices"
+      [chosenAnswer]="shown().attempt?.selected_answer ?? selectedAnswer()"
+      [correctAnswer]="correctAnswer()"
+      [contentLanguage]="contentLanguage()"
+      (answerSelected)="answerSelected.emit($event)"
+    />
+    <app-answer-explanation
+      class="mt-4"
+      [grade]="grade()"
+      [explanation]="question.rationale"
+      [answerKeySource]="question.answer_key_source"
+    >
+      <app-source-quote
+        [citation]="citation()"
+        [excerpt]="question.source_excerpt"
+        [contentLanguage]="contentLanguage()"
+      />
+    </app-answer-explanation>
+  }
+</article>

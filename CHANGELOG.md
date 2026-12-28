@@ -9,15 +9,25 @@
   that did nothing are gone.
 
 - One bar at the top replaces the sidebar, the header and the footer. It holds
-  the project, with "New project" as the last entry of its list, and four
-  destinations: Sources, Practice, Mistakes and Settings, the first and the third
-  with their number. Whole source and Random draw share the Practice page, the
-  Capture Workbench is reached from Sources and the wrong-answer summary from
-  Mistakes. Settings holds what the runtime and about dialogs and the footer
-  held. The addresses are now `/sources`, `/sources/capture`, `/practice`,
-  `/mistakes`, `/mistakes/summary` and `/settings`; the app opens on the
-  practice. A project list that cannot be loaded is reported, with a button that
-  loads it again.
+  the project select, the button "New project" beside it, and four
+  destinations: Sources, Practice, Mistakes and Settings, the first and the
+  third with their number. The Capture Workbench is reached from Sources and
+  the wrong-answer summary from Mistakes. Settings holds what the runtime and
+  about dialogs and the footer held. The addresses are now `/sources`,
+  `/sources/capture`, `/practice`, `/mistakes`, `/mistakes/summary` and
+  `/settings`; the app opens on the practice. A project list that cannot be
+  loaded is reported, with a button that loads it again.
+
+- Practice asks one question at a time and keeps it on screen after the answer:
+  the chosen and the correct answer are marked, with the explanation and the
+  source below, before the learner goes on. An answer sheet along the lower edge
+  shows every question of the practice and opens the answered ones again; the
+  result names the right answers and leads to the mistakes. A practice takes all
+  questions, one source, or now the mistakes alone, and can be done with the
+  keyboard: 1 to 9 choose, Enter submits and goes on. The practice page says at
+  which question an unfinished practice stopped. A source with more than 100
+  questions can be practised, 100 at a time, instead of being refused. Session
+  numbers, metrics and the button that cleared a choice are gone.
 
 - Adopt Capture Runtime 0.15.0. A source imported while Capture Runtime
   re-checks an unchanged engine after an update fails retryably with "Capture

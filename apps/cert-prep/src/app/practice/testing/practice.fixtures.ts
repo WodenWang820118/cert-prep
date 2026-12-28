@@ -1,0 +1,61 @@
+import type {
+  PracticeAttemptRead,
+  PracticeSessionRead,
+} from '../../core/domain';
+import type { PracticeSessionQuestion } from '../domain';
+
+/** A question with the choices A and B, of which A is right. */
+export function practiceQuestion(
+  id: string,
+  overrides: Partial<PracticeSessionQuestion> = {},
+): PracticeSessionQuestion {
+  return {
+    id,
+    question: `Question ${id}`,
+    choices: ['A', 'B'],
+    answer: 'A',
+    rationale: 'Because A is cited.',
+    citation_page: 1,
+    source_excerpt: 'Source excerpt.',
+    source_id: 'source-1',
+    answer_key_source: null,
+    ...overrides,
+  };
+}
+
+export function practiceSession(
+  questions: PracticeSessionQuestion[],
+  overrides: Partial<PracticeSessionRead> = {},
+): PracticeSessionRead {
+  return {
+    id: 'session-1',
+    project_id: 'project-1',
+    question_ids: questions.map((question) => question.id),
+    questions,
+    mode: 'random_draw',
+    source_id: null,
+    question_count: questions.length,
+    random_seed: 1,
+    status: 'active',
+    created_at: '2026-06-17T00:00:00Z',
+    completed_at: null,
+    abandoned_at: null,
+    attempts: [],
+    ...overrides,
+  };
+}
+
+export function practiceAttempt(
+  questionId: string,
+  answer: string,
+): PracticeAttemptRead {
+  return {
+    id: `attempt-${questionId}`,
+    session_id: 'session-1',
+    project_id: 'project-1',
+    question_id: questionId,
+    selected_answer: answer,
+    is_correct: answer === 'A',
+    created_at: '2026-06-17T00:01:00Z',
+  };
+}

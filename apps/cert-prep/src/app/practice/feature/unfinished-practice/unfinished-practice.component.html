@@ -1,0 +1,47 @@
+<section
+  class="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 rounded-md bg-selected px-5 py-4"
+  aria-labelledby="practice-unfinished-title"
+>
+  <div class="min-w-0 flex-[1_1_288px]">
+    <h2 id="practice-unfinished-title" class="text-lg">
+      @if (unfinished.position(); as position) {
+        {{ texts().start.position(position.number, position.total) }}
+      } @else {
+        {{ texts().start.unfinished }}
+      }
+    </h2>
+    <p class="text-muted-foreground">{{ texts().start.answersKept }}</p>
+  </div>
+  @if (unfinished.abandonConfirmationPending()) {
+    <div class="flex flex-wrap items-center gap-3" role="alert">
+      <p>{{ texts().start.abandonWarning }}</p>
+      <button appButton type="button" (click)="keep()">
+        {{ texts().start.keep }}
+      </button>
+      <button
+        appButton
+        variant="danger"
+        type="button"
+        [disabled]="operations.isBusyFor('session')"
+        (click)="unfinished.confirmAbandon()"
+      >
+        {{ texts().start.confirmAbandon }}
+      </button>
+    </div>
+  } @else {
+    <div class="flex flex-wrap gap-3">
+      <button appButton type="button" (click)="askAbandon()">
+        {{ texts().start.abandon }}
+      </button>
+      <button
+        appButton
+        variant="main"
+        type="button"
+        [busy]="operations.isBusyFor('session')"
+        (click)="practice.resumeActiveSession()"
+      >
+        {{ texts().start.resume }}
+      </button>
+    </div>
+  }
+</section>

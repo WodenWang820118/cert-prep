@@ -142,13 +142,6 @@
   {
     "tool": "eslint",
     "rule": "max-lines",
-    "file": "apps/cert-prep/src/app/practice/data/practice.store.ts",
-    "symbol": "<file>",
-    "value": 413
-  },
-  {
-    "tool": "eslint",
-    "rule": "max-lines",
     "file": "apps/cert-prep/src/app/runtime/data/desktop-runtime.store.ts",
     "symbol": "<file>",
     "value": 394
