@@ -16,18 +16,25 @@ import re
 
 _ASCII_DIGITS = str.maketrans("０１２３４５６７８９", "0123456789")
 _DASHES = "-—―–一ー"
-_PAGE_NUMBER = re.compile(rf"\s*+(?P<rule>[{_DASHES}]?)\s*+(?P<number>\d{{1,3}})\s*[{_DASHES}]?\s*")
+_PAGE_NUMBER = re.compile(rf"\s*+(?P<rule>[{_DASHES}]?)\s*+(?P<number>\d{{1,3}})\s*+[{_DASHES}]?\s*+")
+# What recognition leaves of a page number between dashes.
+_DASH_ALONE = re.compile(rf"\s*[{_DASHES}]\s*")
 # Text recognition reads the readings printed above kanji as lines of their own.
 _READING_AID = re.compile(r"[ぁ-ゖー、，\s]{1,14}")
 _INSTRUCTION = re.compile(r"\s*(?:問題|mondai)", re.IGNORECASE)
-_EDGE_LABEL = re.compile(r"[一-鿿]{2}")
+_SENTENCE = re.compile(r"[。？?]\s*$|か\s*$")
+_LONG_HEAD = 8
+_EDGE_LABEL = re.compile(r"[一-鿿]{2}(?:[·・]?[一-鿿]{2})?")
 _LINES_THAT_CAN_HOLD_A_PAGE_NUMBER = 4
 _PAGES_WITH_THE_SAME_LABEL = 3
+# Fewer kana paragraphs in a source can be text.
+_READING_AIDS_OF_A_SOURCE = 3
 
 
 @dataclass(frozen=True, slots=True)
 class ExamPage:
-    page_number: int
+    # None for a time chunk, which is read alone.
+    page_number: int | None
     chunk_index: int
     text: str
 
@@ -54,27 +61,40 @@ def with_ascii_digits(text: str) -> str:
 def page_runs(pages: Sequence[ExamPage]) -> Iterator[list[ExamPage]]:
     """The pages in runs without a missing page: over a gap no text is known to go on."""
 
-    ordered = sorted(pages, key=lambda page: (page.page_number, page.chunk_index))
+    ordered = sorted(pages, key=lambda page: (page.page_number or 0, page.chunk_index))
     for _, run in groupby(
-        enumerate(ordered), key=lambda item: item[1].page_number - item[0]
+        enumerate(ordered),
+        key=lambda item: ((item[1].page_number or 0) - item[0], item[1].chunk_index - item[0]),
     ):
         yield [page for _, page in run]
 
 
-def printed_lines(pages: Sequence[ExamPage]) -> dict[int, list[ExamLine]]:
+def printed_lines(
+    pages: Sequence[ExamPage], *, keeps_rare_readings: bool = False
+) -> dict[int | None, list[ExamLine]]:
     """The lines of each page, by page number, without running heads, page numbers, labels at
-    the edge and lines that only hold readings."""
+    the edge and lines that only hold readings. In a source with one or two such lines they can
+    be the text of a question."""
 
+    if any(page.page_number is None for page in pages):
+        return {page.page_number: _lines(page) for page in pages}
     lines = {page.page_number: _lines(page) for page in pages}
     heads = Counter(_head(page_lines) for page_lines in lines.values())
     labels = Counter(
-        label for page_lines in lines.values() for label in {line.text.strip() for line in page_lines}
-        if _EDGE_LABEL.fullmatch(label)
+        label
+        for page_lines in lines.values()
+        for label in {_label(line) for line in page_lines}
+        if label
     )
     number_distances = Counter(
         number - page for page, page_lines in lines.items()
         for number in {int(match["number"]) for _, match in _page_numbers(page_lines)}
     )
+    repeated_heads = {head for head in heads if _repeats(head, heads) and len(head) >= _LONG_HEAD}
+    reading_aids = sum(
+        is_aid for page_lines in lines.values() for _, is_aid in _blocks(page_lines)
+    )
+    has_reading_aids = reading_aids >= _READING_AIDS_OF_A_SOURCE or not keeps_rare_readings
     printed: dict[int, list[ExamLine]] = {}
     heads_seen: set[str] = set()
     for page, page_lines in sorted(lines.items()):
@@ -82,14 +102,15 @@ def printed_lines(pages: Sequence[ExamPage]) -> dict[int, list[ExamLine]]:
         # The first page with a head keeps it: it can name a new part of the exam.
         head_line = page_lines[0] if head in heads_seen and _repeats(head, heads) else None
         heads_seen.add(head)
-        printed[page] = _without_reading_aids(
-            [
-                line
-                for line in _without_page_number(page, page_lines, number_distances)
-                if labels[line.text.strip()] < _PAGES_WITH_THE_SAME_LABEL
-                and line is not head_line
-            ]
-        )
+        kept = [
+            line
+            for line in _without_page_number(page, page_lines, number_distances)
+            if not _repeats(_label(line), labels)
+            and line is not head_line
+            # With two columns recognition can put the head between them.
+            and not (line is not page_lines[0] and _words(line.text) in repeated_heads)
+        ]
+        printed[page] = _without_reading_aids(kept) if has_reading_aids else kept
     return printed
 
 
@@ -102,18 +123,29 @@ def _lines(page: ExamPage) -> list[ExamLine]:
     return lines
 
 
+def _label(line: ExamLine) -> str:
+    """The name of a part of the exam that stands alone at the edge of the page."""
+
+    text = line.text.strip()
+    return re.sub(r"[·・]", "", text) if _EDGE_LABEL.fullmatch(text) else ""
+
+
 def _head(lines: Sequence[ExamLine]) -> str:
     """The words of the first line: its numbers change from page to page, and text recognition
-    takes a Roman one for a letter. An instruction is no head, though two groups can have the
-    same one."""
+    takes a Roman one for a letter. An instruction or a question is no head, though the same
+    one can stand on top of two pages."""
 
-    if not lines or _INSTRUCTION.match(lines[0].text):
+    if not lines or _INSTRUCTION.match(lines[0].text) or _SENTENCE.search(lines[0].text):
         return ""
-    return re.sub(r"[\W\d_IⅠl]", "", lines[0].text)
+    return _words(lines[0].text)
 
 
-def _repeats(head: str, heads: Counter[str]) -> bool:
-    return bool(head) and heads[head] >= (2 if len(head) >= 4 else _PAGES_WITH_THE_SAME_LABEL)
+def _words(text: str) -> str:
+    return re.sub(r"[\W\d_IⅠl]", "", text)
+
+
+def _repeats(name: str, names: Counter[str]) -> bool:
+    return bool(name) and names[name] >= (2 if len(name) >= 4 else _PAGES_WITH_THE_SAME_LABEL)
 
 
 def _page_numbers(lines: Sequence[ExamLine]) -> list[tuple[ExamLine, re.Match[str]]]:
@@ -128,6 +160,10 @@ def _page_numbers(lines: Sequence[ExamLine]) -> list[tuple[ExamLine, re.Match[st
 def _without_page_number(
     page: int, lines: list[ExamLine], number_distances: Counter[int]
 ) -> list[ExamLine]:
+    end = len(lines)
+    while end > 1 and (not lines[end - 1].text.strip() or _DASH_ALONE.fullmatch(lines[end - 1].text)):
+        end -= 1
+    lines = lines[:end]
     for line, match in reversed(_page_numbers(lines)):
         # The printed number runs with the pages of the file, or stands between dashes.
         if number_distances[int(match["number"]) - page] >= 2 or match["rule"]:
@@ -142,11 +178,10 @@ def _without_reading_aids(lines: list[ExamLine]) -> list[ExamLine]:
     kept: list[ExamLine] = []
     blank: ExamLine | None = None
     continues = False
-    for is_blank, group in groupby(lines, key=lambda line: not line.text.strip()):
-        block = list(group)
-        if is_blank:
+    for block, is_aid in _blocks(lines):
+        if not block[0].text.strip():
             blank = block[0]
-        elif blank is not None and all(_READING_AID.fullmatch(line.text) for line in block):
+        elif is_aid:
             continues = True
         else:
             if kept and blank is not None and not continues:
@@ -154,3 +189,13 @@ def _without_reading_aids(lines: list[ExamLine]) -> list[ExamLine]:
             kept.extend(block)
             blank, continues = None, False
     return kept
+
+
+def _blocks(lines: Sequence[ExamLine]) -> Iterator[tuple[list[ExamLine], bool]]:
+    """The lines between blank ones, and the blank ones, and whether a block holds readings."""
+
+    is_below_a_blank = False
+    for is_blank, group in groupby(lines, key=lambda line: not line.text.strip()):
+        block = list(group)
+        yield block, is_below_a_blank and all(_READING_AID.fullmatch(line.text) for line in block)
+        is_below_a_blank = is_blank

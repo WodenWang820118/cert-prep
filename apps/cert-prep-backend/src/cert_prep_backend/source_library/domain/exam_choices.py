@@ -1,0 +1,274 @@
+"""The four choices of one question, read from the lines between its number and the next question.
+
+The labels 1 to 4 lead the way. They stand on lines of their own, before the text of a choice, or
+several on one line when the choices are printed in columns. One of the four can be lost in
+recognition; the text without a label is a choice only where the lines show where it starts and
+ends. Otherwise the question has no certain choices, and says so.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from enum import StrEnum
+from os.path import commonprefix
+import re
+
+from .exam_choice_labels import (
+    LINES_OF_A_WRAPPED_CHOICE,
+    ChoiceLabel,
+    QuestionLine,
+    choice_labels,
+)
+from .exam_labels import CHOICE_LABELS, inline_labels, leading_number, matching_text
+
+_MAX_CHOICE_CHARS = 500
+_SENTENCE_END = re.compile(r"[。．.？?！!」』）)]\s*$")
+_FULL_STOP = re.compile(r"[。？?！!]\s*$")
+_GOES_ON = re.compile(r"[（(「『、,]\s*$")
+_CONTINUES = re.compile(r"\s*[）)」』、。,]")
+_READING = re.compile(r"\s*[ぁ-ゖ]{1,14}\s*")
+# The last characters of a sentence that did not fit on its line.
+_REST_OF_A_SENTENCE = re.compile(r"\s*[ぁ-ゖ]{1,2}\s*")
+# The number of the next passage of a group.
+_MARKER = re.compile(r"\s*[（(]\s*\d{1,2}\s*[）)]\s*")
+_LISTENING_IN_A_LINE = re.compile(r"(?:^|\s)(?:\d+\s*番|質問\s*\d+)(?:\s|$)")
+_FORM = re.compile(
+    r"(?:言語知識|日本語能力試験|N[1-5](?:\s|$)"
+    r"|(?:解答(?:用紙|欄)|受験番号|氏名|(?:配点|得点)表)(?:[\s:：]|$)|ページ\s*\d+(?:[\s/／]|$))"
+)
+_LETTERED_CHOICES = re.compile(r"(?<!\S)[（(]?A[）).．]\s.*?\s[（(]?B[）).．]\s")
+_FIRST_CHOICE_AGAIN = re.compile(r"[。?？]\s*1(?!\d|[.．]\d)")
+
+
+class QuestionUnreadable(StrEnum):
+    """Why the lines at the number of a question give no question."""
+
+    CHOICES_NOT_FOUND = "choices_not_found"
+    CHOICE_WITHOUT_LABEL = "choice_without_label"
+    CHOICE_NOT_USABLE = "choice_not_usable"
+    MORE_THAN_FOUR_CHOICES = "more_than_four_choices"
+    STEM_NOT_FOUND = "stem_not_found"
+
+
+@dataclass(frozen=True, slots=True)
+class ReadChoices:
+    stem: str
+    choices: tuple[str, ...]
+    # The row the last choice ends in.
+    last_row: int
+
+
+@dataclass(frozen=True, slots=True)
+class _Piece:
+    """The rows between two labels, or a part of them, without empty ones."""
+
+    texts: tuple[str, ...]
+    rows: tuple[int, ...]
+
+    @property
+    def text(self) -> str:
+        return " ".join(" ".join(self.texts).split())
+
+
+def read_choices(
+    rows: Sequence[QuestionLine], *, stem_can_be_empty: bool
+) -> ReadChoices | QuestionUnreadable:
+    """The stem and the choices of a question. Only in a cloze text a number alone is a question."""
+
+    run = choice_labels(rows)
+    if run is None:
+        return QuestionUnreadable.CHOICES_NOT_FOUND
+    labels = {label.value: label for label in run}
+    missing = [value for value in CHOICE_LABELS if value not in labels]
+    stem, choices = _parts(rows, labels)
+    if missing:
+        split = _with_the_lost_label(rows, stem, choices, missing[0], stem_can_be_empty)
+        if split is None:
+            return QuestionUnreadable.CHOICE_WITHOUT_LABEL
+        stem, choices = split
+    choices = {value: _up_to_its_end(rows, value, choices) for value in CHOICE_LABELS}
+    if not stem.text and not stem_can_be_empty or _is_no_stem(stem.text):
+        return QuestionUnreadable.STEM_NOT_FOUND
+    label_row, last_row = min(choices[4].rows, default=0), max(choices[4].rows, default=0)
+    if any(map(_is_a_fifth_choice, rows[label_row + 1 : last_row + 1 + LINES_OF_A_WRAPPED_CHOICE])):
+        return QuestionUnreadable.MORE_THAN_FOUR_CHOICES
+    texts = tuple(choices[value].text for value in CHOICE_LABELS)
+    if not all(_is_usable(text, all(label.is_sure for label in run)) for text in texts):
+        return QuestionUnreadable.CHOICE_NOT_USABLE
+    return ReadChoices(stem.text, texts, last_row)
+
+
+def _is_a_fifth_choice(row: QuestionLine) -> bool:
+    number = leading_number(matching_text(row.line.text))
+    return number is not None and number.value == 5 and not number.can_be_text
+
+
+def last_row_of_a_choice(rows: Sequence[QuestionLine], row: int) -> int | None:
+    """Where the paragraph of a choice that starts in this row ends; None where nothing shows it."""
+
+    for index in range(row, min(row + LINES_OF_A_WRAPPED_CHOICE, len(rows))):
+        if rows[index].is_short or _FULL_STOP.search(rows[index].text):
+            return index
+    return None
+
+
+def _parts(
+    rows: Sequence[QuestionLine], labels: Mapping[int, ChoiceLabel]
+) -> tuple[_Piece, dict[int, _Piece]]:
+    """The text before the first label, and behind each."""
+
+    ordered = sorted(labels.values(), key=lambda label: (label.row, label.start))
+    ends = [*((label.row, label.start) for label in ordered[1:]), (len(rows), 0)]
+    choices = {
+        label.value: _piece(rows, (label.row, label.end), end)
+        for label, end in zip(ordered, ends, strict=True)
+    }
+    return _piece(rows, (0, 0), (ordered[0].row, ordered[0].start)), choices
+
+
+def _piece(rows: Sequence[QuestionLine], start: tuple[int, int], end: tuple[int, int]) -> _Piece:
+    texts: list[str] = []
+    indices: list[int] = []
+    for index in range(start[0], min(end[0] + 1, len(rows))):
+        text = rows[index].text
+        text = text[start[1] if index == start[0] else 0 : end[1] if index == end[0] else None]
+        if text.strip():
+            texts.append(text)
+            indices.append(index)
+    return _Piece(tuple(texts), tuple(indices))
+
+
+def _with_the_lost_label(
+    rows: Sequence[QuestionLine],
+    stem: _Piece,
+    choices: dict[int, _Piece],
+    lost: int,
+    stem_can_be_empty: bool,
+) -> tuple[_Piece, dict[int, _Piece]] | None:
+    """Finds the choice whose label was lost: it is the last paragraph before the next label."""
+
+    before = stem if lost == 1 else choices[lost - 1]
+    if lost == 1:
+        split = _last_paragraph(rows, before, stem_can_be_empty)
+    else:
+        split = _two_paragraphs(rows, before)
+    if split is None:
+        return None
+    first, second = split
+    others = [choices[value].text for value in choices if value not in (lost, lost - 1)]
+    if not _is_like(second.text, others):
+        return None
+    if lost == 1:
+        return first, {**choices, 1: second}
+    return stem, {**choices, lost - 1: first, lost: second}
+
+
+def _last_paragraph(
+    rows: Sequence[QuestionLine], piece: _Piece, can_be_all: bool
+) -> tuple[_Piece, _Piece] | None:
+    for cut in range(len(piece.rows) - 1, 0, -1):
+        if _ends_a_paragraph(rows, piece, cut - 1):
+            return _cut(piece, cut)
+    return _cut(piece, 0) if can_be_all and piece.rows else None
+
+
+def _two_paragraphs(rows: Sequence[QuestionLine], piece: _Piece) -> tuple[_Piece, _Piece] | None:
+    cuts = [cut for cut in range(1, len(piece.rows)) if _ends_a_paragraph(rows, piece, cut - 1)]
+    return _cut(piece, cuts[0]) if len(cuts) == 1 else None
+
+
+def _cut(piece: _Piece, at: int) -> tuple[_Piece, _Piece]:
+    return (
+        _Piece(piece.texts[:at], piece.rows[:at]),
+        _Piece(piece.texts[at:], piece.rows[at:]),
+    )
+
+
+def _ends_a_paragraph(rows: Sequence[QuestionLine], piece: _Piece, index: int) -> bool:
+    text = piece.texts[index]
+    following = piece.texts[index + 1] if index + 1 < len(piece.texts) else ""
+    if _CONTINUES.match(following):
+        return False
+    return bool(_SENTENCE_END.search(text)) or rows[piece.rows[index]].is_short is True
+
+
+def _is_like(text: str, others: Sequence[str]) -> bool:
+    """Whether a text without a label can be a choice beside the others: a sentence among words,
+    or a much longer text, belongs to the question."""
+
+    if _FULL_STOP.search(text) and not any(_FULL_STOP.search(other) for other in others):
+        return False
+    return len(text) <= 3 * max(map(len, others)) + 6
+
+
+def _up_to_its_end(
+    rows: Sequence[QuestionLine], value: int, choices: Mapping[int, _Piece]
+) -> _Piece:
+    """A choice without what is printed below it. The last one ends with its paragraph, or where
+    the others show that it does: with the same characters. Above another choice only a reading
+    can stand that recognition put on a line of its own."""
+
+    piece = choices[value]
+    is_last = value == CHOICE_LABELS[-1]
+    ending = _common_ending([choices[other].text for other in choices if other != value])
+    for index in range(len(piece.rows) - 1):
+        text, following = piece.texts[index], piece.texts[index + 1]
+        if _GOES_ON.search(text) or _CONTINUES.match(following):
+            continue
+        has_the_ending = ending and "".join(text.split()).endswith(ending)
+        if (
+            (has_the_ending and (is_last or _READING.fullmatch(following)))
+            or (is_last and rows[piece.rows[index]].is_short and not _is_a_rest(text, following))
+            or (is_last and _MARKER.fullmatch(matching_text(following)))
+        ):
+            return _cut(piece, index + 1)[0]
+    return piece
+
+
+def _is_a_rest(text: str, following: str) -> bool:
+    return not _SENTENCE_END.search(text) and _REST_OF_A_SENTENCE.fullmatch(following) is not None
+
+
+def _common_ending(texts: Sequence[str]) -> str:
+    """The last characters that all these choices have: a full stop that they have nowhere else,
+    or at least two characters."""
+
+    compact = ["".join(text.split()) for text in texts]
+    if all(text.endswith("。") and text.count("。") == 1 for text in compact):
+        return "。"
+    ending = commonprefix([text[::-1] for text in compact])[::-1]
+    return ending if len(ending) >= 2 else ""
+
+
+def _is_no_stem(text: str) -> bool:
+    """The names on a form, a listening question, or the text of another question."""
+
+    text = matching_text(text)
+    return (
+        _FORM.match(text) is not None
+        or _LISTENING_IN_A_LINE.search(text) is not None
+        or _has_choices_inside(text)
+    )
+
+
+def _has_choices_inside(text: str) -> bool:
+    expected = 1
+    for label in inline_labels(text, 0):
+        expected += label.value == expected
+    return expected > CHOICE_LABELS[-1]
+
+
+def _is_usable(text: str, labels_are_sure: bool) -> bool:
+    if not text or len(text) > _MAX_CHOICE_CHARS:
+        return False
+    matching = matching_text(text)
+    if (
+        _FIRST_CHOICE_AGAIN.search(matching)
+        or _LETTERED_CHOICES.search(matching)
+        or _has_choices_inside(matching)
+    ):
+        # The text of another question stands here: its number was lost, or was taken for a label.
+        return False
+    # Digits alone can be an answer, but behind an unsure label they are part of the text.
+    return labels_are_sure or any(character.isalpha() for character in text)

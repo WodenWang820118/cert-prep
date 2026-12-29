@@ -9,13 +9,10 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-import re
 
+from .exam_labels import CHOICE_LABELS, leading_number, matching_text
 from .exam_pages import ExamLine
 
-CHOICE_LABELS = (1, 2, 3, 4)
-# A number is not a time, a range, a date, a price or a telephone number.
-_LEADING_NUMBER = re.compile(r"\s*+[（(]?\s*+(?P<number>\d{1,3})(?!\s*[\d:：~〜～/,，\-])")
 _QUESTIONS_LOST_IN_A_ROW = 2
 # A question can have a table of its own above the choices.
 _LINES_OF_A_QUESTION_AT_MOST = 80
@@ -29,9 +26,9 @@ class QuestionStart:
     number: int
 
 
-def leading_number(line: ExamLine) -> int | None:
-    match = _LEADING_NUMBER.match(line.matching_text())
-    return None if match is None else int(match["number"])
+def number_of(line: ExamLine) -> int | None:
+    number = leading_number(matching_text(line.text))
+    return None if number is None else number.value
 
 
 def question_starts(
@@ -41,7 +38,7 @@ def question_starts(
     number in the text of a passage has none. Between rows of the same length the one counts that
     goes on from the last question before these lines, then the one next to the choices."""
 
-    numbers = [leading_number(line) for line in lines]
+    numbers = [number_of(line) for line in lines]
     # The best row that ends with each number, with its score.
     rows: dict[int, tuple[float, list[QuestionStart]]] = {}
     for index, number in enumerate(numbers):

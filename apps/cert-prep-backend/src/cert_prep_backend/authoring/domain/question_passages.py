@@ -16,27 +16,11 @@ from cert_prep_backend.authoring.domain.question_admission import (
     grounded_share,
 )
 from cert_prep_backend.source_library.domain.exam_content import QuestionItemKind
-from cert_prep_backend.source_library.domain.exam_pages import ExamLine, ExamPage
-from cert_prep_backend.source_library.domain.exam_passages import (
-    PassageQuestion,
-    read_exam_passages,
-)
+from cert_prep_backend.source_library.domain.exam_pages import ExamLine
+from cert_prep_backend.source_library.domain.exam_passages import PassageQuestion
 
 # As many characters of a passage tell where it starts in the text of a choice.
 _OPENING_CHARS = 12
-
-
-def chunks_with_passages(chunks: Sequence[SourceChunk]) -> list[SourceChunk]:
-    """The chunks of one source, each with the passages of all its pages. A recording has none."""
-
-    passages = read_exam_passages(
-        [
-            ExamPage(chunk.page_number, chunk.chunk_index, chunk.raw_or_text())
-            for chunk in chunks
-            if chunk.page_number is not None
-        ]
-    )
-    return [replace(chunk, passages=passages) for chunk in chunks]
 
 
 def with_passage(suggestion: QuestionSuggestion, chunk: SourceChunk) -> QuestionSuggestion:

@@ -1,8 +1,8 @@
 import pytest
 
 from cert_prep_backend.authoring.domain.reading_solver import section_asks_for_reading
-from cert_prep_backend.source_library.domain.ocr_exam_content import (
-    _parse_ocr_jlpt_question_blocks as parse_jlpt_question_blocks,
+from cert_prep_backend.source_library.domain.exam_content import (
+    parse_jlpt_question_blocks,
 )
 
 

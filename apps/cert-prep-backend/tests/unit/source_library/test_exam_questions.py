@@ -1,0 +1,276 @@
+"""The questions of invented booklet pages, in the ways exam papers print them and text recognition
+gives them back."""
+
+from __future__ import annotations
+
+from time import perf_counter
+
+import pytest
+
+from cert_prep_backend.source_library.domain.exam_pages import ExamPage
+from cert_prep_backend.source_library.domain.exam_questions import (
+    ExamQuestions,
+    read_exam_questions,
+)
+
+LIBRARY = (
+    "駅前の図書館は、来月から夜九時まで開くことになったと、市の広報に書いてあった。\n"
+    "これまでは仕事帰りに寄れないという声が多く、開館の延長が長く望まれていたのである。"
+)
+# A page needs lines of this length to show which of its lines are full.
+FULL_LINE = "図書館の職員によると、利用者の数は去年の同じ月と比べて一割ほど増えていて、席が足りない日もあるという"
+VOCABULARY = "問題2 次の文の（）に入れるのに最もよいものを、1・2・3・4から一つ選びなさい。"
+READING = "問題10 次の文章を読んで、後の問いに対する答えとして最もよいものを、1・2・3・4から一つ選びなさい。"
+SEVERAL = (
+    "問題8 次の(1)から(2)の文章を読んで、答えとして最もよいものを、1・2・3・4から一つ選びなさい。"
+)
+CHOICES = ("仕事帰りに寄れる", "本が増える", "駅が近い", "無料である")
+LABELLED = "\n".join(f"{label} {choice}" for label, choice in enumerate(CHOICES, 1))
+
+
+def _read(*pages: str) -> ExamQuestions:
+    return read_exam_questions(
+        [ExamPage(page_number, page_number - 1, text) for page_number, text in enumerate(pages, 1)]
+    )
+
+
+def _found(read: ExamQuestions) -> list[tuple[int, str, tuple[str, ...]]]:
+    return [(q.number, q.stem, q.choices) for q in read.questions]
+
+
+@pytest.mark.parametrize(
+    "number", ["45", "45.", "45．", "45）", "45)", "（45）", "(45)", "４５", "４５）", "45.）"]
+)
+@pytest.mark.parametrize("separator", ["", " ", "\n"])
+def test_a_number_is_printed_in_several_forms(number: str, separator: str) -> None:
+    read = _read(f"{VOCABULARY}\n{number}{separator}職員は何と言ったか。\n{LABELLED}")
+
+    assert _found(read) == [(45, "職員は何と言ったか。", CHOICES)]
+
+
+def test_a_number_in_front_of_a_quantity_is_the_next_question() -> None:
+    read = _read(
+        f"7 職員は何と言ったか。\n{LABELLED}\n82年で建て直されたのはなぜか。\n{LABELLED}\n9 なぜか。\n{LABELLED}"
+    )
+
+    assert [(q.number, q.stem) for q in read.questions][1] == (8, "2年で建て直されたのはなぜか。")
+
+
+@pytest.mark.parametrize(
+    "choices",
+    [
+        "仕事帰りに寄れる\n2 本が増える\n3 駅が近い\n4 無料である",
+        "1 仕事帰りに寄れる\n本が増える\n3 駅が近い\n4 無料である",
+        "1 仕事帰りに寄れる\n2 本が増える\n駅が近い\n4 無料である",
+        "1 仕事帰りに寄れる\n2 本が増える\n3 駅が近い\n無料である",
+    ],
+)
+def test_one_lost_label_is_filled_in_where_the_lines_show_the_choice(choices: str) -> None:
+    read = _read(
+        f"{READING}\n{LIBRARY}\n{FULL_LINE}\n52 なぜか。\n{choices}\n53 何が増えたか。\n{LABELLED}"
+    )
+
+    assert _found(read) == [(52, "なぜか。", CHOICES), (53, "何が増えたか。", CHOICES)]
+
+
+def test_a_first_choice_without_its_label_can_go_on_over_a_line() -> None:
+    first = f"{FULL_LINE}\nと聞いたから"
+    others = "2 本が増えるので、読みたいものがすぐに見つかるから\n3 駅が近いから\n4 無料だから"
+    read = _read(f"{READING}\n{LIBRARY}\n52 なぜか。\n{first}\n{others}")
+
+    ((_, stem, choices),) = _found(read)
+    assert (stem, choices[0]) == ("なぜか。", " ".join(first.split()))
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        # Two labels are lost.
+        "52 なぜか。\n仕事帰りに寄れる\n2 本が増える\n駅が近い\n4 無料である",
+        # The line above the second choice belongs to the question.
+        "52 次の会話を読んで答えなさい。\n「図書館は夜も開くそうだ。」と言った。\n2 本が増える\n3 駅が近い\n4 無料である",
+        # No line is left for the stem.
+        "52 なぜか\n2 本が増える\n3 駅が近い\n4 無料である",
+    ],
+)
+def test_without_certain_choices_there_is_no_question_but_a_count(lines: str) -> None:
+    read = _read(f"{READING}\n{LIBRARY}\n{FULL_LINE}\n{lines}\n53 何が増えたか。\n{LABELLED}")
+
+    assert [q.number for q in read.questions] == [53]
+    assert sum(count for _, count in read.unreadable) == 1
+
+
+@pytest.mark.parametrize(
+    "printed",
+    [
+        "1 仕事帰りに寄れる 2 本が増える 3 駅が近い 4 無料である",
+        "1仕事帰りに寄れる2本が増える3駅が近い4無料である",
+        "仕事帰りに寄れる2本が増える3駅が近い4無料である",
+        "1 仕事帰りに寄れる 2 本が増える\n3 駅が近い 4 無料である",
+        "仕事帰りに寄れる2 本が増える\n3 駅が近い4 無料である",
+        "1 仕事帰りに寄れる\n3 駅が近い\n2 本が増える\n4 無料である",
+    ],
+)
+def test_choices_in_columns(printed: str) -> None:
+    read = _read(f"{VOCABULARY}\n7 なぜか。\n{printed}\n8 何が増えたか。\n{printed}")
+
+    assert _found(read) == [(7, "なぜか。", CHOICES), (8, "何が増えたか。", CHOICES)]
+
+
+def test_a_quantity_in_a_choice_is_no_label() -> None:
+    choices = (
+        "費用は6000円を2泊分",
+        "費用は6000円を3泊分",
+        "費用は7000円を2泊分",
+        "費用は7000円を3泊分",
+    )
+    labelled = "\n".join(f"{label}{choice}" for label, choice in enumerate(choices, 1))
+
+    assert _found(_read(f"65 いくらになるか。\n{labelled}")) == [(65, "いくらになるか。", choices)]
+
+
+def test_a_stem_goes_on_over_several_lines_with_numbers() -> None:
+    stem = "3階の窓口では何でも（\n）。本を返す人は\n4月から裏の入口を使ってください。"
+    read = _read(f"{VOCABULARY}\n35 {stem}\n{LABELLED}")
+
+    assert _found(read) == [(35, " ".join(stem.split()), CHOICES)]
+
+
+def test_notes_are_no_choices() -> None:
+    noted = (
+        "この本は難しい（注\n1）と言う人がいて、読む人は多くない。貸出機（注\n2）で借りる人もいる。\n"
+        "予約（注\n3）をした人が先で、書庫（注\n4）の本は翌日になる。"
+    )
+    read = _read(f"{READING}\n{LIBRARY}\n{noted}\n18\n{LIBRARY}\n52 なぜか。\n{LABELLED}")
+
+    assert _found(read) == [(52, "なぜか。", CHOICES)]
+
+
+def test_passage_numbers_and_dates_are_no_questions() -> None:
+    read = _read(
+        f"{SEVERAL}\n(1)\n{LIBRARY}\n50年前にできた館である。\n46 なぜか。\n{LABELLED}\n"
+        f"(2)\n{LIBRARY}\n47 何が増えたか。\n{LABELLED}"
+    )
+
+    assert _found(read) == [(46, "なぜか。", CHOICES), (47, "何が増えたか。", CHOICES)]
+
+
+def test_the_choices_of_a_listening_question_have_no_question() -> None:
+    read = _read(
+        f"{VOCABULARY}\n7 なぜか。\n{LABELLED}",
+        f"聴解\n問題1 問題1では、まず質問を聞いてください。\n1番\n{LABELLED}\n2番\n{LABELLED}",
+        f"3番\n{LABELLED}",
+    )
+
+    assert _found(read) == [(7, "なぜか。", CHOICES)]
+
+
+def test_a_question_goes_on_over_a_page_without_the_print_around_it() -> None:
+    head = "言語知識（文法）読解"
+    first = f"{head}\n{VOCABULARY}\n{FULL_LINE}\n7 なぜか。\n1 仕事帰りに寄れる\n2 本が増える\n13"
+    second = f"{head}\n3 駅が近い\n4 無料である\n8 何が増えたか。\n{LABELLED}\n14"
+    third = f"{head}\n9 どれか。\n{LABELLED}\n15"
+    read = _read(first, second, third)
+
+    assert _found(read) == [
+        (7, "なぜか。", CHOICES),
+        (8, "何が増えたか。", CHOICES),
+        (9, "どれか。", CHOICES),
+    ]
+    assert [q.page.page_number for q in read.questions] == [1, 2, 3]
+    assert read.questions[0].excerpt == f"7 なぜか。\n{LABELLED}"
+
+
+def test_the_last_choice_ends_above_the_next_passage() -> None:
+    read = _read(f"{SEVERAL}\n(1)\n{LIBRARY}\n46 なぜか。\n{LABELLED}\n(2)\n{LIBRARY}\n{LIBRARY}")
+
+    assert _found(read) == [(46, "なぜか。", CHOICES)]
+    assert read.questions[0].excerpt.endswith("4 無料である")
+
+
+def test_a_cloze_question_is_its_number_and_the_choices() -> None:
+    text = f"問題7 次の文章を読んで、41から42の中に入る最もよいものを、1・2・3・4から一つ選びなさい。\n{LIBRARY}\n駅が近いので（41）と言い、また（42）とも言う。"
+
+    assert _found(_read(f"{text}\n41\n{LABELLED}\n42)\n{LABELLED}")) == [
+        (41, "41", CHOICES),
+        (42, "42", CHOICES),
+    ]
+
+
+def test_cloze_choices_read_one_column_after_the_other() -> None:
+    text = f"問題7 次の文章を読んで、最もよいものを、1・2・3・4から一つ選びなさい。\n{LIBRARY}\n駅が近いので（41）と言い、また（42）とも言う。"
+    left = "41\n1 仕事帰りに寄れる\n3 駅が近い\n42\n1 仕事帰りに寄れる\n3 駅が近い"
+    right = "2 本が増える\n4 無料である\n2 本が増える\n4 無料である"
+
+    assert _found(_read(f"{text}\n{left}\n{right}")) == [(41, "41", CHOICES), (42, "42", CHOICES)]
+    # A label too few: it is open which question lacks a choice.
+    assert _found(_read(f"{text}\n{left}\n{right.removeprefix('2 本が増える')}")) == []
+
+
+@pytest.mark.parametrize("printed", ["", "5"])
+def test_a_question_between_two_others_keeps_its_number(printed: str) -> None:
+    read = _read(
+        f"{VOCABULARY}\n{FULL_LINE}\n51 なぜか。\n{LABELLED}\n{printed}何が増えたか。\n{LABELLED}\n53 どれか。\n{LABELLED}"
+    )
+
+    assert _found(read)[1] == (52, "何が増えたか。", CHOICES)
+
+
+def test_a_lost_number_below_a_passage_gives_no_question() -> None:
+    read = _read(
+        f"{SEVERAL}\n(1)\n{LIBRARY}\n46 なぜか。\n{LABELLED}\n{LIBRARY}\n何が増えたか。\n{LABELLED}\n48 どれか。\n{LABELLED}"
+    )
+
+    assert [q.number for q in read.questions] == [46, 48]
+    assert dict(read.unreadable) == {"number_not_found": 1}
+
+
+def test_sections_can_start_over_with_the_first_number() -> None:
+    section = f"1 なぜか。\n{LABELLED}\n2 何が増えたか。\n{LABELLED}\n3 どれか。\n{LABELLED}"
+    read = _read(f"{section}\n{section}")
+
+    assert [q.number for q in read.questions] == [1, 2, 3, 1, 2, 3]
+
+
+def test_a_question_with_five_choices_or_letters_is_not_read_with_four() -> None:
+    letters = "\n".join(
+        f"{letter}. {choice}" for letter, choice in zip("ABCD", CHOICES, strict=True)
+    )
+    questions = "\n".join(f"{number}. なぜか。\n{letters}" for number in range(1, 5))
+
+    assert _found(_read(f"7 なぜか。\n{LABELLED}\n5 近くにある")) == []
+    assert _found(_read(f"10. どれか。\n{letters}\n{questions}")) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "1" * 100_000,
+        " " * 100_000,
+        f"{' ' * 100_000}図\n1{' ' * 100_000}図\n45 {' ' * 100_000}図",
+        "（" * 100_000,
+        "。 " * 50_000,
+        "問題1 " * 25_000,
+        "1甲2乙3丙" * 16_600,
+        "1 a 2 b 3 c 4 d " * 6_200,
+        "12 3 45 1 2 " * 8_300,
+    ],
+    ids=[
+        "digits",
+        "spaces",
+        "indented",
+        "brackets",
+        "stops",
+        "headings",
+        "glued",
+        "compact",
+        "numbers",
+    ],
+)
+@pytest.mark.parametrize("instruction", ["", f"{READING}\n"])
+def test_a_page_without_line_breaks_is_read_in_time(instruction: str, text: str) -> None:
+    started = perf_counter()
+
+    _read(instruction + text)
+
+    assert perf_counter() - started < 10

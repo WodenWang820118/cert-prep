@@ -15,17 +15,18 @@ mislead the learner.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
 import re
 
 from .exam_content import question_group_key
+from .exam_instructions import ONE, ExamGroup, exam_groups, with_ones
+from .exam_labels import CHOICE_LABELS
 from .exam_pages import ExamLine, ExamPage, page_runs, printed_lines, with_ascii_digits
 from .exam_question_starts import (
-    CHOICE_LABELS,
     QuestionStart,
-    leading_number,
+    number_of,
     question_starts,
 )
 
@@ -34,25 +35,9 @@ MAX_PASSAGE_CHARS = 6_000
 # Less text than this between a marker and a question is what recognition left of a passage.
 MIN_PASSAGE_CHARS = 50
 
-_ONE = "1IⅠl|"
-_HEADING = re.compile(
-    rf"\s*(?:[問間]題\s*(?P<number>[0-9{_ONE}]{{1,3}})(?![0-9個点人目]|つ(?!ぎ))"
-    # Recognition can lose the number or take it for other signs, and take 問 for 間.
-    r"|[問間]題\s*[^\w\s。、]{0,3}\s*(?=(?:次|つぎ|右|左|下)の|$)|(?i:mondai)\s*(?P<romaji>\d{1,3}))"
-)
-_OTHER_PART = re.compile(r"\s*+(?:第.{1,4})?\s*+(?:聴解|聽解|問題用紙|解答用紙|(?i:listening))\s*")
-_INSTRUCTION_END = re.compile(
-    r"(?:選\s*び\s*な\s*さ\s*い|選\s*ん\s*で\s*く\s*だ\s*さ\s*い|答\s*え\s*な\s*さ\s*い)\s*[。．.]?"
-    # What the questions of the group count, as in "(2*5)".
-    r"(?:\s*[（(]\s*\d+\s*[*＊×]\s*\d+\s*[）)])?"
-    r"|(?i:choose)[^.。]{0,200}[.。]"
-)
-_INSTRUCTION_LINES = 8
-_ABOUT_A_PASSAGE = re.compile(r"文章|を読ん|ページ|(?i:passage)")
-_ABOUT_LISTENING = re.compile(r"聞い|聞き")
 _ON_ANOTHER_PAGE = re.compile(r"ページ")
-_SEVERAL_PASSAGES = re.compile(rf"(?<![0-9])[{_ONE}]\s*+[）)]?\s*+から\s*[（(]?\s*[2-9]")
-_MARKER = re.compile(rf"\s*[（(]\s*(?P<number>[0-9{_ONE}]{{1,2}})\s*[）)]\s*(?P<text>.*)")
+_SEVERAL_PASSAGES = re.compile(rf"(?<![0-9])[{ONE}]\s*+[）)]?\s*+から\s*[（(]?\s*[2-9]")
+_MARKER = re.compile(rf"\s*[（(]\s*(?P<number>[0-9{ONE}]{{1,2}})\s*[）)]\s*(?P<text>.*)")
 _MARKERS_LOST_IN_A_ROW = 2
 # A choice goes on over at most this many lines; with more text below it a passage began there.
 _LINES_OF_A_WRAPPED_CHOICE = 3
@@ -105,14 +90,6 @@ class ExamPassages:
 
 
 @dataclass(frozen=True, slots=True)
-class _Group:
-    heading: ExamLine
-    number: str
-    instruction: str
-    body: list[ExamLine]
-
-
-@dataclass(frozen=True, slots=True)
 class _Segment:
     """The part of a group about one passage: from its marker to the next, or the whole group."""
 
@@ -131,13 +108,15 @@ def read_exam_passages(pages: Sequence[ExamPage]) -> ExamPassages:
     for run in page_runs(pages):
         last_number: int | None = None
         run_lines = [line for page in run for line in lines_by_page[page.page_number]]
-        for group in _passage_groups(run_lines):
+        for group in exam_groups(run_lines):
+            if group.heading is None or group.is_about_listening or not group.is_about_a_passage():
+                continue
             place = (group.heading.page.page_number, group.number)
             groups_with_number[place] += 1
             if groups_with_number[place] > 1:
                 # Recognition lost the numbers of both, or took one for the other.
                 group = replace(group, number=f"{group.number}-{groups_with_number[place]}")
-            reader = _GroupReader(group, last_number)
+            reader = _GroupReader(group, group.heading, last_number)
             questions += reader.questions()
             starts += reader.passage_starts()
             last_number = reader.last_number
@@ -164,47 +143,12 @@ def _print_below_the_text(page: ExamPage, lines: Sequence[ExamLine]) -> ExamLine
     return ExamLine(page, text_end + len(below) - len(below.lstrip()), below.strip())
 
 
-def _passage_groups(lines: Sequence[ExamLine]) -> Iterator[_Group]:
-    headings = [
-        index
-        for index, line in enumerate(lines)
-        if _HEADING.match(line.matching_text()) or _OTHER_PART.fullmatch(line.text)
-    ]
-    for index, end in zip(headings, [*headings[1:], len(lines)], strict=False):
-        heading = _HEADING.match(lines[index].matching_text())
-        if heading is None:
-            continue
-        instruction, body = _instruction_and_body(lines[index:end])
-        if _ABOUT_A_PASSAGE.search(instruction) and not _ABOUT_LISTENING.search(instruction):
-            number = heading["number"] or heading["romaji"] or "unnumbered"
-            yield _Group(lines[index], _with_ones(number), instruction, body)
-
-
-def _instruction_and_body(lines: Sequence[ExamLine]) -> tuple[str, list[ExamLine]]:
-    head = "\n".join(line.text for line in lines[:_INSTRUCTION_LINES])
-    end = _INSTRUCTION_END.search(head)
-    if end is None:
-        return " ".join(lines[0].text.split()), list(lines[1:])
-    last = head.count("\n", 0, end.end())
-    column = end.end() - (head.rfind("\n", 0, end.end()) + 1)
-    last_line = lines[last]
-    body = list(lines[last + 1 :])
-    while body and not body[0].text.strip():
-        del body[0]
-    if last_line.text[column:].strip():
-        body.insert(0, ExamLine(last_line.page, last_line.offset + column, last_line.text[column:]))
-    return " ".join(head[: end.end()].split()), body
-
-
-def _with_ones(number: str) -> str:
-    return re.sub(rf"[{_ONE}]", "1", number)
-
-
 class _GroupReader:
     """The questions of one group, and the passage of each."""
 
-    def __init__(self, group: _Group, last_number: int | None) -> None:
+    def __init__(self, group: ExamGroup, heading: ExamLine, last_number: int | None) -> None:
         self._group = group
+        self._heading = heading
         self._body = group.body
         self._last_number_before = last_number
         self._questions = question_starts(group.body, last_number)
@@ -219,7 +163,7 @@ class _GroupReader:
         starts = [segment.marker for segment in self._segments if segment.marker is not None]
         if self._notice_start is not None:
             starts.append(self._body[self._notice_start])
-        return [self._group.heading, *starts]
+        return [self._heading, *starts]
 
     def questions(self) -> list[PassageQuestion]:
         found: list[PassageQuestion] = []
@@ -244,7 +188,7 @@ class _GroupReader:
         end: int,
         passage: tuple[Passage | None, PassageMissing | None],
     ) -> PassageQuestion:
-        page = self._group.heading.page
+        page = self._heading.page
         group_key = question_group_key(page.page_number, page.chunk_index, self._group.number)
         if segment.passage_number is not None and passage[1] is not PassageMissing.BOUNDARY_LOST:
             group_key = f"{group_key}:passage-{segment.passage_number}"
@@ -292,7 +236,7 @@ class _GroupReader:
             match = _MARKER.fullmatch(line.matching_text())
             if match is None:
                 continue
-            number = int(_with_ones(match["number"]))
+            number = int(with_ones(match["number"]))
             last_index, last = markers[-1] if markers else (-1, 0)
             follows = last < number <= last + 1 + _MARKERS_LOST_IN_A_ROW
             is_below_a_question = _has_choices if match["text"] else _has_a_choice_label
@@ -346,7 +290,7 @@ class _GroupReader:
 
         run: list[tuple[int, int]] = []
         for index in range(start.index + 1, end):
-            label = leading_number(self._body[index])
+            label = number_of(self._body[index])
             is_near = not run or index - run[-1][0] <= 2 * _LINES_OF_A_WRAPPED_CHOICE
             if len(run) >= 2 and (not is_near or run[-1][1] == CHOICE_LABELS[-1]):
                 break
@@ -387,7 +331,7 @@ class _GroupReader:
 def _has_choices(lines: Sequence[ExamLine]) -> bool:
     """Whether choices 2, 3 and 4 follow each other here; a longer list goes on with 5."""
 
-    numbers = [number for line in lines if (number := leading_number(line)) is not None]
+    numbers = [number for line in lines if (number := number_of(line)) is not None]
     return any(
         numbers[index : index + 3] == [2, 3, 4] and numbers[index + 3 : index + 4] != [5]
         for index in range(len(numbers))
@@ -395,7 +339,7 @@ def _has_choices(lines: Sequence[ExamLine]) -> bool:
 
 
 def _has_a_choice_label(lines: Sequence[ExamLine]) -> bool:
-    return any(leading_number(line) in CHOICE_LABELS for line in lines)
+    return any(number_of(line) in CHOICE_LABELS for line in lines)
 
 
 def _length(text: str) -> int:

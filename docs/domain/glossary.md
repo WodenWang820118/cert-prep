@@ -34,12 +34,21 @@
 | 文字分類         | `TextClassification`                          | 一段文字判斷出的內容類型與判斷依據                             |
 | 行範圍           | `LineMetadata`                                | 段落在原文的起訖行與行數                                       |
 | 題目區塊         | `ParsedQuestionBlock`                         | 從教材文字切出的一題：題號、題幹、選項與所屬題組               |
-| 考卷頁面 | `ExamPage`、`ExamLine` | 判讀文章時讀的一頁文字與其中一行；每頁重複的頁首、頁碼、側邊標籤與獨立成行的漢字讀音不算內容 |
+| 考卷頁面 | `ExamPage`、`ExamLine` | 判讀題目與文章時讀的一頁文字與其中一行；每頁重複的頁首、頁碼、側邊標籤與獨立成行的漢字讀音不算內容 |
 | 文章 | `Passage`、`passage` | 閱讀題與克漏字題所依據的完整文字，連同註解；一定取自教材原文，保留換行。兩篇對照的文章（A 與 B）與公告、表格各算一篇 |
 | 題組 | `group_key` | 依同一段指示作答的題目；有多篇短文時，每篇文章的題目自成一組。同一份教材中 `group_key` 相同且有文章的題目，用的是同一篇文章；學習者自行補上文章的題目不屬於題組 |
 | 題組指示 | `group_prompt` | 題組的作答指示，例如「問題10 次の文章を読んで…」；不含文章 |
 | 文章題 | `PassageQuestion`、`ExamPassages` | 一份教材中依文章作答的題目：題號、題組、文章，或沒有文章的原因 |
-| 題目開頭 | `QuestionStart` | 文章題組中開始一題的那一行；用來判斷文章在哪裡結束 |
+| 題目開頭 | `QuestionStart`、`NumberedStart` | 開始一題的那一行。前者用來判斷文章在哪裡結束，選項不完整也算；後者用來讀出題目，記下題號、把握程度與選項到哪一行 |
+| 考卷題組 | `ExamGroup` | 一段指示與它下面的各行；聽力部分另外標示，不從中讀題 |
+| 考卷題目 | `ExamQuestion`、`ExamQuestions` | 從整份教材的頁面讀出、題號、題幹與四個選項都確定的題目，以及沒有讀出的題數與原因 |
+| 沒有讀出的原因 | `QuestionUnreadable` | 找不到選項（`choices_not_found`）、選項缺編號而分界不明（`choice_without_label`）、選項不能使用（`choice_not_usable`）、超過四個選項（`more_than_four_choices`）、沒有題幹（`stem_not_found`）；題號遺失另計為 `number_not_found`。只計數，不進 API |
+| 題目中的一行 | `QuestionLine` | 題號之後到下一題之前的一行，以及它是否比整行短 |
+| 行首號碼 | `LeadingNumber` | 一行開頭的號碼與印刷形式，例如「45」「45）」「（45）」；也可能是數量 |
+| 選項編號 | `ChoiceLabel`、`ChoiceLabels`、`InlineLabel` | 選項前的 1 到 4；在行首，或分欄排列時在行中 |
+| 下方選項 | `ChoicesBelow` | 一行下面最先出現的一組選項編號，用來判斷那一行是不是題號 |
+| 題幹與選項 | `ReadChoices` | 從一題的各行讀出的題幹與四個選項 |
+| 分欄克漏字題 | `ColumnQuestion` | 選項印成兩欄、辨識時先讀完左欄再讀右欄的克漏字題 |
 | 沒有文章的原因 | `PassageMissing` | 文字缺漏（`text_missing`）、分界遺失（`boundary_lost`）或過長（`too_long`）；只計數，不進 API |
 | 題目形式         | `QuestionItemKind`                            | 一題是單獨的字彙題，還是題組裡的一題                           |
 | Markdown 匯出    | `MarkdownProjection`                          | 可匯出的 PDF 與用來產生 Markdown 的段落                        |

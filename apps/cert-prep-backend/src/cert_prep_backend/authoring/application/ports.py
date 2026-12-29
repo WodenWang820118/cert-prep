@@ -104,15 +104,16 @@ class QuestionSources(Protocol):
     """A source's chunks in Source Library."""
 
     def chunks_of(self, project_id: str, source_id: str) -> list[SourceChunk]:
-        """The chunks in order, each with the passages of the whole source."""
+        """The chunks in order, each with the questions and passages of the whole source."""
         ...
 
     def chunk(self, project_id: str, source_id: str, chunk_id: str) -> SourceChunk: ...
 
-    def chunk_with_passages(
+    def chunk_with_exam_content(
         self, project_id: str, source_id: str, chunk_id: str
     ) -> SourceChunk:
-        """One chunk to write questions from; its passage can be on another page."""
+        """One chunk to write questions from; a question can go on over its page and have its
+        passage on another one."""
         ...
 
 

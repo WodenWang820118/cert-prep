@@ -260,7 +260,7 @@ class QuestionJobScheduler:
                 return
             _reset_generation_attribution(self._provider)
 
-            source_chunk = self._sources.chunk_with_passages(
+            source_chunk = self._sources.chunk_with_exam_content(
                 job.project_id, job.source_id, job.chunk_id
             )
             suggestions = [

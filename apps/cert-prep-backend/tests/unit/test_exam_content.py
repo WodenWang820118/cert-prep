@@ -120,7 +120,7 @@ def test_parser_preserves_untyped_kana_between_numbered_questions() -> None:
 
 def test_parser_does_not_borrow_options_after_a_missing_marker() -> None:
     for incomplete_choices in (
-        "選択肢の番号がない\n2 二番目\n3 三番目\n4 四番目",
+        "選択肢の番号がない。\n2 二番目\n3 三番目\n4 四番目",
         "1 一番目\n2 二番目\n番号のない三番目\n4 四番目",
     ):
         text = f"48 未完の問い。\n{incomplete_choices}\n49 完全な問い。\n1 甲\n2 乙\n3 丙\n4 丁"
@@ -130,6 +130,16 @@ def test_parser_does_not_borrow_options_after_a_missing_marker() -> None:
         assert [block.source_question_number for block in blocks] == ["49"]
         assert blocks[0].stem == "完全な問い。"
         assert blocks[0].choices == ("1 甲", "2 乙", "3 丙", "4 丁")
+
+
+def test_parser_reads_a_first_choice_whose_marker_was_lost() -> None:
+    text = "48 問い。\n選択肢の番号がない\n2 二番目\n3 三番目\n4 四番目\n49 次の問い。\n1 甲\n2 乙\n3 丙\n4 丁"
+
+    blocks = parse_jlpt_question_blocks(text=text, page_number=20)
+
+    assert [block.source_question_number for block in blocks] == ["48", "49"]
+    assert blocks[0].stem == "問い。"
+    assert blocks[0].choices == ("1 選択肢の番号がない", "2 二番目", "3 三番目", "4 四番目")
 
 
 def test_parser_preserves_numbers_that_are_not_confirmed_page_footers() -> None:

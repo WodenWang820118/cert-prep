@@ -13,8 +13,8 @@ from cert_prep_backend.authoring.domain.models import (
     QuestionSuggestion,
     SourceChunk,
 )
+from cert_prep_backend.authoring.domain.exam_chunks import chunks_with_exam_content
 from cert_prep_backend.authoring.domain.question_passages import (
-    chunks_with_passages,
     with_passage,
 )
 from cert_prep_backend.authoring.infrastructure.question_writing import (
@@ -42,7 +42,7 @@ PAGE = (
 
 
 def _chunks(*pages: str) -> list[SourceChunk]:
-    return chunks_with_passages(
+    return chunks_with_exam_content(
         [
             SourceChunk(
                 id=f"page-{number}",
@@ -144,9 +144,8 @@ def test_a_question_starts_at_its_own_number_not_at_the_passage_above_it() -> No
     )
 
 
-def test_a_question_written_by_a_model_gets_the_passage_of_the_source() -> None:
-    chunk = _chunks(PAGE)[0]
-    item = {
+def _item(**fields) -> dict[str, object]:
+    return {
         "chunk_id": "page-1",
         "question": "美術館の教室について正しいのはどれか。",
         "choices": CHOICES.split("\n"),
@@ -156,9 +155,16 @@ def test_a_question_written_by_a_model_gets_the_passage_of_the_source() -> None:
         "passage": "A passage that the model made up.",
         "group_key": "made-up",
         "group_prompt": "Made up.",
+        **fields,
     }
 
-    question = admit_reasoning_item(item, {1: chunk}, {"page-1": chunk})
+
+def test_a_question_written_by_a_model_gets_the_passage_of_the_source() -> None:
+    # Two labels of its choices were lost, so only the model reads the question.
+    damaged = CHOICES.replace("2 ", "").replace("3 ", "")
+    chunk = _chunks(PAGE.removesuffix(CHOICES) + damaged)[0]
+
+    question = admit_reasoning_item(_item(), {1: chunk}, {"page-1": chunk})
 
     assert isinstance(question, QuestionSuggestion)
     assert (question.passage, question.group_prompt) == (MUSEUM, INSTRUCTION)
@@ -232,7 +238,7 @@ def test_a_recording_has_no_passages() -> None:
     chunk = SourceChunk(
         id="part", page_number=None, text=PAGE, locator_kind="time", start_ms=0, end_ms=9
     )
-    (annotated,) = chunks_with_passages([chunk])
+    (annotated,) = chunks_with_exam_content([chunk])
 
     assert annotated.passages.questions == ()
     assert {question.passage for question in extract_jlpt_question_blocks([annotated], 10)} == {None}
