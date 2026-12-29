@@ -898,13 +898,6 @@
   {
     "tool": "ruff",
     "rule": "PLR1702",
-    "file": "apps/cert-prep-backend/src/cert_prep_backend/authoring/domain/deterministic_parser.py",
-    "symbol": "_continued_question",
-    "value": 4
-  },
-  {
-    "tool": "ruff",
-    "rule": "PLR1702",
     "file": "apps/cert-prep-backend/src/cert_prep_backend/authoring/infrastructure/ollama_question_writer.py",
     "symbol": "OllamaQuestionWriter.write_fast_first_question",
     "value": 4

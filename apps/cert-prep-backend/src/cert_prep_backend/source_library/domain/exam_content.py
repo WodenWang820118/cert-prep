@@ -1,12 +1,20 @@
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from itertools import pairwise
 import json
 import re
 from typing import TypeAlias
+
+from .exam_labels import matching_text
+from .exam_pages import ExamPage
+from .exam_questions import ExamQuestion, read_exam_questions
+
+_EXCERPT_CHARS = 500
 
 
 class ContentProfile(StrEnum):
@@ -53,55 +61,37 @@ class ParsedQuestionBlock:
     section_instruction: str | None = None
 
 
-# A numbered OCR line is a structural boundary. Missing markers must not make
-# one stem/choice consume the next question's numbered lines.
-_BLOCK_TEXT = r"(?:(?!\r?\n[ \t]*\d{1,3}(?:[.\uFF0E](?!\d)|(?=\s|$))).)"
-QUESTION_BLOCK_PATTERN = re.compile(
-    r"(?<!\u554f\u984c)(?<!\d)(?P<number>\d{1,3})(?:[.\uFF0E](?!\d)\s*|\s+)"
-    rf"(?P<stem>{_BLOCK_TEXT}+?)\s*"
-    rf"(?<!\d)1(?!\d)\s*(?P<c1>{_BLOCK_TEXT}+?)\s*"
-    rf"(?<!\d)2(?!\d)\s*(?P<c2>{_BLOCK_TEXT}+?)\s*"
-    rf"(?<!\d)3(?!\d)\s*(?P<c3>{_BLOCK_TEXT}+?)\s*"
-    r"(?<!\d)4(?!\d)\s*(?P<c4>.+?)"
-    r"(?=\s+\d{1,3}(?:[.\uFF0E](?!\d)\s*|\s+)|$)",
-    re.DOTALL,
+_SECTION_START = (
+    r"(?:問題[ \t]*|(?i:mondai)[ \t]+)\d{1,3}"
+    r"(?=[\s、，,（(_]|の言葉|次の|$|[^\d\r\n][^\r\n]*(?:ください|なさい))"
 )
-GROUP_PROMPT_PATTERN = re.compile(
-    r"(?P<prompt>(?:\u554f\u984c|mondai)\s*(?P<number>\d{1,3}).{0,400}?"
-    r"(?:\u9078\u3073\u306a\u3055\u3044|choose)[^0-9]{0,80})",
+_SECTION_HEADING = re.compile(rf"(?m)^[ \t]*(?P<heading>{_SECTION_START}[^\r\n]*)")
+_GROUP_PROMPT = re.compile(
+    # "問題1を解く" is the text of a choice.
+    r"(?:問題|mondai)\s*(?P<number>\d{1,3})(?![\dをがはにともへ]|で(?!は))"
+    r".{0,400}?(?:選びなさい|choose)[^0-9\r\n。?？.]{0,80}[。?？.]?",
     re.IGNORECASE | re.DOTALL,
 )
-
 _INSTRUCTION_END = re.compile(r"選びなさい[。．.]?|choose[^.。?？]*[.。]", re.IGNORECASE)
+# Such a line can open a question that could not be read; it is no part of an instruction.
+_NUMBERED_LINE = re.compile(r"\s*(?:[（(]\d{1,3}[）)]|\d{1,3}(?:[.．](?!\d)|(?=\s|$)))")
+_NUMBERED_SENTENCE = re.compile(
+    r"\s*\d{1,3}(?![\d人個箱倍番章年月日つ・])(?=[぀-鿿「『])[^\r\n]*[。?？]\s*$"
+)
 
 
 def classify_exam_text(text: str) -> TextClassification:
-    raw_text = text or ""
-    group_prompts = _group_prompts(raw_text)
-    question_blocks = [
-        match
-        for match in QUESTION_BLOCK_PATTERN.finditer(_question_block_source_text(raw_text))
-        if not _looks_like_question_group_instruction(_clean_exam_text(match.group("stem")))
-    ]
-
-    # Recovery supplies classification inputs only when its whole-chunk selection wins.
-    from .ocr_exam_content import _recover_ocr_classification
-
-    question_blocks, group_prompts = _recover_ocr_classification(
-        raw_text, question_blocks, group_prompts,
-    )
-
+    question_blocks = parse_jlpt_question_blocks(text=text, page_number=None)
+    group_prompts = _group_prompts(text)
     grouped_prompts = [
         prompt for _, prompt in group_prompts if _prompt_is_grouped_question_set(prompt)
     ]
     if question_blocks and len(grouped_prompts) > 1:
         profile = ContentProfile.MIXED
-    elif question_blocks and grouped_prompts:
+    elif grouped_prompts:
         profile = ContentProfile.JLPT_GROUPED
     elif question_blocks:
         profile = ContentProfile.JLPT_VOCABULARY
-    elif grouped_prompts:
-        profile = ContentProfile.JLPT_GROUPED
     else:
         profile = ContentProfile.UNKNOWN
 
@@ -174,92 +164,114 @@ def parse_jlpt_question_blocks(
     page_number: int | None,
     chunk_index: int = 0,
 ) -> list[ParsedQuestionBlock]:
-    chunk_text = without_page_footer(text, page_number)
-    source_text = _question_block_source_text(chunk_text)
-    source_offset = len(chunk_text) - len(source_text)
-    instructions = iter(_section_instructions(chunk_text))
-    next_instruction = next(instructions, None)
-    section_instruction = None
-    group_prompt = _first_group_prompt(text)
-    is_grouped_set = group_prompt is not None and _prompt_is_grouped_question_set(group_prompt[1])
-    item_kind = (
-        QuestionItemKind.GROUPED_QUESTION if is_grouped_set else QuestionItemKind.VOCABULARY_SINGLE
-    )
-    group_key = None
-    if is_grouped_set and group_prompt is not None:
-        group_key = question_group_key(page_number, chunk_index, group_prompt[0])
+    """The questions of one page, or of a time chunk, read without the rest of its source."""
 
+    page = ExamPage(page_number, chunk_index, text or "")
+    return question_blocks(page, read_exam_questions([page]).questions)
+
+
+def question_blocks(page: ExamPage, questions: Sequence[ExamQuestion]) -> list[ParsedQuestionBlock]:
+    """The questions that start on this page, with its instructions and their place in it."""
+
+    on_page = [question for question in questions if question.page == page]
+    offsets = [question.offset for question in on_page]
+    instructions = _section_instructions(page.text, offsets)
+    groups = _groups(page.text, offsets)
     blocks: list[ParsedQuestionBlock] = []
-    for index, match in enumerate(QUESTION_BLOCK_PATTERN.finditer(source_text), start=1):
-        while next_instruction is not None and next_instruction[0] < source_offset + match.start():
-            section_instruction = next_instruction[1]
-            next_instruction = next(instructions, None)
-        stem = _clean_exam_text(match.group("stem"))
-        if _looks_like_question_group_instruction(stem):
-            section_instruction = stem
-            continue
-        choices = tuple(
-            choice
-            for choice in (
-                f"{choice_index} {_clean_exam_text(match.group(f'c{choice_index}'))}"
-                for choice_index in range(1, 5)
-            )
-            if len(choice) > 2
-        )
-        if not stem or len(choices) < 4:
-            continue
-        source_excerpt = match.group(0).strip()
-        source_order = chunk_order_base(page_number, chunk_index) + index
+    for index, question in enumerate(on_page, start=1):
+        above = [text for offset, text in instructions if offset < question.offset]
+        group = next((group for start, group in reversed(groups) if start < question.offset), None)
         blocks.append(
             ParsedQuestionBlock(
-                source_order=source_order,
-                source_question_number=match.group("number"),
-                item_kind=item_kind,
-                group_key=group_key,
-                group_prompt=group_instruction(group_prompt[1]) if is_grouped_set else None,
-                stem=stem,
-                choices=choices,
-                source_excerpt=source_excerpt[:500],
-                section_instruction=section_instruction,
+                source_order=chunk_order_base(page.page_number, page.chunk_index) + index,
+                source_question_number=str(question.number),
+                item_kind=(
+                    QuestionItemKind.GROUPED_QUESTION
+                    if group
+                    else QuestionItemKind.VOCABULARY_SINGLE
+                ),
+                group_key=(
+                    question_group_key(page.page_number, page.chunk_index, group[0])
+                    if group
+                    else None
+                ),
+                group_prompt=group_instruction(group[1]) if group else None,
+                stem=_clean_exam_text(question.stem),
+                choices=tuple(
+                    f"{label} {_clean_exam_text(choice)}"
+                    for label, choice in enumerate(question.choices, start=1)
+                ),
+                source_excerpt=question.excerpt[:_EXCERPT_CHARS],
+                section_instruction=above[-1] if above else None,
             )
         )
-    # Keep the established parser above unchanged; recovery selects a whole chunk.
-    from .ocr_exam_content import _select_ocr_question_blocks
-
-    return _select_ocr_question_blocks(
-        primary=blocks, text=text, page_number=page_number, chunk_index=chunk_index,
-    )
+    return blocks
 
 
-def _section_instructions(text: str) -> list[tuple[int, str]]:
-    headings = list(re.finditer(
-        r"(?m)^[ \t]*(?P<heading>問題[ \t]*[0-9０-９]+[^\r\n]*)", text,
-    ))
-    instructions = {}
-    for match in GROUP_PROMPT_PATTERN.finditer(text):
-        end = next(
-            (heading.start("heading") for heading in headings
-             if match.start() < heading.start("heading") < match.end()),
-            match.end(),
+def _groups(text: str, questions: Sequence[int]) -> list[tuple[int, tuple[str, str] | None]]:
+    """Where the instructions of a page start, each with the number and the text of a question
+    group; None below one that is about no text. Each ends before the first question below it."""
+
+    if not questions:
+        return []
+    matching = _matching_text(text)
+    starts = {match.start("heading") for match in _SECTION_HEADING.finditer(matching)}
+    starts |= {match.start() for match in _GROUP_PROMPT.finditer(matching)}
+    groups: list[tuple[int, tuple[str, str] | None]] = []
+    for start, end in pairwise([*sorted(starts), len(text)]):
+        behind = bisect_right(questions, start)
+        match = _GROUP_PROMPT.match(matching, start, min([end, *questions[behind : behind + 1]]))
+        prompt = "" if match is None else _clean_exam_text(text[start : match.end()])
+        is_group = match is not None and _prompt_is_grouped_question_set(prompt)
+        groups.append((start, (match["number"], prompt) if match and is_group else None))
+    return groups
+
+
+def _section_instructions(text: str, questions: Sequence[int]) -> list[tuple[int, str]]:
+    """The instructions of a page, each with the place where it starts. Each ends before the next
+    instruction or question at the latest."""
+
+    if not questions:
+        return []
+    matching = _matching_text(text)
+    headings = [match.start("heading") for match in _SECTION_HEADING.finditer(matching)]
+    boundaries = sorted([*headings, *questions, len(text)])
+
+    def end_after(start: int) -> int:
+        return boundaries[bisect_right(boundaries, start)]
+
+    instructions = {
+        match.start(): _clean_exam_text(
+            text[match.start() : min(match.end(), end_after(match.start()))]
         )
-        instructions[match.start()] = _clean_exam_text(text[match.start():end])
-    # A section heading need not use the group prompt's "choose" wording.
-    # Include wrapped instruction lines, stopping before a numbered item.
-    for heading in headings:
-        lines = []
-        for line in text[heading.start("heading"):].splitlines():
-            if lines and re.match(r"\s*(?:\d{1,3}(?:[.．](?!\d)|\s|$)|問題)", line):
-                break
-            sentence, full_stop, _ = line.partition("。")
-            lines.append(sentence + full_stop)
-            if full_stop:
-                break
-        instructions[heading.start("heading")] = _clean_exam_text("\n".join(lines))
-    # Unheaded instructions are also recognized by the existing parser.
-    prefix_length = len(text) - len(_question_block_source_text(text))
-    if prefix_length and _looks_like_question_group_instruction(text[:prefix_length]):
-        instructions.setdefault(0, _clean_exam_text(text[:prefix_length]))
+        for match in _GROUP_PROMPT.finditer(matching)
+    }
+    # The instruction of a section need not ask to choose.
+    for start in headings:
+        instructions[start] = _instruction_at(text[start : end_after(start)])
+    first = min(questions)
+    if not any(start < first for start in instructions) and _asks_to_choose(text[:first]):
+        instructions[0] = _clean_exam_text(text[:first])
     return sorted(instructions.items())
+
+
+def _instruction_at(text: str) -> str:
+    """The instruction that starts here, over several lines up to its full stop."""
+
+    lines: list[str] = []
+    for line in text.splitlines():
+        matching = matching_text(line)
+        if lines and (_NUMBERED_LINE.match(matching) or _NUMBERED_SENTENCE.match(matching)):
+            break
+        sentence, full_stop, _ = line.partition("。")
+        lines.append(sentence + full_stop)
+        if full_stop:
+            break
+    return _clean_exam_text("\n".join(lines))
+
+
+def _matching_text(text: str) -> str:
+    return "".join(matching_text(line) for line in text.splitlines(keepends=True))
 
 
 def content_profile_from_value(value: ContentProfileValue | None) -> ContentProfile:
@@ -285,12 +297,10 @@ def question_item_kind_from_value(value: QuestionItemKindValue | None) -> Questi
 
 
 def _group_prompts(text: str) -> list[tuple[str, str]]:
-    prompts: list[tuple[str, str]] = []
-    for match in GROUP_PROMPT_PATTERN.finditer(text or ""):
-        prompt = _clean_exam_text(match.group("prompt"))
-        if prompt:
-            prompts.append((match.group("number"), prompt))
-    return prompts
+    return [
+        (match["number"], _clean_exam_text(text[match.start() : match.end()]))
+        for match in _GROUP_PROMPT.finditer(_matching_text(text or ""))
+    ]
 
 
 def group_instruction(prompt: str) -> str:
@@ -300,50 +310,13 @@ def group_instruction(prompt: str) -> str:
     return prompt if end is None else prompt[: end.end()]
 
 
-def _first_group_prompt(text: str) -> tuple[str, str] | None:
-    prompts = _group_prompts(text)
-    return prompts[0] if prompts else None
-
-
 def _clean_exam_text(text: str) -> str:
     return " ".join((text or "").split()).strip(" -")
 
 
-def without_page_footer(text: str, page_number: int | None) -> str:
-    lines = (text or "").rstrip().splitlines(keepends=True)
-    # A time chunk has no page, so it has no page footer either.
-    if page_number is None or len(lines) < 2:
-        return text or ""
-    footer = re.fullmatch(
-        r"(?P<rule>[-\u2014\u2015])\s*(?P<page>\d+)\s*(?P=rule)", lines[-1].strip()
-    )
-    # Bare numbers are ambiguous with wrapped answers even when they match
-    # page metadata. Only a visibly decorated matching footer is removable.
-    if footer is not None and footer.group("page") == str(page_number):
-        return "".join(lines[:-1]).rstrip()
-    return text or ""
-
-
-def _question_block_source_text(text: str) -> str:
-    group_match = GROUP_PROMPT_PATTERN.search(text or "")
-    if group_match is not None:
-        return (text or "")[group_match.end() :]
-    return re.sub(
-        r"^.*?(?:\u9078\u3073\u306a\u3055\u3044|choose)[?\u3002.]*\s*(?=\d{1,3}\s+)",
-        "",
-        text or "",
-        count=1,
-        flags=re.IGNORECASE | re.DOTALL,
-    )
-
-
-def _looks_like_question_group_instruction(stem: str) -> bool:
-    lowered = stem.lower()
-    return (
-        "\u554f\u984c" in stem
-        or "\u9078\u3073\u306a\u3055\u3044" in stem
-        or (lowered.startswith("mondai") and "choose" in lowered and "?" not in lowered)
-    )
+def _asks_to_choose(text: str) -> bool:
+    lowered = text.lower()
+    return "選びなさい" in text or "選んでください" in text or "choose" in lowered
 
 
 def _prompt_is_grouped_question_set(prompt: str) -> bool:
@@ -353,11 +326,11 @@ def _prompt_is_grouped_question_set(prompt: str) -> bool:
         "passage",
         "conversation",
         "dialogue",
-        "\u6b21\u306e\u6587",
-        "\u306e\u6587\u7ae0",
-        "\u672c\u6587",
-        "\u4f1a\u8a71",
-        "\u7a7a\u6b04",
+        "次の文",
+        "の文章",
+        "本文",
+        "会話",
+        "空欄",
         "__",
     )
-    return any(marker in lowered or marker in prompt for marker in grouped_markers)
+    return any(marker in lowered for marker in grouped_markers)

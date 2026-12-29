@@ -14,6 +14,7 @@ from cert_prep_backend.source_library.domain.exam_content import (
     question_item_kind_from_value,
 )
 from cert_prep_backend.source_library.domain.exam_passages import ExamPassages
+from cert_prep_backend.source_library.domain.exam_questions import ExamQuestions
 
 
 class QuestionGenerationStrategy(StrEnum):
@@ -54,6 +55,8 @@ class SourceChunk:
     end_ms: int | None = None
     # The passages of the whole source, which a question on this page can be about.
     passages: ExamPassages = field(default=ExamPassages(), repr=False, compare=False)
+    # The questions of the whole source. None until its pages have been read together.
+    questions: ExamQuestions | None = field(default=None, repr=False, compare=False)
 
     def excerpt_or_text_prefix(self, max_chars: int = 500) -> str:
         return self.source_excerpt or self.text[:max_chars]

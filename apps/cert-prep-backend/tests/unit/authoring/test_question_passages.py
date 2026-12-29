@@ -13,8 +13,9 @@ from cert_prep_backend.authoring.domain.models import (
     QuestionSuggestion,
     SourceChunk,
 )
+from cert_prep_backend.authoring.domain.exam_chunks import chunks_with_exam_content
 from cert_prep_backend.authoring.domain.question_passages import (
-    chunks_with_passages,
+    is_already_read,
     with_passage,
 )
 from cert_prep_backend.authoring.infrastructure.question_writing import (
@@ -33,6 +34,7 @@ MUSEUM = (
     "絵を習うのではなく、好きな一枚の前で話をするだけである。\n"
     "それでも通ううちに、絵の見方が少しずつ変わってくるという。"
 )
+VOCABULARY = "問題6 次の言葉に近いものを、1・2・3・4から一つ選びなさい。"
 INSTRUCTION = "問題8 次の(1)から(2)の文章を読んで、答えとして最もよいものを、1・2・3・4から一つ選びなさい。"
 CHOICES = "1 仕事帰りに寄れる\n2 本が増える\n3 駅が近い\n4 無料である"
 PAGE = (
@@ -42,7 +44,7 @@ PAGE = (
 
 
 def _chunks(*pages: str) -> list[SourceChunk]:
-    return chunks_with_passages(
+    return chunks_with_exam_content(
         [
             SourceChunk(
                 id=f"page-{number}",
@@ -122,6 +124,25 @@ def test_the_last_choice_of_a_page_ends_before_the_page_number() -> None:
     assert [question.choices[-1] for question in questions] == ["4 無料である"]
 
 
+def test_a_last_choice_with_the_digits_of_the_page_number_is_whole() -> None:
+    pages = (
+        f"{INSTRUCTION}\n(1)\n{LIBRARY}\n12",
+        "46 図書館ができたのは何年か。\n1 2010\n2 2011\n3 2012\n4 2013\n13",
+    )
+    (question,) = extract_jlpt_question_blocks(_chunks(*pages), 10)
+    assert (question.passage, question.choices[-1]) == (LIBRARY, "4 2013")
+
+    choices = ("1 2010", "2 2011", "3 2012", "4 2013")
+    written = _written("図書館ができたのは何年か。", "46", choices=choices, chunk_id="page-2")
+    chunk = _chunks(*pages)[1]
+    assert with_passage(written, chunk, can_hold_page_print=True).choices == choices
+    with_print = replace(written, choices=(*choices[:3], "4 2013\n13"))
+    assert with_passage(with_print, chunk, can_hold_page_print=True).choices == choices
+    # The question parser has read the lines without the page number: this is its own text.
+    rooms = replace(written, choices=(*choices[:3], "4 およそ 13"))
+    assert with_passage(rooms, chunk).choices == rooms.choices
+
+
 def test_a_vocabulary_question_ends_before_the_instruction_of_a_passage_and_stays_as_it_was() -> None:
     page = f"問題6 次の言葉に近いものを選びなさい。\n40 図書館\n{CHOICES}\n{PAGE}"
     alone = extract_jlpt_question_blocks(
@@ -132,21 +153,24 @@ def test_a_vocabulary_question_ends_before_the_instruction_of_a_passage_and_stay
     assert alone[0].passage is None and alone[0].item_kind is QuestionItemKind.VOCABULARY_SINGLE
 
 
-def test_a_question_starts_at_its_own_number_not_at_the_passage_above_it() -> None:
-    # The parser does not know the form "46）" and takes the last choice above for a number.
-    page = PAGE.replace("46 図", "46）図").replace("47 美", "47）美")
-    questions = extract_jlpt_question_blocks(_chunks(page), 10)
+@pytest.mark.parametrize("number", ["47 ", "47）", "（47）", "４７）", "47."])
+def test_a_question_starts_at_its_own_number_not_at_the_passage_above_it(number: str) -> None:
+    """A model can write the passage into the question."""
 
-    assert [(q.source_question_number, q.question, q.passage) for q in questions][-1] == (
+    page = PAGE.replace("47 美", f"{number}美")
+    written = _written(f"{MUSEUM}\n{number}美術館の教室について正しいのはどれか。")
+
+    question = with_passage(written, _chunks(page)[0])
+
+    assert (question.source_question_number, question.question, question.passage) == (
         "47",
         "美術館の教室について正しいのはどれか。",
         MUSEUM,
     )
 
 
-def test_a_question_written_by_a_model_gets_the_passage_of_the_source() -> None:
-    chunk = _chunks(PAGE)[0]
-    item = {
+def _item(**fields) -> dict[str, object]:
+    return {
         "chunk_id": "page-1",
         "question": "美術館の教室について正しいのはどれか。",
         "choices": CHOICES.split("\n"),
@@ -156,13 +180,117 @@ def test_a_question_written_by_a_model_gets_the_passage_of_the_source() -> None:
         "passage": "A passage that the model made up.",
         "group_key": "made-up",
         "group_prompt": "Made up.",
+        **fields,
     }
 
-    question = admit_reasoning_item(item, {1: chunk}, {"page-1": chunk})
+
+def test_a_question_written_by_a_model_gets_the_passage_of_the_source() -> None:
+    # Two labels of its choices were lost, so only the model reads the question.
+    damaged = CHOICES.replace("2 ", "").replace("3 ", "")
+    chunk = _chunks(PAGE.removesuffix(CHOICES) + damaged)[0]
+
+    question = admit_reasoning_item(_item(), {1: chunk}, {"page-1": chunk})
 
     assert isinstance(question, QuestionSuggestion)
     assert (question.passage, question.group_prompt) == (MUSEUM, INSTRUCTION)
     assert question.source_question_number is None
+
+
+def test_a_question_read_from_the_page_does_not_come_again_from_a_model() -> None:
+    chunk = _chunks(PAGE)[0]
+    assert "美術館の教室について正しいのはどれか。" in [
+        question.question for question in extract_jlpt_question_blocks([chunk], 10)
+    ]
+
+    for written in ("美術館の教室について正しいのはどれか。", "美術館の教室について 正しいのはどれか"):
+        item = _item(question=written, source_question_number="47")
+        assert admit_reasoning_item(item, {1: chunk}, {"page-1": chunk}) == "already_read"
+
+
+@pytest.mark.parametrize(
+    "labels", ["１ ,２ ,３ ,４ ", "１．,２．,３．,４．", "1．,2．,3．,4．", "（１）,（２）,（３）,（４）", "Ａ：,Ｂ：,Ｃ：,Ｄ："]
+)
+def test_the_labels_that_a_model_wrote_can_have_full_width(labels: str) -> None:
+    printed = [choice.split(" ")[1] for choice in CHOICES.split("\n")]
+    choices = [label + text for label, text in zip(labels.split(","), printed, strict=True)]
+    written = _written("美術館の教室について正しいのはどれか。", "47", choices=choices)
+
+    assert is_already_read(written, _chunks(PAGE)[0])
+
+
+@pytest.mark.parametrize("number", ["46", None])
+def test_a_question_that_goes_on_over_a_page_does_not_come_again_from_the_second_page(
+    number: str | None,
+) -> None:
+    stem = "図書館が夜も開くのはなぜか。"
+    _, second = _chunks(f"{VOCABULARY}\n46", f"{stem}\n{CHOICES}")
+    assert second.questions is not None and [q.number for q in second.questions.questions] == [46]
+    item = _item(chunk_id="page-2", question=stem, source_excerpt=stem, source_question_number=number)
+
+    assert admit_reasoning_item(item, {2: second}, {"page-2": second}) == "already_read"
+
+
+@pytest.mark.parametrize("number", ["47", None])
+def test_another_question_with_the_same_stem_is_kept(number: str | None) -> None:
+    stem = "内容に合うのはどれか。"
+    others = ["1 絵を習う", "2 一枚の前で話す", "3 港で働く", "4 毎日通う"]
+    # Two labels were lost, so the second question was not read.
+    damaged = "1 絵を習う\n一枚の前で話す\n港で働く\n4 毎日通う"
+    (chunk,) = _chunks(f"{VOCABULARY}\n46 {stem}\n{CHOICES}\n47 {stem}\n{damaged}")
+    assert chunk.questions is not None and [q.number for q in chunk.questions.questions] == [46]
+    item = _item(
+        question=stem, choices=others, answer=others[1], source_excerpt=stem, source_question_number=number
+    )
+
+    assert isinstance(admit_reasoning_item(item, {1: chunk}, {"page-1": chunk}), QuestionSuggestion)
+    read = item | {"choices": CHOICES.split("\n"), "answer": "4 無料である", "source_question_number": "46"}
+    assert admit_reasoning_item(read, {1: chunk}, {"page-1": chunk}) == "already_read"
+
+
+
+def test_a_blank_that_was_not_read_is_kept() -> None:
+    text = f"問題7 次の文章を読んで、41から42の中に入る最もよいものを、1・2・3・4から一つ選びなさい。\n{LIBRARY}\n駅が近いので（41）と館長は言い、また（42）とも言う。"
+    chunk, second = _chunks(text, f"41\n{CHOICES}\n42\n1 夜だ\n朝だ\n昼だ\n4 夕方だ")
+    assert chunk.questions is not None and [q.number for q in chunk.questions.questions] == [41]
+    others = ["1 夜だ", "2 朝だ", "3 昼だ", "4 夕方だ"]
+
+    for stem, choices, is_read in (
+        ("また（42）とも言う。", others, False),
+        ("駅が近いので（ ）と館長は言い、", others, False),
+        ("駅が近いので（ ）と館長は言い、", CHOICES.split("\n"), True),
+        ("駅が近いので（41）と館長は言い、また（42）とも言う。", others, False),
+    ):
+        item = _item(question=stem, choices=choices, answer=choices[0], source_excerpt="と館長は言い、")
+        admitted = admit_reasoning_item(item, {1: chunk}, {"page-1": chunk})
+        assert (admitted == "already_read") is is_read, stem
+        assert is_read or isinstance(admitted, QuestionSuggestion)
+
+    # The number can also be that of another question on the page of the text.
+    assert not is_already_read(_written("認識", "41", choices=others), chunk)
+    # A figure in the sentence is no blank.
+    year = "41年前から、駅が近いので（ ）と館長は言い、"
+    assert not is_already_read(_written(year, None, choices=others), chunk)
+    below = _written("（ ）", None, choices=CHOICES.split("\n"))
+    assert is_already_read(below, second)
+    assert not is_already_read(replace(below, choices=others), second)
+
+
+@pytest.mark.parametrize("number", ["41", None])
+def test_a_blank_of_a_cloze_text_does_not_come_again_from_the_page_of_the_text(
+    number: str | None,
+) -> None:
+    text = f"問題7 次の文章を読んで、41から42の中に入る最もよいものを、1・2・3・4から一つ選びなさい。\n{LIBRARY}\n駅が近いので（41）と館長は言い、また（42）とも言う。"
+    chunk, _ = _chunks(text, f"41\n{CHOICES}\n42\n{CHOICES}")
+    item = _item(
+        question="駅が近いので（41）と館長は言い、",
+        source_excerpt="駅が近いので（41）と館長は言い、",
+        source_question_number=number,
+    )
+
+    assert admit_reasoning_item(item, {1: chunk}, {"page-1": chunk}) == "already_read"
+    other = item | {"question": "職員の数は変わらないか。", "source_question_number": "43",
+                    "source_excerpt": "職員の数は変わらないが"}
+    assert isinstance(admit_reasoning_item(other, {1: chunk}, {"page-1": chunk}), QuestionSuggestion)
 
 
 def test_a_wrong_number_does_not_lead_to_a_wrong_passage() -> None:
@@ -232,7 +360,7 @@ def test_a_recording_has_no_passages() -> None:
     chunk = SourceChunk(
         id="part", page_number=None, text=PAGE, locator_kind="time", start_ms=0, end_ms=9
     )
-    (annotated,) = chunks_with_passages([chunk])
+    (annotated,) = chunks_with_exam_content([chunk])
 
     assert annotated.passages.questions == ()
     assert {question.passage for question in extract_jlpt_question_blocks([annotated], 10)} == {None}

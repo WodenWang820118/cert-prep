@@ -13,7 +13,7 @@ from cert_prep_backend.authoring.domain.question_admission import (
     admit_extracted_question,
 )
 from cert_prep_backend.authoring.domain.normalization import normalize_answer
-from cert_prep_backend.authoring.domain.question_passages import with_passage
+from cert_prep_backend.authoring.domain.question_passages import is_already_read, with_passage
 from cert_prep_backend.platform.errors import LanguageModelUnavailable
 
 
@@ -81,7 +81,7 @@ def admit_reasoning_item(
 
     Order: the model's JSON shape, the source page it cites, the content rules of
     ``admit_extracted_question`` (which may clean the stem), then answer and excerpt
-    grounding. Models differ in key names, so ``question_stem``/``stem`` are read as the
+    grounding, and last whether the question parser has the question already. Models differ in key names, so ``question_stem``/``stem`` are read as the
     stem when ``question`` is absent (qwen3.5:9b answers with ``question_stem``).
     """
 
@@ -150,8 +150,10 @@ def admit_reasoning_item(
         group_key=group_key,
         group_prompt=group_prompt,
     )
+    if is_already_read(suggestion, chunk):
+        return AdmissionRejection.ALREADY_READ
     # The passage is what the source prints, whatever the model saw or wrote.
-    return with_passage(suggestion, chunk)
+    return with_passage(suggestion, chunk, can_hold_page_print=True)
 
 
 def _chunk_for_item(

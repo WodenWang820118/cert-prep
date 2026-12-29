@@ -120,7 +120,7 @@ def test_parser_preserves_untyped_kana_between_numbered_questions() -> None:
 
 def test_parser_does_not_borrow_options_after_a_missing_marker() -> None:
     for incomplete_choices in (
-        "選択肢の番号がない\n2 二番目\n3 三番目\n4 四番目",
+        "選択肢の番号がない。\n2 二番目\n3 三番目\n4 四番目",
         "1 一番目\n2 二番目\n番号のない三番目\n4 四番目",
     ):
         text = f"48 未完の問い。\n{incomplete_choices}\n49 完全な問い。\n1 甲\n2 乙\n3 丙\n4 丁"
@@ -130,6 +130,16 @@ def test_parser_does_not_borrow_options_after_a_missing_marker() -> None:
         assert [block.source_question_number for block in blocks] == ["49"]
         assert blocks[0].stem == "完全な問い。"
         assert blocks[0].choices == ("1 甲", "2 乙", "3 丙", "4 丁")
+
+
+def test_parser_reads_a_first_choice_whose_marker_was_lost() -> None:
+    text = "48 問い。\n選択肢の番号がない\n2 二番目\n3 三番目\n4 四番目\n49 次の問い。\n1 甲\n2 乙\n3 丙\n4 丁"
+
+    blocks = parse_jlpt_question_blocks(text=text, page_number=20)
+
+    assert [block.source_question_number for block in blocks] == ["48", "49"]
+    assert blocks[0].stem == "問い。"
+    assert blocks[0].choices == ("1 選択肢の番号がない", "2 二番目", "3 三番目", "4 四番目")
 
 
 def test_parser_preserves_numbers_that_are_not_confirmed_page_footers() -> None:
@@ -199,6 +209,39 @@ def test_parser_preserves_untyped_kana_paragraphs_in_stem_and_choices() -> None:
         assert blocks[0].choices[0] == "1 " + " ".join(parts["c1"].split())
         assert blocks[0].choices[-1] == "4 " + " ".join(parts["c4"].split())
         assert '"question_block_count": 1' in classify_exam_text(text).detail
+
+
+def test_a_question_belongs_to_the_instruction_above_it() -> None:
+    choices = "1 甲\n2 乙\n3 丙\n4 丁"
+    passage = "問題8 次の文章を読んで、最もよいものを一つ選びなさい。"
+    words = "問題9 次の言葉の使い方として最もよいものを一つ選びなさい。"
+    for last, instruction in ((words, words), ("問題9 言葉の使い方", "問題9 言葉の使い方")):
+        text = f"45 どれか。\n{choices}\n{passage}\n図書館の話。\n46 なぜか。\n{choices}\n{last}\n47 貸出\n{choices}"
+
+        above, reading, word = parse_jlpt_question_blocks(text=text, page_number=1)
+
+        assert (reading.group_key, reading.group_prompt) == ("page-1:group-8", passage)
+        assert reading.item_kind is QuestionItemKind.GROUPED_QUESTION
+        for block in (above, word):
+            assert (block.group_key, block.group_prompt) == (None, None)
+            assert block.item_kind is QuestionItemKind.VOCABULARY_SINGLE
+        assert word.section_instruction == instruction
+
+
+def test_the_text_of_a_question_opens_no_group_and_belongs_to_no_instruction() -> None:
+    choices = "1 near\n2 far\n3 high\n4 low"
+    text = f"Mondai 9 Vocabulary\n47 Which word would you choose for the blank?\n{choices}"
+    (block,) = parse_jlpt_question_blocks(text=text, page_number=1)
+    assert (block.item_kind, block.group_prompt) == (QuestionItemKind.VOCABULARY_SINGLE, None)
+
+    passage = "問題8 次の文章を読んで、最もよいものを一つ選びなさい。"
+    text = (
+        f"{passage}\n図書館の話。\n46 筆者は何をするか。\n1 問題1を解く\n2 本を読む\n3 帰る\n4 寝る\n"
+        f"47 最もよいものを選びなさい。\n{choices}\n48 なぜか。\n{choices}"
+    )
+    blocks = parse_jlpt_question_blocks(text=text, page_number=1)
+    assert {block.group_prompt for block in blocks} == {passage}
+    assert blocks[-1].source_question_number == "48"
 
 
 def test_time_chunk_questions_follow_their_chunk_and_group_by_chunk() -> None:

@@ -260,7 +260,7 @@ class QuestionJobScheduler:
                 return
             _reset_generation_attribution(self._provider)
 
-            source_chunk = self._sources.chunk_with_passages(
+            source_chunk = self._sources.chunk_with_exam_content(
                 job.project_id, job.source_id, job.chunk_id
             )
             suggestions = [
@@ -475,9 +475,8 @@ def _generate_fast_first_questions(
             if suggestion is not None:
                 return [suggestion]
 
-        # Same order as the batch path (question_writing.write_questions_with_annotations_
-        # for_strategy): only a page without a usable parsed block goes to model
-        # extraction, and its items pass domain/question_admission.py.
+        # The parsed question got no answer, or this writer cannot complete one: the model
+        # gets that question alone as a page, and its item passes domain/question_admission.py.
         reasoning_provider = provider_capability(writer, ReasoningQuestionWriter)
         if reasoning_provider is not None:
             prompt_chunk = _compact_reasoning_chunk(source_chunk)
@@ -575,6 +574,7 @@ def _compact_reasoning_chunk(source_chunk: SourceChunk) -> SourceChunk:
         f"Source excerpt: {first.source_excerpt}\n"
         "Infer exactly one correct answer from the visible stem and choices."
     )
+    # Without `questions`: this asks for a question that was read, which would be refused.
     return SourceChunk(
         id=source_chunk.id,
         page_number=source_chunk.page_number,

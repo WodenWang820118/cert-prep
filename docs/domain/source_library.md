@@ -22,10 +22,19 @@
 | 擷取方式         | `ExtractionMethod`       | `text_recognition`、`transcription`、`none`，或歷史資料的 `text_layer`                    |
 | 內容類型         | `ContentProfile`            | 教材的題型慣例，例如 `jlpt_vocabulary`、`jlpt_grouped` |
 | 題目形式         | `QuestionItemKind`          | 一題是單獨的字彙題，還是題組裡的一題                   |
-| 考卷頁面         | `ExamPage`、`ExamLine`      | 判讀文章時讀的一頁文字與其中一行                       |
+| 考卷頁面         | `ExamPage`、`ExamLine`      | 判讀題目與文章時讀的一頁文字與其中一行                 |
 | 文章             | `Passage`                   | 閱讀題與克漏字題所依據的完整文字，取自教材原文         |
 | 文章題           | `PassageQuestion`、`ExamPassages` | 一份教材中依文章作答的題目，與各自的文章         |
-| 題目開頭         | `QuestionStart`             | 文章題組中開始一題的那一行                             |
+| 題目開頭         | `QuestionStart`、`NumberedStart` | 開始一題的那一行；後者只用於讀出題目              |
+| 考卷題組         | `ExamGroup`                 | 一段指示與它下面的各行                                 |
+| 考卷題目         | `ExamQuestion`、`ExamQuestions` | 從整份教材的頁面讀出、各部分都確定的題目           |
+| 沒有讀出的原因   | `QuestionUnreadable`        | 選項、編號或題幹不確定；只計數                         |
+| 選項編號         | `ChoiceLabel`、`ChoiceLabels`、`InlineLabel` | 選項前的 1 到 4，在行首或行中         |
+| 題目中的一行     | `QuestionLine`              | 題號之後到下一題之前的一行                             |
+| 行首號碼         | `LeadingNumber`             | 一行開頭的號碼與印刷形式                               |
+| 下方選項         | `ChoicesBelow`              | 一行下面最先出現的一組選項編號                         |
+| 題幹與選項       | `ReadChoices`               | 從一題的各行讀出的題幹與四個選項                       |
+| 分欄克漏字題     | `ColumnQuestion`            | 選項先讀完左欄再讀右欄的克漏字題                       |
 | 沒有文章的原因   | `PassageMissing`            | 文字缺漏、分界遺失或過長                               |
 | Markdown 匯出    | `MarkdownProjection`        | 可匯出的 PDF 與用來產生 Markdown 的段落                |
 | 教材無法提供     | `SourceUnavailable` | 教材不能以要求的形式提供，例如圖片沒有 Markdown        |

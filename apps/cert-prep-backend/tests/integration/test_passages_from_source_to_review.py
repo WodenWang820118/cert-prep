@@ -134,13 +134,22 @@ def test_a_passage_on_an_earlier_page_is_stored_with_every_question_of_its_group
 def test_the_background_job_of_one_page_finds_the_passage_on_the_page_before(
     client: TestClient, booklet: tuple[str, str]
 ) -> None:
-    chunk = client.app.state.question_sources.chunk_with_passages(*booklet, "second-page")
+    chunk = client.app.state.question_sources.chunk_with_exam_content(*booklet, "second-page")
 
     questions = _generate_fast_first_questions(
         AnsweringWriter(), chunk, 1, QuestionGenerationStrategy.HYBRID_REASONING
     )
 
     assert [question.passage for question in questions] == [LIBRARY]
+
+
+def test_the_questions_read_and_left_out_are_counted_in_the_log(
+    client: TestClient, booklet: tuple[str, str], caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level("INFO"):
+        client.app.state.question_sources.chunks_of(*booklet)
+
+    assert "Read 2 questions from the pages; not certain and left out, by reason: {}" in caplog.messages
 
 
 def test_a_correction_reaches_the_group_and_the_questions_that_come_later(
