@@ -84,8 +84,9 @@ def test_the_stored_database_has_the_schema_of_version_37(
 
 
 def test_the_migration_adds_three_columns_and_keeps_every_other_row_index_and_rule(
-    version_37: Settings,
+    version_37: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _stop_at(monkeypatch, 38)
     before = _read_version_37(version_37, _content)
     schema_before = _read_version_37(version_37, _normalised_schema)
 

@@ -32,7 +32,9 @@
 - A mistake is reviewed at growing distances: it leaves the list after right
   answers on three days, 1, 3 and 7 days apart, instead of after one right
   answer. A wrong answer starts over. Mistakes that were already cleared stay
-  cleared.
+  cleared. A day on which the answer was shown does not count, whether the
+  learner looked at it or a choice had been removed before a right answer; the
+  question is then due the next day.
 
 - The mistakes have one page. Its head says how many are due today and starts a
   review of those alone, or names the next day. The list shows every mistake by

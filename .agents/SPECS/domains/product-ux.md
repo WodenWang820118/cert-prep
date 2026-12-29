@@ -88,8 +88,10 @@ practice, or review flows after a source has been captured.
 - Manual answer/rationale entry is a production fallback, not a debug-only path.
 - A mistake leaves after right answers on three days: 1 day after the last wrong
   answer, then 3 and 7 days after the right answer counted before. A wrong answer
-  starts over; a right answer too early or with a choice removed does not count
-  and does no harm. The days are the learner's calendar days. The rule is said
+  starts over; a right answer too early or with a choice removed does not count.
+  A day on which the answer was shown does not count either, and the question is
+  due the next day: after a look at the answer, or after the grade of a right
+  answer with a choice removed. The days are the learner's calendar days. The rule is said
   where mistakes are listed, and no date it depends on is hidden.
 - A practice of all questions or of one source takes playable editable
   questions. The service takes at most 100 into one practice.

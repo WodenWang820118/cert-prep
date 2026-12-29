@@ -1,8 +1,11 @@
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from threading import Barrier
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+from cert_prep_backend.practice.api import router as practice_router
 from practice_test_support import (
     _answer,
     _clear_mistake,
@@ -213,23 +216,26 @@ def test_review_retry_session_uses_selected_current_wrong_answers(
         },
     ).json()
 
-    all_current = client.post(
-        f"/projects/{project_id}/practice-sessions",
-        headers=auth_headers,
-        json={"mode": "review_retry"},
-    )
+    # Both are due the next day.
+    tomorrow = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+    with patch.object(practice_router, "utc_now", lambda: tomorrow):
+        all_due = client.post(
+            f"/projects/{project_id}/practice-sessions",
+            headers=auth_headers,
+            json={"mode": "review_retry"},
+        )
 
-    assert all_current.status_code == 201
-    all_current_session = all_current.json()
-    assert all_current_session["mode"] == "review_retry"
-    assert set(all_current_session["question_ids"]) == {
+    assert all_due.status_code == 201
+    all_due_session = all_due.json()
+    assert all_due_session["mode"] == "review_retry"
+    assert set(all_due_session["question_ids"]) == {
         first_question["id"],
         second_question["id"],
     }
-    assert all_current_session["question_count"] == 2
+    assert all_due_session["question_count"] == 2
 
     abandoned = client.post(
-        f"/projects/{project_id}/practice-sessions/{all_current_session['id']}/abandon",
+        f"/projects/{project_id}/practice-sessions/{all_due_session['id']}/abandon",
         headers=auth_headers,
     )
     assert abandoned.status_code == 200

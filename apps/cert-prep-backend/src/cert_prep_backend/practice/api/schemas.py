@@ -41,8 +41,6 @@ class ReviewedAnswerRead(BaseModel):
     review_days_done: int
     # The learner's local day from which the next right answer counts; null once it is cleared.
     next_review_on: date | None
-    # Whether a right answer still counts on the day of this answer.
-    is_due: bool
     # The last wrong answer up to this one, which it may be itself.
     last_miss_attempt_id: str
     last_miss_answer: str

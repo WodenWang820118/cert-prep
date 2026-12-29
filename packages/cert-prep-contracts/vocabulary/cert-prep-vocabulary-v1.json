@@ -87,6 +87,13 @@
       "retired": false
     },
     {
+      "id": "practice.review-effect.answer-seen",
+      "label": "看過答案",
+      "codeName": "ReviewEffect.ANSWER_SEEN",
+      "enum": { "enumId": "ReviewEffect", "value": "answer_seen" },
+      "retired": false
+    },
+    {
       "id": "source-library.source-kind.document",
       "label": "文件",
       "codeName": "SourceKind.DOCUMENT",

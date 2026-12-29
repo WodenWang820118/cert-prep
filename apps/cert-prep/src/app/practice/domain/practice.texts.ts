@@ -83,6 +83,8 @@ export const PRACTICE_TEXTS = defineTexts(
           'It was not due for review yet, so this answer does not count.',
         choice_removed: () =>
           'A choice was removed, so this answer does not count.',
+        answer_seen: () =>
+          'You saw the answer today, so this answer does not count.',
       } satisfies Record<ReviewEffect, (done: number) => string>,
       next: (day: string) => `Next review: ${day}.`,
       stillDue: (day: string) => `The question is still due, since ${day}.`,
@@ -226,6 +228,7 @@ export const PRACTICE_TEXTS = defineTexts(
         cleared: () => '三個複習日都完成了，這一題已從錯題移除。',
         not_due: () => '還沒到複習日，這次答對不計入。',
         choice_removed: () => '刪去過選項，這次答對不計入。',
+        answer_seen: () => '今天看過答案，這次答對不計入。',
       },
       next: (day: string) => `下次複習日是 ${day}。`,
       stillDue: (day: string) => `這一題仍待複習（${day}到期）。`,

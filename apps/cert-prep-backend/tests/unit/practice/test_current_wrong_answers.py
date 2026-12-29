@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 
 from cert_prep_backend.practice.domain import (
+    AnswerLook,
     AnsweredQuestion,
     LearnerCalendar,
     PracticeAttempt,
@@ -41,7 +42,7 @@ def _answered(attempt_id: str, question_id: str, *, correct: bool, at: str) -> A
 
 
 def test_an_empty_history_has_nothing_to_review() -> None:
-    assert current_wrong_answers([], CALENDAR) == ()
+    assert current_wrong_answers([], [], CALENDAR) == ()
 
 
 def test_the_list_has_each_mistake_once_with_its_last_miss_and_no_cleared_one() -> None:
@@ -57,7 +58,22 @@ def test_the_list_has_each_mistake_once_with_its_last_miss_and_no_cleared_one() 
         _answered("a1", "never-wrong", correct=True, at="2027-03-01"),
     ]
 
-    (mistake,) = current_wrong_answers(history, CALENDAR)
+    (mistake,) = current_wrong_answers(history, [], CALENDAR)
 
     assert (mistake.question_id, mistake.attempt_id, mistake.miss_count) == ("repeated", "a4", 2)
     assert (mistake.review_days_done, mistake.next_review_on) == (1, date(2027, 3, 9))
+
+
+def test_a_look_at_the_answer_moves_its_own_question_alone() -> None:
+    history = [
+        _answered("a2", "looked-at", correct=False, at="2027-03-10"),
+        _answered("a1", "other", correct=False, at="2027-03-10"),
+    ]
+    looks = [AnswerLook(question, "2027-03-20") for question in ("looked-at", "never-wrong")]
+
+    mistakes = current_wrong_answers(history, looks, CALENDAR)
+
+    assert [(item.question_id, item.next_review_on, item.is_due) for item in mistakes] == [
+        ("looked-at", date(2027, 3, 21), False),
+        ("other", date(2027, 3, 11), True),
+    ]

@@ -116,6 +116,8 @@ interface MockProjectState {
   readonly attempts: PracticeAttemptRead[];
   readonly wrongAnswerExplanations: MockWrongAnswerExplanationRead[];
   readonly wrongAnswers: WrongAnswerRead[];
+  /** By question, the last day on which its answer was shown while it was due. */
+  readonly answerShownOn: Map<string, number>;
   /** Days the clock of the service has moved since the first one. */
   day: number;
   sourceUploaded: boolean;
@@ -997,6 +999,7 @@ function createMockProjectState(args: {
     attempts: [],
     wrongAnswerExplanations: [],
     wrongAnswers: [],
+    answerShownOn: new Map(),
     day: 0,
     sourceUploaded: false,
     currentSession: null,
@@ -1544,7 +1547,7 @@ function reviewAnswer(
   attempt: PracticeAttemptRead,
   question: QuestionRead,
 ): PracticeAttemptRead['review'] {
-  const { wrongAnswers, attempts, day } = projectState;
+  const { wrongAnswers, attempts, answerShownOn, day } = projectState;
   const place = wrongAnswers.findIndex(
     (wrongAnswer) => wrongAnswer.question_id === question.id,
   );
@@ -1561,20 +1564,28 @@ function reviewAnswer(
     } else {
       wrongAnswers[place] = missed;
     }
+    answerShownOn.delete(question.id);
     return reviewOf(
       missed,
       known === undefined ? 'new_mistake' : 'started_over',
-      day,
     );
   }
   if (known === undefined) {
     return null;
   }
-  if (attempt.choice_removed === true) {
-    return reviewOf(known, 'choice_removed', day);
+  if (answerShownOn.get(question.id) === day) {
+    return reviewOf(known, 'answer_seen');
   }
-  if (mockDate(day) < known.next_review_on) {
-    return reviewOf(known, 'not_due', day);
+  const isDue = mockDate(day) >= known.next_review_on;
+  if (attempt.choice_removed === true) {
+    if (!isDue) return reviewOf(known, 'choice_removed');
+    // Its grade shows the answer, so the question is due the next day.
+    answerShownOn.set(question.id, day);
+    wrongAnswers[place] = { ...known, next_review_on: mockDate(day + 1) };
+    return reviewOf(wrongAnswers[place], 'choice_removed');
+  }
+  if (!isDue) {
+    return reviewOf(known, 'not_due');
   }
 
   const daysDone = known.review_days_done + 1;
@@ -1582,10 +1593,9 @@ function reviewAnswer(
   if (interval === undefined) {
     wrongAnswers.splice(place, 1);
     return {
-      ...reviewOf(known, 'cleared', day),
+      ...reviewOf(known, 'cleared'),
       review_days_done: daysDone,
       next_review_on: null,
-      is_due: false,
     };
   }
   wrongAnswers[place] = {
@@ -1593,19 +1603,17 @@ function reviewAnswer(
     review_days_done: daysDone,
     next_review_on: mockDate(day + interval),
   };
-  return reviewOf(wrongAnswers[place], 'counted', day);
+  return reviewOf(wrongAnswers[place], 'counted');
 }
 
 function reviewOf(
   mistake: WrongAnswerRead,
   effect: string,
-  day: number,
 ): NonNullable<PracticeAttemptRead['review']> {
   return {
     effect,
     review_days_done: mistake.review_days_done,
     next_review_on: mistake.next_review_on,
-    is_due: mistake.next_review_on <= mockDate(day),
     last_miss_attempt_id: mistake.attempt_id,
     last_miss_answer: mistake.selected_answer,
   };

@@ -128,7 +128,7 @@ test('reviews a mistake with the keyboard alone until it leaves the list', async
   await expect(status).toContainText(
     'A choice was removed, so this answer does not count.',
   );
-  await expect(status).toContainText('The question is still due, since Jun 10.');
+  await expect(status).toContainText('Next review: Jun 11.');
   expect(api.attempts().at(-1)).toMatchObject({
     is_correct: true,
     choice_removed: true,
@@ -137,7 +137,7 @@ test('reviews a mistake with the keyboard alone until it leaves the list', async
   await expect(heading).toHaveText('1 of 1 correct');
   await expect(heading).toBeFocused();
   await expect(page.locator('app-review-result li')).toContainText(
-    'The question is still due, since Jun 10.',
+    'Next review: Jun 11.',
   );
   await page.keyboard.press('Tab');
   await expect(
@@ -146,13 +146,13 @@ test('reviews a mistake with the keyboard alone until it leaves the list', async
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/mistakes$/);
 
-  // The same day again with every choice: it counts. One more follows.
-  await startReview(0, 'Due since Jun 10, ready today');
+  // The next day with every choice: it counts. One more follows.
+  await startReview(1, 'Due since Jun 11, ready today');
   await answer(question.answer);
   await expect(status).toContainText(
     'This answer counts: 1 of the 3 review days is done.',
   );
-  await expect(status).toContainText('Next review: Jun 13.');
+  await expect(status).toContainText('Next review: Jun 14.');
   await expect(page.locator('app-answer-comparison')).toContainText(
     wrongChoiceForQuestion(question),
   );
@@ -177,22 +177,22 @@ test('reviews a mistake with the keyboard alone until it leaves the list', async
   await expect(seeResult).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('app-review-result li')).toHaveText([
-    /1 of the 3 review days is done\. Next review: Jun 13\.$/,
+    /1 of the 3 review days is done\. Next review: Jun 14\.$/,
     /This question is not one of your mistakes\.$/,
   ]);
 
   // Wrong on the second day: the three days start over.
-  await startReview(3, 'Due since Jun 13, ready today');
+  await startReview(3, 'Due since Jun 14, ready today');
   await answer(wrongChoiceForQuestion(question));
   await expect(status).toContainText('The three review days start over.');
-  await expect(status).toContainText('Next review: Jun 14.');
+  await expect(status).toContainText('Next review: Jun 15.');
   await expect(page.locator('app-answer-comparison')).toHaveCount(0);
   await page.keyboard.press('Enter');
 
   for (const [days, due, said] of [
-    [1, 'Jun 14', '1 of the 3 review days is done. Next review: Jun 17.'],
-    [3, 'Jun 17', '2 of the 3 review days are done. Next review: Jun 24.'],
-    [7, 'Jun 24', 'The question has left your mistakes.'],
+    [1, 'Jun 15', '1 of the 3 review days is done. Next review: Jun 18.'],
+    [3, 'Jun 18', '2 of the 3 review days are done. Next review: Jun 25.'],
+    [7, 'Jun 25', 'The question has left your mistakes.'],
   ] as const) {
     await startReview(days, `Due since ${due}, ready today`);
     await answer(question.answer);
@@ -283,7 +283,7 @@ test('reviews a mistake in Chinese until it leaves the list', async ({ page }) =
   await expect(page.getByText('已刪去一個錯誤選項')).toBeVisible();
   await answer(question.answer);
   await expect(status).toContainText('刪去過選項，這次答對不計入。');
-  await expect(status).toContainText('這一題仍待複習（6月10日到期）。');
+  await expect(status).toContainText('下次複習日是 6月11日。');
   const compared = page.locator('app-answer-comparison');
   await expect(compared.getByText('上次選錯的答案')).toBeVisible();
   await expect(compared.getByText(wrongChoiceForQuestion(question))).toBeVisible();
@@ -292,12 +292,19 @@ test('reviews a mistake in Chinese until it leaves the list', async ({ page }) =
   await expect(
     page.getByText(api.wrongAnswerExplanations()[0].why_correct),
   ).toBeVisible();
-  await finish('這一題仍待複習（6月10日到期）。');
+  await finish('下次複習日是 6月11日。');
 
-  await startReview(0);
+  // The same day with every choice: the grade has shown the answer.
+  await expect(heading).toHaveText('今天不用複習，下次是 6月11日');
+  await page.getByRole('button', { name: '只複習這一題' }).click();
+  await answer(question.answer);
+  await expect(status).toContainText('今天看過答案，這次答對不計入。');
+  await finish('下次複習日是 6月11日。');
+
+  await startReview(1);
   await answer(question.answer);
   await expect(status).toContainText('三個複習日已完成 1 個。');
-  await expect(status).toContainText('下次複習日是 6月13日。');
+  await expect(status).toContainText('下次複習日是 6月14日。');
   await page.getByRole('button', { name: '再練同一頁的一題' }).click();
   const [, more] = api.playableQuestions;
   await expect(heading).toHaveText(more.question);
@@ -307,26 +314,26 @@ test('reviews a mistake in Chinese until it leaves the list', async ({ page }) =
   await page.getByRole('button', { name: '看結果' }).click();
   await expect(rows.nth(1)).toContainText('這一題不在錯題裡。');
   await page.getByRole('link', { name: '回到錯題' }).click();
-  await expect(heading).toHaveText('今天不用複習，下次是 6月13日');
+  await expect(heading).toHaveText('今天不用複習，下次是 6月14日');
 
   await startReview(3);
   await answer(wrongChoiceForQuestion(question));
   await expect(status).toContainText('三個複習日重新開始。');
-  await expect(status).toContainText('下次複習日是 6月14日。');
-  await finish('下次複習日是 6月14日。');
+  await expect(status).toContainText('下次複習日是 6月15日。');
+  await finish('下次複習日是 6月15日。');
 
   // Too early: it can be practised alone and does not count.
   await page.getByRole('button', { name: '只複習這一題' }).click();
   await answer(question.answer);
   await expect(status).toContainText('還沒到複習日，這次答對不計入。');
-  await finish('下次複習日是 6月14日。');
+  await finish('下次複習日是 6月15日。');
 
   await startReview(1);
   await answer(question.answer);
-  await finish('下次複習日是 6月17日。');
+  await finish('下次複習日是 6月18日。');
   await startReview(3);
   await answer(question.answer);
-  await finish('下次複習日是 6月24日。');
+  await finish('下次複習日是 6月25日。');
   await startReview(7);
   await answer(question.answer);
   await expect(status).toContainText(

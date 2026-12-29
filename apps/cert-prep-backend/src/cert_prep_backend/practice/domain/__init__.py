@@ -1,6 +1,10 @@
 """Domain model of the Practice and Review context, one module per aggregate."""
 
-from cert_prep_backend.practice.domain.attempt import PracticeAttempt, answer_matches_key
+from cert_prep_backend.practice.domain.attempt import (
+    AnswerLook,
+    PracticeAttempt,
+    answer_matches_key,
+)
 from cert_prep_backend.practice.domain.exceptions import (
     ExplanationRefused,
     PracticeRuleViolation,
@@ -38,6 +42,7 @@ __all__ = [
     "NO_PLAYABLE_QUESTIONS_MESSAGE",
     "QUESTION_NOT_IN_SESSION_MESSAGE",
     "SELECTED_ANSWER_NOT_AVAILABLE_MESSAGE",
+    "AnswerLook",
     "AnsweredQuestion",
     "ExplanationRefused",
     "LearnerCalendar",

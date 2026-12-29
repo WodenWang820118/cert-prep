@@ -150,6 +150,7 @@ def test_answering_checks_membership_and_choice_and_grades_the_answer() -> None:
         is_correct=False,
         created_at="2026-06-11T00:01:00Z",
         choice_removed=False,
+        answer_shown=False,
     )
     corrected = session.answer(
         attempt_id="attempt-2",
@@ -240,7 +241,7 @@ def test_current_wrong_answers_are_the_questions_still_under_review() -> None:
         today=date(2026, 6, 12), day_of=lambda moment: datetime.fromisoformat(moment).date()
     )
 
-    wrong_answers = current_wrong_answers(history, calendar)
+    wrong_answers = current_wrong_answers(history, [], calendar)
 
     assert [item.question_id for item in wrong_answers] == ["question-2"]
     wrong = wrong_answers[0]

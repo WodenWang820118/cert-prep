@@ -32,13 +32,15 @@ export function reviewDays(
  * When the question of an answer comes back, as far as it is known now. The
  * answer knows it as of its own day, the listed mistakes as of when they were
  * loaded. Until they are loaded after the answer, and when that fails, they tell
- * of the time before it: with another last miss, or with fewer days done.
+ * of the time before it: with another last miss, or with fewer days done. Only
+ * they can say that it is due: an answer never leaves its question due that day.
  */
 export function presentReview(
   attempt: Pick<PracticeAttemptRead, 'id' | 'question_id'>,
   review: ReviewedAnswerRead,
   mistakes: readonly WrongAnswerRead[],
-): Pick<ReviewedAnswerRead, 'is_due' | 'next_review_on'> {
+): Pick<ReviewedAnswerRead, 'next_review_on'> &
+  Partial<Pick<WrongAnswerRead, 'is_due'>> {
   const listed = mistakes.find(
     ({ question_id }) => question_id === attempt.question_id,
   );

@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from cert_prep_backend.practice.domain.attempt import PracticeAttempt
+from cert_prep_backend.practice.domain.attempt import AnswerLook, PracticeAttempt
 from cert_prep_backend.practice.domain.session import PracticeQuestion
 from cert_prep_backend.practice.domain.spaced_review import (
     LearnerCalendar,
@@ -100,7 +100,9 @@ class AnsweredQuestion:
 
 
 def current_wrong_answers(
-    history: Sequence[AnsweredQuestion], calendar: LearnerCalendar
+    history: Sequence[AnsweredQuestion],
+    looks: Iterable[AnswerLook],
+    calendar: LearnerCalendar,
 ) -> tuple[WrongAnswer, ...]:
     """The mistakes of an answer history that are not cleared, the latest miss first."""
 
@@ -115,8 +117,13 @@ def current_wrong_answers(
         question_id: review_after(attempts_by_question[question_id], calendar.day_of)
         for question_id in last_misses
     }
-    return tuple(
-        WrongAnswer.under_review(last_miss, review, today=calendar.today)
-        for question_id, last_miss in last_misses.items()
-        if (review := reviews[question_id]) is not None
-    )
+    days_of_looks = {look.question_id: calendar.day_of(look.looked_at) for look in looks}
+    mistakes: list[WrongAnswer] = []
+    for question_id, last_miss in last_misses.items():
+        review = reviews[question_id]
+        if review is None:
+            continue
+        if question_id in days_of_looks:
+            review = review.with_answer_shown(days_of_looks[question_id])
+        mistakes.append(WrongAnswer.under_review(last_miss, review, today=calendar.today))
+    return tuple(mistakes)

@@ -238,6 +238,22 @@ def list_wrong_answers(
 
 
 @router.post(
+    "/wrong-answers/{attempt_id}/show-correct-answer",
+    response_model=WrongAnswerRead,
+)
+def show_correct_answer(
+    project_id: str,
+    attempt_id: str,
+    store: PracticeStore = Depends(get_practice_store),
+) -> WrongAnswerRead:
+    try:
+        mistake = use_cases.show_correct_answer(store, project_id, attempt_id, now=utc_now())
+    except NotFoundError as exc:
+        raise not_found_error(str(exc)) from exc
+    return _wrong_answer_read(mistake)
+
+
+@router.post(
     "/wrong-answers/{attempt_id}/explanation",
     response_model=WrongAnswerExplanationRead,
     responses=EXPLANATION_RESPONSES,
@@ -357,7 +373,6 @@ def _review_read(review: ReviewedAnswer) -> ReviewedAnswerRead:
         effect=review.effect,
         review_days_done=review.days_done,
         next_review_on=review.next_day,
-        is_due=review.is_due,
         last_miss_attempt_id=review.last_miss.id,
         last_miss_answer=review.last_miss.selected_answer,
     )

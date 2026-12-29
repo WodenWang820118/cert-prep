@@ -7,7 +7,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Protocol
 
-from cert_prep_backend.practice.domain.attempt import PracticeAttempt
+from cert_prep_backend.practice.domain.attempt import AnswerLook, PracticeAttempt
 from cert_prep_backend.practice.domain.session import PracticeQuestion, PracticeSession
 from cert_prep_backend.practice.domain.wrong_answer import AnsweredQuestion
 from cert_prep_contracts.questions import RationaleOrigin
@@ -128,6 +128,16 @@ class PracticeRepository(Protocol):
         ...
 
     def add_attempt(self, attempt: PracticeAttempt) -> None: ...
+
+    def last_looks(self, project_id: str) -> list[AnswerLook]:
+        """The last look at the answer of each question that had one."""
+        ...
+
+    def last_look(self, project_id: str, question_id: str) -> AnswerLook | None: ...
+
+    def save_look(self, project_id: str, look: AnswerLook) -> None:
+        """Store a look at an answer in place of the one before."""
+        ...
 
     def current_question(self, project_id: str, question_id: str) -> PracticeQuestion | None:
         """The project's current question of a question, including its answer key."""

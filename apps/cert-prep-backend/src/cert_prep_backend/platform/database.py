@@ -2139,6 +2139,23 @@ MIGRATIONS: Final[tuple[tuple[int, str], ...]] = (
         WHERE trim(COALESCE(rationale, '')) != '';
         """,
     ),
+    (
+        39,
+        # Attempts stored before this migration keep a null answer_shown, which marks them as
+        # made when a day on which the answer was shown could still count. A look goes with its
+        # question, whose id is unique in all projects.
+        """
+        ALTER TABLE practice_attempts ADD COLUMN answer_shown INTEGER
+            CHECK (answer_shown IN (0, 1));
+        CREATE TABLE practice_answer_looks (
+            question_id TEXT PRIMARY KEY REFERENCES questions(id) ON DELETE CASCADE,
+            project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            looked_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_practice_answer_looks_project
+            ON practice_answer_looks(project_id);
+        """,
+    ),
 )
 
 

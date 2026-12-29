@@ -108,7 +108,7 @@ export interface Components {
     ReportStructuringFailureRequest: { "clientRequestId"?: string | null; "code": string; "message": string };
     RequestedDeviceRead: { "target": Components['schemas']['DeviceTarget']; "backend"?: Components['schemas']['DeviceBackend'] | null; "adapter_name"?: string | null };
     ReviewEffect: string;
-    ReviewedAnswerRead: { "effect": Components['schemas']['ReviewEffect']; "review_days_done": number; "next_review_on": string | null; "is_due": boolean; "last_miss_attempt_id": string; "last_miss_answer": string };
+    ReviewedAnswerRead: { "effect": Components['schemas']['ReviewEffect']; "review_days_done": number; "next_review_on": string | null; "last_miss_attempt_id": string; "last_miss_answer": string };
     RuntimeArtifactDescriptor: { "artifactUrl": string; "artifactFileName": string; "bytes": number; "sha256": string };
     RuntimeCapabilities: { "captureKinds": Components['schemas']['CaptureSourceKind'][]; "structuringModes": Components['schemas']['StructuringMode'][]; "supportsCancellation": boolean; "supportsRawDiagnostics": boolean; "maxUploadBytes": number; "maxChunkBytes": number; "checkpointIntervalMs": number; "heartbeatIntervalMs": number; "stallTimeoutMs": number; "supportsProgressiveRecording": boolean };
     RuntimeInstallKind: string;
@@ -330,6 +330,7 @@ export interface CertPrepGeneratedClient {
   findSamePassageQuestion(projectId: string, sessionId: string, questionId: string, options?: CertPrepRequestOptions): Observable<Components['schemas']['SamePassageQuestionRead']>;
   addSamePassageQuestion(projectId: string, sessionId: string, questionId: string, options?: CertPrepRequestOptions): Observable<Components['schemas']['PracticeSessionRead']>;
   listWrongAnswers(projectId: string, options?: CertPrepRequestOptions): Observable<Components['schemas']['WrongAnswerList']>;
+  showCorrectAnswer(projectId: string, attemptId: string, options?: CertPrepRequestOptions): Observable<Components['schemas']['WrongAnswerRead']>;
   explainWrongAnswer(projectId: string, attemptId: string, body: Components['schemas']['WrongAnswerExplanationRequest'], options?: CertPrepRequestOptions): Observable<Components['schemas']['WrongAnswerExplanationRead']>;
   regradePracticeQuestion(projectId: string, questionId: string, options?: CertPrepRequestOptions): Observable<Components['schemas']['QuestionRegradeRead']>;
   machineInventory(options?: CertPrepRequestOptions): Observable<Components['schemas']['MachineInventoryRead']>;
@@ -406,6 +407,7 @@ export interface CertPrepRequestFactory {
   findSamePassageQuestion(projectId: string, sessionId: string, questionId: string, options?: CertPrepRequestOptions): CertPrepHttpRequest;
   addSamePassageQuestion(projectId: string, sessionId: string, questionId: string, options?: CertPrepRequestOptions): CertPrepHttpRequest;
   listWrongAnswers(projectId: string, options?: CertPrepRequestOptions): CertPrepHttpRequest;
+  showCorrectAnswer(projectId: string, attemptId: string, options?: CertPrepRequestOptions): CertPrepHttpRequest;
   explainWrongAnswer(projectId: string, attemptId: string, body: Components['schemas']['WrongAnswerExplanationRequest'], options?: CertPrepRequestOptions): CertPrepHttpRequest;
   regradePracticeQuestion(projectId: string, questionId: string, options?: CertPrepRequestOptions): CertPrepHttpRequest;
   machineInventory(options?: CertPrepRequestOptions): CertPrepHttpRequest;
@@ -556,6 +558,9 @@ export function createCertPrepRequestFactory(): CertPrepRequestFactory {
     },
     listWrongAnswers: (projectId: string, options?: CertPrepRequestOptions) => {
       return { method: 'GET' as const, path: `/projects/${encodeURIComponent(projectId)}/wrong-answers`, ...(options?.headers === undefined ? {} : { headers: options.headers }), ...(options?.signal === undefined ? {} : { signal: options.signal }) };
+    },
+    showCorrectAnswer: (projectId: string, attemptId: string, options?: CertPrepRequestOptions) => {
+      return { method: 'POST' as const, path: `/projects/${encodeURIComponent(projectId)}/wrong-answers/${encodeURIComponent(attemptId)}/show-correct-answer`, ...(options?.headers === undefined ? {} : { headers: options.headers }), ...(options?.signal === undefined ? {} : { signal: options.signal }) };
     },
     explainWrongAnswer: (projectId: string, attemptId: string, body: Components['schemas']['WrongAnswerExplanationRequest'], options?: CertPrepRequestOptions) => {
       return { method: 'POST' as const, path: `/projects/${encodeURIComponent(projectId)}/wrong-answers/${encodeURIComponent(attemptId)}/explanation`, body, ...(options?.headers === undefined ? {} : { headers: options.headers }), ...(options?.signal === undefined ? {} : { signal: options.signal }) };
@@ -747,6 +752,8 @@ export function createCertPrepGeneratedClient(
       transport.request<Components['schemas']['PracticeSessionRead']>(requests.addSamePassageQuestion(projectId, sessionId, questionId, options)),
     listWrongAnswers: (projectId: string, options?: CertPrepRequestOptions) =>
       transport.request<Components['schemas']['WrongAnswerList']>(requests.listWrongAnswers(projectId, options)),
+    showCorrectAnswer: (projectId: string, attemptId: string, options?: CertPrepRequestOptions) =>
+      transport.request<Components['schemas']['WrongAnswerRead']>(requests.showCorrectAnswer(projectId, attemptId, options)),
     explainWrongAnswer: (projectId: string, attemptId: string, body: Components['schemas']['WrongAnswerExplanationRequest'], options?: CertPrepRequestOptions) =>
       transport.request<Components['schemas']['WrongAnswerExplanationRead']>(requests.explainWrongAnswer(projectId, attemptId, body, options)),
     regradePracticeQuestion: (projectId: string, questionId: string, options?: CertPrepRequestOptions) =>

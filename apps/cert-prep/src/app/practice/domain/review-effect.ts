@@ -5,4 +5,5 @@ export type ReviewEffect =
   | 'counted'
   | 'cleared'
   | 'not_due'
-  | 'choice_removed';
+  | 'choice_removed'
+  | 'answer_seen';
