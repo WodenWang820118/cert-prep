@@ -74,7 +74,8 @@
   with its own scrolling, also by keyboard. It stays after the answer and for the
   next question on the same passage; those questions now follow each other in
   every practice. Among the mistakes "Show the passage" opens it, which does not
-  count as a look at the answer. A cloze question names its blank instead of
+  count as a look at the answer. The text fits the width of the window, while the
+  rows of a notice and the notes below a text stay lines. A cloze question names its blank instead of
   showing a bare number, and a question whose passage could not be read says so
   with its source and page.
 

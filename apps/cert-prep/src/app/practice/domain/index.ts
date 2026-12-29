@@ -4,6 +4,7 @@ export * from './asked-blank';
 export * from './choice-removal';
 export * from './listed-mistakes.contracts';
 export * from './mistakes-by-source';
+export * from './passage-paragraphs';
 export * from './practice.contracts';
 export * from './practice.texts';
 export * from './question-passage';

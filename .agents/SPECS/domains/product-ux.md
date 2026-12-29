@@ -292,8 +292,15 @@ Page requirements:
   passage starts at its top, and a narrow page scrolls back to it.
 - The passage is stored with the line breaks of the page, about forty characters
   apart. The interface joins them to the printed paragraphs
-  (`passageParagraphs`), puts the mark of a note back into its sentence and keeps
-  each note on its own line, so that the text fits any width.
+  (`passageParagraphs`), so that the text fits any width: words in Latin letters
+  with a space, Japanese and Chinese without one, and after a hyphen at the end
+  of a line without one and with the hyphen, since nothing tells whether it
+  belongs to the word. An empty line always ends a paragraph. The mark of a note
+  goes back to the text it stands at, and each note keeps its own line.
+- The rows of a notice stay rows (`rowsAmong`): items of a list, labels, times and
+  prices, and lines with columns. A number opens an item only when a line with the
+  number before or after it is there, too, because a text also numbers its blanks
+  and its underlined parts. In doubt there is a line too many.
 - The box is a region named "Passage" and one stop of the Tab key; the arrow keys
   scroll it while 1 to 9 and Enter stay with the question. The heading of the
   question tells a screen reader that there is a passage and does not read it.
