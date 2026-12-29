@@ -230,6 +230,8 @@ export class SourceImportStore {
 
   constructor() {
     this.configureUploadLifecycle();
+    // One effect for each answer: together, the answer to one question would
+    // put the older answers to the others back into the store.
     effect(() => {
       if (this.isResourceSettled(this.sourcesResource.status())) {
         const sources = this.sourcesResource.value();
@@ -238,7 +240,8 @@ export class SourceImportStore {
           this.setActiveSource(this.library.chooseActiveFromSources());
         });
       }
-
+    });
+    effect(() => {
       if (this.isResourceSettled(this.activeSourceResource.status())) {
         const source = this.activeSourceResource.value();
         if (source !== null) {
@@ -256,7 +259,8 @@ export class SourceImportStore {
           });
         }
       }
-
+    });
+    effect(() => {
       if (this.isResourceSettled(this.chunksResource.status())) {
         untracked(() => this.library.setChunks(this.chunksResource.value()));
       }
@@ -302,9 +306,7 @@ export class SourceImportStore {
     } else {
       this.invalidateUploadContext();
       this.uploadItems.set(nextItems);
-      this.library.clearActiveSource();
-      this.stopSourceStream();
-      this.resetSourceStreamError();
+      this.setActiveSourceId(this.sources()[0]?.id ?? null);
     }
     if (autoUpload) {
       this.rememberPendingAutoUploads(nextItems.map((item) => item.id));
@@ -334,6 +336,7 @@ export class SourceImportStore {
 
   reset(): void {
     this.invalidateUploadContext();
+    this.stopSourceStream();
     this.uploadItems.set([]);
     this.library.reset();
     this.resetSourceStreamError();
@@ -1025,7 +1028,6 @@ export class SourceImportStore {
   private invalidateUploadContext(): void {
     this.contextEpoch += 1;
     this.clearPendingAutoUploads();
-    this.stopSourceStream();
     this.uploadLifecycle.invalidate();
   }
 

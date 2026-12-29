@@ -213,6 +213,35 @@ describe('The import panel shows one source', () => {
       expect(page.button('Cancel', page.row('one.pdf'))).toBeUndefined();
     });
 
+    describe('and has ended according to the events', () => {
+      beforeEach(async () => {
+        await page.open(processing, source('two'));
+        await page.send({
+          operation: endedOperation('succeeded', { source_id: 'one' }),
+          source: source('one'),
+        });
+        page.streams[0].events.complete();
+        await page.answerSource(source('one'));
+      });
+
+      it('stays ready while the list is read again', async () => {
+        await page.readListAgain();
+        expect(page.sourceStatus()).toBe('Ready to review');
+
+        await page.answer('GET', SOURCES, { items: [source('one'), source('two')] });
+        expect(page.sourceStatus()).toBe('Ready to review');
+        expect(page.openStreams()).toEqual([]);
+      });
+
+      it('stays ready while another source is looked at', async () => {
+        await page.selectSource('two');
+        await page.answerSource(source('two'));
+
+        await page.selectSource('one');
+        expect(page.sourceStatus()).toBe('Ready to review');
+      });
+    });
+
     it('stops the work on request', async () => {
       await page.open(processing);
       await page.press('Cancel');

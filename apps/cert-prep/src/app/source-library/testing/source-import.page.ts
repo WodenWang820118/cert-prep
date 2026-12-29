@@ -75,12 +75,16 @@ export class SourceImportPage {
     await this.settle();
   }
 
+  /** Pages such as the practice ask for the list again when they open. */
+  async readListAgain(): Promise<void> {
+    TestBed.inject(SourceImportStore).loadLatestSource(appProject.id);
+    await this.settle();
+  }
+
   /** A file was checked on the capture page and has become a source. */
   async finishCapture(sourceId: string): Promise<void> {
-    const store = TestBed.inject(SourceImportStore);
-    store.refreshUploadedSource(appProject.id, sourceId);
-    store.loadLatestSource(appProject.id);
-    await this.settle();
+    TestBed.inject(SourceImportStore).refreshUploadedSource(appProject.id, sourceId);
+    await this.readListAgain();
   }
 
   async speak(language: Language): Promise<void> {
