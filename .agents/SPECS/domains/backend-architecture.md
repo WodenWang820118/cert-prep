@@ -115,10 +115,7 @@ and practice.
   answer to a question that was no mistake. It is computed from the attempts of
   the question, as of the day of the answer, for a new attempt and for those of a
   session that is read again; the interface repeats it and computes nothing.
-- `WrongAnswerRead` includes nullable `source_id` and the time range, and the
-  project-scoped wrong-answer summary endpoint is
-  `GET /projects/{project_id}/wrong-answers/summary`; its repeated misses carry
-  the time range, and its clusters group by source and page.
+- `WrongAnswerRead` includes nullable `source_id` and the time range.
 - Mixed PDF/static-image upload remains a client-side batch workflow over the
   existing single-source boundary. Backend v1 keeps
   `POST /projects/{project_id}/sources` as the only upload endpoint; its

@@ -32,7 +32,6 @@ from cert_prep_backend.practice.domain.session import (
 from cert_prep_backend.practice.domain.spaced_review import ReviewedAnswer, reviewed_answers
 from cert_prep_backend.practice.domain.wrong_answer import (
     WrongAnswer,
-    WrongAnswerSummary,
     current_wrong_answers,
 )
 
@@ -45,7 +44,6 @@ __all__ = [
     "list_wrong_answers",
     "regrade_question",
     "request_explanation",
-    "review_wrong_answers",
     "start_practice",
     "view_practice",
 ]
@@ -256,13 +254,6 @@ def list_wrong_answers(
         _require_project(practice, project_id)
         history = practice.answer_history(project_id)
     return current_wrong_answers(history, learner_calendar(now))
-
-
-def review_wrong_answers(store: PracticeStore, project_id: str, *, now: str) -> WrongAnswerSummary:
-    with store.reading() as practice:
-        _require_project(practice, project_id)
-        history = practice.answer_history(project_id)
-    return WrongAnswerSummary.from_history(history, learner_calendar(now))
 
 
 def request_explanation(

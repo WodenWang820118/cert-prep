@@ -29,10 +29,7 @@ from cert_prep_backend.practice.domain.spaced_review import (
 )
 from cert_prep_backend.practice.domain.wrong_answer import (
     AnsweredQuestion,
-    RepeatedMiss,
     WrongAnswer,
-    WrongAnswerCluster,
-    WrongAnswerSummary,
     current_wrong_answers,
 )
 
@@ -52,13 +49,10 @@ __all__ = [
     "PracticeSessionMode",
     "PracticeSessionStatus",
     "QuestionSelection",
-    "RepeatedMiss",
     "ReviewEffect",
     "ReviewedAnswer",
     "WrongAnswer",
-    "WrongAnswerCluster",
     "SpacedReview",
-    "WrongAnswerSummary",
     "answer_matches_key",
     "current_wrong_answers",
     "review_after",

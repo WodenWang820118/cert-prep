@@ -7024,5 +7024,41 @@
     "match": "word",
     "replacement": "openMistakes",
     "allowed": []
+  },
+  {
+    "name": "review_wrong_answers",
+    "match": "word",
+    "replacement": "list_wrong_answers",
+    "allowed": []
+  },
+  {
+    "name": "summarizeWrongAnswers",
+    "match": "word",
+    "replacement": "listWrongAnswers",
+    "allowed": []
+  },
+  {
+    "name": "RepeatedMiss",
+    "match": "substring",
+    "replacement": "WrongAnswer.miss_count",
+    "allowed": []
+  },
+  {
+    "name": "WrongAnswerCluster",
+    "match": "substring",
+    "replacement": "mistakesBySource",
+    "allowed": []
+  },
+  {
+    "name": "wrong-answers/summary",
+    "match": "substring",
+    "replacement": "wrong-answers",
+    "allowed": []
+  },
+  {
+    "name": "WrongAnswerSummary",
+    "match": "substring",
+    "replacement": "WrongAnswer",
+    "allowed": []
   }
 ]

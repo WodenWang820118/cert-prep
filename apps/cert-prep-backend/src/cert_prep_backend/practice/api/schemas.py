@@ -131,34 +131,6 @@ class WrongAnswerList(BaseModel):
     items: list[WrongAnswerRead]
 
 
-class WrongAnswerRepeatedMissRead(BaseModel):
-    question_id: str
-    question: str
-    source_id: str | None
-    citation_page: int | None
-    source_excerpt: str | None
-    miss_count: int
-    last_wrong_at: str
-    citation_start_ms: int | None = None
-    citation_end_ms: int | None = None
-
-
-class WrongAnswerClusterRead(BaseModel):
-    source_id: str | None
-    citation_page: int | None
-    current_wrong_count: int
-    cleared_count: int
-    last_wrong_at: str | None
-
-
-class WrongAnswerSummaryRead(BaseModel):
-    current_wrong_count: int
-    cleared_count: int
-    last_wrong_date: str | None
-    repeated_misses: list[WrongAnswerRepeatedMissRead]
-    clusters: list[WrongAnswerClusterRead]
-
-
 class WrongAnswerExplanationRequest(BaseModel):
     language: ExplanationLanguage
 

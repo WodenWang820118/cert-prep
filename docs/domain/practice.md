@@ -4,7 +4,7 @@
 
 ## 負責與不負責
 
-負責：用可練習的題目開始練習（隨機抽題、整份教材、錯題重練），記錄每一次作答與對錯，判斷練習何時完成，整理錯題與錯題總覽，依間隔複習決定錯題何時訂正，並在題目解說可靠時請 AI 解說錯題。
+負責：用可練習的題目開始練習（隨機抽題、整份教材、錯題重練），記錄每一次作答與對錯，判斷練習何時完成，整理錯題，依間隔複習決定錯題何時訂正，並在題目解說可靠時請 AI 解說錯題。
 
 不負責：題目怎麼產生（題目編寫）、教材與頁碼（教材來源）、用哪個 LLM 解說（AI 供應）。練習只讀它們的結果。
 
@@ -20,7 +20,6 @@
 | 錯題     | `WrongAnswer`        | 答錯過、間隔複習還沒完成的題目                           |
 | 間隔複習 | `SpacedReview`  | 一題錯題的答錯次數、已答對的天數與下次複習日             |
 | 作答對複習的影響 | `ReviewedAnswer` | 一次作答是否計入複習、為什麼，以及下次複習日 |
-| 錯題總覽 | `WrongAnswerSummary` | 目前錯題、已訂正與重複答錯的題目，依教材頁碼分組         |
 
 完整對照見 [glossary](glossary.md)；API 的列舉值對應到[概念集](../../packages/cert-prep-contracts/vocabulary/cert-prep-vocabulary-v1.json)。
 
@@ -66,23 +65,15 @@ classDiagram
     last_miss: PracticeAttempt
     reviewed_answers(attempts, day_of)$
   }
-  class WrongAnswerSummary {
-    current_wrong_count
-    cleared_count
-    repeated_misses: RepeatedMiss[]
-    clusters: WrongAnswerCluster[]
-    from_history(history, calendar)$
-  }
   PracticeSession *-- PracticeQuestion : 題目快照
   PracticeSession ..> PracticeAttempt : 作答
   SpacedReview ..> PracticeAttempt : 由作答紀錄算出
   ReviewedAnswer ..> PracticeAttempt : 由作答紀錄算出
-  WrongAnswerSummary ..> SpacedReview : 目前的錯題與已訂正
 ```
 
 - 只有可練習的題目能進入新練習：題目與至少兩個選項不是空白、正確答案在選項裡，並有頁碼或原文摘錄（`PracticeQuestion.is_playable`）；題目解說可以沒有，畫面上就不顯示。錯題重練直接用錯題本身，不再檢查。
 - 開始時決定題目並保存快照（`select_questions`）：隨機抽題預設 10 題，用保存的種子抽；整份教材（`full_source`）依教材順序；錯題重練依錯題順序。一個專案同時只能有一個進行中的練習。
-- 題目的出處是頁碼，或錄音題目的時間區間（`citation_start_ms`、`citation_end_ms`）；快照、錯題與重複答錯都保留時間區間，畫面以教材證據預覽的格式（`3:12 – 3:40`）顯示，兩者皆無時仍顯示 `Page n/a`。錯題總覽的弱點分組仍依教材與頁碼。
+- 題目的出處是頁碼，或錄音題目的時間區間（`citation_start_ms`、`citation_end_ms`）；快照與錯題都保留時間區間，畫面以教材證據預覽的格式（`3:12 – 3:40`）顯示，兩者皆無時仍顯示 `Page n/a`。
 - 作答的題目必須屬於這次練習，選的答案必須是題目的選項；已放棄的練習不能再作答，已完成的仍可作答。
 - 每一題都有作答後，進行中的練習變成完成；已完成的練習不能放棄，已放棄的再放棄維持原樣。
 - 答錯的題目成為錯題，隔 1 天、再隔 3 天、再隔 7 天各答對一次才訂正（`review_after`）。間隔從上一次計入的作答算起；答錯就重新開始；還沒到期的答對與刪去過選項的答對都不計入，也沒有壞處。
@@ -113,7 +104,6 @@ stateDiagram-v2
 | 作答       | `answer_question`      | 評分並記錄作答，每題都答過時完成練習                         |
 | 重評作答   | `regrade_question`     | 用題目目前的答案重評這個專案裡該題的每一次作答               |
 | 列出錯題   | `list_wrong_answers`   | 目前的錯題，由新到舊                                         |
-| 錯題總覽   | `review_wrong_answers` | 目前錯題、已訂正、重複答錯與依頁分組；畫面已不使用           |
 | 找同段的另一題 | `find_same_passage_question` | 練習中某一題的同段另一題；沒有也是正常結果 |
 | 加入同段的另一題 | `add_same_passage_question` | 把它排在那一題之後；沒有時練習不變，已有其他進行中的練習時衝突 |
 | 請求解說   | `request_explanation`  | 依題目與題目解說，用 LLM 解說一次答錯的作答；題目解說來自模型或不存在時拒絕，LLM 無法使用時回報錯誤 |

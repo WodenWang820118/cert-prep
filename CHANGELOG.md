@@ -85,9 +85,9 @@
 - Without a connection to the local service the English interface says so instead
   of showing the browser's own words.
 
-- Practice session questions, wrong answers, and repeated misses in the
-  wrong-answer summary of the service return a recording question's time range as
-  `citation_start_ms` and `citation_end_ms`; the mistakes show it
+- Practice session questions and wrong answers of the service return a recording
+  question's time range as `citation_start_ms` and `citation_end_ms`; the mistakes
+  show it
   (`3:12 – 3:40`) in place of `Page n/a`. Migration 37 adds the two columns to
   `practice_session_questions` and fills them for an earlier session's copy
   only when its question still exists and stores a time range; other copies

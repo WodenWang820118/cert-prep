@@ -13,65 +13,7 @@ from practice_test_support import (
 )
 
 
-def test_wrong_answer_summary_counts_current_cleared_and_repeated_misses(
-    client: TestClient, auth_headers
-) -> None:
-    project_id = _create_project(client, auth_headers)
-    source_id = _upload_source(client, auth_headers, project_id)
-    first = _create_manual_question(client, auth_headers, project_id, source_id)
-    second = _create_manual_question(
-        client,
-        auth_headers,
-        project_id,
-        source_id,
-        question="Which review habit is grounded?",
-        choices=["Check the source", "Guess from memory"],
-        answer="Check the source",
-        rationale="The source tells learners to check the citation.",
-        source_order=20,
-    )
-    session = client.post(
-        f"/projects/{project_id}/practice-sessions",
-        headers=auth_headers,
-        json={"question_count": 2, "random_seed": 12345},
-    ).json()
-    for question, selected in [
-        (first, "Allow unrestricted access"),
-        (first, "Allow unrestricted access"),
-        (second, "Guess from memory"),
-    ]:
-        response = client.post(
-            f"/projects/{project_id}/practice-sessions/{session['id']}/attempts",
-            headers=auth_headers,
-            json={"question_id": question["id"], "selected_answer": selected},
-        )
-        assert response.status_code == 201
-    _clear_mistake(
-        client, auth_headers, project_id, session["id"], first["id"], "Use least privilege"
-    )
-
-    summary = client.get(
-        f"/projects/{project_id}/wrong-answers/summary", headers=auth_headers
-    )
-
-    assert summary.status_code == 200
-    body = summary.json()
-    assert body["current_wrong_count"] == 1
-    assert body["cleared_count"] == 1
-    assert body["last_wrong_date"] is not None
-    assert body["repeated_misses"][0]["question_id"] == first["id"]
-    assert body["repeated_misses"][0]["miss_count"] == 2
-    assert body["clusters"] == [
-        {
-            "source_id": source_id,
-            "citation_page": 1,
-            "current_wrong_count": 1,
-            "cleared_count": 1,
-            "last_wrong_at": body["clusters"][0]["last_wrong_at"],
-        }
-    ]
-
-def test_wrong_answer_summary_groups_same_timestamp_attempts_by_insert_sequence(
+def test_the_list_reads_attempts_of_one_moment_in_the_order_they_were_made(
     client: TestClient, auth_headers, monkeypatch
 ) -> None:
     monkeypatch.setattr(
@@ -123,38 +65,15 @@ def test_wrong_answer_summary_groups_same_timestamp_attempts_by_insert_sequence(
         missed_at=datetime.fromisoformat("2026-07-16T00:00:00+00:00"),
     )
 
-    summary_response = client.get(
-        f"/projects/{project_id}/wrong-answers/summary",
-        headers=auth_headers,
-    )
+    response = client.get(f"/projects/{project_id}/wrong-answers", headers=auth_headers)
 
-    assert summary_response.status_code == 200
-    summary = summary_response.json()
-    assert summary["current_wrong_count"] == 1
-    assert summary["cleared_count"] == 1
-    assert summary["last_wrong_date"] is not None
-    assert summary["repeated_misses"] == [
-        {
-            "question_id": repeated_question["id"],
-            "question": repeated_question["question"],
-            "source_id": source_id,
-            "citation_page": 1,
-            "source_excerpt": repeated_question["source_excerpt"],
-            "miss_count": 2,
-            "last_wrong_at": summary["repeated_misses"][0]["last_wrong_at"],
-            "citation_start_ms": None,
-            "citation_end_ms": None,
-        }
-    ]
-    assert summary["clusters"] == [
-        {
-            "source_id": source_id,
-            "citation_page": 1,
-            "current_wrong_count": 1,
-            "cleared_count": 1,
-            "last_wrong_at": summary["clusters"][0]["last_wrong_at"],
-        }
-    ]
+    assert response.status_code == 200
+    # The cleared question has left, and the other one was missed twice.
+    assert [
+        (item["question_id"], item["miss_count"], item["source_excerpt"])
+        for item in response.json()["items"]
+    ] == [(repeated_question["id"], 2, repeated_question["source_excerpt"])]
+
 
 def test_wrong_answer_review_uses_latest_attempt_session_snapshot(
     client: TestClient, auth_headers

@@ -26,13 +26,10 @@ from cert_prep_backend.practice.api.schemas import (
     QuestionRegradeRead,
     ReviewedAnswerRead,
     SamePassageQuestionRead,
-    WrongAnswerClusterRead,
     WrongAnswerExplanationRead,
     WrongAnswerExplanationRequest,
     WrongAnswerList,
     WrongAnswerRead,
-    WrongAnswerRepeatedMissRead,
-    WrongAnswerSummaryRead,
 )
 from cert_prep_backend.practice.application import use_cases
 from cert_prep_backend.practice.application.explanations import WrongAnswerExplanation
@@ -49,7 +46,7 @@ from cert_prep_backend.practice.domain.exceptions import (
 )
 from cert_prep_backend.practice.domain.session import PracticeQuestion, PracticeSession
 from cert_prep_backend.practice.domain.spaced_review import ReviewedAnswer
-from cert_prep_backend.practice.domain.wrong_answer import WrongAnswer, WrongAnswerSummary
+from cert_prep_backend.practice.domain.wrong_answer import WrongAnswer
 
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["practice"])
@@ -240,18 +237,6 @@ def list_wrong_answers(
     return WrongAnswerList(items=[_wrong_answer_read(item) for item in wrong_answers])
 
 
-@router.get("/wrong-answers/summary", response_model=WrongAnswerSummaryRead)
-def summarize_wrong_answers(
-    project_id: str,
-    store: PracticeStore = Depends(get_practice_store),
-) -> WrongAnswerSummaryRead:
-    try:
-        summary = use_cases.review_wrong_answers(store, project_id, now=utc_now())
-    except NotFoundError as exc:
-        raise not_found_error(str(exc)) from exc
-    return _summary_of_wrong_answers(summary)
-
-
 @router.post(
     "/wrong-answers/{attempt_id}/explanation",
     response_model=WrongAnswerExplanationRead,
@@ -399,38 +384,6 @@ def _wrong_answer_read(wrong_answer: WrongAnswer) -> WrongAnswerRead:
         is_due=wrong_answer.is_due,
         citation_start_ms=wrong_answer.citation_start_ms,
         citation_end_ms=wrong_answer.citation_end_ms,
-    )
-
-
-def _summary_of_wrong_answers(summary: WrongAnswerSummary) -> WrongAnswerSummaryRead:
-    return WrongAnswerSummaryRead(
-        current_wrong_count=summary.current_wrong_count,
-        cleared_count=summary.cleared_count,
-        last_wrong_date=summary.last_wrong_date,
-        repeated_misses=[
-            WrongAnswerRepeatedMissRead(
-                question_id=miss.question_id,
-                question=miss.question,
-                source_id=miss.source_id,
-                citation_page=miss.citation_page,
-                source_excerpt=miss.source_excerpt,
-                miss_count=miss.miss_count,
-                last_wrong_at=miss.last_wrong_at,
-                citation_start_ms=miss.citation_start_ms,
-                citation_end_ms=miss.citation_end_ms,
-            )
-            for miss in summary.repeated_misses
-        ],
-        clusters=[
-            WrongAnswerClusterRead(
-                source_id=cluster.source_id,
-                citation_page=cluster.citation_page,
-                current_wrong_count=cluster.current_wrong_count,
-                cleared_count=cluster.cleared_count,
-                last_wrong_at=cluster.last_wrong_at,
-            )
-            for cluster in summary.clusters
-        ],
     )
 
 

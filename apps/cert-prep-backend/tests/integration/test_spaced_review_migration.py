@@ -196,19 +196,14 @@ def test_what_was_cleared_stays_cleared_and_what_was_a_mistake_is_reviewed(
     with TestClient(app) as client:
         project = client.get("/projects", headers=_HEADERS).json()["items"][0]["id"]
         mistakes = client.get(f"/projects/{project}/wrong-answers", headers=_HEADERS).json()["items"]
-        summary = client.get(
-            f"/projects/{project}/wrong-answers/summary", headers=_HEADERS
-        ).json()
 
-    # What version 37 itself answered for this database: these three mistakes in this order,
-    # three cleared ones (SHOUT, WRITTEN and CLOCK_AHEAD) and one question missed twice.
+    # What version 37 itself answered for this database: these three mistakes in this order.
+    # SHOUT, WRITTEN and CLOCK_AHEAD were cleared and stay away.
     assert [(item["question"], item["miss_count"]) for item in mistakes] == [
         (RAIN, 1),
         (TICKET, 1),
         (CAT, 2),
     ]
-    assert (summary["current_wrong_count"], summary["cleared_count"]) == (3, 3)
-    assert [(miss["question"], miss["miss_count"]) for miss in summary["repeated_misses"]] == [(CAT, 2)]
     assert {(item["review_days_done"], item["is_due"]) for item in mistakes} == {(0, True)}
 
 
