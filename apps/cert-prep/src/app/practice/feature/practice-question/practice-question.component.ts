@@ -55,6 +55,17 @@ export class PracticeQuestionComponent {
       ? { text: this.texts().session.questionGone, contentLanguage: null }
       : this.display.questionWords(question.question, this.contentLanguage());
   });
+  /**
+   * What a screen reader adds to the heading. That there is a passage is said
+   * there alone; that it was not read is the sentence everybody sees.
+   */
+  protected readonly describedBy = computed(() => {
+    const passage = this.passage();
+    if (passage === null) return 'practice-position';
+    return passage.text === null
+      ? 'practice-position passage-not-read'
+      : 'practice-position practice-passage';
+  });
   protected readonly grade = computed(() => {
     const attempt = this.shown().attempt;
     if (attempt === null) return null;

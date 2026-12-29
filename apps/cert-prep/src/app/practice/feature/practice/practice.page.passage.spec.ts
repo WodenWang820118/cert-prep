@@ -76,6 +76,11 @@ describe('PracticePage with a passage', () => {
     (heading()?.getAttribute('aria-describedby') ?? '')
       .split(' ')
       .map((id) => document.getElementById(id)?.textContent?.trim());
+  /** How often a screen reader that goes through the page comes to these words. */
+  const inReadingOrder = (words: string) =>
+    [...page.querySelectorAll('p')].filter(
+      (p) => p.textContent?.includes(words) && p.closest('[hidden]') === null,
+    ).length;
 
   it('has it before the question, and the heading says so without reading it', () => {
     open([practiceQuestion('one', { passage: CATS }), practiceQuestion('two')]);
@@ -92,6 +97,8 @@ describe('PracticePage with a passage', () => {
       'Question 1 of 2',
       'This question is about a passage.',
     ]);
+    expect(inReadingOrder('This question is about a passage.')).toBe(0);
+    expect(inReadingOrder('Question 1 of 2')).toBe(1);
 
     answerAndGoOn('one');
     expect(heading()?.textContent).toBe('Question two');
@@ -138,6 +145,7 @@ describe('PracticePage with a passage', () => {
     expect(shown).toContain(message);
     expect(shown).toContain('N1.pdf, Page 4');
     expect(described()).toEqual(['Question 1 of 1', message]);
+    expect(inReadingOrder(message)).toBe(1);
   });
 
   it('names the blank of a question that has only a number, in the language of the interface', () => {

@@ -303,7 +303,9 @@ Page requirements:
   and its underlined parts. In doubt there is a line too many.
 - The box is a region named "Passage" and one stop of the Tab key; the arrow keys
   scroll it while 1 to 9 and Enter stay with the question. The heading of the
-  question tells a screen reader that there is a passage and does not read it.
+  question tells a screen reader that there is a passage and does not read it;
+  the words for that are nowhere else on the page. When the passage was not read,
+  the heading refers to the sentence that everybody sees.
   The question beside it is such a stop, too, while it does not fit
   (`appScrollStop`): a graded question has nothing else that takes the focus.
   The box scrolls by plain overflow: `hlm-scroll-area` needs one more library and

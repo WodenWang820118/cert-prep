@@ -44,7 +44,7 @@ import { passageParagraphs, PRACTICE_TEXTS } from '../../domain';
       </div>
     } @else {
       <div hlmAlert class="flex-col gap-0">
-        <p>{{ texts().notRead }}</p>
+        <p id="passage-not-read">{{ texts().notRead }}</p>
         @if (citation(); as place) {
           <p>{{ place }}</p>
         }
