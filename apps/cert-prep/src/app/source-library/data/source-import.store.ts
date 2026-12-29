@@ -453,7 +453,8 @@ export class SourceImportStore {
         }
         const failedCount = this.failedUploadCount();
         if (failedCount > 0) this.operations.fail(() => this.texts().messages.uploadsFailed(failedCount));
-        this.startReadyAutoUploads();
+        // The command reports its end inside an effect, and the next one makes one.
+        untracked(() => this.startReadyAutoUploads());
       });
   }
 

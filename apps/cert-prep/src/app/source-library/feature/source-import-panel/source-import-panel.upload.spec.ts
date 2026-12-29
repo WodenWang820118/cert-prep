@@ -165,6 +165,22 @@ describe('The import panel uploads files', () => {
     expect(page.commandError()).toBeNull();
   });
 
+  it('sends a file that is asked for while the uploads before it are closed', async () => {
+    await page.open();
+    await page.chooseAndUpload('one.pdf', 'two.pdf');
+    const [one, two] = page.uploads();
+    await page.refuse(one, 400, { message: 'This file is damaged.' });
+
+    // The last upload has its answer, and nothing has been drawn since.
+    two.flush(source('two'));
+    await Promise.resolve().then(() => undefined);
+    page.button('Retry', page.row('one.pdf'))?.click();
+    await page.settle();
+
+    expect(page.uploads().map(filename)).toEqual(['one.pdf']);
+    expect(page.files()).toEqual(['one.pdf | Uploading', 'two.pdf | Uploaded']);
+  });
+
   it('sends every failed file again with the button for all', async () => {
     await page.open();
     await page.chooseAndUpload('one.pdf', 'two.pdf');
