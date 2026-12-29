@@ -63,6 +63,24 @@
         "command": "node apps/cert-prep-e2e/src/real-engines/text-recognition-benchmark.mts"
       }
     },
+    "compare-first-use": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "metadata": {
+        "description": "Manual Windows run of a first use with real engines: files with known content through the interface, compared question by question with what is stored and what the practice shows. Pass --root. Not part of local or GitHub CI."
+      },
+      "options": {
+        "command": "node apps/cert-prep-e2e/src/first-use/first-use.mts"
+      }
+    },
+    "first-use-unit-test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "{workspaceRoot}/apps/cert-prep-desktop/scripts/package-qa/canonical-test-temp.mts"],
+      "options": {
+        "command": "node --import ./apps/cert-prep-desktop/scripts/package-qa/canonical-test-temp.mts --test apps/cert-prep-e2e/src/first-use/first-use.test.mts"
+      }
+    },
     "real-engines-unit-test": {
       "executor": "nx:run-commands",
       "cache": true,

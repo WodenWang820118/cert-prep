@@ -12,4 +12,8 @@
 - `../real-engines/`: manual dev-server journey with the published Capture
   Runtime (`cert-prep-e2e:smoke-real-engines-dev-server`). It is not part of
   `pnpm ci:local`. The pure device checks are `cert-prep-e2e:real-engines-unit-test`.
+- `../first-use/`: manual first use with files of known content, compared
+  question by question (`cert-prep-e2e:compare-first-use`, see
+  `.agents/SPECS/first-use-comparison.md`). Its pure parts are
+  `cert-prep-e2e:first-use-unit-test`.
   `cert-prep-e2e:benchmark-real-text-recognition` measures text recognition per device.

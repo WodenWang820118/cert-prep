@@ -145,6 +145,9 @@ The dev-server real-engine journey is `cert-prep-e2e:smoke-real-engines-dev-serv
 Text recognition times and memory on one device are measured with
 `cert-prep-e2e:benchmark-real-text-recognition --root=<short directory> --expect=dedicated|integrated|cpu`
 (manual, headless; see `.agents/SPECS/real-engines-dev-server-journey.md`).
+A first use with files of known content, compared question by question with what is stored and shown, is
+`cert-prep-e2e:compare-first-use --args="--root=<short directory>"` (manual, headless; see
+`.agents/SPECS/first-use-comparison.md`).
 
 ### Desktop and packaging
 

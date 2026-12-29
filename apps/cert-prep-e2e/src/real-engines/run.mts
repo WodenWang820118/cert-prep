@@ -254,7 +254,7 @@ async function readInputs(workspace: string): Promise<Inputs> {
   };
 }
 
-function ollamaInstalled(): boolean {
+export function ollamaInstalled(): boolean {
   const localAppData = process.env['LOCALAPPDATA'];
   if (localAppData && existsSync(join(localAppData, 'Programs', 'Ollama', 'ollama.exe'))) return true;
   const result = spawnSync('where.exe', ['ollama'], {
@@ -540,6 +540,7 @@ export async function startBackend(
   inputs: Pick<Inputs, 'runtimeVersion' | 'ollamaModels'>,
   secrets: string[],
   owned: OwnedProcess[],
+  settings: Readonly<Record<string, string>> = {},
 ): Promise<void> {
   const nxBin = nxCli(workspace);
   const models = inputs.ollamaModels ?? join(runDir, 'ollama-models');
@@ -565,6 +566,7 @@ export async function startBackend(
     CERT_PREP_LLM_INSTALL_TIMEOUT_SECONDS: '3600',
     CERT_PREP_CAPTURE_RUNTIME_JOB_TIMEOUT_SECONDS: '3600',
     CERT_PREP_OLLAMA_TIMEOUT_SECONDS: '900',
+    ...settings,
   });
   const child = spawnNode(
     workspace,
@@ -580,7 +582,7 @@ export async function startBackend(
   });
 }
 
-async function startFrontend(
+export async function startFrontend(
   workspace: string,
   runDir: string,
   port: number,

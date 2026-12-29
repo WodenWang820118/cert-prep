@@ -31,6 +31,9 @@ decisions are in [`.agents/PLANS/ddd-refactor/`](../PLANS/ddd-refactor/README.md
   and start, versioned runtime slots and the refresh after an app update.
 - `cert-prep-pdf-image-acceptance.md` - the real OCR acceptance gate
   (`cert-prep-desktop:acceptance-real`) and its inputs.
+- `first-use-comparison.md` - a first use with files of known content: paper,
+  storage and practice compared question by question
+  (`cert-prep-e2e:compare-first-use`).
 - `packaged-capture-workbench-smoke.md` - the standalone packaged Capture
   Workbench smoke.
 - `long-running-operation-sse.md` - authenticated snapshot SSE for source,
