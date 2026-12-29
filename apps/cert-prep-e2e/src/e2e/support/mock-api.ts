@@ -21,6 +21,7 @@ import type {
   WrongAnswerExplanationRead,
   WrongAnswerRead,
 } from '@cert-prep/api';
+import { readingQuestions } from './reading-questions';
 
 export const apiBaseUrl = 'http://127.0.0.1:8765';
 export const devToken = 'cert-prep-local-dev-token';
@@ -97,6 +98,8 @@ export interface MockCertPrepApiOptions {
   readonly pendingDeviceSwitch?: boolean;
   /** One more question on the page of the first one. */
   readonly secondOnFirstPage?: boolean;
+  /** One more source, `source-reading`, with questions about passages. */
+  readonly readingQuestions?: boolean;
 }
 
 interface MockUploadHold {
@@ -176,6 +179,19 @@ export async function installMockCertPrepApi(
       question_count: 1,
       chunks_count: 1,
     }),
+    ...(options.readingQuestions === true
+      ? [
+          sourceRead(project.id, {
+            id: 'source-reading',
+            filename: 'jlpt-n1-passages.pdf',
+            sha256: 'source-reading-sha',
+            page_count: 4,
+            processed_page_count: 4,
+            question_count: readingQuestions.length,
+            chunks_count: 4,
+          }),
+        ]
+      : []),
   ] as const satisfies readonly SourceRead[];
 
   const questions = [
@@ -319,6 +335,11 @@ export async function installMockCertPrepApi(
       citation_page: null,
       source_order: 30001,
     }),
+    ...(options.readingQuestions === true
+      ? readingQuestions.map((question) =>
+          completeQuestion(project.id, 'source-reading', question),
+        )
+      : []),
   ] as const satisfies readonly QuestionRead[];
 
   const playableQuestions = questions.filter(isCompletePlayableQuestion);
