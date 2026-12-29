@@ -7,7 +7,7 @@ import {
   untracked,
 } from '@angular/core';
 import { from, Subscription } from 'rxjs';
-import { CERT_PREP_API, CertPrepHttpResourceClient, CertPrepSseClient, OperationStore } from '../../core/data';
+import { askAnew, CERT_PREP_API, CertPrepHttpResourceClient, CertPrepSseClient, OperationStore } from '../../core/data';
 import {
   injectTexts,
   isQuestionGenerationEventTerminal,
@@ -140,7 +140,7 @@ export class QuestionsStore {
       this.questionsQueryEnabled.set(true);
       return;
     }
-    this.questionsResource.reload();
+    askAnew(this.questionsResource);
   }
 
   reset(): void {
