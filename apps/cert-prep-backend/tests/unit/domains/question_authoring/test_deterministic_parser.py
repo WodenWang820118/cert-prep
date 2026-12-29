@@ -5,10 +5,12 @@ import pytest
 
 from cert_prep_backend.authoring.domain.deterministic_parser import (
     extract_jlpt_question_blocks,
-    is_exam_source_chunk,
     source_text_and_chunks_for_prompt,
 )
-from cert_prep_backend.authoring.domain.exam_chunks import chunks_with_exam_content
+from cert_prep_backend.authoring.domain.exam_chunks import (
+    chunks_with_exam_content,
+    is_exam_source_chunk,
+)
 from cert_prep_backend.authoring.domain.models import (
     SourceChunk,
     to_source_chunk,
@@ -269,7 +271,7 @@ def test_formal_extractor_cites_no_page_for_time_chunks_and_never_joins_them() -
     assert suggestions[0].citation_page is None
     assert suggestions[0].source_order == 1
     # A prompt shows a time chunk by its time span.
-    source, prompted = source_text_and_chunks_for_prompt([left], limit=2)
+    source, prompted = source_text_and_chunks_for_prompt([left])
     assert source.startswith("[[chunk_id:talk-1 time:0-3000ms]]\n")
     assert "page:" not in source
     assert [(chunk.locator_kind, chunk.start_ms, chunk.end_ms) for chunk in prompted] == [

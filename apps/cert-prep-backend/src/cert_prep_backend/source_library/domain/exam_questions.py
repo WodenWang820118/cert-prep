@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import islice
 import re
 
@@ -267,7 +267,7 @@ def _unfolded(lines: Sequence[ExamLine]) -> Iterator[ExamLine]:
     for line in lines:
         start = 0
         for end in [*_ends_of_questions(matching_text(line.text)), len(line.text)]:
-            yield ExamLine(line.page, line.offset + start, line.text[start:end])
+            yield replace(line, offset=line.offset + start, text=line.text[start:end])
             start = end
 
 

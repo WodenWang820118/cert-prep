@@ -5,6 +5,9 @@ from dataclasses import replace
 import pytest
 
 from cert_prep_backend.authoring.domain.models import QuestionSuggestion, SourceChunk
+from cert_prep_backend.authoring.domain.exam_chunks import chunks_with_exam_content
+from cert_prep_backend.authoring.domain.question_admission import AdmissionRejection
+from cert_prep_backend.authoring.infrastructure.reasoning_parser import admit_reasoning_item
 from reasoning_test_support import question_suggestion_from_item
 
 
@@ -308,3 +311,101 @@ def test_items_from_printed_listening_pages_are_rejected(page) -> None:
     }
 
     assert _parse(item, chunk) is None
+
+
+def test_a_question_that_a_page_with_lettered_choices_does_not_print_is_refused() -> None:
+    page = (
+        "The old mill stands by the river and opens on Sunday.\n"
+        "7. Where does the old mill stand?\n"
+        "(A) by the river\n(B) on a hill\n(C) in town\n(D) at sea"
+    )
+    chunk = SourceChunk(id="page-3", page_number=3, text=page)
+    item = {
+        "chunk_id": "page-3",
+        "question": "Where does the old mill stand?",
+        "choices": ["by the river", "on a hill", "in town", "at sea"],
+        "answer": "by the river",
+        "rationale": "",
+        "source_excerpt": "The old mill stands by the river",
+        "confidence": 0.9,
+    }
+
+    printed = admit_reasoning_item(item, {}, {"page-3": chunk})
+    invented = admit_reasoning_item(
+        item | {"question": "舊水車小屋在星期幾開放？"}, {}, {"page-3": chunk}
+    )
+
+    assert isinstance(printed, QuestionSuggestion)
+    assert invented is AdmissionRejection.STEM_NOT_IN_SOURCE
+
+
+_PROSE = "The old mill stands by the river and opens on Sunday."
+_READ = "7 When does the old mill open?\n1 today\n2 on Sunday\n3 at noon\n4 never"
+
+
+def _invented_item(page: int, excerpt: str) -> dict[str, object]:
+    return {
+        "chunk_id": f"page-{page}",
+        "question": "When does the old mill open?",
+        "choices": ["on Monday", "on Friday", "every day", "in winter"],
+        "answer": "every day",
+        "rationale": "",
+        "source_excerpt": excerpt,
+        "confidence": 0.9,
+    }
+
+
+def _pages_with_invented_questions(*texts: str) -> list[int]:
+    """The pages of a source on which a question that a model made up is admitted."""
+
+    pages = chunks_with_exam_content(
+        [
+            SourceChunk(id=f"page-{number}", page_number=number, source_id="source", text=text)
+            for number, text in enumerate(texts, 1)
+        ]
+    )
+    by_id = {page.id: page for page in pages}
+    items = {number: _invented_item(number, text) for number, text in enumerate(texts, 1)}
+    return [
+        number
+        for number, item in items.items()
+        if isinstance(admit_reasoning_item(item, {}, by_id), QuestionSuggestion)
+    ]
+
+
+def test_a_page_beside_an_exam_page_is_held_to_what_it_prints() -> None:
+    # The text of a reading question often fills the page before it.
+    assert _pages_with_invented_questions(_PROSE, _READ, _PROSE) == []
+    instruction = "問題10　次の文章を読んで、答えなさい。"
+    assert _pages_with_invented_questions(_PROSE, instruction, _PROSE) == []
+
+
+def test_the_chapters_before_a_page_of_exercises_stay_study_material() -> None:
+    assert _pages_with_invented_questions(*[_PROSE] * 4, _READ) == [1, 2, 3]
+    assert _pages_with_invented_questions(_PROSE) == [1]
+
+
+@pytest.mark.parametrize(
+    ("text", "is_exam"),
+    [
+        ("環境問題について考える。水の問題は大きい。", False),
+        ("You can choose between two gates. People choose the first one.", False),
+        ("最もよい方法はまだ見つかっていない。", False),
+        ("問題3 正しいものはどれか。", True),
+        ("つぎの中から一つ選びなさい。", True),
+        ("Choose the best answer. The mill is old.", True),
+        ("4. Choose two. The mill is old.", True),
+    ],
+)
+def test_an_instruction_shows_an_exam_and_a_word_of_the_text_does_not(text, is_exam) -> None:
+    assert _pages_with_invented_questions(text) == ([] if is_exam else [1])
+
+
+def test_a_segment_of_a_recording_is_no_exam_page() -> None:
+    said = "聴解、問題1。女の人は何をしますか。"
+    segment = SourceChunk(
+        id="page-0", page_number=None, locator_kind="time", start_ms=0, end_ms=9, text=said
+    )
+    item = _invented_item(0, said) | {"question": "女の人はこれから何をしますか。"}
+
+    assert isinstance(admit_reasoning_item(item, {}, {"page-0": segment}), QuestionSuggestion)

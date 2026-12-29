@@ -28,6 +28,20 @@ import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmEmpty } from '@spartan-ng/helm/empty';
 import { HlmInput } from '@spartan-ng/helm/input';
 
+interface OfASource {
+  readonly project_id: string;
+  readonly source_id: string;
+}
+
+function isAbout(
+  operation: OfASource | null,
+  source: { readonly id: string; readonly project_id: string } | null,
+): boolean {
+  return (
+    operation?.source_id === source?.id && operation?.project_id === source?.project_id
+  );
+}
+
 @Component({
   selector: 'app-questions-panel',
   imports: [QuestionGenerationStatusComponent, QuestionEditorCardComponent, FormsModule, RouterLink, AppIconComponent, ButtonComponent, HlmAlert, HlmEmpty, HlmInput],
@@ -47,6 +61,7 @@ export class QuestionsPanelComponent {
         ? operation.generatedCount
         : operation?.generated_count;
       const source = this.sourceLibrary.activeSource();
+      const endOfRequest = isAbout(operation, source) ? operation?.status : null;
       const jobSummary = this.questionsStore.questionJobSummary();
       const hasQuestions =
         this.questionsStore.activeSourcePlayableQuestions().length > 0;
@@ -74,11 +89,8 @@ export class QuestionsPanelComponent {
         isPreparing,
         hasGenerationError,
         hasReviewEvidence: reviewEvidence.length > 0,
-        zeroQuestionsGenerated:
-          operation?.status === 'succeeded' &&
-          operation.source_id === source?.id &&
-          operation.project_id === source?.project_id &&
-          generatedCount === 0,
+        wasCanceled: endOfRequest === 'canceled',
+        zeroQuestionsGenerated: endOfRequest === 'succeeded' && generatedCount === 0,
       });
 
       return {

@@ -244,6 +244,10 @@ def mark_running(db: Database, job_id: str) -> QuestionGenerationJob:
     return _transition(db, job_id, lambda job, now: job.start(now))
 
 
+def ensure_not_canceled(db: Database, job_id: str) -> None:
+    get_job(db, job_id).ensure_not_canceled()
+
+
 def begin_commit(db: Database, job_id: str) -> QuestionGenerationJob:
     """Win the cancel-vs-commit race and publish the non-cancellable phase."""
 

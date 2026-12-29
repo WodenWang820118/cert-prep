@@ -16,8 +16,7 @@ from cert_prep_backend.authoring.domain.deterministic_parser import (
     source_text_and_chunks_for_prompt,
 )
 from cert_prep_backend.authoring.infrastructure.question_writing import (
-    write_questions_for_strategy,
-    write_questions_with_annotations_for_strategy,
+    ProviderQuestionWriting,
 )
 from cert_prep_backend.authoring.infrastructure.reasoning_parser import json_payload
 from reasoning_test_support import question_suggestion_from_item
@@ -292,7 +291,7 @@ def test_question_parser_rejects_invalid_json_and_grounding_mismatches() -> None
         is None
     )
 
-def test_write_questions_for_strategy_uses_reasoning_provider_protocol() -> None:
+def test_hybrid_generation_uses_the_reasoning_provider_protocol() -> None:
     class CustomReasoningProvider:
         provider = "custom-reasoning"
         model = "custom-model"
@@ -322,7 +321,7 @@ def test_write_questions_for_strategy_uses_reasoning_provider_protocol() -> None
         source_excerpt="JLPT question: choose the correct word.",
     )
 
-    suggestions = write_questions_for_strategy(
+    suggestions = ProviderQuestionWriting().suggestions(
         CustomReasoningProvider(),
         [chunk],
         1,
@@ -367,7 +366,7 @@ def test_hybrid_generation_completes_visible_jlpt_items_with_fast_first_provider
         source_excerpt="余暇の楽しみ方は いろいろある。",
     )
 
-    suggestions = write_questions_for_strategy(
+    suggestions = ProviderQuestionWriting().suggestions(
         CustomFastFirstProvider(),
         [chunk],
         1,
@@ -401,7 +400,7 @@ def test_hybrid_generation_marks_a_parsed_item_for_review_when_it_cannot_be_comp
         source_excerpt="Mondai 1 Choose the correct reading.",
     )
 
-    result = write_questions_with_annotations_for_strategy(
+    result = ProviderQuestionWriting().generate(
         IncompleteFastFirstProvider(),
         [chunk],
         2,
@@ -445,7 +444,7 @@ def test_ollama_prompt_source_skips_notice_pages_and_stays_bounded() -> None:
     )
 
     source, _ = source_text_and_chunks_for_prompt(
-        [notice, first_exam_page, long_exam_page], limit=3
+        [notice, first_exam_page, long_exam_page]
     )
 
     assert "chunk_id:cover" not in source

@@ -99,6 +99,7 @@
 | 題目解說的來源   | `RationaleOrigin`、`rationale_origin` | 題目解說是誰寫的：模型（`model`）、讀音詞典（`dictionary`）或學習者（`learner`）；沒有題目解說時是空值，只有學習者改了文字才變成 `learner` |
 | 題目來源段落     | `SourceChunk`                 | 交給題目編寫器的一段教材文字、頁碼與內容類型                      |
 | 題目建議         | `QuestionSuggestion`             | 題目編寫器寫出、尚未儲存的一題                                |
+| 已有的題目       | `KnownQuestions`                 | 一份教材已儲存的題目，產生題目時先排除；模型的寫法不同或學習者編修過的也認得 |
 | 待檢查的解析題   | `UnavailableQuestionBlock`       | 解析到但沒能補完答案的題目，保留下來讓學習者檢查                |
 | 產生結果         | `QuestionGenerationResult`       | 一次產生得到的題目建議與待檢查的解析題                          |
 | 產生策略         | `QuestionGenerationStrategy`     | 只用確定性解析，或解析加上語言模型                              |

@@ -23,7 +23,10 @@ _LINES_OF_A_QUESTION_AT_MOST = 80
 _LINES_OF_A_STEM = 15
 # So many numbers without choices are no table, but a list.
 _RUNS_OF_A_QUESTION = 10
-_LISTENING_ROW = re.compile(r"\s*(?:質問\s*)?(?:\d{1,2}\s*番(?:\s|$)|番\s*$)")
+# Not the line of a question that asks something: "1番 多いのはどれか。"
+_LISTENING_ROW = re.compile(
+    r"\s*(?:質問\s*)?(?:\d{1,2}\s*番(?:\s|$)(?!.*か[。？?]?\s*$)|番\s*$)"
+)
 _NOTE_OPENS = re.compile(r"[（(]\s*+(?:注\s*+)?$")
 
 

@@ -37,8 +37,43 @@ def test_page_numbers_that_run_with_the_pages_or_stand_between_dashes_are_no_tex
     # A dash before it alone can be a minus sign.
     assert _texts("甲の文。\n-27") == [["甲の文。", "-27"]]
     assert _texts("甲の文。\n-13", "乙の文。\n-14") == [["甲の文。"], ["乙の文。"]]
-    # One page alone does not say what its last number is.
+    # One page alone does not say what a last number is that is not its own.
     assert _texts("甲の文。\n13") == [["甲の文。", "13"]]
+
+
+def test_the_last_line_with_the_number_of_its_page_is_no_text() -> None:
+    assert _texts("甲の文。\n1") == [["甲の文。"]]
+    assert _texts("甲の文。\n１\n\n") == [["甲の文。"]]
+    # The numbers of the source need not run: the other pages can have none.
+    assert _texts("甲の文。", "乙の文。\n2", "丙の文。") == [["甲の文。"], ["乙の文。"], ["丙の文。"]]
+    # The line above has room for it, so it would not stand below.
+    assert _texts("The longest line of this page\nA short line\n1") == [
+        ["The longest line of this page", "A short line"]
+    ]
+
+
+def test_a_last_line_that_can_be_text_stays_and_is_marked() -> None:
+    for page in (
+        # The text of a choice whose label stands above it, or the label of the next one.
+        ("3 zero", "4", "1"),
+        ("甲の文。", "1 one", "2 two", "3 three", "4"),
+        # A line that goes on, and one without room for a number.
+        ("The longest line of this page", "They all arrived in", "1"),
+        ("A full line of this page", "1"),
+    ):
+        number = int(page[-1])
+        lines = printed_lines([ExamPage(number, 0, "\n".join(page))])
+        assert [line.text for page_lines in lines.values() for line in page_lines] == list(page)
+        assert [line.can_be_page_number for page_lines in lines.values() for line in page_lines] == [
+            False
+        ] * (len(page) - 1) + [True]
+
+
+def test_a_number_beside_page_numbers_that_run_otherwise_is_text() -> None:
+    pages = _pages("甲の文。\n11", "乙の文。\n12", "丙の文。\n3")
+    lines = [line for page_lines in printed_lines(pages).values() for line in page_lines]
+    assert [line.text for line in lines] == ["甲の文。", "乙の文。", "丙の文。", "3"]
+    assert not lines[-1].can_be_page_number
 
 
 def test_the_same_question_or_choice_on_top_of_two_pages_is_no_head() -> None:

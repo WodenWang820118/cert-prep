@@ -129,3 +129,64 @@ def test_mixed_pages_preserve_saved_and_practice_order(tmp_path, monkeypatch):
             ).source_questions(project_id, source_id=source_id)
         assert [item.id for item in practice_questions] == [item.id for item in questions]
     assert fake_client.pull_calls == 0
+
+
+def test_two_requests_store_every_question_of_a_source_once(tmp_path, monkeypatch):
+    # Two texts of a page ask the same question; both are stored.
+    question = "{number} What does the text say about the harbour?\n1 {a} 2 {b} 3 {c} 4 {d}"
+    words = iter(f"word{number}" for number in range(100))
+    numbers = range(1, 8)
+    texts = [
+        question.format(number=number, a=next(words), b=next(words), c=next(words), d=next(words))
+        for number in numbers
+    ]
+    pages = ["\n".join(texts[start : start + 2]) for start in range(0, 7, 2)]
+    monkeypatch.setattr(conftest, "_fake_source_pages", lambda *_args: pages)
+    fake_client = RecordingOllamaClient(models=["qwen3.5:4b"], chat_content=json.dumps({
+        "answer": "1", "rationale": "The source supports the first choice.", "confidence": 0.8,
+    }))
+    provider = OllamaProvider("http://127.0.0.1:11434", "qwen3.5:4b", 1, client=fake_client)
+    headers = {"Authorization": f"Bearer {AUTH_TOKEN}"}
+    with TestClient(create_app(
+        settings=Settings(data_dir=tmp_path, api_token=AUTH_TOKEN, question_jobs_on_upload=False),
+        llm_provider=provider, capture_runtime_client=TestCaptureRuntimeClient(),
+        source_processing_async_jobs=False, background_question_jobs=False,
+    )) as client:
+        project_id = client.post("/projects", headers=headers, json={"name": "Port"}).json()["id"]
+        source_id = client.post(
+            f"/projects/{project_id}/sources", headers=headers,
+            files={"file": ("port.pdf", minimal_pdf("Synthetic."), "application/pdf")},
+        ).json()["id"]
+        questions = f"/projects/{project_id}/questions"
+        database = client.app.state.database
+
+        def ask() -> int:
+            operation = client.app.state.question_job_scheduler.start_manual_operation(
+                database, project_id=project_id, source_id=source_id, limit=4,
+                strategy=QuestionGenerationStrategy.HYBRID_REASONING,
+            )
+            assert operation.status == "succeeded"
+            return operation.generated_count
+
+        def stored() -> list[dict]:
+            items = client.get(questions, headers=headers).json()["items"]
+            return sorted(items, key=lambda item: item["source_order"])
+
+        assert ask() == 4
+        assert [item["source_question_number"] for item in stored()] == ["1", "2", "3", "4"]
+        # What the learner corrects stays one question.
+        for item, change in zip(stored(), (
+            {"question": "What about the harbour?"},
+            {"choices": ["1 north", "2 south", "3 east", "4 west"], "answer": "1 north"},
+            {"question": "Which harbour?", "source_question_number": "33"},
+        )):
+            path = f"{questions}/{item['id']}"
+            assert client.patch(path, headers=headers, json=change).status_code == 200
+        assert ask() == 3
+        assert [item["source_question_number"] for item in stored()] == [
+            "1", "2", "33", "4", "5", "6", "7"
+        ]
+        assert len(fake_client.chat_calls) == 7
+        assert ask() == 0
+        source = client.get(f"/projects/{project_id}/sources/{source_id}", headers=headers).json()
+        assert source["question_count"] == 7

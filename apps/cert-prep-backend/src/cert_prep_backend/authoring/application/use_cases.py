@@ -87,12 +87,13 @@ def generate_source_questions(
     limit: int,
     strategy: QuestionGenerationStrategy,
 ) -> list[Question]:
-    """Write questions from every chunk of a source now, and record how many it has in all."""
+    """Write the next questions of a source now, and record how many it has in all."""
 
     chunks = sources.chunks_of(project_id, source_id)
     if not chunks:
         raise ValidationError("Document has no extracted text chunks.")
-    suggestions = writing.suggestions(model, chunks, limit, strategy)
+    stored = questions.for_source(project_id, source_id=source_id)
+    suggestions = writing.suggestions(model, chunks, limit, strategy, stored=stored)
     return questions.append_generated_questions_and_record_count(project_id, source_id, suggestions)
 
 

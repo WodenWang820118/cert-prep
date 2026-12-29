@@ -9,12 +9,16 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import replace
 import re
-import unicodedata
 
 from cert_prep_backend.authoring.domain.models import QuestionSuggestion, SourceChunk
 from cert_prep_backend.authoring.domain.question_admission import (
     MIN_STEM_GROUNDING,
     grounded_share,
+)
+from cert_prep_backend.authoring.domain.question_text import (
+    characters,
+    choice_texts,
+    number_in,
 )
 from cert_prep_backend.source_library.domain.exam_content import QuestionItemKind
 from cert_prep_backend.source_library.domain.exam_labels import leading_number, matching_text
@@ -24,7 +28,6 @@ from cert_prep_backend.source_library.domain.exam_questions import ExamQuestion
 
 # As many characters of a passage tell where it starts in the text of a choice.
 _OPENING_CHARS = 12
-_CHOICE_LABEL = re.compile(r"\s*\(?[1-4A-Da-d](?:[).:]\s*|\s+|(?=[^\W\dA-Za-z]))")
 
 
 def with_passage(
@@ -56,7 +59,7 @@ def is_already_read(suggestion: QuestionSuggestion, chunk: SourceChunk) -> bool:
 
     if chunk.questions is None:
         return False
-    number = _number(suggestion)
+    number = number_in(suggestion.source_question_number)
     for question in chunk.questions.questions:
         if chunk.page_number not in question.page_numbers:
             continue
@@ -100,13 +103,8 @@ def _is_a_read_blank(
     )
 
 
-def _number(suggestion: QuestionSuggestion) -> int | None:
-    numbers = re.findall(r"\d{1,3}", suggestion.source_question_number or "")
-    return int(numbers[0]) if len(numbers) == 1 else None
-
-
 def _is_the_same_stem(one: str, other: str) -> bool:
-    if _characters(one) == _characters(other):
+    if characters(one) == characters(other):
         return True
     return min(grounded_share(one, other), grounded_share(other, one)) >= MIN_STEM_GROUNDING
 
@@ -114,21 +112,11 @@ def _is_the_same_stem(one: str, other: str) -> bool:
 def _shared_choices(suggestion: QuestionSuggestion, question: ExamQuestion) -> int:
     """How many choices are the same, with or without the label a model wrote before them."""
 
-    printed = {_characters(choice) for choice in question.choices}
-    written = [unicodedata.normalize("NFKC", choice) for choice in suggestion.choices]
+    printed = {characters(choice) for choice in question.choices}
     return sum(
-        not printed.isdisjoint(
-            (_characters(choice), _characters(_CHOICE_LABEL.sub("", choice, count=1)))
-        )
-        for choice in written
+        not printed.isdisjoint(map(characters, choice_texts(choice)))
+        for choice in suggestion.choices
     )
-
-
-def _characters(text: str) -> str:
-    """The text without white space, punctuation and differences in width; signs alone stay."""
-
-    compact = "".join(unicodedata.normalize("NFKC", text).split())
-    return re.sub(r"\W", "", compact) or compact
 
 
 def _question_in_source(

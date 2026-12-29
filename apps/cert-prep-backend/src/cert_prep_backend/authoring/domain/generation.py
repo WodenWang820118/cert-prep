@@ -167,11 +167,14 @@ class QuestionGenerationJob:
 
         if self.status is _Job.RUNNING and self.cancellable:
             return replace(self, phase="committing", cancellable=False, updated_at=now)
-        if self.status in {_Job.CANCEL_REQUESTED, _Job.CANCELED}:
-            raise QuestionJobCanceledError("Question generation was canceled.")
+        self.ensure_not_canceled()
         if self.is_terminal:
             return self
         raise QuestionJobNotCancellableError("Question generation is not in a cancellable running phase.")
+
+    def ensure_not_canceled(self) -> None:
+        if self.status in {_Job.CANCEL_REQUESTED, _Job.CANCELED}:
+            raise QuestionJobCanceledError("Question generation was canceled.")
 
     def acknowledge_cancellation(self, now: str) -> QuestionGenerationJob:
         return self._stop(_Job.CANCELED, last_error=None, now=now)
@@ -299,13 +302,16 @@ class ManualQuestionGeneration:
                 ),
                 updated_at=now,
             )
-        if self.status in {_Operation.CANCEL_REQUESTED, _Operation.CANCELED}:
-            raise QuestionJobCanceledError("Manual question generation was canceled.")
+        self.ensure_not_canceled()
         if self.is_terminal or self._is_committing:
             return self
         raise QuestionJobNotCancellableError(
             "Manual question generation is not in a cancellable running phase."
         )
+
+    def ensure_not_canceled(self) -> None:
+        if self.status in {_Operation.CANCEL_REQUESTED, _Operation.CANCELED}:
+            raise QuestionJobCanceledError("Manual question generation was canceled.")
 
     def cancel(self, now: str) -> ManualQuestionGeneration:
         """A queued operation is canceled at once; a running one is asked to stop."""

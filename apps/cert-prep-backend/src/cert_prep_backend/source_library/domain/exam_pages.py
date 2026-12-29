@@ -3,19 +3,20 @@
 A running head, a page number or a section label at the edge of the page says nothing about the
 text between them, and a passage that goes on over a page would otherwise have them inside.
 Each is recognised by its repetition over the pages of the source, never by its words, so one
-page alone loses nothing but a decorated page number.
+page alone loses nothing but a page number: one between dashes, or its own in the last line.
 """
 
 from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import groupby
 import re
 import unicodedata
 
-from .exam_labels import CHOICE_LABELS, leading_number, matching_text
+from .exam_labels import CHOICE_LABELS, inline_labels, leading_number, matching_text
+from .exam_line_ends import can_go_on, ends_a_sentence, is_open
 
 _ASCII_DIGITS = str.maketrans("０１２３４５６７８９", "0123456789")
 _DASHES = "-—―–一ー"
@@ -50,6 +51,8 @@ class ExamLine:
     # Where the line starts in the text of its page.
     offset: int
     text: str
+    # The last line with the number of its page, where it can also be text.
+    can_be_page_number: bool = False
 
     def matching_text(self) -> str:
         """The line as patterns read it; the text itself stays as recognised."""
@@ -108,8 +111,12 @@ def printed_lines(
         for number in {int(match["number"]) for _, match in _page_numbers(page_lines)}
     )
     repeated_heads = {head for head in heads if _repeats(head, heads) and len(head) >= _LONG_HEAD}
+    without_numbers = {
+        page: _without_page_number(page, page_lines, number_distances)
+        for page, page_lines in lines.items()
+    }
     reading_aids = sum(
-        is_aid for page_lines in lines.values() for _, is_aid in _blocks(page_lines)
+        is_aid for page_lines in without_numbers.values() for _, is_aid in _blocks(page_lines)
     )
     has_reading_aids = reading_aids >= _READING_AIDS_OF_A_SOURCE or not keeps_rare_readings
     printed: dict[ExamPage, list[ExamLine]] = {}
@@ -121,7 +128,7 @@ def printed_lines(
         heads_seen.add(head)
         kept = [
             line
-            for line in _without_page_number(page, page_lines, number_distances)
+            for line in without_numbers[page]
             if not _repeats(_label(line), labels)
             and line is not head_line
             # With two columns recognition can put the head between them.
@@ -219,7 +226,76 @@ def _without_page_number(
         is_between_dashes = match["rule"] and match["end"]
         if runs_with_the_pages or is_between_dashes or (has_a_dash_below and line is lines[-1]):
             return [other for other in lines if other is not line]
-    return lines
+    if any(count >= 2 for count in number_distances.values()):
+        return lines
+    return _without_the_number_of_the_page_itself(page, lines)
+
+
+def _without_the_number_of_the_page_itself(page: ExamPage, lines: list[ExamLine]) -> list[ExamLine]:
+    """Without a last line that is the number of this page, where the numbers of the source show
+    no run. It is marked instead where it can be text: the learner would see a damaged choice."""
+
+    last = _PAGE_NUMBER.fullmatch(lines[-1].matching_text()) if lines else None
+    if last is None or last["rule"] or last["end"] or int(last["number"]) != page.page_number:
+        return lines
+    above = [line for line in lines[:-1] if line.text.strip()]
+    if _can_be_the_next_label(int(last["number"]), above) or _can_go_on_below(above, lines[-1]):
+        return [*lines[:-1], replace(lines[-1], can_be_page_number=True)]
+    return lines[:-1]
+
+
+def _can_be_the_next_label(number: int, above: Sequence[ExamLine]) -> bool:
+    """Whether the number can be the label of a choice whose text was lost. It is none below
+    choices in columns: all four labels in one line, or two and two."""
+
+    labels_of_lines = [_labels(line) for line in above[-2:]]
+    if labels_of_lines[-1:] == [[*CHOICE_LABELS]] or labels_of_lines == [[1, 2], [3, 4]]:
+        return False
+    numbers = (leading_number(matching_text(line.text)) for line in reversed(above))
+    labels = (found.value for found in numbers if found and found.value in CHOICE_LABELS)
+    return number in CHOICE_LABELS and next(labels, None) == number - 1
+
+
+def _labels(line: ExamLine) -> list[int]:
+    text = matching_text(line.text)
+    first = leading_number(text)
+    if first is None:
+        return []
+    others = inline_labels(text, first.end)
+    return [first.value, *(label.value for label in others if not label.can_be_text)]
+
+
+def _can_go_on_below(above: Sequence[ExamLine], number: ExamLine) -> bool:
+    """Whether the number can belong to the text above it: a label has nothing beside it, the
+    words ask for another one, or the page does not show that the line had room for it."""
+
+    if not above:
+        return False
+    if _is_a_label_alone(above):
+        return True
+    text = above[-1].text
+    if ends_a_sentence(text):
+        return False
+    room_needed = printed_width(text) + 1 + printed_width(number.text)
+    has_room = max(printed_width(line.text) for line in above) >= room_needed
+    return is_open(text) or can_go_on(text) or not has_room
+
+
+def _is_a_label_alone(lines: Sequence[ExamLine]) -> bool:
+    """Whether the last line is the label of a choice whose text stands below it. Below such a
+    label a number is the text."""
+
+    is_label = False
+    for line in lines:
+        text = matching_text(line.text)
+        number = leading_number(text)
+        is_label = (
+            number is not None
+            and not is_label
+            and number.value in CHOICE_LABELS
+            and not text[number.end :].strip()
+        )
+    return is_label
 
 
 def _without_reading_aids(lines: list[ExamLine]) -> list[ExamLine]:

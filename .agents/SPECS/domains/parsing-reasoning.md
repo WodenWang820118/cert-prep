@@ -42,6 +42,23 @@ readiness after a validated CaptureDocument has been persisted.
   operation-level `needs_review` annotations with their source order, question
   number, page, excerpt, and reason. A partial completion must not be replaced
   by a broad prompt or another provider.
+- Pages without a parsed question go to the model, also when the whole source has
+  none: a page of an exam alone, pages of other material as many as one prompt
+  holds, the segments of a recording together. A call that fails is left out. An
+  operation fails when it brought nothing and every call failed, also when earlier ones
+  stored questions: that does not say that the source has no more.
+- The questions a source has are taken out before the limit of a request counts,
+  so a further request brings the next ones in the order of the source. Whether
+  two questions are one is decided in one place
+  (`authoring/domain/known_questions.py`), when they are generated and again
+  under the write lock, also for a question the learner edited or a model wrote
+  in other words.
+- A canceled generation makes no further model call: the cancellation is looked for
+  before each one, and the call that runs ends first. Nothing of it is stored.
+- A page of an exam prints exam content or stands beside a page that does
+  (`authoring/domain/exam_chunks.py`). There a question of the model needs its stem
+  and more than half of its choices in print. Study material and recordings have
+  no printed questions, so the rules for printed pages do not apply to them.
 - Reasoning failure does not corrupt or remove a successfully persisted source
   source or its raw capture provenance.
 
@@ -51,7 +68,8 @@ readiness after a validated CaptureDocument has been persisted.
   number is filled in only where the lines show where the part starts. Where a
   number, a stem or a choice is not certain there is no question, and the log
   counts it by its reason. That holds for the end of the last choice, too: a
-  short line whose continuation is neither certain nor excluded gives none. A
+  short line whose continuation is neither certain nor excluded gives none, and
+  neither does a last line that can be the number of its page or text. A
   question with lettered or with five choices is never read as another one. A
   question that was read does not come again from a model's reply
   (`already_read`); the number and the choices tell, never the stem alone.

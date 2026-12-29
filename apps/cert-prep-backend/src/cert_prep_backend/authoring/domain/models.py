@@ -57,6 +57,8 @@ class SourceChunk:
     passages: ExamPassages = field(default=ExamPassages(), repr=False, compare=False)
     # The questions of the whole source. None until its pages have been read together.
     questions: ExamQuestions | None = field(default=None, repr=False, compare=False)
+    # Whether the page before or after this one prints exam content.
+    is_beside_an_exam_page: bool = field(default=False, repr=False, compare=False)
 
     def excerpt_or_text_prefix(self, max_chars: int = 500) -> str:
         return self.source_excerpt or self.text[:max_chars]

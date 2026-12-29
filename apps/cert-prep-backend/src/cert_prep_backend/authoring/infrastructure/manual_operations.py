@@ -133,6 +133,14 @@ def mark_running(db: Database, operation_id: str) -> ManualQuestionGeneration:
     return _transition(db, operation_id, lambda operation, now: operation.start(now))
 
 
+def ensure_not_canceled(db: Database, operation_id: str) -> None:
+    with db.connect() as connection:
+        row = _operation_row(connection, operation_id, None)
+    if row is None:
+        raise NotFoundError("Manual question generation operation not found.")
+    operation_from_row(row).ensure_not_canceled()
+
+
 def begin_commit(db: Database, operation_id: str) -> ManualQuestionGeneration:
     return _transition(db, operation_id, lambda operation, now: operation.begin_commit(now))
 
@@ -285,6 +293,7 @@ def _active_operation(connection, project_id: str, source_id: str) -> Row | None
 __all__ = [
     "begin_commit",
     "create_operation",
+    "ensure_not_canceled",
     "get_operation",
     "mark_canceled",
     "mark_failed",

@@ -147,9 +147,72 @@ def test_parser_preserves_numbers_that_are_not_confirmed_page_footers() -> None:
     blocks = parse_jlpt_question_blocks(text=text, page_number=16)
     assert blocks[0].choices[-1] == "4 第16章 17"
 
-    numeric_answer = "48 答えはどれか。\n1 甲\n2 乙\n3 丙\n4\n16"
+    numeric_answer = "48 答えはどれか。\n1 14\n2 15\n3 17\n4\n16"
     blocks = parse_jlpt_question_blocks(text=numeric_answer, page_number=16)
     assert blocks[0].choices[-1] == "4 16"
+
+
+def test_the_number_of_a_page_below_the_last_choice_is_no_part_of_it() -> None:
+    question = "48 What do the visitors have to bring?\n1 a map\n2 a lamp\n3 a rope\n4 a coat"
+    for text, page_number in (
+        (f"{question}\n1", 1),
+        (f"{question}\n4", 4),
+        (f"{question}\n5", 5),
+        (f"{question}\n16\n", 16),
+        ("1.問い。\n(1) 甲\n(2) 乙\n(3) 丙\n(4) 丁\n1", 1),
+    ):
+        (block,) = parse_jlpt_question_blocks(text=text, page_number=page_number)
+        assert block.choices[-1] in ("4 a coat", "4 丁")
+
+
+def test_the_number_of_a_page_below_choices_in_columns_is_no_label() -> None:
+    for choices, page_number in (
+        ("1 Osk    2 Mur\n3 Fell   4 Tarn", 4),
+        ("1 Osk  2 Mur  3 Fell  4 Tarn", 2),
+        ("1 Osk  2 Mur  3 Fell  4 Tarn", 4),
+    ):
+        text = f"48 Where is the harbour of the island?\n{choices}\n{page_number}"
+        (block,) = parse_jlpt_question_blocks(text=text, page_number=page_number)
+        assert block.choices == ("1 Osk", "2 Mur", "3 Fell", "4 Tarn")
+    # A digit in the text of a choice is no label: the text of choice 4 can be lost.
+    text = "48 What is told?\n1 the lamp\n2 the key\n3 the 4 seasons\n4"
+    assert parse_jlpt_question_blocks(text=text, page_number=4) == []
+
+
+def test_a_question_that_names_a_listening_question_is_read() -> None:
+    choices = "1 甲\n2 乙\n3 丙\n4 丁"
+    for stem in ("質問 1 の答えとして正しいものはどれか。", "次のうち、\n1番 多いのはどれか。"):
+        (block,) = parse_jlpt_question_blocks(text=f"48 {stem}\n{choices}", page_number=9)
+        assert block.choices[-1] == "4 丁"
+    for stem in ("1番", "質問 1", "3番 女の人が話しています。"):
+        assert parse_jlpt_question_blocks(text=f"48 {stem}\n{choices}", page_number=9) == []
+
+
+def test_a_choice_that_is_the_number_of_its_page_is_kept() -> None:
+    text = "48 How many lamps are left?\n1 10\n2 5\n3 0\n4\n1"
+    (block,) = parse_jlpt_question_blocks(text=text, page_number=1)
+    assert block.choices == ("1 10", "2 5", "3 0", "4 1")
+    (block,) = parse_jlpt_question_blocks(text=f"{text}\n\n1", page_number=1)
+    assert block.choices == ("1 10", "2 5", "3 0", "4 1")
+    text = "48 How many lamps are left?\n1 10\n2 5\n3 0\n4 1"
+    (block,) = parse_jlpt_question_blocks(text=f"{text}\n1", page_number=1)
+    assert block.choices[-1] == "4 1"
+
+
+def test_where_the_last_line_can_be_text_or_the_page_number_there_is_no_question() -> None:
+    for text, page_number in (
+        ("48 問い。\n1 甲\n2 乙\n3 丙\n4 人数は\n16", 16),
+        # The text of choice 4 was lost, or its label.
+        ("48 問い。\n1 甲\n2 乙\n3 丙\n4\n16", 16),
+        ("48 問い。\n1 甲\n2 乙\n3 丙\n4", 4),
+        ("48 When?\n1 on Monday\n2 on Friday\n3 today\n4 on the evening of May\n4", 4),
+        # The other choices end in a number, or the last one is open.
+        ("48 Which one is about lamps?\n1 Chapter 13\n2 Chapter 14\n3 Chapter 15\n4 Chapter\n16", 16),
+        ("48 Which one is about lamps?\n1 Room 9   2 Room 30\n3 Room 7   4 Room\n\n16\n", 16),
+        ("48 次のうち正しいものはどれか。\n1 午前 13\n2 午前 14\n3 午前 15\n4 午前\n16", 16),
+        ("48 下列哪一個選項是正確的？\n1 第 13 章\n2 第 14 章\n3 第 15 章\n4 人數是\n16", 16),
+    ):
+        assert parse_jlpt_question_blocks(text=text, page_number=page_number) == []
 
 
 def test_parser_preserves_inline_kana_and_numeric_choice_text() -> None:
@@ -187,13 +250,6 @@ def test_parser_preserves_wrapped_quantity_in_choice() -> None:
     )
     assert len(blocks) == 1
     assert blocks[0].choices[0] == "1 来場者は 16人です。"
-
-
-def test_parser_preserves_ambiguous_terminal_number_equal_to_page() -> None:
-    blocks = parse_jlpt_question_blocks(
-        text="48 問い。\n1 甲\n2 乙\n3 丙\n4 人数は\n16", page_number=16
-    )
-    assert blocks[0].choices[-1] == "4 人数は 16"
 
 
 def test_parser_preserves_untyped_kana_paragraphs_in_stem_and_choices() -> None:

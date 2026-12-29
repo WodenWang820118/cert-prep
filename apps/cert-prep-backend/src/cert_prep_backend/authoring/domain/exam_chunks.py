@@ -8,8 +8,12 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import replace
+import re
+import unicodedata
 
 from cert_prep_backend.authoring.domain.models import SourceChunk
+from cert_prep_backend.source_library.domain.exam_content import parse_jlpt_question_blocks
+from cert_prep_backend.source_library.domain.exam_lettered_choices import has_lettered_choices
 from cert_prep_backend.source_library.domain.exam_pages import ExamPage
 from cert_prep_backend.source_library.domain.exam_passages import read_exam_passages
 from cert_prep_backend.source_library.domain.exam_questions import (
@@ -17,14 +21,62 @@ from cert_prep_backend.source_library.domain.exam_questions import (
     read_exam_questions,
 )
 
+# An instruction, never a word of the text: "環境問題" and "you can choose" tell nothing.
+_EXAM_INSTRUCTION = re.compile(
+    r"(?<![一-鿿])問題\s*\d|選びなさい|最もよいもの|\bmondai\s*\d"
+    r"|(?:^|[.:。\d])\s*choose\b",
+    re.IGNORECASE | re.MULTILINE,
+)
+
 
 def chunks_with_exam_content(chunks: Sequence[SourceChunk]) -> list[SourceChunk]:
-    """The chunks of one source, each with the questions and the passages of all its pages. A
-    recording has no passages."""
+    """The chunks of one source, each with the questions and the passages of all its pages, and
+    whether it stands beside an exam page. A recording has no passages."""
 
     pages = [exam_page(chunk) for chunk in chunks if chunk.page_number is not None]
     passages = read_exam_passages(pages)
-    return [replace(chunk, passages=passages) for chunk in chunks_with_questions(chunks)]
+    chunks = chunks_with_questions(chunks)
+    exam_pages = {chunk.page_number for chunk in chunks if is_exam_source_chunk(chunk)}
+    return [
+        replace(
+            chunk,
+            passages=passages,
+            is_beside_an_exam_page=chunk.page_number is not None
+            and not exam_pages.isdisjoint((chunk.page_number - 1, chunk.page_number + 1)),
+        )
+        for chunk in chunks
+    ]
+
+
+def is_exam_source_chunk(chunk: SourceChunk) -> bool:
+    """Whether a page prints exam content rather than notice text or study material. A segment
+    of a recording prints nothing. A page has no mark of its own when it holds only a part of a
+    question that was read from the whole source, or questions with lettered choices below an
+    instruction in another language."""
+
+    if chunk.page_number is None or is_notice_chunk(chunk):
+        return False
+    text = chunk.raw_or_text()
+    if _EXAM_INSTRUCTION.search(unicodedata.normalize("NFKC", text)):
+        return True
+    if has_lettered_choices(text.splitlines(), in_a_choice=False):
+        return True
+    if chunk.questions is not None:
+        return any(
+            chunk.page_number in question.page_numbers for question in chunk.questions.questions
+        )
+    return bool(
+        parse_jlpt_question_blocks(
+            text=text, page_number=chunk.page_number, chunk_index=chunk.chunk_index
+        )
+    )
+
+
+def is_of_an_exam(chunk: SourceChunk) -> bool:
+    """Whether a page prints exam content or stands beside one that does: the text of a reading
+    question fills pages of its own and looks like a chapter of a textbook."""
+
+    return is_exam_source_chunk(chunk) or chunk.is_beside_an_exam_page
 
 
 def chunks_with_questions(chunks: Sequence[SourceChunk]) -> list[SourceChunk]:

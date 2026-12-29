@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from functools import partial
 from threading import BoundedSemaphore, Lock, Thread
 
 from cert_prep_backend.authoring.application.ports import (
@@ -14,9 +15,9 @@ from cert_prep_backend.platform.config import Settings
 from cert_prep_backend.authoring.infrastructure import question_generation_jobs
 from cert_prep_backend.authoring.infrastructure import manual_operations
 from cert_prep_backend.authoring.infrastructure import repository as questions_repository
+from cert_prep_backend.authoring.domain.exam_chunks import is_exam_source_chunk
 from cert_prep_backend.authoring.domain.deterministic_parser import (
     extract_jlpt_question_blocks,
-    is_exam_source_chunk,
 )
 from cert_prep_backend.authoring.domain.models import (
     QuestionGenerationStrategy,
@@ -49,10 +50,8 @@ from cert_prep_backend.authoring.domain.generation import (
     ManualQuestionGenerationStatus,
 )
 from cert_prep_backend.authoring.infrastructure.question_writing import (
-    _with_chunk_source_order,
-    question_writer_for,
-    write_questions_for_strategy,
-    write_questions_with_annotations_for_strategy,
+    ProviderQuestionWriting,
+    _with_source_order,
 )
 from cert_prep_backend.platform.database import Database
 
@@ -270,7 +269,12 @@ class QuestionJobScheduler:
                     source_chunk,
                     limit,
                     QuestionGenerationStrategy(job.strategy),
-                    reading_lexicon=self._reading_lexicon,
+                    writing=ProviderQuestionWriting(
+                        reading_lexicon=self._reading_lexicon,
+                        ensure_not_canceled=partial(
+                            question_generation_jobs.ensure_not_canceled, db, job_id
+                        ),
+                    ),
                 )
             ]
             attribution = _generation_attribution(
@@ -388,12 +392,20 @@ class QuestionJobScheduler:
             if not chunks:
                 raise ValueError("Document has no extracted text chunks.")
             _reset_generation_attribution(self._provider)
-            generation = write_questions_with_annotations_for_strategy(
+            writing = ProviderQuestionWriting(
+                reading_lexicon=self._reading_lexicon,
+                ensure_not_canceled=partial(
+                    manual_operations.ensure_not_canceled, db, operation_id
+                ),
+            )
+            generation = writing.generate(
                 self._provider,
                 chunks,
                 operation.limit,
                 QuestionGenerationStrategy(operation.strategy),
-                reading_lexicon=self._reading_lexicon,
+                stored=questions_repository.source_questions(
+                    db, operation.project_id, source_id=operation.source_id
+                ),
             )
             suggestions = generation.suggestions
             attribution = _generation_attribution(
@@ -451,14 +463,14 @@ def _generate_fast_first_questions(
     limit: int,
     strategy: QuestionGenerationStrategy,
     *,
-    reading_lexicon: ReadingLexicon | None = None,
+    writing: ProviderQuestionWriting,
 ) -> list[QuestionSuggestion]:
     first_limit = min(limit, 1)
     if first_limit <= 0:
         return []
     if strategy == QuestionGenerationStrategy.HYBRID_REASONING:
         deterministic = extract_jlpt_question_blocks([source_chunk], 1)
-        writer = question_writer_for(provider, reading_lexicon=reading_lexicon)
+        writer = writing.writer_for(provider)
         fast_first_provider = provider_capability(writer, FastFirstQuestionWriter)
         if deterministic and fast_first_provider is not None:
             try:
@@ -494,12 +506,10 @@ def _generate_fast_first_questions(
                     raise
                 return []
             if suggestions:
-                return _with_chunk_source_order(suggestions, source_chunk)
+                return _with_source_order(suggestions, [source_chunk])
             return []
 
-    return write_questions_for_strategy(
-        provider, [source_chunk], first_limit, strategy, reading_lexicon=reading_lexicon
-    )
+    return writing.suggestions(provider, [source_chunk], first_limit, strategy)
 
 
 def _call_background_provider_method(
