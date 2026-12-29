@@ -128,7 +128,7 @@ def test_inference_paths_and_saved_attribution(tmp_path, path, enabled, text, ca
 
 
 def test_dictionary_failure_falls_back_to_model() -> None:
-    from cert_prep_backend.authoring.infrastructure.question_writing import write_questions_for_strategy
+    from cert_prep_backend.authoring.infrastructure.question_writing import ProviderQuestionWriting
 
     fake_client = RecordingOllamaClient(
         models=["qwen3.5:4b"],
@@ -136,9 +136,9 @@ def test_dictionary_failure_falls_back_to_model() -> None:
     )
     provider = OllamaProvider("http://127.0.0.1:11434", "qwen3.5:4b", 1, client=fake_client)
     with patch("sudachipy.Dictionary", side_effect=OSError("dictionary missing")):
-        suggestions = write_questions_for_strategy(
+        suggestions = ProviderQuestionWriting(reading_lexicon=SudachiReadingLexicon()).suggestions(
             provider, [SourceChunk(id="chunk", page_number=1, text=READING_TEXT)], 1,
-            QuestionGenerationStrategy.HYBRID_REASONING, reading_lexicon=SudachiReadingLexicon(),
+            QuestionGenerationStrategy.HYBRID_REASONING,
         )
     assert suggestions[0].rationale == "模型解說。"
     assert len(fake_client.chat_calls) == 1
@@ -153,7 +153,7 @@ def test_default_enabled_and_environment_can_disable(monkeypatch) -> None:
 
 @pytest.mark.parametrize("dictionary_first", [True, False])
 def test_mixed_generation_keeps_actual_model_attribution(dictionary_first) -> None:
-    from cert_prep_backend.authoring.infrastructure.question_writing import write_questions_for_strategy
+    from cert_prep_backend.authoring.infrastructure.question_writing import ProviderQuestionWriting
 
     fake_client = RecordingOllamaClient(
         models=["qwen3.5:4b"],
@@ -161,10 +161,10 @@ def test_mixed_generation_keeps_actual_model_attribution(dictionary_first) -> No
     )
     provider = OllamaProvider("http://127.0.0.1:11434", "qwen3.5:4b", 1, client=fake_client)
     texts = [READING_TEXT, PARTICLE_TEXT] if dictionary_first else [PARTICLE_TEXT, READING_TEXT]
-    suggestions = write_questions_for_strategy(
+    suggestions = ProviderQuestionWriting(reading_lexicon=SudachiReadingLexicon()).suggestions(
         provider, [SourceChunk(id=str(index), page_number=index + 1, text=text)
                    for index, text in enumerate(texts)],
-        2, QuestionGenerationStrategy.HYBRID_REASONING, reading_lexicon=SudachiReadingLexicon(),
+        2, QuestionGenerationStrategy.HYBRID_REASONING,
     )
     assert len(suggestions) == 2
     origins = [suggestion.rationale_origin for suggestion in suggestions]

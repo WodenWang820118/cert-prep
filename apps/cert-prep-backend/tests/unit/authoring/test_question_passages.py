@@ -19,7 +19,7 @@ from cert_prep_backend.authoring.domain.question_passages import (
     with_passage,
 )
 from cert_prep_backend.authoring.infrastructure.question_writing import (
-    write_questions_with_annotations_for_strategy,
+    ProviderQuestionWriting,
 )
 from cert_prep_backend.authoring.infrastructure.reasoning_parser import admit_reasoning_item
 from cert_prep_backend.source_library.domain.exam_content import QuestionItemKind
@@ -375,7 +375,7 @@ class _AnsweringModel:
 
 def test_the_answer_is_inferred_with_the_passage_of_an_earlier_page() -> None:
     model = _AnsweringModel()
-    result = write_questions_with_annotations_for_strategy(
+    result = ProviderQuestionWriting().generate(
         model,
         _chunks(f"{INSTRUCTION}\n(1)\n{LIBRARY}", f"46 図書館が夜も開くのはなぜか。\n{CHOICES}"),
         1,

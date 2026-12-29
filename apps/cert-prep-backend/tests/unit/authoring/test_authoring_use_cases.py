@@ -48,6 +48,9 @@ class FakeQuestions:
         self.calls.append(("edit", project_id, question_id, edit))
         return edit
 
+    def for_source(self, project_id: str, *, source_id: str | None):
+        return ["stored"]
+
     def append_generated_questions_and_record_count(
         self, project_id: str, source_id: str, suggestions: Sequence[QuestionSuggestion]
     ):
@@ -67,8 +70,8 @@ class FakeWriting:
     def __init__(self) -> None:
         self.calls: list[tuple] = []
 
-    def suggestions(self, model, chunks, limit, strategy):
-        self.calls.append((model, list(chunks), limit, strategy))
+    def suggestions(self, model, chunks, limit, strategy, *, stored):
+        self.calls.append((model, list(chunks), limit, strategy, stored))
         return [_suggestion("One?"), _suggestion("Two?")]
 
 
@@ -91,7 +94,8 @@ def test_generation_passes_suggestions_to_the_atomic_write() -> None:
     second = generate()
 
     assert [question.question for question in first + second] == ["One?", "One?"]
-    assert writing.calls == [("model", [CHUNK], 5, QuestionGenerationStrategy.HYBRID_REASONING)] * 2
+    strategy = QuestionGenerationStrategy.HYBRID_REASONING
+    assert writing.calls == [("model", [CHUNK], 5, strategy, ["stored"])] * 2
     assert questions.calls == [
         ("append_and_record_count", "project", "document", [_suggestion("One?"), _suggestion("Two?")])
     ] * 2

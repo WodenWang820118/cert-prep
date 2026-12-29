@@ -101,7 +101,10 @@
   question is found this way are given to the model, every page of the source and
   not only its beginning. What a model makes up on a page of an exam is refused;
   from notes, a chapter or a recording it may still write questions of its own. Each question belongs to the instruction
-  above it, not to the first one of its page. Sources imported before are read again only
+  above it, not to the first one of its page. A request brings up to 50
+  questions; a further one now brings the next, where it used to bring the same
+  again, and a question the learner corrected is not added a second time.
+  Sources imported before are read again only
   when their questions are generated again.
 
 - The AI explains a mistake only from words the model did not write: it is

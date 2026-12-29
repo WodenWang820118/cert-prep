@@ -11,7 +11,7 @@ from cert_prep_backend.authoring.domain.models import (
     SourceChunk,
 )
 from cert_prep_backend.authoring.infrastructure.question_writing import (
-    write_questions_with_annotations_for_strategy,
+    ProviderQuestionWriting,
 )
 from cert_prep_backend.authoring.infrastructure.question_jobs import _generate_fast_first_questions
 from cert_prep_backend.platform.errors import LanguageModelUnavailable
@@ -86,10 +86,69 @@ class RecordingHybridProvider:
         return suggestions
 
 
-def _generate(provider, chunks, limit=10):
-    return write_questions_with_annotations_for_strategy(
-        provider, chunks, limit, QuestionGenerationStrategy.HYBRID_REASONING
+def _generate(provider, chunks, limit=10, stored=()):
+    return ProviderQuestionWriting().generate(
+        provider, chunks, limit, QuestionGenerationStrategy.HYBRID_REASONING, stored=stored
     )
+
+
+def test_a_further_request_brings_the_next_parsed_questions():
+    pages = [_page(number, parsed=True) for number in range(1, 6)]
+    stored = []
+    for expected in (["page-1", "page-2"], ["page-3", "page-4"], ["page-5"], []):
+        provider = RecordingHybridProvider()
+        new = _generate(provider, pages, limit=2, stored=stored).suggestions
+        assert [item.chunk_id for item in new] == expected
+        # A stored question costs no call.
+        assert provider.fast_calls == expected
+        stored += new
+
+
+def test_a_further_request_brings_the_next_questions_of_a_model():
+    class SeveralOnAPage(RecordingHybridProvider):
+        def write_reasoning_questions(self, chunks, limit):
+            super().write_reasoning_questions(chunks, limit)
+            names = ("door", "lamp", "shelf")
+            return [
+                replace(_reasoned(chunks[0]), question=f"Where is the {name}?") for name in names
+            ][:limit]
+
+    stored = []
+    calls = []
+    for _ in range(4):
+        provider = SeveralOnAPage()
+        stored += _generate(provider, [_page(2), _page(3)], limit=2, stored=stored).suggestions
+        calls.append(provider.reasoning_calls)
+    assert [(item.chunk_id, item.question[13:-1]) for item in stored] == [
+        ("page-2", "door"), ("page-2", "lamp"),
+        ("page-2", "shelf"), ("page-3", "door"),
+        ("page-3", "lamp"), ("page-3", "shelf"),
+    ]
+    # The model does not know the stored ones, so it is asked for as many more.
+    assert calls == [
+        [(["page-2"], 2)],
+        [(["page-2"], 4), (["page-3"], 1)],
+        [(["page-2"], 5), (["page-3"], 3)],
+        [(["page-2"], 5), (["page-3"], 5)],
+    ]
+
+
+def test_a_stored_question_is_left_out_with_every_strategy_and_writer():
+    pages = [_page(1, parsed=True), _page(2, parsed=True)]
+    stored = [extract_jlpt_question_blocks(pages)[0]]
+    result = ProviderQuestionWriting().generate(
+        RecordingHybridProvider(), pages, 1, QuestionGenerationStrategy.DETERMINISTIC_ONLY,
+        stored=stored,
+    )
+    assert [item.chunk_id for item in result.unavailable_blocks] == ["page-2"]
+
+    class WholeSourceWriter:
+        def write_questions(self, chunks, limit):
+            return [_reasoned(chunk) for chunk in chunks][:limit]
+
+    first = _generate(WholeSourceWriter(), pages, limit=1).suggestions
+    second = _generate(WholeSourceWriter(), pages, limit=1, stored=first).suggestions
+    assert [item.chunk_id for item in first + second] == ["page-1", "page-2"]
 
 
 def test_mixed_pages_use_fast_first_then_reasoning_for_remaining_count():
@@ -207,6 +266,19 @@ def test_a_source_whose_pages_all_failed_is_reported_as_failed():
     assert [item.chunk_id for item in result.suggestions] == ["page-1"]
 
 
+def test_a_further_request_whose_pages_all_failed_is_reported_as_failed():
+    pages = [_page(1, parsed=True), _page(2), _page(3)]
+    stored = extract_jlpt_question_blocks(pages)
+    error = LanguageModelUnavailable("invalid JSON")
+    provider = RecordingHybridProvider(error=error, failing=("page-2", "page-3"))
+    with pytest.raises(LanguageModelUnavailable, match="invalid JSON"):
+        _generate(provider, pages, stored=stored)
+    # A page that was answered shows that there is nothing more.
+    provider = RecordingHybridProvider(error=error)
+    result = _generate(provider, pages, stored=[*stored, _reasoned(pages[2])])
+    assert result.suggestions == []
+
+
 def test_non_fatal_reasoning_failure_keeps_fast_first_and_other_pages():
     provider = RecordingHybridProvider(error=LanguageModelUnavailable("invalid JSON"))
     result = _generate(provider, [_page(1, parsed=True), _page(2), _page(3)])
@@ -301,7 +373,7 @@ def test_deterministic_only_does_not_call_either_provider_capability():
     provider = RecordingHybridProvider()
     pages = [_page(1, parsed=True), _page(2)]
     assert len(extract_jlpt_question_blocks(pages, 10)) == 1
-    result = write_questions_with_annotations_for_strategy(
+    result = ProviderQuestionWriting().generate(
         provider, pages, 10, QuestionGenerationStrategy.DETERMINISTIC_ONLY
     )
     assert result.suggestions == []

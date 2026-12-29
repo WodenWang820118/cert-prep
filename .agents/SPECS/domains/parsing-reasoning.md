@@ -45,8 +45,14 @@ readiness after a validated CaptureDocument has been persisted.
 - Pages without a parsed question go to the model, also when the whole source has
   none: a page of an exam alone, pages of other material as many as one prompt
   holds, the segments of a recording together. A call that fails is left out. An
-  operation fails when nothing was parsed and every page
-  failed: that does not say that the source has no questions.
+  operation fails when it brought nothing and every call failed, also when earlier ones
+  stored questions: that does not say that the source has no more.
+- The questions a source has are taken out before the limit of a request counts,
+  so a further request brings the next ones in the order of the source. Whether
+  two questions are one is decided in one place
+  (`authoring/domain/known_questions.py`), when they are generated and again
+  under the write lock, also for a question the learner edited or a model wrote
+  in other words.
 - A page of an exam prints exam content or stands beside a page that does
   (`authoring/domain/exam_chunks.py`). There a question of the model needs its stem
   and more than half of its choices in print. Study material and recordings have

@@ -126,7 +126,11 @@ class QuestionWriting(Protocol):
         chunks: Sequence[SourceChunk],
         limit: int,
         strategy: QuestionGenerationStrategy,
-    ) -> list[QuestionSuggestion]: ...
+        *,
+        stored: Sequence[Question] = (),
+    ) -> list[QuestionSuggestion]:
+        """Up to `limit` questions of the source that are not among the stored ones."""
+        ...
 
     def import_suggestions(
         self, model: object, chunks: Sequence[SourceChunk], limit: int

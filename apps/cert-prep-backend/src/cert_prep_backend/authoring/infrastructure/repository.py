@@ -10,6 +10,7 @@ from cert_prep_backend.authoring.application.ports import (
     QuestionSources,
     StudyProjects,
 )
+from cert_prep_backend.authoring.domain.known_questions import KnownQuestions
 from cert_prep_backend.authoring.domain.question import QuestionEdit, NewQuestion, Question
 from cert_prep_backend.authoring.domain.models import QuestionSuggestion, UnavailableQuestionBlock
 from cert_prep_backend.authoring.domain.generation import QuestionJobCanceledError
@@ -333,15 +334,14 @@ def _append_generated_questions(
     source_id: str,
     suggestions: Sequence[QuestionSuggestion],
 ) -> list[Row]:
+    """Store the questions that the source does not have. The caller holds the write lock, so
+    this also sees what another generation stored since these were written."""
+
     now = utc_now()
+    known = KnownQuestions(_source_questions(connection, project_id, source_id=source_id))
     question_ids: list[str] = []
     for index, suggestion in enumerate(suggestions, start=1):
-        if _matching_generated_question_exists(
-            connection,
-            project_id=project_id,
-            source_id=source_id,
-            suggestion=suggestion,
-        ):
+        if not known.take_new([suggestion]):
             continue
         question_id = str(uuid4())
         question_ids.append(question_id)
@@ -448,6 +448,13 @@ def get_question(db: Database, project_id: str, question_id: str) -> Question:
     return _question_from_row(row)
 
 
+def source_questions(
+    db: Database, project_id: str, *, source_id: str | None
+) -> list[Question]:
+    with db.connect() as connection:
+        return _source_questions(connection, project_id, source_id=source_id)
+
+
 def _source_questions(
     connection: Connection, project_id: str, *, source_id: str | None
 ) -> list[Question]:
@@ -508,54 +515,6 @@ def _question_query(connection, project_id: str, question_id: str) -> Row | None
         "SELECT * FROM questions WHERE project_id = ? AND id = ?",
         (project_id, question_id),
     ).fetchone()
-
-
-def _matching_generated_question_exists(
-    connection,
-    *,
-    project_id: str,
-    source_id: str,
-    suggestion: QuestionSuggestion,
-) -> bool:
-    if suggestion.source_question_number:
-        row = connection.execute(
-            """
-            SELECT id
-            FROM questions
-            WHERE project_id = ?
-              AND source_id = ?
-              AND chunk_id = ?
-              AND source_question_number = ?
-            LIMIT 1
-            """,
-            (
-                project_id,
-                source_id,
-                suggestion.chunk_id,
-                suggestion.source_question_number,
-            ),
-        ).fetchone()
-        if row is not None:
-            return True
-
-    row = connection.execute(
-        """
-        SELECT id
-        FROM questions
-        WHERE project_id = ?
-          AND source_id = ?
-          AND chunk_id = ?
-          AND lower(trim(question)) = ?
-        LIMIT 1
-        """,
-        (
-            project_id,
-            source_id,
-            suggestion.chunk_id,
-            suggestion.question.strip().casefold(),
-        ),
-    ).fetchone()
-    return row is not None
 
 
 def _question_from_row(row: Row) -> Question:
@@ -672,8 +631,7 @@ class SqliteQuestionRepository:
     def for_source(self, project_id: str, *, source_id: str | None) -> list[Question]:
         if self._connection is not None:
             return _source_questions(self._connection, project_id, source_id=source_id)
-        with self._db.connect() as connection:
-            return _source_questions(connection, project_id, source_id=source_id)
+        return source_questions(self._db, project_id, source_id=source_id)
 
     def find(self, project_id: str, question_id: str) -> Question | None:
         if self._connection is not None:

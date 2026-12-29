@@ -49,10 +49,9 @@ from cert_prep_backend.authoring.domain.generation import (
     ManualQuestionGenerationStatus,
 )
 from cert_prep_backend.authoring.infrastructure.question_writing import (
+    ProviderQuestionWriting,
     _with_source_order,
     question_writer_for,
-    write_questions_for_strategy,
-    write_questions_with_annotations_for_strategy,
 )
 from cert_prep_backend.platform.database import Database
 
@@ -388,12 +387,15 @@ class QuestionJobScheduler:
             if not chunks:
                 raise ValueError("Document has no extracted text chunks.")
             _reset_generation_attribution(self._provider)
-            generation = write_questions_with_annotations_for_strategy(
+            writing = ProviderQuestionWriting(reading_lexicon=self._reading_lexicon)
+            generation = writing.generate(
                 self._provider,
                 chunks,
                 operation.limit,
                 QuestionGenerationStrategy(operation.strategy),
-                reading_lexicon=self._reading_lexicon,
+                stored=questions_repository.source_questions(
+                    db, operation.project_id, source_id=operation.source_id
+                ),
             )
             suggestions = generation.suggestions
             attribution = _generation_attribution(
@@ -497,9 +499,8 @@ def _generate_fast_first_questions(
                 return _with_source_order(suggestions, [source_chunk])
             return []
 
-    return write_questions_for_strategy(
-        provider, [source_chunk], first_limit, strategy, reading_lexicon=reading_lexicon
-    )
+    writing = ProviderQuestionWriting(reading_lexicon=reading_lexicon)
+    return writing.suggestions(provider, [source_chunk], first_limit, strategy)
 
 
 def _call_background_provider_method(
