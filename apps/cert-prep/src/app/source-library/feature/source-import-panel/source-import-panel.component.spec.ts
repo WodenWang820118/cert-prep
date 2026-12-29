@@ -5,13 +5,19 @@ import { CERT_PREP_API, OperationStore } from '../../../core/data';
 import type { SourceRead, ProjectRead } from '../../../core/domain';
 import { ProjectStore } from '../../../projects/data';
 import { appSource, appProject, secondAppProject } from '../../../core/testing';
-import { SourceImportStore } from '../../data';
+import {
+  SourceLibraryStore,
+  SourceProcessingStore,
+  SourceTranscriptStore,
+  SourceUploadQueueStore,
+} from '../../data';
 import type { SourceImportAction, SourceUploadItem } from '../../domain';
 import { SourceImportPanelComponent } from './source-import-panel.component';
 
 describe('SourceImportPanelComponent', () => {
   let projects: ReturnType<typeof createProjectsFake>;
-  let sourceImport: ReturnType<typeof createSourceImportFake>;
+  let library: ReturnType<typeof createLibraryFake>;
+  let uploads: ReturnType<typeof createUploadsFake>;
   let operations: ReturnType<typeof createOperationsFake>;
   let api: { getSourceAudio: ReturnType<typeof vi.fn> };
 
@@ -20,7 +26,8 @@ describe('SourceImportPanelComponent', () => {
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:panel-audio');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
     projects = createProjectsFake(appProject);
-    sourceImport = createSourceImportFake();
+    library = createLibraryFake();
+    uploads = createUploadsFake();
     operations = createOperationsFake();
     api = {
       getSourceAudio: vi.fn(() => of(new Blob(['audio'], { type: 'audio/mpeg' }))),
@@ -31,7 +38,13 @@ describe('SourceImportPanelComponent', () => {
         { provide: CERT_PREP_API, useValue: api },
         { provide: OperationStore, useValue: operations },
         { provide: ProjectStore, useValue: projects },
-        { provide: SourceImportStore, useValue: sourceImport },
+        { provide: SourceLibraryStore, useValue: library },
+        { provide: SourceUploadQueueStore, useValue: uploads },
+        {
+          provide: SourceProcessingStore,
+          useValue: { streamError: signal<string | null>(null) },
+        },
+        { provide: SourceTranscriptStore, useValue: { isBusy: signal(false) } },
       ],
     });
   });
@@ -63,12 +76,12 @@ describe('SourceImportPanelComponent', () => {
     component.handleAction({ type: 'upload' });
     component.handleAction({ type: 'select-source', sourceId: 'source-1' });
 
-    expect(sourceImport.uploadSources).toHaveBeenCalledTimes(1);
-    expect(sourceImport.selectSource).toHaveBeenCalledWith('source-1');
+    expect(uploads.uploadSources).toHaveBeenCalledTimes(1);
+    expect(library.selectSource).toHaveBeenCalledWith('source-1');
   });
 
   it('preserves append upload intent through a sequential crop queue', () => {
-    sourceImport.shouldAppendNewSelection.mockReturnValue(true);
+    uploads.shouldAppendNewSelection.mockReturnValue(true);
     const fixture = TestBed.createComponent(SourceImportPanelComponent);
     fixture.detectChanges();
     const component = fixture.componentInstance as unknown as {
@@ -86,14 +99,11 @@ describe('SourceImportPanelComponent', () => {
 
     component.handleAction({ type: 'crop-applied', file: cropped });
 
-    expect(sourceImport.chooseFiles).toHaveBeenCalledWith(
-      [cropped, pdf],
-      { append: true, autoUpload: true },
-    );
+    expect(uploads.chooseFiles).toHaveBeenCalledWith([cropped, pdf], true);
   });
 
   it('routes partial-failure cancel and retry actions without changing store contracts', () => {
-    sourceImport.uploadItems.set([
+    uploads.items.set([
       uploadItem('upload-1', 'failed', 'The source upload failed.'),
       uploadItem('upload-2', 'queued', null),
     ]);
@@ -106,8 +116,8 @@ describe('SourceImportPanelComponent', () => {
     component.handleAction({ type: 'cancel-upload', itemId: 'upload-2' });
     component.handleAction({ type: 'retry-upload', itemId: 'upload-1' });
 
-    expect(sourceImport.cancelUploadItem).toHaveBeenCalledWith('upload-2');
-    expect(sourceImport.retryUploadItem).toHaveBeenCalledWith('upload-1');
+    expect(uploads.cancelItem).toHaveBeenCalledWith('upload-2');
+    expect(uploads.retryItem).toHaveBeenCalledWith('upload-1');
     expect(fixture.nativeElement.textContent).toContain('The source upload failed.');
   });
 
@@ -118,8 +128,8 @@ describe('SourceImportPanelComponent', () => {
       .mockReset()
       .mockReturnValueOnce(firstResponse)
       .mockReturnValueOnce(secondResponse);
-    sourceImport.activeSource.set(audioSource('audio-1'));
-    sourceImport.previewChunks.set([{} as never]);
+    library.activeSource.set(audioSource('audio-1'));
+    library.previewChunks.set([{} as never]);
     const fixture = TestBed.createComponent(SourceImportPanelComponent);
     fixture.detectChanges();
     expect(api.getSourceAudio).toHaveBeenCalledWith(
@@ -161,40 +171,29 @@ function createOperationsFake() {
   };
 }
 
-function createSourceImportFake() {
-  const uploadItems = signal<SourceUploadItem[]>([]);
-  const sources = signal<SourceRead[]>([]);
-  const activeSourceId = signal<string | null>(null);
-  const activeSource = signal<SourceRead | null>(null);
-  const previewChunks = signal<never[]>([]);
+function createLibraryFake() {
   return {
-    sourceFileAccept: '.pdf,.png,.jpg,.jpeg,.webp,.mp3,.wav,.m4a',
-    languageHints: ['auto', 'ja'] as const,
+    sources: signal<SourceRead[]>([]),
+    activeSourceId: signal<string | null>(null),
+    activeSource: signal<SourceRead | null>(null),
+    previewChunks: signal<never[]>([]),
+    hiddenChunkCount: signal(0),
+    selectSource: vi.fn(),
+    showMoreChunks: vi.fn(),
+  };
+}
+
+function createUploadsFake() {
+  return {
+    items: signal<SourceUploadItem[]>([]),
     languageHint: signal<'auto' | 'ja'>('auto'),
-    uploadItems,
-    selectedFileLabel: signal('No source file selected'),
     canUpload: signal(false),
     isUploading: signal(false),
-    sources,
-    activeSourceId,
-    activeSource,
-    streamError: signal<string | null>(null),
-    previewChunks,
-    hiddenChunkCount: signal(0),
-    isTranscriptMutationBusy: signal(false),
     shouldAppendNewSelection: vi.fn(() => false),
     chooseFiles: vi.fn(),
     uploadSources: vi.fn(),
-    selectSource: vi.fn(),
-    cancelUploadItem: vi.fn(),
-    retryUploadItem: vi.fn(),
-    cancelActiveSourceProcessing: vi.fn(),
-    retryActiveSourceProcessing: vi.fn(),
-    retrySourceStream: vi.fn(),
-    updateTranscriptChunk: vi.fn(),
-    translateTranscriptChunk: vi.fn(),
-    translateStaleTranscriptChunks: vi.fn(),
-    showMoreChunks: vi.fn(),
+    cancelItem: vi.fn(),
+    retryItem: vi.fn(),
   };
 }
 

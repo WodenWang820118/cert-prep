@@ -1,20 +1,12 @@
-import type {
-  SourceOperationRead,
-  SourceRead,
-} from '../../core/domain';
-import type { Message, SourceOperationEvent } from '../../core/domain';
+import type { SourceRead } from '../../core/domain';
+import type { Message } from '../../core/domain';
 import type { Observable, Subscription } from 'rxjs';
 
 /**
  * Optional OCR/parser language hint sent with an uploaded source file.
  */
 export type LanguageHint =
-  | 'auto'
-  | 'ja'
-  | 'zh-Hant'
-  | 'zh-Hans'
-  | 'en'
-  | 'mixed';
+  'auto' | 'ja' | 'zh-Hant' | 'zh-Hans' | 'en' | 'mixed';
 
 export type SourceUploadStatus =
   | 'queued'
@@ -43,16 +35,21 @@ export interface SourceActivity {
   readonly projectId: string;
 }
 
-export interface SourceFileSelectionOptions {
-  readonly append?: boolean;
-  readonly autoUpload?: boolean;
-}
-
 export type UploadPatch = Partial<Omit<SourceUploadItem, 'id' | 'file'>>;
 export type TerminalUploadStatus = 'uploaded' | 'failed' | 'canceled';
-export type OperationRequestOutcome =
-  | { readonly ok: true; readonly operation: SourceOperationRead }
-  | { readonly ok: false; readonly error: unknown };
+/** What has become of an upload, as far as the service says it. */
+export type UploadReport =
+  | { readonly kind: 'accepted'; readonly source: SourceRead }
+  | {
+      readonly kind: 'canceling' | 'canceled';
+      readonly source: SourceRead | null;
+    }
+  | {
+      readonly kind: 'failed';
+      readonly source: SourceRead | null;
+      readonly error: Message;
+    }
+  | { readonly kind: 'unknown' };
 
 export interface UploadTransportRun {
   readonly projectId: string;
@@ -71,30 +68,8 @@ export interface SourceUploadLifecycleHooks {
   readonly current: (projectId: string, contextEpoch: number) => boolean;
   readonly patch: (itemId: string, patch: UploadPatch) => boolean;
   readonly accept: (source: SourceRead, operationId: string) => void;
-  readonly upload: (
-    projectId: string,
-    item: SourceUploadItem,
-    operationId: string,
-    signal: AbortSignal,
-  ) => Observable<SourceRead>;
-  readonly getSource: (
-    projectId: string,
-    sourceId: string,
-  ) => Observable<SourceRead>;
-  readonly getOperation: (
-    projectId: string,
-    operationId: string,
-  ) => Observable<SourceOperationRead>;
-  readonly streamOperation: (
-    projectId: string,
-    operationId: string,
-  ) => Observable<SourceOperationEvent>;
-  readonly cancelOperation: (
-    projectId: string,
-    operationId: string,
-  ) => Observable<SourceOperationRead>;
-  readonly newOperationId: () => string;
-  readonly errorMessage: (error: unknown) => Message;
+  /** What is sent, as it is when the turn of the file comes. */
+  readonly form: (item: SourceUploadItem) => FormData;
 }
 
 export interface MutableUploadRun extends UploadTransportRun {
@@ -109,7 +84,7 @@ export interface UploadAttempt {
   readonly itemId: string;
   readonly operationId: string;
   readonly controller: AbortController;
-  readonly actions: import('rxjs').Subject<() => Observable<void>>;
+  readonly actions: import('rxjs').Subject<() => Observable<UploadReport>>;
   readonly actionSubscription: Subscription;
   cancellationSubscription: Subscription | null;
   run: MutableUploadRun;
@@ -119,39 +94,9 @@ export interface UploadAttempt {
   slotHeld: boolean;
 }
 
-export interface DetachedOperationTombstoneHooks {
-  readonly getOperation: (
-    projectId: string,
-    operationId: string,
-  ) => Observable<SourceOperationRead>;
-  readonly cancelOperation: (
-    projectId: string,
-    operationId: string,
-  ) => Observable<SourceOperationRead>;
-  readonly streamOperation: (
-    projectId: string,
-    operationId: string,
-  ) => Observable<SourceOperationEvent>;
-}
-
 export interface DetachedTombstone {
   readonly key: string;
   readonly projectId: string;
   readonly operationId: string;
   subscription: Subscription | null;
-}
-
-export function namedSourceLanguage(language: string): string | undefined {
-  switch (language) {
-    case 'ja':
-      return 'Japanese';
-    case 'zh-Hant':
-      return 'Traditional Chinese';
-    case 'zh-Hans':
-      return 'Simplified Chinese';
-    case 'en':
-      return 'English';
-    default:
-      return undefined;
-  }
 }

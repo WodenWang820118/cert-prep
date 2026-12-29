@@ -6,7 +6,7 @@ import { OperationStore } from '../../core/data';
 import { QuestionsStore } from './questions.store';
 import { provideCertPrepHttpResourceClientFake } from '../../core/testing';
 import { ProjectStore } from '../../projects/data';
-import { SourceImportStore } from '../../source-library/data';
+import { SourceLibraryStore } from '../../source-library/data';
 import {
   sourceRead,
   manualQuestionGeneration,
@@ -72,9 +72,9 @@ describe('QuestionsStore generation', () => {
 
   it('sends deterministic strategy when generating deterministic questions', () => {
     const store = TestBed.inject(QuestionsStore);
-    const sourceImport = TestBed.inject(SourceImportStore);
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
     const question = questionFixture();
-    activateSource(sourceImport, sourceRead());
+    activateSource(sourceLibrary, sourceRead());
     apiClient.startManualQuestionGeneration.mockReturnValue(of(
       manualQuestionGeneration({ strategy: 'deterministic_only' }),
     ));
@@ -110,10 +110,10 @@ describe('QuestionsStore generation', () => {
 
   it('sends hybrid reasoning strategy when generating questions', () => {
     const store = TestBed.inject(QuestionsStore);
-    const sourceImport = TestBed.inject(SourceImportStore);
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
     const question = questionFixture();
     store.setQuestionLimit(8);
-    activateSource(sourceImport, sourceRead());
+    activateSource(sourceLibrary, sourceRead());
     apiClient.startManualQuestionGeneration.mockReturnValue(of(
       manualQuestionGeneration({ limit: 8 }),
     ));
@@ -144,8 +144,8 @@ describe('QuestionsStore generation', () => {
 
   it('requests cancellation and applies the terminal manual operation event', () => {
     const store = TestBed.inject(QuestionsStore);
-    const sourceImport = TestBed.inject(SourceImportStore);
-    activateSource(sourceImport, sourceRead());
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
+    activateSource(sourceLibrary, sourceRead());
     apiClient.startManualQuestionGeneration.mockReturnValue(of(
       manualQuestionGeneration(),
     ));
@@ -179,9 +179,9 @@ describe('QuestionsStore generation', () => {
 });
 
 function activateSource(
-  sourceImport: SourceImportStore,
+  sourceLibrary: SourceLibraryStore,
   source: ReturnType<typeof sourceRead>,
 ): void {
-  sourceImport.sources.set([source]);
-  sourceImport.setActiveSourceId(source.id);
+  sourceLibrary.sources.set([source]);
+  sourceLibrary.setActiveSourceId(source.id);
 }

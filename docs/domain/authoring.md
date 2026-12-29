@@ -259,14 +259,14 @@ flowchart TD
 | `ui`      | 產生狀態與題目編修元件 | 只收 view model、送出動作的元件：產生狀態與產生、重試、取消的按鈕；一題題目的檢視與編修卡片                                                                                                                                                                                     |
 | `feature` | 題目面板元件                                          | 題目面板：注入 store、組出 view model、處理 `ui` 的動作                                                                                                                                                                                             |
 
-題目編寫只引用自己、教材來源（`source-library/data` 的 `SourceImportStore`：目前的教材、教材活動、產生或重試後重新整理教材）、學習專案（`projects/data` 的 `ProjectStore`）、執行環境（`runtime/data` 的 `HealthStore`：AI 供應不能用時開啟 Ollama 安裝或模型下載的同意對話框）與 `core`。它不引用練習，所以沒有要反轉的呼叫。下游經 `authoring/data` 用 題目 store：練習（`PracticeStore`、練習面板、錯題複習）與殼層（`WorkspaceFacade` 切換專案時重設並載入題目）；練習面板與錯題複習經 `authoring/domain` 用 `displayChoice`。
+題目編寫只引用自己、教材來源（`source-library/data` 的 `SourceLibraryStore`：目前的教材、教材活動；`SourceProcessingStore`：產生或重試後重新讀教材）、學習專案（`projects/data` 的 `ProjectStore`）、執行環境（`runtime/data` 的 `HealthStore`：AI 供應不能用時開啟 Ollama 安裝或模型下載的同意對話框）與 `core`。它不引用練習，所以沒有要反轉的呼叫。下游經 `authoring/data` 用 題目 store：練習（`PracticeStore`、練習面板、錯題複習）與殼層（`WorkspaceFacade` 切換專案時重設並載入題目）；練習面板與錯題複習經 `authoring/domain` 用 `displayChoice`。
 
 ### 題目的重新載入
 
-`題目 store 的載入方法` 載入目前專案的題目：第一次打開查詢，之後重新查詢。它在這些時候被呼叫：
+`題目 store 的載入方法` 載入目前專案的題目：第一次打開查詢，之後重新查詢。查詢還沒有回應時又要重新查詢，就放棄那一次、重新查詢，因為它的回應可能是上傳之前的（`core/data` 的 `askAnew`）。它在這些時候被呼叫：
 
 - 殼層的 `WorkspaceFacade` 切換專案時。
-- 教材來源的 `SourceImportStore.sourceActivity` 換成新的值時：學習者上傳、選教材（再選同一份也算），以及有教材變成目前的教材。上傳在第一次查詢題目之後才完成時，教材變成目前的教材，題目再查一次，所以不會被當成專案沒有題目（[決策 D19](../../.agents/PLANS/ddd-refactor/decisions.md)）。
+- 教材來源的 `SourceLibraryStore.sourceActivity` 換成新的值時：學習者上傳、選教材（再選同一份也算），以及有教材變成目前的教材。上傳在第一次查詢題目之後才完成時，教材變成目前的教材，題目再查一次，所以不會被當成專案沒有題目（[決策 D19](../../.agents/PLANS/ddd-refactor/decisions.md)）。
 - 手動產生或重試完成，以及背景產生工作的事件串流報告進度時。
 - 練習的 `PracticeStore` 與練習面板需要最新的題目時。
 

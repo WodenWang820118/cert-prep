@@ -5,7 +5,8 @@ import type { SourceRead } from '../../core/domain';
 import { ProjectStore } from '../../projects/data';
 import { appSource, appProject } from '../../core/testing';
 import { provideCertPrepHttpResourceClientFake } from '../../core/testing';
-import { SourceImportStore } from './source-import.store';
+import { SourceLibraryStore } from './source-library.store';
+import { SourceUploadQueueStore } from './source-upload-queue.store';
 
 const otherSource: SourceRead = {
   ...appSource,
@@ -13,7 +14,7 @@ const otherSource: SourceRead = {
   filename: 'controls.pdf',
 };
 
-describe('SourceImportStore source activity', () => {
+describe('SourceLibraryStore source activity', () => {
   const apiClient = {
     listSources: vi.fn(),
     getSource: vi.fn(),
@@ -47,9 +48,9 @@ describe('SourceImportStore source activity', () => {
     projects.select(appProject.id);
   }
 
-  function storeWithActiveSource(): SourceImportStore {
+  function storeWithActiveSource(): SourceLibraryStore {
     selectProject();
-    const store = TestBed.inject(SourceImportStore);
+    const store = TestBed.inject(SourceLibraryStore);
     store.loadLatestSource(appProject.id);
     TestBed.tick();
     return store;
@@ -57,7 +58,7 @@ describe('SourceImportStore source activity', () => {
 
   it('reports activity when the latest source becomes active', () => {
     selectProject();
-    const store = TestBed.inject(SourceImportStore);
+    const store = TestBed.inject(SourceLibraryStore);
     TestBed.tick();
     expect(store.sourceActivity()).toBeNull();
 
@@ -70,13 +71,14 @@ describe('SourceImportStore source activity', () => {
 
   it('reports a new activity when the learner uploads', () => {
     const store = storeWithActiveSource();
-    store.chooseFiles([
+    const uploads = TestBed.inject(SourceUploadQueueStore);
+    uploads.chooseFiles([
       new File(['%PDF-1.7'], 'upload.pdf', { type: 'application/pdf' }),
     ]);
     TestBed.tick();
     const before = store.sourceActivity();
 
-    store.uploadSources();
+    uploads.uploadSources();
 
     expect(apiClient.uploadSource).toHaveBeenCalledTimes(1);
     expect(store.sourceActivity()).toEqual({ projectId: appProject.id });
@@ -107,9 +109,9 @@ describe('SourceImportStore source activity', () => {
   });
 
   it('reports nothing without a selected project', () => {
-    const store = TestBed.inject(SourceImportStore);
+    const store = TestBed.inject(SourceLibraryStore);
 
-    store.uploadSources();
+    TestBed.inject(SourceUploadQueueStore).uploadSources();
     store.selectSource(appSource.id);
     TestBed.tick();
 

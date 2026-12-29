@@ -8,7 +8,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { QuestionsStore } from '../../data';
 import { OperationStore } from '../../../core/data';
-import { SourceImportStore } from '../../../source-library/data';
+import { SourceLibraryStore } from '../../../source-library/data';
 import { QuestionGenerationStatusComponent } from '../../ui';
 import { QuestionEditorCardComponent } from '../../ui';
 import type {
@@ -38,7 +38,7 @@ export class QuestionsPanelComponent {
   protected readonly texts = injectTexts(AUTHORING_TEXTS);
   protected readonly questionsStore = inject(QuestionsStore);
   protected readonly operations = inject(OperationStore);
-  protected readonly sourceImport = inject(SourceImportStore);
+  protected readonly sourceLibrary = inject(SourceLibraryStore);
 
   protected readonly generationStatus =
     computed<QuestionGenerationStatusViewModel>(() => {
@@ -46,7 +46,7 @@ export class QuestionsPanelComponent {
       const generatedCount = operation && 'generatedCount' in operation
         ? operation.generatedCount
         : operation?.generated_count;
-      const source = this.sourceImport.activeSource();
+      const source = this.sourceLibrary.activeSource();
       const jobSummary = this.questionsStore.questionJobSummary();
       const hasQuestions =
         this.questionsStore.activeSourcePlayableQuestions().length > 0;
@@ -68,8 +68,8 @@ export class QuestionsPanelComponent {
             evidence.citationPage !== null || evidence.sourceExcerpt !== null,
         );
       const message = formatQuestionGenerationMessage(this.texts().generation, {
-        sourceReady: this.sourceImport.canGenerateQuestions(),
-        sourceProcessing: this.sourceImport.isParsing(),
+        sourceReady: this.sourceLibrary.canGenerateQuestions(),
+        sourceProcessing: this.sourceLibrary.isParsing(),
         hasQuestions,
         isPreparing,
         hasGenerationError,
@@ -83,7 +83,7 @@ export class QuestionsPanelComponent {
 
       return {
         ...message,
-        canGenerate: this.sourceImport.canGenerateQuestions() && !isPreparing,
+        canGenerate: this.sourceLibrary.canGenerateQuestions() && !isPreparing,
         generateBusy: this.operations.isBusyFor('questions') || isPreparing,
         canRetry:
           operation?.status === 'failed' ||
@@ -115,7 +115,7 @@ export class QuestionsPanelComponent {
           rationale: question.rationale ?? '',
           citationPage: question.citation_page,
           sourceExcerpt: question.source_excerpt?.trim() || null,
-          contentLanguage: contentLanguage(this.sourceImport.activeSource()?.language_hint),
+          contentLanguage: contentLanguage(this.sourceLibrary.activeSource()?.language_hint),
           isEditing,
           edit: isEditing ? cloneQuestionEdit(this.questionsStore.questionEdit(question)) : null,
           saveBusy: this.operations.isBusyFor('saveQuestion'),

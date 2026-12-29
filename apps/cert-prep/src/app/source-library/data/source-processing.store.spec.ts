@@ -9,10 +9,11 @@ import type { SourceOperationEvent } from '../../core/domain';
 import { CertPrepSseClient } from '../../core/data';
 import { provideCertPrepHttpResourceClientFake } from '../../core/testing';
 import { ProjectStore } from '../../projects/data';
-import { SourceImportStore } from './source-import.store';
+import { SourceLibraryStore } from './source-library.store';
+import { SourceProcessingStore } from './source-processing.store';
 import { of, Subject } from 'rxjs';
 
-describe('SourceImportStore source SSE chunks', () => {
+describe('SourceProcessingStore', () => {
   const apiClient = {
     getSource: vi.fn(),
     listSourceChunks: vi.fn(),
@@ -48,7 +49,7 @@ describe('SourceImportStore source SSE chunks', () => {
   });
 
   it('ignores an older chunk response after a newer terminal event requests chunks', () => {
-    const store = TestBed.inject(SourceImportStore);
+    const store = TestBed.inject(SourceLibraryStore);
     const source = sourceRead();
     const requests: Subject<{ items: ChunkRead[] }>[] = [];
     let requestCount = 0;
@@ -62,7 +63,7 @@ describe('SourceImportStore source SSE chunks', () => {
 
     store.sources.set([source]);
     store.setActiveSourceId(source.id);
-    store.refreshUploadedSource('project-1', source.id);
+    TestBed.inject(SourceProcessingStore).refreshSource('project-1', source.id);
     TestBed.tick();
 
     operationStream.next(operationEvent(sourceRead({ status: 'processing' }), 'running'));

@@ -3,7 +3,7 @@ import { NEVER, of } from 'rxjs';
 import { CERT_PREP_API, CertPrepSseClient } from '../../core/data';
 import type { SourceRead } from '../../core/domain';
 import { ProjectStore } from '../../projects/data';
-import { SourceImportStore } from '../../source-library/data';
+import { SourceLibraryStore, SourceUploadQueueStore } from '../../source-library/data';
 import { provideCertPrepHttpResourceClientFake } from '../../core/testing';
 import { QuestionsStore } from './questions.store';
 import { sourceRead } from './questions.store.spec-helpers';
@@ -24,7 +24,7 @@ describe('QuestionsStore reacting to source activity', () => {
     uploadSource: vi.fn(),
   };
   let questionsStore: QuestionsStore;
-  let sourceImport: SourceImportStore;
+  let sourceLibrary: SourceLibraryStore;
   let load: ReturnType<typeof vi.fn<(projectId: string) => void>>;
 
   beforeEach(() => {
@@ -60,14 +60,14 @@ describe('QuestionsStore reacting to source activity', () => {
     ]);
     projects.select('project-1');
     questionsStore = TestBed.inject(QuestionsStore);
-    sourceImport = TestBed.inject(SourceImportStore);
+    sourceLibrary = TestBed.inject(SourceLibraryStore);
     load = vi.fn<(projectId: string) => void>();
     vi.spyOn(questionsStore, 'load').mockImplementation(load);
     TestBed.tick();
   });
 
   function activateLatestSource(): void {
-    sourceImport.loadLatestSource('project-1');
+    sourceLibrary.loadLatestSource('project-1');
     TestBed.tick();
     load.mockClear();
   }
@@ -75,22 +75,23 @@ describe('QuestionsStore reacting to source activity', () => {
   it('reloads the questions when the latest source becomes active', () => {
     expect(load).not.toHaveBeenCalled();
 
-    sourceImport.loadLatestSource('project-1');
+    sourceLibrary.loadLatestSource('project-1');
     TestBed.tick();
 
-    expect(sourceImport.activeSourceId()).toBe(latestSource.id);
+    expect(sourceLibrary.activeSourceId()).toBe(latestSource.id);
     expect(load).toHaveBeenCalledExactlyOnceWith('project-1');
   });
 
   it('reloads the questions when the learner uploads', () => {
     activateLatestSource();
-    sourceImport.chooseFiles([
+    const uploads = TestBed.inject(SourceUploadQueueStore);
+    uploads.chooseFiles([
       new File(['%PDF-1.7'], 'upload.pdf', { type: 'application/pdf' }),
     ]);
     TestBed.tick();
     load.mockClear();
 
-    sourceImport.uploadSources();
+    uploads.uploadSources();
     TestBed.tick();
 
     expect(apiClient.uploadSource).toHaveBeenCalledTimes(1);
@@ -100,7 +101,7 @@ describe('QuestionsStore reacting to source activity', () => {
   it('reloads the questions when the learner selects another source', () => {
     activateLatestSource();
 
-    sourceImport.selectSource(otherSource.id);
+    sourceLibrary.selectSource(otherSource.id);
     TestBed.tick();
 
     expect(load).toHaveBeenCalledExactlyOnceWith('project-1');
@@ -109,12 +110,12 @@ describe('QuestionsStore reacting to source activity', () => {
   it('reloads the questions when the learner selects the active source again', () => {
     activateLatestSource();
 
-    sourceImport.selectSource(latestSource.id);
+    sourceLibrary.selectSource(latestSource.id);
     TestBed.tick();
-    sourceImport.selectSource(latestSource.id);
+    sourceLibrary.selectSource(latestSource.id);
     TestBed.tick();
 
-    expect(sourceImport.activeSourceId()).toBe(latestSource.id);
+    expect(sourceLibrary.activeSourceId()).toBe(latestSource.id);
     expect(load).toHaveBeenCalledTimes(2);
     expect(load).toHaveBeenNthCalledWith(2, 'project-1');
   });

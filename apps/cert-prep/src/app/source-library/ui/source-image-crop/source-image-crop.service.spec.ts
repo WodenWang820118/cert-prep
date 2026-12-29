@@ -18,25 +18,6 @@ describe('SourceImageCropService', () => {
     vi.restoreAllMocks();
   });
 
-  it('recognizes supported image MIME types and extension hints', () => {
-    expect(
-      service.isCroppableImageFile(
-        new File(['png'], 'capture.bin', { type: 'image/png' }),
-      ),
-    ).toBe(true);
-    expect(service.isCroppableImageFile(new File(['jpeg'], 'capture.JPEG'))).toBe(true);
-    expect(
-      service.isCroppableImageFile(
-        new File(['gif'], 'capture.gif', { type: 'image/gif' }),
-      ),
-    ).toBe(false);
-    expect(
-      service.isCroppableImageFile(
-        new File(['pdf'], 'guide.pdf', { type: 'application/pdf' }),
-      ),
-    ).toBe(false);
-  });
-
   it('clamps crop bounds to positive pixels inside the source image', () => {
     expect(
       service.clampImageCropRect({ x: 8, y: -5, width: 99, height: 0 }, 10, 6),

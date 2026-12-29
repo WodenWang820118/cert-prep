@@ -7,7 +7,7 @@ import {
   untracked,
 } from '@angular/core';
 import { from, Subscription } from 'rxjs';
-import { CERT_PREP_API } from '../../core/data';
+import { askAnew, CERT_PREP_API, CertPrepHttpResourceClient, CertPrepSseClient, OperationStore } from '../../core/data';
 import {
   injectTexts,
   isQuestionGenerationEventTerminal,
@@ -18,16 +18,13 @@ import {
   type QuestionRead,
 } from '../../core/domain';
 import { AUTHORING_TEXTS, type QuestionEdit, type QuestionGenerationStrategy } from '../domain';
-import { CertPrepHttpResourceClient } from '../../core/data';
-import { CertPrepSseClient } from '../../core/data';
 import { QuestionEditService } from './question-edit.service';
 import { QuestionEditSessionStore } from './question-edit-session.store';
 import { QuestionPlayabilityService } from './question-playability.service';
 import { QuestionJobsStore } from './question-jobs.store';
 import { HealthStore } from '../../runtime/data';
-import { OperationStore } from '../../core/data';
 import { ProjectStore } from '../../projects/data';
-import { SourceImportStore } from '../../source-library/data';
+import { SourceLibraryStore, SourceProcessingStore } from '../../source-library/data';
 
 @Injectable({ providedIn: 'root' })
 export class QuestionsStore {
@@ -41,7 +38,8 @@ export class QuestionsStore {
   private readonly projects = inject(ProjectStore);
   private readonly resources = inject(CertPrepHttpResourceClient);
   private readonly sse = inject(CertPrepSseClient);
-  private readonly sourceImport = inject(SourceImportStore);
+  private readonly sourceLibrary = inject(SourceLibraryStore);
+  private readonly sourceProcessing = inject(SourceProcessingStore);
   private readonly questionJobsStore = inject(QuestionJobsStore);
   private readonly questionsQueryEnabled = signal(false);
   private manualQuestionGenerationStreamSubscription: Subscription | null = null;
@@ -66,7 +64,7 @@ export class QuestionsStore {
     this.questions().filter((question) => this.isPlayableQuestion(question)),
   );
   readonly activeSourceQuestions = computed(() => {
-    const sourceId = this.sourceImport.activeSourceId();
+    const sourceId = this.sourceLibrary.activeSourceId();
     return sourceId === null
       ? this.questions()
       : this.questions().filter((question) => question.source_id === sourceId);
@@ -108,7 +106,7 @@ export class QuestionsStore {
   constructor() {
     effect(() => {
       const projectId = this.projects.selectedProjectId();
-      const source = this.sourceImport.activeSource();
+      const source = this.sourceLibrary.activeSource();
       const operation = this.manualQuestionGeneration();
       if (
         operation !== null &&
@@ -127,7 +125,7 @@ export class QuestionsStore {
       // source again included) and a source becoming active. Reload the
       // project's questions on each, so an upload that finishes after the first
       // question query is not taken for a project without questions (D19).
-      const activity = this.sourceImport.sourceActivity();
+      const activity = this.sourceLibrary.sourceActivity();
       if (activity !== null) {
         untracked(() => this.load(activity.projectId));
       }
@@ -142,7 +140,7 @@ export class QuestionsStore {
       this.questionsQueryEnabled.set(true);
       return;
     }
-    this.questionsResource.reload();
+    askAnew(this.questionsResource);
   }
 
   reset(): void {
@@ -207,7 +205,7 @@ export class QuestionsStore {
     strategy: QuestionGenerationStrategy = 'hybrid_reasoning',
   ): void {
     const project = this.projects.selectedProject();
-    const source = this.sourceImport.activeSource();
+    const source = this.sourceLibrary.activeSource();
     if (project === null || source === null) {
       this.operations.fail(() => this.texts().messages.sourceRequired);
       return;
@@ -310,7 +308,7 @@ export class QuestionsStore {
 
   retryQuestionJobs(): void {
     const project = this.projects.selectedProject();
-    const source = this.sourceImport.activeSource();
+    const source = this.sourceLibrary.activeSource();
     if (project === null || source === null) {
       this.operations.fail(() => this.texts().messages.sourceRequiredForRetry);
       return;
@@ -324,7 +322,7 @@ export class QuestionsStore {
         if (jobs === null) return;
         this.questionJobsStore.setQuestionJobs(jobs.items);
         this.load(project.id);
-        this.sourceImport.refreshUploadedSource(project.id, source.id);
+        this.sourceProcessing.refreshSource(project.id, source.id);
         if (this.questionJobsStore.hasActiveQuestionJobs(jobs.items)) {
           this.questionJobsStore.ensureJobStream(project.id, source.id, (id) => this.load(id));
         }
@@ -333,7 +331,7 @@ export class QuestionsStore {
 
   retryQuestionStream(): void {
     const project = this.projects.selectedProject();
-    const source = this.sourceImport.activeSource();
+    const source = this.sourceLibrary.activeSource();
     if (project === null || source === null) {
       return;
     }
@@ -463,7 +461,7 @@ export class QuestionsStore {
     }
     this.load(operation.project_id);
     this.questionJobsStore.loadQuestionJobs(operation.project_id, operation.source_id).subscribe();
-    this.sourceImport.refreshUploadedSource(operation.project_id, operation.source_id);
+    this.sourceProcessing.refreshSource(operation.project_id, operation.source_id);
   }
 
   private isCurrentManualQuestionGeneration(
@@ -472,7 +470,7 @@ export class QuestionsStore {
     return (
       this.manualQuestionGeneration()?.id === operation.id &&
       this.projects.selectedProjectId() === operation.project_id &&
-      this.sourceImport.activeSource()?.id === operation.source_id
+      this.sourceLibrary.activeSource()?.id === operation.source_id
     );
   }
 

@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { defer, of, Subject } from 'rxjs';
+import { defer, type Observable, of, Subject } from 'rxjs';
+import { CERT_PREP_API, CertPrepSseClient } from '../../core/data';
 import type {
   SourceOperationRead,
   SourceRead,
@@ -13,11 +14,28 @@ import { SourceUploadLifecycle } from './source-upload-lifecycle';
 
 describe('SourceUploadLifecycle', () => {
   let lifecycle: SourceUploadLifecycle;
+  const api = {
+    uploadSource: vi.fn(),
+    getSource: vi.fn(() => of(sourceRead())),
+    getSourceOperation: vi.fn(() => of(operationRead())),
+    cancelSourceOperation: vi.fn(
+      (): Observable<SourceOperationRead> => of(operationRead()),
+    ),
+  };
+  const streamJson = vi.fn();
 
   beforeEach(() => {
-    TestBed.configureTestingModule({});
+    vi.stubGlobal('crypto', { randomUUID: () => 'operation-1' });
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: CERT_PREP_API, useValue: api },
+        { provide: CertPrepSseClient, useValue: { streamJson } },
+      ],
+    });
     lifecycle = TestBed.inject(SourceUploadLifecycle);
   });
+
+  afterEach(() => vi.unstubAllGlobals());
 
   it('accepts configured hooks before starting a transport run', () => {
     const current = vi.fn(() => true);
@@ -40,13 +58,23 @@ describe('SourceUploadLifecycle', () => {
     const cancelSubject = new Subject<SourceOperationRead>();
     let progressSubscribed = false;
     let cancelSubscribed = false;
-    const cancelOperation = vi.fn(() =>
+    api.cancelSourceOperation.mockReturnValue(
       defer(() => {
         cancelSubscribed = true;
         return cancelSubject.asObservable();
       }),
     );
+    api.getSourceOperation.mockReturnValue(
+      of(operationRead({ status: 'queued', phase: 'uploading' })),
+    );
+    streamJson.mockReturnValue(
+      defer(() => {
+        progressSubscribed = true;
+        return progressSubject.asObservable();
+      }),
+    );
 
+    api.uploadSource.mockReturnValue(uploadSubject);
     lifecycle.configure({
       item: () => item,
       current: () => true,
@@ -55,17 +83,7 @@ describe('SourceUploadLifecycle', () => {
         return true;
       },
       accept: () => undefined,
-      upload: () => uploadSubject.asObservable(),
-      getSource: () => of(sourceRead()),
-      getOperation: () => of(operationRead({ status: 'queued', phase: 'uploading' })),
-      streamOperation: () =>
-        defer(() => {
-          progressSubscribed = true;
-          return progressSubject.asObservable();
-        }),
-      cancelOperation,
-      newOperationId: () => 'operation-1',
-      errorMessage: () => 'error',
+      form: () => new FormData(),
     });
 
     lifecycle.begin('project-1', 1, ['item-1'], 1);
@@ -75,7 +93,7 @@ describe('SourceUploadLifecycle', () => {
 
     lifecycle.cancel('item-1');
 
-    expect(cancelOperation).toHaveBeenCalledWith('project-1', 'operation-1');
+    expect(api.cancelSourceOperation).toHaveBeenCalledWith('project-1', 'operation-1');
     expect(cancelSubscribed).toBe(true);
     expect(item.status).toBe('cancel_requested');
 
@@ -104,13 +122,7 @@ function hooks(current: () => boolean): SourceUploadLifecycleHooks {
     current,
     patch: () => true,
     accept: () => undefined,
-    upload: () => of(sourceRead()),
-    getSource: () => of(sourceRead()),
-    getOperation: () => of(operationRead()),
-    cancelOperation: () => of(operationRead()),
-    streamOperation: () => of({ operation: operationRead(), source: null }),
-    newOperationId: () => 'operation-1',
-    errorMessage: () => 'error',
+    form: () => new FormData(),
   };
 }
 

@@ -2,7 +2,6 @@ import { Injectable } from '@angular/core';
 import { defer, map, Observable } from 'rxjs';
 import { injectTexts, withMessages } from '../../../core/domain';
 import {
-  CROPPABLE_EXTENSIONS,
   CROPPABLE_MIME_TYPES,
   MIME_EXTENSION,
   SOURCE_LIBRARY_TEXTS,
@@ -12,15 +11,6 @@ import {
 @Injectable({ providedIn: 'root' })
 export class SourceImageCropService {
   private readonly texts = injectTexts(SOURCE_LIBRARY_TEXTS);
-
-  isCroppableImageFile(file: File): boolean {
-    const mimeType = file.type.trim().toLowerCase();
-    if (CROPPABLE_MIME_TYPES.has(mimeType)) {
-      return true;
-    }
-    const filename = file.name.toLowerCase();
-    return CROPPABLE_EXTENSIONS.some((extension) => filename.endsWith(extension));
-  }
 
   clampImageCropRect(
     rect: ImageCropRect,

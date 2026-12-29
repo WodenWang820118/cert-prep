@@ -7,7 +7,11 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { SOURCE_LIBRARY_TEXTS } from '../../domain';
+import {
+  canCancelUpload,
+  canRetryUpload,
+  SOURCE_LIBRARY_TEXTS,
+} from '../../domain';
 import { injectTexts, messageText } from '../../../core/domain';
 import type {
   SourceImportAction,
@@ -85,18 +89,6 @@ export class SourceUploadQueueComponent {
     }
   }
 
-  protected canCancel(item: SourceUploadQueueViewModel['items'][number]): boolean {
-    return (
-      ['queued', 'uploading', 'cancel_requested'].includes(item.status) ||
-      (item.status === 'uploaded' &&
-        ['processing', 'cancel_requested'].includes(item.source?.status ?? ''))
-    );
-  }
-
-  protected canRetry(item: SourceUploadQueueViewModel['items'][number]): boolean {
-    return (
-      item.status === 'status_unavailable' ||
-      (item.source === null && ['failed', 'canceled'].includes(item.status))
-    );
-  }
+  protected readonly canCancel = canCancelUpload;
+  protected readonly canRetry = canRetryUpload;
 }

@@ -21,7 +21,7 @@ import {
 } from '@gx-capture/capture-workbench-ui';
 import { Subscription } from 'rxjs';
 import { ProjectStore } from '../../../projects/data';
-import { SourceImportStore } from '../../../source-library/data';
+import { SourceLibraryStore, SourceProcessingStore } from '../../../source-library/data';
 import { CaptureRuntimePreflightStore, CertPrepCaptureClient } from '../../data';
 import { DesktopRuntimeStore } from '../../../runtime/data';
 import type { RuntimeStatus } from '../../../runtime/domain';
@@ -62,7 +62,8 @@ export class CaptureWorkbenchPage implements AfterViewInit, OnDestroy {
   private readonly requestErrors = inject(RequestErrorWording);
   protected readonly client = inject(CertPrepCaptureClient);
   private readonly projects = inject(ProjectStore);
-  protected readonly sourceImport = inject(SourceImportStore);
+  protected readonly sourceLibrary = inject(SourceLibraryStore);
+  private readonly sourceProcessing = inject(SourceProcessingStore);
   protected readonly registrationState = signal<
     'runtime_unavailable' | 'registering' | 'ready' | 'error'
   >('runtime_unavailable');
@@ -214,12 +215,12 @@ export class CaptureWorkbenchPage implements AfterViewInit, OnDestroy {
     );
     if (projectId !== null) {
       if (sourceId !== null) {
-        this.sourceImport.refreshUploadedSource(projectId, sourceId);
+        this.sourceProcessing.refreshSource(projectId, sourceId);
       }
       // Re-select the source from the durable project list as well. This
       // closes the startup/resource race where an in-flight project refresh
       // can otherwise clear the just-completed active source.
-      this.sourceImport.loadLatestSource(projectId);
+      this.sourceLibrary.loadLatestSource(projectId);
     }
     const { blocks, source } = completed.detail.document;
     this.status.set(() =>
@@ -231,7 +232,7 @@ export class CaptureWorkbenchPage implements AfterViewInit, OnDestroy {
 
   protected downloadMarkdown(): void {
     const completed = this.lastCompleted();
-    const source = this.sourceImport.activeSource();
+    const source = this.sourceLibrary.activeSource();
     if (
       completed === null ||
       completed.document.blocks.length === 0 ||
