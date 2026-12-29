@@ -22,7 +22,10 @@ from cert_prep_backend.practice.domain.session import (
     QuestionSelection,
     select_questions,
 )
-from cert_prep_backend.practice.domain.same_passage import same_passage_question
+from cert_prep_backend.practice.domain.same_passage import (
+    passages_together,
+    same_passage_question,
+)
 from cert_prep_backend.practice.domain.spaced_review import (
     LearnerCalendar,
     ReviewEffect,
@@ -60,6 +63,7 @@ __all__ = [
     "SpacedReview",
     "answer_matches_key",
     "current_wrong_answers",
+    "passages_together",
     "review_after",
     "reviewed_answers",
     "same_passage_question",

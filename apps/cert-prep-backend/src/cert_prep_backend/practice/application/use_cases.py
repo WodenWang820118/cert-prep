@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import secrets
 from uuid import uuid4
 
@@ -25,12 +25,16 @@ from cert_prep_backend.practice.domain.exceptions import (
     PracticeRuleViolation,
     PracticeSessionConflict,
 )
-from cert_prep_backend.practice.domain.same_passage import same_passage_question
+from cert_prep_backend.practice.domain.same_passage import (
+    passages_together,
+    same_passage_question,
+)
 from cert_prep_backend.practice.domain.session import (
     SOURCE_REQUIRED_FOR_FULL_SOURCE_MESSAGE,
     PracticeQuestion,
     PracticeSession,
     PracticeSessionMode,
+    QuestionSelection,
     select_questions,
 )
 from cert_prep_backend.practice.domain.spaced_review import ReviewedAnswer, reviewed_answers
@@ -129,6 +133,7 @@ def start_practice(
             )
         except PracticeRuleViolation as exc:
             raise ValidationError(str(exc)) from exc
+        selection = _with_passages_together(practice, project_id, selection, candidates)
         practice.add_session(
             PracticeSession.start(
                 session_id=session_id,
@@ -319,6 +324,30 @@ def _require_no_active_session(
             "An active practice session already exists for this project.",
             active_session=active,
         )
+
+
+def _with_passages_together(
+    practice: PracticeRepository,
+    project_id: str,
+    selection: QuestionSelection,
+    candidates: Sequence[PracticeQuestion],
+) -> QuestionSelection:
+    """The same questions; those about one passage follow each other as in the source."""
+
+    by_id = {question.id: question for question in candidates}
+    selected = [by_id[question_id] for question_id in selection.question_ids]
+    sources = dict.fromkeys(
+        question.source_id
+        for question in selected
+        if question.passage is not None and question.source_id is not None
+    )
+    source_order = [
+        question.id
+        for source_id in sources
+        for question in practice.source_questions(project_id, source_id=source_id)
+    ]
+    asked = passages_together(selected, source_order)
+    return replace(selection, question_ids=tuple(question.id for question in asked))
 
 
 def _same_passage_question(

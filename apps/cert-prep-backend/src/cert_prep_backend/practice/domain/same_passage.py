@@ -1,4 +1,4 @@
-"""One more question from the same passage, to try after a mistake."""
+"""Questions about the same passage: asked together, and one more to try after a mistake."""
 
 from __future__ import annotations
 
@@ -6,6 +6,29 @@ from collections.abc import Collection, Sequence
 
 from cert_prep_backend.practice.domain.session import PracticeQuestion
 from cert_prep_backend.practice.domain.wrong_answer import AnsweredQuestion
+
+
+def passages_together(
+    questions: Sequence[PracticeQuestion], source_order: Sequence[str]
+) -> tuple[PracticeQuestion, ...]:
+    """These questions, those about one passage one after another in the order of the source.
+
+    They stand where the first of them stood. A question that is no longer in the source comes
+    after the others of its passage.
+    """
+
+    place = {question_id: index for index, question_id in enumerate(source_order)}
+    asked: dict[tuple[str | None, str], list[PracticeQuestion]] = {}
+    for question in questions:
+        about = question.passage or question.id
+        asked.setdefault((question.source_id, about), []).append(question)
+    return tuple(
+        question
+        for about_one in asked.values()
+        for question in sorted(
+            about_one, key=lambda question: place.get(question.id, len(source_order))
+        )
+    )
 
 
 def same_passage_question(
