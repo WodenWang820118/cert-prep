@@ -53,6 +53,8 @@ readiness after a validated CaptureDocument has been persisted.
   (`authoring/domain/known_questions.py`), when they are generated and again
   under the write lock, also for a question the learner edited or a model wrote
   in other words.
+- A canceled generation makes no further model call: the cancellation is looked for
+  before each one, and the call that runs ends first. Nothing of it is stored.
 - A page of an exam prints exam content or stands beside a page that does
   (`authoring/domain/exam_chunks.py`). There a question of the model needs its stem
   and more than half of its choices in print. Study material and recordings have

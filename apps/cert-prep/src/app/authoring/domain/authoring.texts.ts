@@ -25,6 +25,7 @@ export const AUTHORING_TEXTS = defineTexts(
         'Questions are ready to edit. Retry to prepare any missing questions.',
       failed: 'Could not prepare questions. Retry.',
       preparing: 'Preparing questions...',
+      canceled: 'Canceled. No questions were added.',
       noneFound:
         'No questions were generated from this source. It has no recognizable multiple-choice questions, for example a listening transcript whose choices are spoken.',
       readyWithEvidence:
@@ -83,6 +84,7 @@ export const AUTHORING_TEXTS = defineTexts(
       partlyFailed: '題目可以編輯了。按「重試」補上缺少的題目。',
       failed: '題目沒有產生成功，請重試。',
       preparing: '正在產生題目…',
+      canceled: '已取消，沒有加入題目。',
       noneFound:
         '這份教材沒有產生題目，因為裡面找不到選擇題。例如聽力錄音的選項是用唸的，就不會成為題目。',
       readyWithEvidence: '題目可以編輯了。請對照下方的教材原文。',

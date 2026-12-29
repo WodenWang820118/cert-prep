@@ -103,7 +103,9 @@
   from notes, a chapter or a recording it may still write questions of its own. Each question belongs to the instruction
   above it, not to the first one of its page. A request brings up to 50
   questions; a further one now brings the next, where it used to bring the same
-  again, and a question the learner corrected is not added a second time.
+  again, and a question the learner corrected is not added a second time. A request
+  that is canceled ends after the step in work instead of running through the whole
+  source, and the page says that it was canceled.
   Sources imported before are read again only
   when their questions are generated again.
 

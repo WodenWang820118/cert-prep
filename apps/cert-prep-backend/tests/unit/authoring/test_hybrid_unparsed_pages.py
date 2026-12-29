@@ -401,7 +401,8 @@ def test_reasoning_source_order_is_defaulted_only_when_absent(background, source
     provider = OrderedReasoningProvider()
     if background:
         suggestions = _generate_fast_first_questions(
-            provider, chunk, 1, QuestionGenerationStrategy.HYBRID_REASONING
+            provider, chunk, 1, QuestionGenerationStrategy.HYBRID_REASONING,
+            writing=ProviderQuestionWriting(),
         )
     else:
         suggestions = _generate(provider, [_page(1, parsed=True), chunk]).suggestions[1:]

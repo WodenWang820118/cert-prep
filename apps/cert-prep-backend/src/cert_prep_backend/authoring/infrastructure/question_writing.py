@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 
 from cert_prep_backend.authoring.application.ports import ReadingLexicon
@@ -35,6 +35,7 @@ from cert_prep_backend.authoring.domain.ports import (
 )
 from cert_prep_backend.authoring.domain.question import Question
 from cert_prep_backend.authoring.domain.question_admission import is_printed_listening_page
+from cert_prep_backend.authoring.infrastructure.cancelable_model import CancelableModel
 from cert_prep_backend.authoring.infrastructure.ollama_question_writer import OllamaQuestionWriter
 from cert_prep_backend.authoring.infrastructure.placeholder_question_writer import PlaceholderQuestionWriter
 from cert_prep_backend.platform.errors import LanguageModelUnavailable
@@ -51,12 +52,16 @@ QuestionWritingCapability = QuestionWriter | FastFirstQuestionWriter | Reasoning
 
 
 def question_writer_for(
-    model: object, *, reading_lexicon: ReadingLexicon | None = None
+    model: object,
+    *,
+    reading_lexicon: ReadingLexicon | None = None,
+    ensure_not_canceled: Callable[[], None] | None = None,
 ) -> QuestionWritingCapability:
     """The writer that turns source chunks into questions with this language model.
 
     A model with any question-writing capability of its own is its own writer. Otherwise questions are
     written over JSON chat (Ollama); the fake provider gets placeholder questions.
+    ``ensure_not_canceled`` raises before the next JSON chat of a canceled generation.
     """
 
     for capability in (QuestionWriter, FastFirstQuestionWriter, ReasoningQuestionWriter):
@@ -65,6 +70,8 @@ def question_writer_for(
             return writer
     json_chat = provider_capability(model, JsonChatProvider)
     if json_chat is not None:
+        if ensure_not_canceled is not None:
+            json_chat = CancelableModel(json_chat, ensure_not_canceled)
         return OllamaQuestionWriter(json_chat, reading_lexicon=reading_lexicon)
     if getattr(model, "provider", None) == LLMProviderName.FAKE:
         return PlaceholderQuestionWriter()
@@ -200,8 +207,21 @@ def _unavailable_block(candidate: QuestionSuggestion, reason: str) -> Unavailabl
 class ProviderQuestionWriting:
     """Writes questions with the configured language model, through its question writer."""
 
-    def __init__(self, *, reading_lexicon: ReadingLexicon | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        reading_lexicon: ReadingLexicon | None = None,
+        ensure_not_canceled: Callable[[], None] | None = None,
+    ) -> None:
         self._reading_lexicon = reading_lexicon
+        self._ensure_not_canceled = ensure_not_canceled
+
+    def writer_for(self, model: object) -> QuestionWritingCapability:
+        return question_writer_for(
+            model,
+            reading_lexicon=self._reading_lexicon,
+            ensure_not_canceled=self._ensure_not_canceled,
+        )
 
     def suggestions(
         self,
@@ -251,7 +271,7 @@ class ProviderQuestionWriting:
                 ],
             )
 
-        writer = question_writer_for(model, reading_lexicon=self._reading_lexicon)
+        writer = self.writer_for(model)
         completer = provider_capability(writer, FastFirstQuestionWriter)
         extractor = provider_capability(writer, ReasoningQuestionWriter)
         read = [] if completer is None else read

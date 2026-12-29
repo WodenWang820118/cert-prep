@@ -16,6 +16,7 @@ from cert_prep_backend.authoring.domain.models import (
     SourceChunk,
 )
 from cert_prep_backend.authoring.infrastructure.question_jobs import _generate_fast_first_questions
+from cert_prep_backend.authoring.infrastructure.question_writing import ProviderQuestionWriting
 from cert_prep_backend.bootstrap.app import create_app
 from cert_prep_backend.bootstrap.authoring_links import question_repository
 from cert_prep_backend.platform.config import Settings
@@ -137,7 +138,8 @@ def test_the_background_job_of_one_page_finds_the_passage_on_the_page_before(
     chunk = client.app.state.question_sources.chunk_with_exam_content(*booklet, "second-page")
 
     questions = _generate_fast_first_questions(
-        AnsweringWriter(), chunk, 1, QuestionGenerationStrategy.HYBRID_REASONING
+        AnsweringWriter(), chunk, 1, QuestionGenerationStrategy.HYBRID_REASONING,
+        writing=ProviderQuestionWriting(),
     )
 
     assert [question.passage for question in questions] == [LIBRARY]

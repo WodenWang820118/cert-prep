@@ -101,6 +101,24 @@ describe('QuestionsPanelComponent', () => {
     expect(fixture.nativeElement.textContent).not.toContain('No questions were generated');
   });
 
+  it.each([
+    { sourceId: 'source-1', isShown: true },
+    { sourceId: 'other-source', isShown: false },
+  ])('says that a request for $sourceId was canceled: $isShown', ({ sourceId, isShown }) => {
+    const projects = TestBed.inject(ProjectStore);
+    projects.projects.set([projectRead()]);
+    projects.select('project-1');
+    activateSource(TestBed.inject(SourceLibraryStore), sourceRead());
+    TestBed.inject(QuestionsStore).manualQuestionGeneration.set(
+      manualQuestionGeneration({ status: 'canceled', generated_count: 0, source_id: sourceId }),
+    );
+    const fixture = TestBed.createComponent(QuestionsPanelComponent);
+    fixture.detectChanges();
+
+    const status = fixture.nativeElement.querySelector('[data-testid="question-generation-status"]') as HTMLElement;
+    expect((status.textContent ?? '').includes('Canceled. No questions were added.')).toBe(isShown);
+  });
+
   it('shows human-only preparation status without generation telemetry', () => {
     const projects = TestBed.inject(ProjectStore);
     const sourceLibrary = TestBed.inject(SourceLibraryStore);

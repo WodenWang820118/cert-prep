@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from functools import partial
 from threading import BoundedSemaphore, Lock, Thread
 
 from cert_prep_backend.authoring.application.ports import (
@@ -51,7 +52,6 @@ from cert_prep_backend.authoring.domain.generation import (
 from cert_prep_backend.authoring.infrastructure.question_writing import (
     ProviderQuestionWriting,
     _with_source_order,
-    question_writer_for,
 )
 from cert_prep_backend.platform.database import Database
 
@@ -269,7 +269,12 @@ class QuestionJobScheduler:
                     source_chunk,
                     limit,
                     QuestionGenerationStrategy(job.strategy),
-                    reading_lexicon=self._reading_lexicon,
+                    writing=ProviderQuestionWriting(
+                        reading_lexicon=self._reading_lexicon,
+                        ensure_not_canceled=partial(
+                            question_generation_jobs.ensure_not_canceled, db, job_id
+                        ),
+                    ),
                 )
             ]
             attribution = _generation_attribution(
@@ -387,7 +392,12 @@ class QuestionJobScheduler:
             if not chunks:
                 raise ValueError("Document has no extracted text chunks.")
             _reset_generation_attribution(self._provider)
-            writing = ProviderQuestionWriting(reading_lexicon=self._reading_lexicon)
+            writing = ProviderQuestionWriting(
+                reading_lexicon=self._reading_lexicon,
+                ensure_not_canceled=partial(
+                    manual_operations.ensure_not_canceled, db, operation_id
+                ),
+            )
             generation = writing.generate(
                 self._provider,
                 chunks,
@@ -453,14 +463,14 @@ def _generate_fast_first_questions(
     limit: int,
     strategy: QuestionGenerationStrategy,
     *,
-    reading_lexicon: ReadingLexicon | None = None,
+    writing: ProviderQuestionWriting,
 ) -> list[QuestionSuggestion]:
     first_limit = min(limit, 1)
     if first_limit <= 0:
         return []
     if strategy == QuestionGenerationStrategy.HYBRID_REASONING:
         deterministic = extract_jlpt_question_blocks([source_chunk], 1)
-        writer = question_writer_for(provider, reading_lexicon=reading_lexicon)
+        writer = writing.writer_for(provider)
         fast_first_provider = provider_capability(writer, FastFirstQuestionWriter)
         if deterministic and fast_first_provider is not None:
             try:
@@ -499,7 +509,6 @@ def _generate_fast_first_questions(
                 return _with_source_order(suggestions, [source_chunk])
             return []
 
-    writing = ProviderQuestionWriting(reading_lexicon=reading_lexicon)
     return writing.suggestions(provider, [source_chunk], first_limit, strategy)
 
 

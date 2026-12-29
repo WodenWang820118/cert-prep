@@ -12,6 +12,7 @@ export interface QuestionGenerationMessageInput {
   readonly isPreparing: boolean;
   readonly hasGenerationError: boolean;
   readonly hasReviewEvidence: boolean;
+  readonly wasCanceled: boolean;
   readonly zeroQuestionsGenerated: boolean;
 }
 
