@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import json
 
 from cert_prep_backend.authoring.domain.deterministic_parser import extract_jlpt_question_blocks
 from cert_prep_backend.authoring.domain.models import (
+    QuestionGenerationStrategy,
     QuestionSuggestion,
     SourceChunk,
 )
 from cert_prep_backend.authoring.domain.question_passages import (
     chunks_with_passages,
     with_passage,
+)
+from cert_prep_backend.authoring.infrastructure.question_writing import (
+    write_questions_with_annotations_for_strategy,
 )
 from cert_prep_backend.authoring.infrastructure.reasoning_parser import admit_reasoning_item
 from cert_prep_backend.source_library.domain.exam_content import QuestionItemKind
@@ -196,3 +201,33 @@ def test_a_recording_has_no_passages() -> None:
 
     assert annotated.passages.questions == ()
     assert {question.passage for question in extract_jlpt_question_blocks([annotated], 10)} == {None}
+
+
+class _AnsweringModel:
+    """Records the prompts of a chat and answers with the first choice."""
+
+    provider = "ollama"
+    model = "offline"
+
+    def __init__(self) -> None:
+        self.prompts: list[str] = []
+
+    def json_chat_session(self, session):
+        def chat(messages, **_options):
+            self.prompts.append(messages[-1]["content"])
+            return json.dumps({"answer": "1", "rationale": "図書館は夜も開く。", "confidence": 0.9})
+
+        return session(chat)
+
+
+def test_the_answer_is_inferred_with_the_passage_of_an_earlier_page() -> None:
+    model = _AnsweringModel()
+    result = write_questions_with_annotations_for_strategy(
+        model,
+        _chunks(f"{INSTRUCTION}\n(1)\n{LIBRARY}", f"46 図書館が夜も開くのはなぜか。\n{CHOICES}"),
+        1,
+        QuestionGenerationStrategy.HYBRID_REASONING,
+    )
+
+    assert [question.passage for question in result.suggestions] == [LIBRARY]
+    assert f"Passage:\n{LIBRARY}\nQuestion: 図書館が夜も開くのはなぜか。" in model.prompts[0]
