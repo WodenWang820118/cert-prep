@@ -86,6 +86,8 @@ describe('AnswerKeyCorrectionStore', () => {
     expect(api.regradePracticeQuestion).not.toHaveBeenCalled();
     expect(api.listWrongAnswers).not.toHaveBeenCalled();
     expect(error()).toBe('Question update failed');
+    // Said once, in the form, and not above the page as well.
+    expect(operations.error()).toBeNull();
     expect(store.correctionOf('question-1')).toMatchObject({
       saving: false,
       message: null,
