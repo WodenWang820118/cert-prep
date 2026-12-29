@@ -4,13 +4,21 @@ import {
   computed,
   effect,
   inject,
-  signal,
   viewChild,
 } from '@angular/core';
 import { OperationStore } from '../../../core/data';
 import { ProjectStore } from '../../../projects/data';
-import { SourceAudioPreviewService, SourceImportStore } from '../../data';
 import {
+  ImageCropReviewStore,
+  SourceAudioPreviewService,
+  SourceLibraryStore,
+  SourceProcessingStore,
+  SourceTranscriptStore,
+  SourceUploadQueueStore,
+} from '../../data';
+import {
+  LANGUAGE_HINTS,
+  SOURCE_FILE_ACCEPT,
   SOURCE_LIBRARY_TEXTS,
   type SourceStatusViewModel,
   type SourceEvidenceViewModel,
@@ -22,7 +30,6 @@ import {
   SourceStatusComponent,
   SourceEvidencePreviewComponent,
   SourceImageCropDialogComponent,
-  SourceImageCropService,
   SourceUploadQueueComponent,
 } from '../../ui';
 
@@ -34,7 +41,7 @@ import {
     SourceImageCropDialogComponent,
     SourceUploadQueueComponent,
   ],
-  providers: [SourceAudioPreviewService],
+  providers: [SourceAudioPreviewService, ImageCropReviewStore],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="workbench-panel" [attr.aria-label]="texts().panel">
@@ -52,9 +59,9 @@ import {
           (action)="handleAction($event)"
         />
         <app-source-image-crop-dialog
-          [sourceFile]="cropSourceFile()"
-          [position]="cropPosition()"
-          [total]="cropTotal()"
+          [sourceFile]="crop.image()"
+          [position]="crop.position()"
+          [total]="crop.total()"
           (action)="handleAction($event)"
         />
       </div>
@@ -62,63 +69,56 @@ import {
   `,
 })
 export class SourceImportPanelComponent {
-  private readonly cropService = inject(SourceImageCropService);
   private readonly audioPreview = inject(SourceAudioPreviewService);
   private readonly uploadQueue = viewChild(SourceUploadQueueComponent);
   private readonly cropDialog = viewChild(SourceImageCropDialogComponent);
 
   protected readonly texts = injectTexts(SOURCE_LIBRARY_TEXTS);
-  protected readonly operations = inject(OperationStore);
-  protected readonly projects = inject(ProjectStore);
-  protected readonly sourceImport = inject(SourceImportStore);
-  protected readonly cropImagesBeforeUpload = signal(false);
-  protected readonly cropSourceFile = signal<File | null>(null);
-  protected readonly cropPosition = signal(0);
-  protected readonly cropTotal = signal(0);
+  private readonly operations = inject(OperationStore);
+  private readonly projects = inject(ProjectStore);
+  protected readonly crop = inject(ImageCropReviewStore);
+  private readonly library = inject(SourceLibraryStore);
+  private readonly processing = inject(SourceProcessingStore);
+  private readonly transcript = inject(SourceTranscriptStore);
+  private readonly uploads = inject(SourceUploadQueueStore);
 
   protected readonly uploadQueueModel = computed<SourceUploadQueueViewModel>(
     () => ({
-      accept: this.sourceImport.sourceFileAccept,
-      items: this.sourceImport.uploadItems(),
-      selectedFileLabel: this.sourceImport.selectedFileLabel(),
-      canUpload: this.sourceImport.canUpload(),
+      accept: SOURCE_FILE_ACCEPT,
+      items: this.uploads.items(),
+      selectedFileLabel: this.selectedFileLabel(),
+      canUpload: this.uploads.canUpload(),
       uploadBusy: this.isUploadBusy(),
-      fileSelectionBlocked: this.cropSourceFile() !== null,
-      cropImagesBeforeUpload: this.cropImagesBeforeUpload(),
-      languageHint: this.sourceImport.languageHint(),
-      languageHints: this.sourceImport.languageHints,
+      fileSelectionBlocked: this.crop.image() !== null,
+      cropImagesBeforeUpload: this.crop.enabled(),
+      languageHint: this.uploads.languageHint(),
+      languageHints: LANGUAGE_HINTS,
       operationError: this.operations.error(),
     }),
   );
 
   protected readonly sourceStatusModel =
     computed<SourceStatusViewModel>(() => ({
-      sources: this.sourceImport.sources(),
-      activeSourceId: this.sourceImport.activeSourceId(),
-      source: this.sourceImport.activeSource(),
-      streamError: this.sourceImport.streamError(),
+      sources: this.library.sources(),
+      activeSourceId: this.library.activeSourceId(),
+      source: this.library.activeSource(),
+      streamError: this.processing.streamError(),
       cancelBusy: this.operations.isBusyFor('source-cancel'),
       retryBusy: this.operations.isBusyFor('source-retry'),
     }));
 
   protected readonly evidenceModel = computed<SourceEvidenceViewModel>(() => ({
-    source: this.sourceImport.activeSource(),
-    chunks: this.sourceImport.previewChunks(),
-    hiddenChunkCount: this.sourceImport.hiddenChunkCount(),
+    source: this.library.activeSource(),
+    chunks: this.library.previewChunks(),
+    hiddenChunkCount: this.library.hiddenChunkCount(),
     audio: this.audioPreview.state(),
-    transcriptMutationBusy: this.sourceImport.isTranscriptMutationBusy(),
+    transcriptMutationBusy: this.transcript.isBusy(),
   }));
-
-  private pendingSelectedFiles: File[] = [];
-  private pendingCropIndexes: number[] = [];
-  private pendingCropCursor = 0;
-  private pendingSelectionAppendIntent = false;
-  private pendingSelectionAutoUploadIntent = false;
 
   constructor() {
     effect(() => {
       const projectId = this.projects.selectedProject()?.id ?? null;
-      const source = this.sourceImport.activeSource();
+      const source = this.library.activeSource();
       this.audioPreview.load(
         projectId,
         source?.source_kind === 'recording' && source.chunks_count > 0
@@ -134,148 +134,94 @@ export class SourceImportPanelComponent {
         this.chooseFiles(action.files);
         return;
       case 'set-language':
-        this.sourceImport.setLanguageHint(action.value);
+        this.uploads.setLanguageHint(action.value);
         return;
       case 'set-crop-images':
         this.setCropImagesBeforeUpload(action.enabled);
         return;
       case 'upload':
-        this.sourceImport.uploadSources();
+        this.uploads.uploadSources();
         return;
       case 'cancel-upload':
-        this.sourceImport.cancelUploadItem(action.itemId);
+        this.uploads.cancelItem(action.itemId);
         return;
       case 'retry-upload':
-        this.sourceImport.retryUploadItem(action.itemId);
+        this.uploads.retryItem(action.itemId);
         return;
       case 'select-source':
-        this.sourceImport.selectSource(action.sourceId);
+        this.library.selectSource(action.sourceId);
         return;
       case 'cancel-processing':
-        this.sourceImport.cancelActiveSourceProcessing();
+        this.processing.cancel();
         return;
       case 'retry-processing':
-        this.sourceImport.retryActiveSourceProcessing();
+        this.processing.retry();
         return;
       case 'retry-progress':
-        this.sourceImport.retrySourceStream();
+        this.processing.retryFollowing();
         return;
       case 'retry-audio':
         this.audioPreview.retry();
         return;
       case 'update-transcript':
-        this.sourceImport.updateTranscriptChunk(action.chunkId, action.text);
+        this.transcript.updateChunk(action.chunkId, action.text);
         return;
       case 'translate-transcript':
-        this.sourceImport.translateTranscriptChunk(action.chunkId);
+        this.transcript.translateChunk(action.chunkId);
         return;
       case 'translate-stale-transcript':
-        this.sourceImport.translateStaleTranscriptChunks();
+        this.transcript.translateStaleChunks();
         return;
       case 'show-more-evidence':
-        this.sourceImport.showMoreChunks();
+        this.library.showMoreChunks();
         return;
       case 'crop-applied':
-        this.applyCroppedImage(action.file);
+        this.crop.applyCrop(action.file);
+        this.focusAfterDecision();
         return;
       case 'keep-original-image':
-        this.keepOriginalImage();
+        this.crop.keepOriginal();
+        this.focusAfterDecision();
         return;
     }
   }
 
-  private chooseFiles(files: readonly File[]): void {
-    if (this.cropSourceFile() !== null) {
-      return;
-    }
-    const appendSelection = this.sourceImport.shouldAppendNewSelection();
-    const selectionOptions = {
-      append: appendSelection,
-      autoUpload: appendSelection,
-    };
-    if (
-      !this.cropImagesBeforeUpload() ||
-      !files.some((file) => this.cropService.isCroppableImageFile(file))
-    ) {
-      this.sourceImport.chooseFiles(files, selectionOptions);
-      return;
-    }
+  private selectedFileLabel(): string {
+    const items = this.uploads.items();
+    return items.length > 1
+      ? this.texts().filesSelected(items.length)
+      : (items[0]?.file.name ??
+          this.library.activeSource()?.filename ??
+          this.texts().noFileSelected);
+  }
 
-    this.pendingSelectionAppendIntent = appendSelection;
-    this.pendingSelectionAutoUploadIntent = appendSelection;
-    this.pendingSelectedFiles = [...files];
-    this.pendingCropIndexes = files.flatMap((file, index) =>
-      this.cropService.isCroppableImageFile(file) ? [index] : [],
-    );
-    this.pendingCropCursor = 0;
-    this.cropTotal.set(this.pendingCropIndexes.length);
-    this.openCurrentCrop();
+  private chooseFiles(files: readonly File[]): void {
+    this.crop.chooseFiles(files);
+    if (this.crop.image() !== null) {
+      this.cropDialog()?.focusReviewStatus();
+    }
+  }
+
+  /** To the next image, or back to where the files were chosen. */
+  private focusAfterDecision(): void {
+    if (this.crop.image() !== null) {
+      this.cropDialog()?.focusReviewStatus();
+    } else {
+      queueMicrotask(() => this.uploadQueue()?.focusChooseFiles());
+    }
   }
 
   private setCropImagesBeforeUpload(enabled: boolean): void {
     if (!this.isUploadBusy()) {
-      this.cropImagesBeforeUpload.set(enabled);
-    }
-  }
-
-  private applyCroppedImage(file: File): void {
-    const fileIndex = this.pendingCropIndexes[this.pendingCropCursor];
-    if (fileIndex === undefined) {
-      return;
-    }
-    this.pendingSelectedFiles[fileIndex] = file;
-    this.advanceCropReview();
-  }
-
-  private keepOriginalImage(): void {
-    if (this.pendingCropIndexes[this.pendingCropCursor] !== undefined) {
-      this.advanceCropReview();
+      this.crop.setEnabled(enabled);
     }
   }
 
   private isUploadBusy(): boolean {
     return (
-      this.cropSourceFile() !== null ||
-      this.sourceImport.isUploading() ||
+      this.crop.image() !== null ||
+      this.uploads.isUploading() ||
       this.operations.isBusyFor('upload')
     );
-  }
-
-  private openCurrentCrop(): void {
-    const fileIndex = this.pendingCropIndexes[this.pendingCropCursor];
-    const file =
-      fileIndex === undefined ? undefined : this.pendingSelectedFiles[fileIndex];
-    if (file === undefined) {
-      this.commitPendingFileSelection();
-      return;
-    }
-
-    this.cropPosition.set(this.pendingCropCursor + 1);
-    this.cropSourceFile.set(file);
-    this.cropDialog()?.focusReviewStatus();
-  }
-
-  private advanceCropReview(): void {
-    this.pendingCropCursor += 1;
-    this.openCurrentCrop();
-  }
-
-  private commitPendingFileSelection(): void {
-    const files = [...this.pendingSelectedFiles];
-    const appendSelection = this.pendingSelectionAppendIntent;
-    const autoUpload = this.pendingSelectionAutoUploadIntent;
-    this.cropSourceFile.set(null);
-    this.cropPosition.set(0);
-    this.cropTotal.set(0);
-    this.pendingSelectedFiles = [];
-    this.pendingCropIndexes = [];
-    this.pendingCropCursor = 0;
-    this.pendingSelectionAppendIntent = false;
-    this.pendingSelectionAutoUploadIntent = false;
-    this.sourceImport.chooseFiles(files, {
-      append: appendSelection,
-      autoUpload,
-    });
-    queueMicrotask(() => this.uploadQueue()?.focusChooseFiles());
   }
 }

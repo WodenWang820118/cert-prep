@@ -7,7 +7,10 @@ import { CAPTURE_RUNTIME_VERSION } from '@cert-prep/capture-runtime-version';
 import { of, Subject } from 'rxjs';
 import type { CaptureCompletedEvent } from '@gx-capture/capture-workbench-ui';
 import { ProjectStore } from '../../../projects/data';
-import { SourceImportStore } from '../../../source-library/data';
+import {
+  SourceLibraryStore,
+  SourceProcessingStore,
+} from '../../../source-library/data';
 import { DesktopRuntimeStore } from '../../../runtime/data';
 import { DesktopRuntimeBridgeService } from '../../../runtime/data/desktop-runtime-bridge.service';
 import { CertPrepRuntimeConfig } from '../../../core/data';
@@ -23,7 +26,7 @@ describe('CaptureWorkbenchPage', () => {
     extractionProvenanceForSourceSha256: ReturnType<typeof vi.fn>;
     getSourceMarkdown: ReturnType<typeof vi.fn>;
   };
-  let refreshUploadedSource: ReturnType<typeof vi.fn>;
+  let refreshSource: ReturnType<typeof vi.fn>;
   let loadLatestSource: ReturnType<typeof vi.fn>;
   let preflightStore: ReturnType<typeof fakePreflightStore>;
 
@@ -35,7 +38,7 @@ describe('CaptureWorkbenchPage', () => {
       extractionProvenanceForSourceSha256: vi.fn().mockReturnValue(null),
       getSourceMarkdown: vi.fn().mockReturnValue(of(new Blob(['# scan']))),
     };
-    refreshUploadedSource = vi.fn();
+    refreshSource = vi.fn();
     loadLatestSource = vi.fn();
     preflightStore = fakePreflightStore('gpu');
     TestBed.configureTestingModule({
@@ -51,13 +54,10 @@ describe('CaptureWorkbenchPage', () => {
           useValue: { selectedProjectId },
         },
         {
-          provide: SourceImportStore,
-          useValue: {
-            activeSource,
-            refreshUploadedSource,
-            loadLatestSource,
-          },
+          provide: SourceLibraryStore,
+          useValue: { activeSource, loadLatestSource },
         },
+        { provide: SourceProcessingStore, useValue: { refreshSource } },
         { provide: CaptureRuntimePreflightStore, useValue: preflightStore },
       ],
     });
@@ -434,7 +434,7 @@ describe('CaptureWorkbenchPage', () => {
       }),
     );
 
-    expect(refreshUploadedSource).toHaveBeenCalledWith(
+    expect(refreshSource).toHaveBeenCalledWith(
       'project-1',
       'source-1',
     );

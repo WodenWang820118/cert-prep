@@ -165,6 +165,6 @@ sequenceDiagram
 | `ui`      | `ChoiceListComponent`、`AnswerExplanationComponent`、`AnswerComparisonComponent`、`SourceQuoteComponent`、`RationaleComponent`、`AnswerSheetComponent`、`MistakeListComponent`、`ReviewDaysComponent`、`PracticeKeysDirective` | 練習與錯題共用的展示元件，只有輸入與輸出，不注入 store：選項、解說、上次選的答案與正確答案並排、教材出處、答案卡、錯題清單、複習日、鍵盤 |
 | `feature` | `PracticePage`、`MistakesPage` | 兩個路由頁面與它們的容器 |
 
-練習只經上游的公開 API 使用題目編寫（`authoring/data` 的 題目 store、`authoring/domain` 的 `displayChoice`）、教材來源（`source-library/data` 的 `SourceImportStore`）、學習專案（`projects/data` 的 `ProjectStore`）及 `core` 的 API、作業狀態、型別與展示元件。沒有反向呼叫，也沒有新增架構例外。
+練習只經上游的公開 API 使用題目編寫（`authoring/data` 的 題目 store、`authoring/domain` 的 `displayChoice`）、教材來源（`source-library/data` 的 `SourceLibraryStore`，目前仍以別名 `SourceImportStore` 引用）、學習專案（`projects/data` 的 `ProjectStore`）及 `core` 的 API、作業狀態、型別與展示元件。沒有反向呼叫，也沒有新增架構例外。
 
 殼層的 `loadComponent` 改經 `practice/feature` 公開 API；頁面路由為 `/practice`（選擇題目範圍，練習時在同一頁一次一題）與 `/mistakes`（錯題：今天到期的、全部的，以及所選的一題）。執行環境健康（`RuntimeHealthViewModel*`）與「管理執行環境」屬於 `runtime` 上下文（見[語言模型佈建](llm_provisioning.md)）；`api`、`utils`、`testing` 不搬移。

@@ -5,7 +5,7 @@ import { CertPrepSseClient } from '../../core/data';
 import { QuestionsStore } from './questions.store';
 import { provideCertPrepHttpResourceClientFake } from '../../core/testing';
 import { ProjectStore } from '../../projects/data';
-import { SourceImportStore } from '../../source-library/data';
+import { SourceLibraryStore } from '../../source-library/data';
 import {
   sourceRead,
   questionJob,
@@ -57,7 +57,7 @@ describe('QuestionsStore question jobs', () => {
 
   it('refreshes questions while a processing source has completed chunks', () => {
     const store = TestBed.inject(QuestionsStore);
-    const sourceImport = TestBed.inject(SourceImportStore);
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
     const question = questionFixture();
     apiClient.listQuestions.mockReturnValue(of({ items: [question] }));
     apiClient.listSourceQuestionJobs.mockReturnValue(of({
@@ -68,7 +68,7 @@ describe('QuestionsStore question jobs', () => {
     }));
 
     activateSource(
-      sourceImport,
+      sourceLibrary,
       sourceRead({ status: 'processing', chunks_count: 1 }),
     );
     TestBed.tick();
@@ -91,13 +91,13 @@ describe('QuestionsStore question jobs', () => {
       }),
     );
 
-    activateSource(sourceImport, sourceRead({ status: 'ready' }));
+    activateSource(sourceLibrary, sourceRead({ status: 'ready' }));
     TestBed.tick();
   });
 
   it('keeps refreshing questions when job status is temporarily unavailable', () => {
     const store = TestBed.inject(QuestionsStore);
-    const sourceImport = TestBed.inject(SourceImportStore);
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
     const question = questionFixture();
     apiClient.listQuestions.mockReturnValue(of({ items: [question] }));
     apiClient.listSourceQuestionJobs.mockReturnValue(
@@ -105,7 +105,7 @@ describe('QuestionsStore question jobs', () => {
     );
 
     activateSource(
-      sourceImport,
+      sourceLibrary,
       sourceRead({ status: 'processing', chunks_count: 1 }),
     );
     TestBed.tick();
@@ -116,12 +116,12 @@ describe('QuestionsStore question jobs', () => {
 
   it('surfaces an event-stream error and reconnects only on explicit retry', () => {
     const store = TestBed.inject(QuestionsStore);
-    const sourceImport = TestBed.inject(SourceImportStore);
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
     apiClient.listQuestions.mockReturnValue(of({ items: [] }));
     apiClient.listSourceQuestionJobs.mockReturnValue(of({ items: [] }));
 
     activateSource(
-      sourceImport,
+      sourceLibrary,
       sourceRead({ status: 'processing', chunks_count: 1 }),
     );
     TestBed.tick();
@@ -141,7 +141,7 @@ describe('QuestionsStore question jobs', () => {
 
   it('surfaces skipped question jobs when the reasoning model is missing', () => {
     const store = TestBed.inject(QuestionsStore);
-    const sourceImport = TestBed.inject(SourceImportStore);
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
     apiClient.listQuestions.mockReturnValue(of({ items: [] }));
     apiClient.listSourceQuestionJobs.mockReturnValue(of({
       items: [
@@ -153,7 +153,7 @@ describe('QuestionsStore question jobs', () => {
     }));
 
     activateSource(
-      sourceImport,
+      sourceLibrary,
       sourceRead({ status: 'processing', chunks_count: 1 }),
     );
     TestBed.tick();
@@ -167,7 +167,7 @@ describe('QuestionsStore question jobs', () => {
 
   it('ignores stale question job responses after the active source changes', () => {
     const store = TestBed.inject(QuestionsStore);
-    const sourceImport = TestBed.inject(SourceImportStore);
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
     const firstSource = sourceRead({
       id: 'source-1',
       status: 'processing',
@@ -184,10 +184,10 @@ describe('QuestionsStore question jobs', () => {
     apiClient.listQuestions.mockReturnValue(of({ items: [] }));
     apiClient.listSourceQuestionJobs.mockReturnValueOnce(questionJobs.observable);
 
-    activateSource(sourceImport, firstSource, [firstSource, secondSource]);
+    activateSource(sourceLibrary, firstSource, [firstSource, secondSource]);
     TestBed.tick();
 
-    activateSource(sourceImport, secondSource, [firstSource, secondSource]);
+    activateSource(sourceLibrary, secondSource, [firstSource, secondSource]);
     TestBed.tick();
     questionJobs.resolve({
       items: [questionJob({ source_id: firstSource.id, status: 'running' })],
@@ -199,7 +199,7 @@ describe('QuestionsStore question jobs', () => {
 
   it('retries skipped question jobs for the current source', () => {
     const store = TestBed.inject(QuestionsStore);
-    const sourceImport = TestBed.inject(SourceImportStore);
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
     const question = questionFixture();
     const skippedJob = questionJob({
       status: 'skipped_missing_model',
@@ -210,7 +210,7 @@ describe('QuestionsStore question jobs', () => {
       generated_count: 1,
       retry_count: 1,
     });
-    activateSource(sourceImport, sourceRead());
+    activateSource(sourceLibrary, sourceRead());
     store.questionJobs.set([skippedJob]);
     apiClient.retrySourceQuestionJobs.mockReturnValue(of({ items: [succeededJob] }));
     apiClient.listQuestions.mockReturnValue(of({ items: [question] }));
@@ -230,13 +230,13 @@ describe('QuestionsStore question jobs', () => {
 
   it('cancels every cancellable background generation job for the active source', () => {
     const store = TestBed.inject(QuestionsStore);
-    const sourceImport = TestBed.inject(SourceImportStore);
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
     const runningJob = questionJob({ status: 'running', phase: 'generating' });
     const canceledJob = questionJob({
       status: 'cancel_requested',
       phase: 'canceling',
     });
-    activateSource(sourceImport, sourceRead());
+    activateSource(sourceLibrary, sourceRead());
     store.questionJobs.set([runningJob]);
     apiClient.cancelSourceQuestionJob.mockReturnValue(of(canceledJob));
 
@@ -253,12 +253,12 @@ describe('QuestionsStore question jobs', () => {
 });
 
 function activateSource(
-  sourceImport: SourceImportStore,
+  sourceLibrary: SourceLibraryStore,
   source: ReturnType<typeof sourceRead>,
   sources: ReturnType<typeof sourceRead>[] = [source],
 ): void {
-  sourceImport.sources.set(sources);
-  sourceImport.setActiveSourceId(source.id);
+  sourceLibrary.sources.set(sources);
+  sourceLibrary.setActiveSourceId(source.id);
 }
 
 function deferred<T>(): {

@@ -3,7 +3,7 @@ import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { WrongAnswersStore } from '../../practice/data';
 import { ProjectStore } from '../../projects/data';
-import { SourceImportStore } from '../../source-library/data';
+import { SourceLibraryStore } from '../../source-library/data';
 import { CERT_PREP_API } from '../data';
 import { CURRENT_LANGUAGE, type WrongAnswerRead } from '../domain';
 import {
@@ -51,7 +51,7 @@ describe('TopBarComponent', () => {
   it('names the four destinations and counts the sources and what is due today', () => {
     expect(words()).toEqual(['Sources', 'Practice', 'Mistakes', 'Settings']);
 
-    TestBed.inject(SourceImportStore).sources.set([appSource, secondAppSource]);
+    TestBed.inject(SourceLibraryStore).sources.set([appSource, secondAppSource]);
     TestBed.inject(WrongAnswersStore).wrongAnswers.set([DUE, LATER]);
     fixture.detectChanges();
     expect(words()).toEqual(['Sources 2', 'Practice', 'Mistakes 1', 'Settings']);

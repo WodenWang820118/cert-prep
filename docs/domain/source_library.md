@@ -211,13 +211,27 @@ sequenceDiagram
 
 | 層        | 公開（`index.ts`）                                                                                                                                          | 內容                                                                                                                                                                                                                                                                             |
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `domain`  | 全部（`export *`）                                                                                                                                          | 上傳佇列與匯入作業的型別（`SourceUploadItem`、`LanguageHint`、上傳生命週期的 hook）、可上傳的檔案類型與段落預覽的常數、匯入面板的動作與 view model（`SourceImportAction`）、裁切圖片的型別與常數                                                                                 |
-| `data`    | `SourceImportStore`、`SourceAudioPreviewService`                                                                                                            | 教材清單與目前的教材、段落預覽、上傳佇列（`SourceUploadLifecycle`、持續向後端取消使用者已取消的上傳、直到作業結束的 `DetachedOperationTombstoneTracker`）、作業事件串流、轉錄段落的修正與翻譯；都是 `providedIn: 'root'`。`SourceAudioPreviewService` 讀錄音，由匯入面板自己提供 |
-| `ui`      | `SourceUploadQueueComponent`、`SourceStatusComponent`、`SourceEvidencePreviewComponent`、`SourceImageCropDialogComponent`、`SourceImageCropService` | 只收 view model、送出 `SourceImportAction` 的元件：上傳佇列、教材狀態、段落與錄音預覽、上傳前裁切圖片的對話框；`SourceImageCropService` 做裁切的計算與畫布轉換                                                                                                                   |
+| `domain`  | 全部（`export *`） | 上傳佇列與匯入作業的型別（`SourceUploadItem`、`LanguageHint`、`UploadReport`）、可上傳與可裁切的檔案（`source-files.ts`）、教材與上傳檔案各狀態能做什麼（`source-states.ts`）、匯入面板的動作與 view model（`SourceImportAction`）、裁切圖片的型別與常數 |
+| `data`    | `SourceLibraryStore`、`SourceProcessingStore`、`SourceUploadQueueStore`、`SourceTranscriptStore`、`ImageCropReviewStore`、`SourceAudioPreviewService` | 見下方「狀態的分工」。前四個是 `providedIn: 'root'`；`ImageCropReviewStore` 與讀錄音的 `SourceAudioPreviewService` 由匯入面板自己提供 |
+| `ui`      | `SourceUploadQueueComponent`、`SourceStatusComponent`、`SourceEvidencePreviewComponent`、`SourceImageCropDialogComponent` | 只收 view model、送出 `SourceImportAction` 的元件：上傳佇列、教材狀態、段落與錄音預覽、上傳前裁切圖片的對話框；`SourceImageCropService` 做裁切的計算與畫布轉換                                                                                                                   |
 | `feature` | `SourceImportPanelComponent`                                                                                                                                | 匯入面板（`app-source-import-panel`）：注入 store、組出 view model、處理 `ui` 的動作                                                                                                                                                                                             |
+
+### 狀態的分工
+
+每個 store 只有自己的狀態，別的 store 經方法請它改變，不直接改它的 signal。相依只有一個方向：上傳佇列 → 處理進度 → 教材清單，逐字稿 → 教材清單，裁切檢查 → 上傳佇列。
+
+| Store | 狀態 | 何時改變 |
+| ----- | ---- | -------- |
+| `SourceLibraryStore` | 專案的教材、目前的教材、它的段落與教材活動 | 讀到清單、目前的教材或段落；學習者選教材；別的 store 送來新的教材狀態。清單、教材與段落各有一個 effect，一個回應不會把另外兩個較舊的回應放回來 |
+| `SourceProcessingStore` | 正在跟隨的匯入作業，以及進度是否不明（`streamError`） | 目前的教材正在處理時跟隨作業事件；換了教材或專案就停止；事件中斷時說明，並能重新跟隨、停止或重新處理 |
+| `SourceUploadQueueStore` | 選擇的檔案、每個檔案的上傳狀態、教材語言 | 學習者選檔案、上傳、取消、重試；換專案時作廢 |
+| `SourceTranscriptStore` | 沒有自己的狀態，一次只做一項變更 | 修正或翻譯錄音的段落 |
+| `ImageCropReviewStore` | 要不要裁切、正在檢查第幾張圖片 | 選了圖片、套用裁切或保留原圖；全部檢查完才加入上傳佇列 |
+
+上傳由 `SourceUploadLifecycle` 送出：同時兩個檔案，空出位置就送下一個。沒有收到回應或要取消時，`SourceUploadReconciliationService` 以原來的作業 id 向服務查詢結果，不會重送檔案。換專案後還沒有結果的上傳由 `DetachedOperationTombstoneTracker` 取消。三者都經 `SourceOperationEventsService` 讀作業事件。
 
 教材來源只引用自己、學習專案（`projects/data` 的 `ProjectStore`）與 `core`（`core/data` 的 `CERT_PREP_API`、`CertPrepHttpResourceClient`、`CertPrepSseClient`、`OperationStore`，`core/domain` 的型別，`core/ui` 的圖示與按鈕）。
 
-教材來源是題目編寫的上游，不知道題目：`SourceImportStore.sourceActivity`（`SourceActivity`，目前專案的 id）在學習者上傳、選教材（再選同一份也算），以及有教材變成目前的教材時換成新的物件。題目編寫的 題目 store 監看它並重新載入專案的題目，所以上傳之後才完成的教材不會被當成專案沒有題目（[決策 D19](../../.agents/PLANS/ddd-refactor/decisions.md)）。匯入面板只呼叫 store，不送出事件；教材頁（`/sources`，`core/shell` 的 `SourcesPage`）只排版兩個面板。
+教材來源是題目編寫的上游，不知道題目：`SourceLibraryStore.sourceActivity`（`SourceActivity`，目前專案的 id）在學習者上傳、選教材（再選同一份也算），以及有教材變成目前的教材時換成新的物件。題目編寫的 題目 store 監看它並重新載入專案的題目，所以上傳之後才完成的教材不會被當成專案沒有題目（[決策 D19](../../.agents/PLANS/ddd-refactor/decisions.md)）。匯入面板只呼叫 store，不送出事件；教材頁（`/sources`，`core/shell` 的 `SourcesPage`）只排版兩個面板。
 
-下游經 `source-library/data` 讀 `SourceImportStore`：題目編寫（題目 store、背景題目工作 store、題目面板）、練習（`PracticeStore`、練習面板、錯題）、擷取整合（`capture/feature` 的 `CaptureWorkbenchPage`）與殼層（`WorkspaceFacade` 切換專案時重設並載入最新的教材）。
+下游經 `source-library/data` 讀 `SourceLibraryStore`：題目編寫（題目 store、背景題目工作 store、題目面板）、練習（目前仍以別名 `SourceImportStore` 引用）、擷取整合（`capture/feature` 的 `CaptureWorkbenchPage`）與殼層（教材數量；`WorkspaceFacade` 切換專案時重設並載入最新的教材，也作廢上傳）。題目編寫與擷取整合在產生題目或擷取完成後，用 `SourceProcessingStore.refreshSource` 重新讀那份教材。

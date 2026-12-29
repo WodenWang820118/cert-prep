@@ -12,7 +12,7 @@ import {
 } from '../../core/domain';
 import { AUTHORING_TEXTS, type QuestionJobSummary } from '../domain';
 import { ProjectStore } from '../../projects/data';
-import { SourceImportStore } from '../../source-library/data';
+import { SourceLibraryStore } from '../../source-library/data';
 
 @Injectable({ providedIn: 'root' })
 export class QuestionJobsStore {
@@ -20,7 +20,7 @@ export class QuestionJobsStore {
   private readonly texts = injectTexts(AUTHORING_TEXTS);
   private readonly operations = inject(OperationStore);
   private readonly projects = inject(ProjectStore);
-  private readonly sourceImport = inject(SourceImportStore);
+  private readonly sourceLibrary = inject(SourceLibraryStore);
   private readonly sse = inject(CertPrepSseClient);
   private questionJobsSourceKey: string | null = null;
   private streamSourceKey: string | null = null;
@@ -153,7 +153,7 @@ export class QuestionJobsStore {
 
   cancelActiveQuestionJobs(): void {
     const projectId = this.projects.selectedProjectId();
-    const sourceId = this.sourceImport.activeSource()?.id ?? null;
+    const sourceId = this.sourceLibrary.activeSource()?.id ?? null;
     if (projectId === null || sourceId === null || this.cancelingQuestionJobs()) {
       return;
     }
@@ -243,7 +243,7 @@ export class QuestionJobsStore {
   private isCurrentProjectSource(projectId: string, sourceId: string): boolean {
     return (
       this.projects.selectedProjectId() === projectId &&
-      this.sourceImport.activeSource()?.id === sourceId
+      this.sourceLibrary.activeSource()?.id === sourceId
     );
   }
 

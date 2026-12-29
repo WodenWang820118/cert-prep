@@ -1,24 +1,28 @@
 import { inject, Injectable } from '@angular/core';
-import { injectTexts, type Message, type SourceOperationEvent, type SourceOperationRead, type SourceRead } from '../../core/domain';
+import { injectTexts, type Message, type SourceRead } from '../../core/domain';
 import {
   SOURCE_LIBRARY_TEXTS,
   type MutableUploadRun,
-  type OperationRequestOutcome,
   type SourceUploadItem,
   type SourceUploadLifecycleHooks,
   type TerminalUploadStatus,
   type UploadAttempt,
+  type UploadReport,
   type UploadResumeResult,
   type UploadTransportRun,
 } from '../domain';
-import { catchError, concatMap, defer, EMPTY, from, map, Observable, of, ReplaySubject, Subject, switchMap, takeWhile, tap, type ObservableInput } from 'rxjs';
+import { catchError, concatMap, defer, EMPTY, from, type Observable, of, ReplaySubject, Subject } from 'rxjs';
+import { CERT_PREP_API, RequestErrorWording } from '../../core/data';
 import { DetachedOperationTombstoneTracker } from './detached-operation-tombstone-tracker';
-import { SourceOperationSnapshotService } from './source-operation-snapshot.service';
+import { SourceUploadReconciliationService } from './source-upload-reconciliation.service';
 
+/** Sends the files, so many at a time, until each is accepted, stopped or refused. */
 @Injectable({ providedIn: 'root' })
 export class SourceUploadLifecycle {
+  private readonly api = inject(CERT_PREP_API);
   private readonly detachedTombstones = inject(DetachedOperationTombstoneTracker);
-  private readonly snapshot = inject(SourceOperationSnapshotService);
+  private readonly reconciliation = inject(SourceUploadReconciliationService);
+  private readonly requestErrors = inject(RequestErrorWording);
   private readonly texts = injectTexts(SOURCE_LIBRARY_TEXTS);
   private readonly attempts = new Map<string, UploadAttempt>();
   private activeRun: MutableUploadRun | null = null;
@@ -26,11 +30,6 @@ export class SourceUploadLifecycle {
 
   configure(hooks: SourceUploadLifecycleHooks): void {
     this.hooks = hooks;
-    this.detachedTombstones.configure({
-      getOperation: hooks.getOperation,
-      cancelOperation: hooks.cancelOperation,
-      streamOperation: hooks.streamOperation,
-    });
   }
 
   hasActiveRun(): boolean { return this.activeRun !== null; }
@@ -81,18 +80,9 @@ export class SourceUploadLifecycle {
     if (attempt === undefined || attempt.cancelRequested || !this.owns(attempt)) return;
     attempt.cancelRequested = true;
     this.hooks.patch(itemId, { status: 'cancel_requested', error: null });
-    const cancellation = captureOperationRequest(this.hooks.cancelOperation(attempt.run.projectId, attempt.operationId));
+    const reports = this.reconciliation.cancel(attempt);
     attempt.controller.abort(new DOMException('The upload was canceled.', 'AbortError'));
-    attempt.cancellationSubscription = this.reconcileCaptured(
-      attempt,
-      'delete',
-      cancellation,
-    ).subscribe({
-      error: () => this.pauseForTransportError(attempt),
-      complete: () => {
-        attempt.cancellationSubscription = null;
-      },
-    });
+    attempt.cancellationSubscription = reports.subscribe((report) => this.take(attempt, report));
   }
 
   invalidate(): void {
@@ -140,9 +130,9 @@ export class SourceUploadLifecycle {
       if (itemId === undefined) break;
       const item = this.hooks.item(itemId);
       if (item === undefined || item.status !== 'queued' || item.source !== null) continue;
-      const actions = new Subject<() => Observable<void>>();
-      const actionSubscription = actions.pipe(concatMap((action) => defer(action).pipe(catchError(() => EMPTY)))).subscribe();
-      const attempt: UploadAttempt = { itemId: item.id, operationId: this.hooks.newOperationId(), controller: new AbortController(), actions, actionSubscription, cancellationSubscription: null, run, sourceId: null, source: null, cancelRequested: false, slotHeld: true };
+      const actions = new Subject<() => Observable<UploadReport>>();
+      const actionSubscription = actions.pipe(concatMap((action) => defer(action).pipe(catchError(() => EMPTY)))).subscribe((report) => this.take(attempt, report));
+      const attempt: UploadAttempt = { itemId: item.id, operationId: newOperationId(), controller: new AbortController(), actions, actionSubscription, cancellationSubscription: null, run, sourceId: null, source: null, cancelRequested: false, slotHeld: true };
       if (!this.hooks.patch(item.id, { status: 'uploading', error: null })) { actionSubscription.unsubscribe(); actions.complete(); continue; }
       run.activeCount += 1;
       this.attempts.set(item.id, attempt);
@@ -155,149 +145,73 @@ export class SourceUploadLifecycle {
     if (!this.hooks.patch(attempt.itemId, { status: attempt.cancelRequested ? 'cancel_requested' : 'uploading', error: null })) return;
     attempt.slotHeld = true;
     attempt.run.activeCount += 1;
-    this.enqueue(attempt, () => this.requestReconciliation(attempt));
-  }
-
-  private execute(attempt: UploadAttempt, item: SourceUploadItem): void {
-    from(this.hooks.upload(attempt.run.projectId, item, attempt.operationId, attempt.controller.signal)).subscribe({
-      next: (source) => this.enqueue(attempt, () => this.acceptUpload(attempt, source)),
-      error: (error: unknown) => this.enqueue(attempt, () => this.reconcileTransportError(attempt, error)),
-    });
-  }
-
-  private acceptUpload(attempt: UploadAttempt, source: SourceRead): Observable<void> {
-    if (!this.owns(attempt)) return EMPTY;
-    if (attempt.cancelRequested) {
-      this.observeSource(attempt, source);
-      this.hooks.patch(attempt.itemId, { status: 'cancel_requested', source, error: null });
-      return of(undefined);
-    }
-    this.handoffSource(attempt, source);
-    return of(undefined);
-  }
-
-  private reconcileTransportError(attempt: UploadAttempt, error: unknown): Observable<void> {
-    if (!this.owns(attempt)) return EMPTY;
-    if (!attempt.cancelRequested && !isAbortError(error) && isAuthoritativeClientFailure(error)) {
-      this.settle(attempt, 'failed', attempt.source, this.hooks.errorMessage(error));
-      return of(undefined);
-    }
-    return this.reconcile(attempt, 'get', this.hooks.getOperation(attempt.run.projectId, attempt.operationId));
-  }
-
-  private reconcile(attempt: UploadAttempt, requestKind: 'get' | 'delete', request: Observable<SourceOperationRead>): Observable<void> {
-    return this.reconcileCaptured(attempt, requestKind, captureOperationRequest(request));
-  }
-
-  private reconcileCaptured(attempt: UploadAttempt, requestKind: 'get' | 'delete', request: Observable<OperationRequestOutcome>): Observable<void> {
-    if (!this.owns(attempt)) return EMPTY;
-    return request.pipe(switchMap((outcome) => {
-      if (!this.owns(attempt)) return EMPTY;
-      if (outcome.ok) return this.reconcileSnapshot(attempt, outcome.operation);
-      return requestKind === 'delete'
-        ? this.reconcile(attempt, 'get', this.hooks.getOperation(attempt.run.projectId, attempt.operationId))
-        : defer(() => { this.pauseForTransportError(attempt); return of(undefined); });
-    }));
-  }
-
-  private reconcileSnapshot(attempt: UploadAttempt, operation: SourceOperationRead): Observable<void> {
-    if (!this.owns(attempt)) return EMPTY;
-    if (!this.snapshot.isExpectedSourceOperation(operation, attempt.operationId, attempt.run.projectId)) {
-      this.pauseForTransportError(attempt);
-      return of(undefined);
-    }
-    if (operation.source_id !== null) attempt.sourceId = operation.source_id;
-    return this.loadOperationSource(attempt, operation).pipe(switchMap((source) => {
-      if (source === undefined || !this.owns(attempt)) return EMPTY;
-      if (operation.status === 'canceled') { this.settle(attempt, 'canceled', source, null); return of(undefined); }
-      if (operation.status === 'failed') { this.settle(attempt, 'failed', source, this.failureMessage(operation)); return of(undefined); }
-      if (operation.status === 'succeeded') { if (source !== null) this.handoffSource(attempt, source); return of(undefined); }
-      if (operation.status === 'cancel_requested') attempt.cancelRequested = true;
-      if (attempt.cancelRequested) {
-        this.hooks.patch(attempt.itemId, { status: 'cancel_requested', source, error: null });
-        return this.streamOperation(attempt);
-      }
-      if (source !== null) this.handoffSource(attempt, source);
-      else return this.streamOperation(attempt);
-      return of(undefined);
-    }));
-  }
-
-  private streamOperation(attempt: UploadAttempt): Observable<void> {
-    if (!this.owns(attempt)) return EMPTY;
-    return this.hooks
-      .streamOperation(attempt.run.projectId, attempt.operationId)
-      .pipe(
-        tap((event) => this.applyOperationEvent(attempt, event)),
-        takeWhile(() => this.owns(attempt), true),
-        map(() => undefined),
-        catchError(() => {
-          this.pauseForTransportError(attempt);
-          return of(undefined);
-        }),
-      );
-  }
-
-  private applyOperationEvent(
-    attempt: UploadAttempt,
-    event: SourceOperationEvent,
-  ): void {
-    const { operation, source } = event;
-    if (
-      !this.snapshot.isExpectedSourceOperation(
-        operation,
-        attempt.operationId,
-        attempt.run.projectId,
-      )
-    ) {
-      throw new Error('Unexpected source operation event.');
-    }
-    if (source !== null) {
-      this.observeSource(attempt, source);
-    }
-    if (operation.status === 'canceled') {
-      this.settle(attempt, 'canceled', source, null);
-    } else if (operation.status === 'failed') {
-      this.settle(attempt, 'failed', source, this.failureMessage(operation));
-    } else if (operation.status === 'succeeded' && source !== null) {
-      this.handoffSource(attempt, source);
-    } else if (operation.status === 'cancel_requested') {
-      attempt.cancelRequested = true;
-      this.hooks.patch(attempt.itemId, {
-        status: 'cancel_requested',
-        source,
-        error: null,
-      });
-    } else if (source !== null) {
-      this.handoffSource(attempt, source);
-    }
-  }
-
-  private failureMessage(operation: SourceOperationRead): Message {
-    return operation.error ?? (() => this.texts().messages.operationFailed);
-  }
-
-  private loadOperationSource(attempt: UploadAttempt, operation: SourceOperationRead): Observable<SourceRead | null | undefined> {
-    const sourceId = operation.source_id ?? attempt.sourceId;
-    if (sourceId === null) return of(attempt.source);
-    attempt.sourceId = sourceId;
-    return from(this.hooks.getSource(attempt.run.projectId, sourceId)).pipe(
-      tap((source) => this.observeSource(attempt, source)),
-      map((source) => source as SourceRead | null),
-      catchError(() => { this.pauseForTransportError(attempt); return of(undefined); }),
+    this.enqueue(attempt, () =>
+      attempt.cancelRequested
+        ? this.reconciliation.cancel(attempt)
+        : this.reconciliation.check(attempt),
     );
   }
 
+  private execute(attempt: UploadAttempt, item: SourceUploadItem): void {
+    from(
+      this.api.uploadSource(attempt.run.projectId, this.hooks.form(item), {
+        headers: { 'X-Cert-Prep-Operation-Id': attempt.operationId },
+        signal: attempt.controller.signal,
+      }),
+    ).subscribe({
+      next: (source) =>
+        this.enqueue(attempt, () =>
+          of({ kind: attempt.cancelRequested ? 'canceling' : 'accepted', source }),
+        ),
+      error: (error: unknown) =>
+        this.enqueue(attempt, () => this.reportOfError(attempt, error)),
+    });
+  }
+
+  /** A refusal is an answer; anything else leaves open what the service has. */
+  private reportOfError(attempt: UploadAttempt, error: unknown): Observable<UploadReport> {
+    return !attempt.cancelRequested && !isAbortError(error) && isAuthoritativeClientFailure(error)
+      ? of({
+          kind: 'failed',
+          source: attempt.source,
+          error: this.requestErrors.message(error, () => this.texts().messages.uploadIncomplete),
+        })
+      : this.reconciliation.check(attempt);
+  }
+
+  private take(attempt: UploadAttempt, report: UploadReport): void {
+    if (!this.owns(attempt)) return;
+    if (report.kind === 'unknown') {
+      this.pauseForTransportError(attempt);
+      return;
+    }
+    const { source } = report;
+    if (source !== null) this.observeSource(attempt, source);
+    switch (report.kind) {
+      case 'accepted':
+        this.handoffSource(attempt, report.source);
+        return;
+      case 'canceling':
+        attempt.cancelRequested = true;
+        this.hooks.patch(attempt.itemId, { status: 'cancel_requested', source, error: null });
+        return;
+      case 'canceled':
+        this.settle(attempt, 'canceled', source, null);
+        return;
+      case 'failed':
+        this.settle(attempt, 'failed', source, report.error);
+        return;
+    }
+  }
+
   private handoffSource(attempt: UploadAttempt, source: SourceRead): void {
-    if (source.status === 'canceled') { this.observeSource(attempt, source); this.settle(attempt, 'canceled', source, null); return; }
-    this.observeSource(attempt, source);
+    if (source.status === 'canceled') { this.settle(attempt, 'canceled', source, null); return; }
     const existingIndex = attempt.run.sources.findIndex((item) => item.id === source.id);
     if (existingIndex === -1) attempt.run.sources.push(source); else attempt.run.sources[existingIndex] = source;
     this.settle(attempt, 'uploaded', source, null);
   }
 
   private observeSource(attempt: UploadAttempt, source: SourceRead): void {
-    if (!this.owns(attempt)) return;
     attempt.sourceId = source.id;
     attempt.source = source;
     this.hooks.accept(source, attempt.operationId);
@@ -314,20 +228,13 @@ export class SourceUploadLifecycle {
     this.releaseSlot(attempt);
   }
 
-  private requestReconciliation(attempt: UploadAttempt): Observable<void> {
-    const projectId = attempt.run.projectId;
-    return attempt.cancelRequested
-      ? this.reconcile(attempt, 'delete', this.hooks.cancelOperation(projectId, attempt.operationId))
-      : this.reconcile(attempt, 'get', this.hooks.getOperation(projectId, attempt.operationId));
-  }
-
   private pauseForTransportError(attempt: UploadAttempt): void {
     if (!this.owns(attempt)) return;
     this.hooks.patch(attempt.itemId, { status: 'status_unavailable', source: attempt.source, error: attempt.cancelRequested ? () => this.texts().messages.cancelStatusUnavailable : () => this.texts().messages.uploadStatusUnavailable });
     this.releaseSlot(attempt);
   }
 
-  private enqueue(attempt: UploadAttempt, action: () => Observable<void>): void {
+  private enqueue(attempt: UploadAttempt, action: () => Observable<UploadReport>): void {
     if (this.owns(attempt)) attempt.actions.next(action);
   }
 
@@ -360,6 +267,13 @@ export class SourceUploadLifecycle {
   }
 }
 
+function newOperationId(): string {
+  const cryptoRef = globalThis.crypto;
+  return typeof cryptoRef?.randomUUID === 'function'
+    ? cryptoRef.randomUUID()
+    : `source-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
 function isAbortError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError';
 }
@@ -367,8 +281,4 @@ function isAbortError(error: unknown): boolean {
 function isAuthoritativeClientFailure(error: unknown): boolean {
   const status = (error as { status?: unknown }).status;
   return typeof status === 'number' && status >= 400 && status < 500 && status !== 408 && status !== 425 && status !== 429;
-}
-
-function captureOperationRequest(request: ObservableInput<SourceOperationRead>): Observable<OperationRequestOutcome> {
-  return from(request).pipe(map((operation) => ({ ok: true, operation }) as const), catchError((error: unknown) => of({ ok: false, error }) as Observable<OperationRequestOutcome>));
 }

@@ -231,7 +231,7 @@ sequenceDiagram
 
 沒有 `ui`：畫面是工作台套件的 Web Component。
 
-擷取整合只引用自己、教材來源（`source-library/data` 的 `SourceImportStore`：擷取完成後 `refreshUploadedSource` 與 `loadLatestSource`）、學習專案（`projects/data` 的 `ProjectStore`）、執行環境（`runtime/data` 的 `DesktopRuntimeStore`：桌面端 Capture Runtime 的狀態、安裝與啟動）與 `core`。它不引用題目編寫或練習，所以沒有要反轉的呼叫。
+擷取整合只引用自己、教材來源（`source-library/data`：擷取完成後 `SourceProcessingStore.refreshSource` 與 `SourceLibraryStore.loadLatestSource`）、學習專案（`projects/data` 的 `ProjectStore`）、執行環境（`runtime/data` 的 `DesktopRuntimeStore`：桌面端 Capture Runtime 的狀態、安裝與啟動）與 `core`。它不引用題目編寫或練習，所以沒有要反轉的呼叫。
 
 Capture Runtime 的就緒、來源證明、需求與安裝屬於擷取整合（見上文「負責與不負責」），所以 OCR 預檢的 store 在 `capture/data`，不在 `runtime`。它原本在 `stores/capture-runtime`，反向引用擷取頁的 client 與型別（最後兩項 Sheriff 已知例外）；client 搬到同一層、型別搬到 `capture/domain` 後，store 經同層與 `../domain` 引用，兩項例外移除。
 

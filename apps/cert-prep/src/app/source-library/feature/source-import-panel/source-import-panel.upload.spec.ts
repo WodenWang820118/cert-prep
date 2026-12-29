@@ -191,7 +191,9 @@ describe('The import panel uploads files', () => {
 
     await page.speak('zh-Hant');
     expect(page.commandError()).toBe('有 2 個教材檔案上傳失敗。');
-    expect(page.files()[0]).toBe('one.pdf | 這份教材已經有一項進行中的作業。 | 上傳失敗');
+    expect(page.files()[0]).toBe(
+      'one.pdf | 這份教材已經有一項進行中的作業。 | 上傳失敗',
+    );
 
     await page.press('上傳檔案');
     expect(page.uploads().map(filename)).toEqual(['one.pdf', 'two.pdf']);
@@ -247,9 +249,14 @@ describe('The import panel uploads files', () => {
       await page.answer(
         'GET',
         operationPath(upload),
-        endedOperation('failed', { id: operationId(upload), error: 'The disk is full.' }),
+        endedOperation('failed', {
+          id: operationId(upload),
+          error: 'The disk is full.',
+        }),
       );
-      expect(page.files()[0]).toBe('one.pdf | The disk is full. | Upload failed');
+      expect(page.files()[0]).toBe(
+        'one.pdf | The disk is full. | Upload failed',
+      );
     });
 
     it('has words of its own for a failure without a reason', async () => {
@@ -293,7 +300,10 @@ describe('The import panel uploads files', () => {
       await page.answer(
         'GET',
         operationPath(upload),
-        endedOperation('succeeded', { id: operationId(upload), source_id: 'one' }),
+        endedOperation('succeeded', {
+          id: operationId(upload),
+          source_id: 'one',
+        }),
       );
       await page.answerSource(source('one'));
       expect(page.files()[0]).toBe('one.pdf | Uploaded');
@@ -333,7 +343,9 @@ describe('The import panel uploads files', () => {
 
       expect(upload.cancelled).toBe(true);
       expect(page.files()).toEqual(['one.pdf | Canceling']);
-      expect(page.button('Canceling', page.row('one.pdf'))?.disabled).toBe(true);
+      expect(page.button('Canceling', page.row('one.pdf'))?.disabled).toBe(
+        true,
+      );
       await page.answer(
         'DELETE',
         operationPath(upload),
@@ -356,11 +368,19 @@ describe('The import panel uploads files', () => {
       await page.answer(
         'DELETE',
         operationPath(upload),
-        operation({ id, status: 'cancel_requested', phase: 'canceling', cancellable: false }),
+        operation({
+          id,
+          status: 'cancel_requested',
+          phase: 'canceling',
+          cancellable: false,
+        }),
       );
       expect(page.files()).toEqual(['one.pdf | Canceling']);
 
-      await page.send({ operation: endedOperation('canceled', { id }), source: null });
+      await page.send({
+        operation: endedOperation('canceled', { id }),
+        source: null,
+      });
       expect(page.files()).toEqual(['one.pdf | Canceled']);
     });
 
@@ -395,11 +415,19 @@ describe('The import panel uploads files', () => {
       await page.press('Cancel', page.row('one.pdf'));
 
       expect(page.files()).toEqual(['one.pdf | Canceling']);
-      expect(page.waiting('DELETE', `${SOURCES}/one/processing`)).toHaveLength(1);
-      await page.refuse(page.request('DELETE', `${SOURCES}/one/processing`), 409, {
-        message: 'The work has ended.',
-      });
-      expect(page.files()).toEqual(['one.pdf | The work has ended. | Upload failed']);
+      expect(page.waiting('DELETE', `${SOURCES}/one/processing`)).toHaveLength(
+        1,
+      );
+      await page.refuse(
+        page.request('DELETE', `${SOURCES}/one/processing`),
+        409,
+        {
+          message: 'The work has ended.',
+        },
+      );
+      expect(page.files()).toEqual([
+        'one.pdf | The work has ended. | Upload failed',
+      ]);
     });
   });
 
@@ -411,7 +439,9 @@ describe('The import panel uploads files', () => {
       await page.chooseAndUpload('one.pdf', 'two.pdf', 'three.pdf');
       upload = page.uploads()[0];
       await page.selectProject(secondAppProject.id);
-      await page.answer('GET', `/projects/${secondAppProject.id}/sources`, { items: [] });
+      await page.answer('GET', `/projects/${secondAppProject.id}/sources`, {
+        items: [],
+      });
     });
 
     it('stops every upload and tells the service', async () => {
@@ -439,7 +469,12 @@ describe('The import panel uploads files', () => {
       expect(page.openStreams()).toEqual([`${operationPath(upload)}/events`]);
 
       await page.send({
-        operation: operation({ id, status: 'cancel_requested', phase: 'canceling', cancellable: false }),
+        operation: operation({
+          id,
+          status: 'cancel_requested',
+          phase: 'canceling',
+          cancellable: false,
+        }),
         source: null,
       });
       expect(page.openStreams()).toEqual([]);
@@ -449,7 +484,10 @@ describe('The import panel uploads files', () => {
     it('uploads into the new project', async () => {
       await page.chooseAndUpload('four.pdf');
 
-      const [request] = page.waiting('POST', `/projects/${secondAppProject.id}/sources`);
+      const [request] = page.waiting(
+        'POST',
+        `/projects/${secondAppProject.id}/sources`,
+      );
       expect(filename(request)).toBe('four.pdf');
     });
   });

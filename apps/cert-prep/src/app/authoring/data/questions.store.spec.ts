@@ -5,7 +5,7 @@ import { CertPrepSseClient } from '../../core/data';
 import type { QuestionRead } from '../../core/domain';
 import { QuestionsStore } from './questions.store';
 import { ProjectStore } from '../../projects/data';
-import { SourceImportStore } from '../../source-library/data';
+import { SourceLibraryStore } from '../../source-library/data';
 import {
   sourceRead,
   manualQuestionGeneration,
@@ -106,7 +106,7 @@ describe('QuestionsStore editable questions', () => {
 
   it('keeps project playable questions while scoping the Questions panel to the active source', () => {
     const store = TestBed.inject(QuestionsStore);
-    const sourceImport = TestBed.inject(SourceImportStore);
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
     const firstSource = sourceRead({ id: 'source-1', filename: 'first.pdf' });
     const secondSource = sourceRead({
       id: 'source-2',
@@ -120,8 +120,8 @@ describe('QuestionsStore editable questions', () => {
       id: 'second-question',
       source_id: secondSource.id,
     });
-    sourceImport.sources.set([firstSource, secondSource]);
-    sourceImport.setActiveSourceId(secondSource.id);
+    sourceLibrary.sources.set([firstSource, secondSource]);
+    sourceLibrary.setActiveSourceId(secondSource.id);
 
     store.questions.set([firstQuestion, secondQuestion]);
 
@@ -193,10 +193,10 @@ describe('QuestionsStore editable questions', () => {
 
   it('refreshes source metadata after generated questions are returned', () => {
     const store = TestBed.inject(QuestionsStore);
-    const sourceImport = TestBed.inject(SourceImportStore);
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
     const question = questionFixture();
     const refreshedSource = sourceRead({ question_count: 1 });
-    activateSource(sourceImport, sourceRead());
+    activateSource(sourceLibrary, sourceRead());
     apiClient.startManualQuestionGeneration.mockReturnValue(of(
       manualQuestionGeneration(),
     ));
@@ -218,16 +218,16 @@ describe('QuestionsStore editable questions', () => {
       'project-1',
       'source-1',
     );
-    expect(sourceImport.sources()).toEqual([refreshedSource]);
+    expect(sourceLibrary.sources()).toEqual([refreshedSource]);
   });
 });
 
 function activateSource(
-  sourceImport: SourceImportStore,
+  sourceLibrary: SourceLibraryStore,
   source: ReturnType<typeof sourceRead>,
 ): void {
-  sourceImport.sources.set([source]);
-  sourceImport.setActiveSourceId(source.id);
+  sourceLibrary.sources.set([source]);
+  sourceLibrary.setActiveSourceId(source.id);
 }
 
 function deferred<T>(): {

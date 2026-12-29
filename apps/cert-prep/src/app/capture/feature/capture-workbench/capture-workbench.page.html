@@ -141,7 +141,7 @@
             <dd>{{ texts().result.provenances[provenance.status] ?? provenance.status }}</dd>
           </div>
         }
-        @if (sourceImport.activeSource(); as savedSource) {
+        @if (sourceLibrary.activeSource(); as savedSource) {
           <div>
             <dt>{{ texts().result.sourceStatus }}</dt>
             <dd>{{ texts().result.sourceStatuses[savedSource.status] ?? savedSource.status }}</dd>

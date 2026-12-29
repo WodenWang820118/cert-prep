@@ -7,6 +7,7 @@ import {
 } from '@angular/core';
 import {
   canRetrySourceProcessing,
+  isBeingProcessed,
   SOURCE_LIBRARY_TEXTS,
 } from '../../domain';
 import type {
@@ -135,8 +136,7 @@ export class SourceStatusComponent {
   }
 
   protected canCancelProcessing(): boolean {
-    const status = this.model().source?.status;
-    return status === 'processing' || status === 'cancel_requested';
+    return isBeingProcessed(this.model().source);
   }
 
   protected canRetryProcessing(): boolean {

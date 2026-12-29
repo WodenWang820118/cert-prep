@@ -109,10 +109,9 @@ practice, or review flows after a source has been captured.
   selection. Questions defaults to active-source questions and shows active
   counts against the project total.
 - Source import accepts PDF, PNG, JPEG/JPG, static WebP, MP3, WAV, and M4A files
-  in one queue while preserving the source library. The client uses bounded
-  concurrency (default 2, configurable from 1 through 4), filters unsupported
-  MIME/extension hints without discarding valid selections, and leaves content
-  validation authoritative to the backend. Each settled request immediately
+  in one queue while preserving the source library. The client uploads two
+  files at a time, filters unsupported MIME/extension hints without discarding
+  valid selections, and leaves content validation authoritative to the backend. Each settled request immediately
   releases its slot to the next queued file; a slow recording upload or preflight
   must not create a batch barrier for unrelated PDF/image uploads. Users may
   append supported files while network uploads are active without replacing
@@ -120,12 +119,10 @@ practice, or review flows after a source has been captured.
   failed, canceled, and Retry states remain per file; successful uploads are
   partial success when another file fails, and the most recent successful
   source becomes active.
-- The concurrency selector describes simultaneous uploads, not batch size.
-  Ambiguous transport failures retain the original operation id for status
-  reconciliation, and reconciliation consumes an ordinary queue slot. Canceling
-  Capture Runtime setup or a failed/canceled capture releases the
-  pending source authorization so the user can explicitly retry; later readiness
-  must not silently upload a source after that authorization was withdrawn.
+- Ambiguous transport failures retain the original operation id for status
+  reconciliation, and reconciliation consumes an ordinary queue slot. Files are
+  uploaded when the learner asks for it; files added while uploads are running
+  join them.
 - Image cropping is optional client-side preprocessing and defaults off. A
   `Crop images before upload` toggle enables a sequential crop review for each
   selected PNG, JPEG/JPG, or static WebP while PDFs keep their original bytes

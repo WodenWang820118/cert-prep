@@ -7,7 +7,11 @@ import {
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { defer, finalize, type Observable, Subject } from 'rxjs';
-import { CertPrepSseClient, LanguageStore, OperationStore } from '../../core/data';
+import {
+  CertPrepSseClient,
+  LanguageStore,
+  OperationStore,
+} from '../../core/data';
 import type {
   ChunkRead,
   Language,
@@ -17,7 +21,7 @@ import type {
 import { WorkspaceFacade } from '../../core/shell/workspace.facade';
 import { appProject, secondAppProject } from '../../core/testing';
 import { ProjectStore } from '../../projects/data';
-import { SourceImportStore } from '../data';
+import { SourceLibraryStore, SourceProcessingStore } from '../data';
 import { SOURCE_LIBRARY_TEXTS, type SourceImportAction } from '../domain';
 import { SourceImportPanelComponent } from '../feature';
 import { SourceImageCropDialogComponent } from '../ui';
@@ -77,13 +81,16 @@ export class SourceImportPage {
 
   /** Pages such as the practice ask for the list again when they open. */
   async readListAgain(): Promise<void> {
-    TestBed.inject(SourceImportStore).loadLatestSource(appProject.id);
+    TestBed.inject(SourceLibraryStore).loadLatestSource(appProject.id);
     await this.settle();
   }
 
   /** A file was checked on the capture page and has become a source. */
   async finishCapture(sourceId: string): Promise<void> {
-    TestBed.inject(SourceImportStore).refreshUploadedSource(appProject.id, sourceId);
+    TestBed.inject(SourceProcessingStore).refreshSource(
+      appProject.id,
+      sourceId,
+    );
     await this.readListAgain();
   }
 
@@ -103,7 +110,9 @@ export class SourceImportPage {
 
   /** The requests of this kind without an answer, the oldest first. */
   waiting(method: string, path: string): TestRequest[] {
-    this.requests.push(...TestBed.inject(HttpTestingController).match(() => true));
+    this.requests.push(
+      ...TestBed.inject(HttpTestingController).match(() => true),
+    );
     this.requests = this.requests.filter(({ cancelled }) => !cancelled);
     return this.requests.filter(
       (request) =>
@@ -203,14 +212,18 @@ export class SourceImportPage {
   }
 
   async selectSource(id: string): Promise<void> {
-    const select = this.element('app-source-status select') as HTMLSelectElement;
+    const select = this.element(
+      'app-source-status select',
+    ) as HTMLSelectElement;
     select.value = id;
     select.dispatchEvent(new Event('change'));
     await this.settle();
   }
 
   async selectLanguage(value: string): Promise<void> {
-    const select = this.element('app-source-upload-queue select') as HTMLSelectElement;
+    const select = this.element(
+      'app-source-upload-queue select',
+    ) as HTMLSelectElement;
     select.value = value;
     select.dispatchEvent(new Event('change'));
     await this.settle();
@@ -231,7 +244,10 @@ export class SourceImportPage {
 
   // What the learner sees.
 
-  button(label: string, within: ParentNode = this.root): HTMLButtonElement | undefined {
+  button(
+    label: string,
+    within: ParentNode = this.root,
+  ): HTMLButtonElement | undefined {
     return Array.from(within.querySelectorAll('button')).find(
       (button) => textOf(button) === label,
     );

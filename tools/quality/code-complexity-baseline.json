@@ -116,7 +116,7 @@
     "rule": "max-lines",
     "file": "apps/cert-prep/src/app/authoring/data/questions.store.ts",
     "symbol": "<file>",
-    "value": 446
+    "value": 444
   },
   {
     "tool": "eslint",
@@ -159,20 +159,6 @@
     "file": "apps/cert-prep/src/app/runtime/data/llm-installation-actions.store.ts",
     "symbol": "<file>",
     "value": 435
-  },
-  {
-    "tool": "eslint",
-    "rule": "max-lines",
-    "file": "apps/cert-prep/src/app/source-library/data/source-import.store.ts",
-    "symbol": "<file>",
-    "value": 1095
-  },
-  {
-    "tool": "eslint",
-    "rule": "max-lines",
-    "file": "apps/cert-prep/src/app/source-library/data/source-upload-lifecycle.ts",
-    "symbol": "<file>",
-    "value": 340
   },
   {
     "tool": "eslint",

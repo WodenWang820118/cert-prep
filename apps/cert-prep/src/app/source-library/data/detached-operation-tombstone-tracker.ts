@@ -1,19 +1,18 @@
 import { inject, Injectable } from '@angular/core';
+import { CERT_PREP_API } from '../../core/data';
 import type { SourceOperationRead } from '../../core/domain';
 import type { SourceOperationEvent } from '../../core/domain';
-import { catchError, defer, of, switchMap, takeWhile, tap } from 'rxjs';
-import { DetachedOperationTombstoneHooks, DetachedTombstone } from '../domain';
+import { catchError, defer, from, of, switchMap, takeWhile, tap } from 'rxjs';
+import type { DetachedTombstone } from '../domain';
+import { SourceOperationEventsService } from './source-operation-events.service';
 import { SourceOperationSnapshotService } from './source-operation-snapshot.service';
 
 @Injectable({ providedIn: 'root' })
 export class DetachedOperationTombstoneTracker {
+  private readonly api = inject(CERT_PREP_API);
+  private readonly events = inject(SourceOperationEventsService);
   private readonly snapshot = inject(SourceOperationSnapshotService);
   private readonly tombstones = new Map<string, DetachedTombstone>();
-  private hooks!: DetachedOperationTombstoneHooks;
-
-  configure(hooks: DetachedOperationTombstoneHooks): void {
-    this.hooks = hooks;
-  }
 
   track(projectId: string, operationId: string): void {
     const key = `${projectId}:${operationId}`;
@@ -31,16 +30,21 @@ export class DetachedOperationTombstoneTracker {
   private reconcile(tombstone: DetachedTombstone): void {
     if (this.tombstones.get(tombstone.key) !== tombstone) return;
     const subscription = defer(() =>
-      this.hooks.cancelOperation(tombstone.projectId, tombstone.operationId),
+      this.api.cancelSourceOperation(tombstone.projectId, tombstone.operationId),
     )
       .pipe(
         catchError(() =>
-          this.hooks.getOperation(tombstone.projectId, tombstone.operationId),
+          from(
+            this.api.getSourceOperation(
+              tombstone.projectId,
+              tombstone.operationId,
+            ),
+          ),
         ),
         switchMap((operation) =>
           this.finishWhenDurable(tombstone, operation)
             ? of(operation)
-            : this.hooks.streamOperation(
+            : this.events.ofOperation(
                 tombstone.projectId,
                 tombstone.operationId,
               ),

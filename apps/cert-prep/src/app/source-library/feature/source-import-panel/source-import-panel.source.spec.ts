@@ -62,7 +62,9 @@ describe('The import panel shows one source', () => {
     });
 
     it('shows more of a long text on request, and less of the next source', async () => {
-      const long = Array.from({ length: 14 }, (_, index) => excerpt(`${index}`));
+      const long = Array.from({ length: 14 }, (_, index) =>
+        excerpt(`${index}`),
+      );
       await page.open(source('one'), source('two'));
       await page.selectSource('one');
       await page.answerSource(source('one'), long);
@@ -114,8 +116,13 @@ describe('The import panel shows one source', () => {
       expect(page.openStreams()).toEqual([eventsOfOne]);
 
       const partly = source('one', { status: 'processing', chunks_count: 1 });
-      await page.send({ operation: operation({ source_id: 'one' }), source: partly });
-      await page.answer('GET', `${SOURCES}/one/chunks`, { items: [excerpt('first')] });
+      await page.send({
+        operation: operation({ source_id: 'one' }),
+        source: partly,
+      });
+      await page.answer('GET', `${SOURCES}/one/chunks`, {
+        items: [excerpt('first')],
+      });
       expect(page.excerpts()).toEqual(['Text first']);
 
       await page.send({
@@ -151,13 +158,17 @@ describe('The import panel shows one source', () => {
           events.complete();
         }
         await page.settle();
-        expect(page.root.textContent).toContain('We could not update the source status.');
+        expect(page.root.textContent).toContain(
+          'We could not update the source status.',
+        );
         await page.speak('zh-Hant');
         expect(page.root.textContent).toContain('無法更新教材狀態。');
 
         await page.press('重新取得教材狀態');
         expect(page.root.textContent).not.toContain('無法更新教材狀態。');
-        expect(page.openStreams()).toEqual([`${OPERATIONS}/operation-7/events`]);
+        expect(page.openStreams()).toEqual([
+          `${OPERATIONS}/operation-7/events`,
+        ]);
       },
     );
 
@@ -228,7 +239,9 @@ describe('The import panel shows one source', () => {
         await page.readListAgain();
         expect(page.sourceStatus()).toBe('Ready to review');
 
-        await page.answer('GET', SOURCES, { items: [source('one'), source('two')] });
+        await page.answer('GET', SOURCES, {
+          items: [source('one'), source('two')],
+        });
         expect(page.sourceStatus()).toBe('Ready to review');
         expect(page.openStreams()).toEqual([]);
       });
@@ -249,7 +262,11 @@ describe('The import panel shows one source', () => {
       await page.answer(
         'DELETE',
         `${SOURCES}/one/processing`,
-        operation({ status: 'cancel_requested', phase: 'canceling', cancellable: false }),
+        operation({
+          status: 'cancel_requested',
+          phase: 'canceling',
+          cancellable: false,
+        }),
       );
       expect(page.openStreams()).toEqual([eventsOfOne]);
 
@@ -262,7 +279,10 @@ describe('The import panel shows one source', () => {
     });
 
     it('starts work that failed again and follows it', async () => {
-      const failed = source('one', { status: 'extraction_failed', chunks_count: 0 });
+      const failed = source('one', {
+        status: 'extraction_failed',
+        chunks_count: 0,
+      });
       await page.open(failed);
       await page.press('Retry source processing');
       await page.answer(
@@ -302,7 +322,8 @@ describe('The import panel shows one source', () => {
     it('keeps a corrected part of the transcript', async () => {
       await openRecording();
       const [part] = page.root.querySelectorAll('article');
-      (part.querySelector('textarea') as HTMLTextAreaElement).value = 'Corrected';
+      (part.querySelector('textarea') as HTMLTextAreaElement).value =
+        'Corrected';
       await page.press('Save transcript', part);
 
       const request = page.request('PATCH', `${SOURCES}/talk/chunks/a`);
@@ -312,7 +333,10 @@ describe('The import panel shows one source', () => {
         request,
         transcript('a', { text: 'Corrected', translation_stale: true }),
       );
-      await page.answer('GET', `${SOURCES}/talk`, { ...spoken, filename: 'talk 2.mp3' });
+      await page.answer('GET', `${SOURCES}/talk`, {
+        ...spoken,
+        filename: 'talk 2.mp3',
+      });
 
       expect(page.excerpts()).toEqual(['Corrected', 'Text b']);
       expect(page.root.textContent).toContain('Translation needs updating.');
@@ -341,7 +365,10 @@ describe('The import panel shows one source', () => {
     it('leaves the text of another source alone when the answer comes late', async () => {
       await openRecording();
       await page.press('Translate');
-      const request = page.request('POST', `${SOURCES}/talk/chunks/a/translation`);
+      const request = page.request(
+        'POST',
+        `${SOURCES}/talk/chunks/a/translation`,
+      );
 
       await page.selectSource('two');
       await page.answerSource(source('two'), [excerpt('a')]);
@@ -363,9 +390,14 @@ describe('The import panel shows one source', () => {
       await page.choose(image('a.png'), file('guide.pdf'), image('b.png'));
       expect(page.croppedImage()).toContain('Image 1 of 2');
       expect(page.files()).toEqual([]);
-      expect((page.element('#sourceFiles') as HTMLInputElement).disabled).toBe(true);
+      expect((page.element('#sourceFiles') as HTMLInputElement).disabled).toBe(
+        true,
+      );
 
-      await page.decideOnImage({ type: 'crop-applied', file: image('a-cropped.png') });
+      await page.decideOnImage({
+        type: 'crop-applied',
+        file: image('a-cropped.png'),
+      });
       expect(page.croppedImage()).toContain('Image 2 of 2');
       await page.decideOnImage({ type: 'keep-original-image' });
 
@@ -392,7 +424,10 @@ describe('The import panel shows one source', () => {
       await page.decideOnImage({ type: 'keep-original-image' });
 
       expect(page.uploads()).toHaveLength(2);
-      expect(page.files()).toEqual(['guide.pdf | Uploading', 'a.png | Uploading']);
+      expect(page.files()).toEqual([
+        'guide.pdf | Uploading',
+        'a.png | Uploading',
+      ]);
     });
   });
 });

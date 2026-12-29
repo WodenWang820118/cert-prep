@@ -11,7 +11,7 @@ import { QuestionsStore } from '../../data';
 import { manualQuestionGeneration } from '../../data/questions.store.spec-helpers';
 import { OperationStore } from '../../../core/data';
 import { ProjectStore } from '../../../projects/data';
-import { SourceImportStore } from '../../../source-library/data';
+import { SourceLibraryStore } from '../../../source-library/data';
 import { QuestionsPanelComponent } from './questions-panel.component';
 
 describe('QuestionsPanelComponent', () => {
@@ -54,7 +54,7 @@ describe('QuestionsPanelComponent', () => {
     const projects = TestBed.inject(ProjectStore);
     projects.projects.set([projectRead()]);
     projects.select('project-1');
-    activateSource(TestBed.inject(SourceImportStore), sourceRead());
+    activateSource(TestBed.inject(SourceLibraryStore), sourceRead());
     const fixture = TestBed.createComponent(QuestionsPanelComponent);
     fixture.detectChanges();
 
@@ -68,7 +68,7 @@ describe('QuestionsPanelComponent', () => {
     const projects = TestBed.inject(ProjectStore);
     projects.projects.set([projectRead()]);
     projects.select('project-1');
-    activateSource(TestBed.inject(SourceImportStore), sourceRead());
+    activateSource(TestBed.inject(SourceLibraryStore), sourceRead());
     TestBed.inject(QuestionsStore).manualQuestionGeneration.set(Object.assign(
       manualQuestionGeneration({ status: 'succeeded', generated_count: countField === 'generated_count' ? 0 : 1 }),
       { [countField]: 0 },
@@ -94,7 +94,7 @@ describe('QuestionsPanelComponent', () => {
     const projects = TestBed.inject(ProjectStore);
     projects.projects.set([projectRead()]);
     projects.select('project-1');
-    activateSource(TestBed.inject(SourceImportStore), sourceRead());
+    activateSource(TestBed.inject(SourceLibraryStore), sourceRead());
     TestBed.inject(QuestionsStore).manualQuestionGeneration.set(manualQuestionGeneration(operation));
     const fixture = TestBed.createComponent(QuestionsPanelComponent);
     fixture.detectChanges();
@@ -103,11 +103,11 @@ describe('QuestionsPanelComponent', () => {
 
   it('shows human-only preparation status without generation telemetry', () => {
     const projects = TestBed.inject(ProjectStore);
-    const sourceImport = TestBed.inject(SourceImportStore);
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
     const questionsStore = TestBed.inject(QuestionsStore);
     projects.projects.set([projectRead()]);
     projects.select('project-1');
-    activateSource(sourceImport, sourceRead());
+    activateSource(sourceLibrary, sourceRead());
     questionsStore.questionJobs.set([questionJob({ status: 'running' })]);
 
     const fixture = TestBed.createComponent(QuestionsPanelComponent);
@@ -128,11 +128,11 @@ describe('QuestionsPanelComponent', () => {
 
   it('shows a human retry state for failed generation without raw details', () => {
     const projects = TestBed.inject(ProjectStore);
-    const sourceImport = TestBed.inject(SourceImportStore);
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
     const questionsStore = TestBed.inject(QuestionsStore);
     projects.projects.set([projectRead()]);
     projects.select('project-1');
-    activateSource(sourceImport, sourceRead());
+    activateSource(sourceLibrary, sourceRead());
     questionsStore.questionJobs.set([
       questionJob({
         status: 'skipped_missing_model',
@@ -154,11 +154,11 @@ describe('QuestionsPanelComponent', () => {
 
   it('renders editable question content and source evidence without internal fields', () => {
     const projects = TestBed.inject(ProjectStore);
-    const sourceImport = TestBed.inject(SourceImportStore);
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
     const questionsStore = TestBed.inject(QuestionsStore);
     projects.projects.set([projectRead()]);
     projects.select('project-1');
-    activateSource(sourceImport, sourceRead());
+    activateSource(sourceLibrary, sourceRead());
     questionsStore.questions.set([questionFixture()]);
 
     const fixture = TestBed.createComponent(QuestionsPanelComponent);
@@ -177,11 +177,11 @@ describe('QuestionsPanelComponent', () => {
 
   it('does not render a question without source grounding', () => {
     const projects = TestBed.inject(ProjectStore);
-    const sourceImport = TestBed.inject(SourceImportStore);
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
     const questionsStore = TestBed.inject(QuestionsStore);
     projects.projects.set([projectRead()]);
     projects.select('project-1');
-    activateSource(sourceImport, sourceRead());
+    activateSource(sourceLibrary, sourceRead());
     questionsStore.questions.set([
       questionFixture({
         question: 'Question without source evidence',
@@ -203,11 +203,11 @@ describe('QuestionsPanelComponent', () => {
 
   it('does not render a source-grounded question without a source item number', () => {
     const projects = TestBed.inject(ProjectStore);
-    const sourceImport = TestBed.inject(SourceImportStore);
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
     const questionsStore = TestBed.inject(QuestionsStore);
     projects.projects.set([projectRead()]);
     projects.select('project-1');
-    activateSource(sourceImport, sourceRead());
+    activateSource(sourceLibrary, sourceRead());
     questionsStore.questions.set([
       questionFixture({
         question: 'Placeholder inferred from a source chunk',
@@ -228,11 +228,11 @@ describe('QuestionsPanelComponent', () => {
 
   it('shows only source evidence for unavailable items', () => {
     const projects = TestBed.inject(ProjectStore);
-    const sourceImport = TestBed.inject(SourceImportStore);
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
     const questionsStore = TestBed.inject(QuestionsStore);
     projects.projects.set([projectRead()]);
     projects.select('project-1');
-    activateSource(sourceImport, sourceRead());
+    activateSource(sourceLibrary, sourceRead());
     questionsStore.manualQuestionGeneration.set(
       manualQuestionGeneration({
         status: 'succeeded',
@@ -265,7 +265,7 @@ describe('QuestionsPanelComponent', () => {
 
   it('keeps the visible questions scoped to the active source', () => {
     const projects = TestBed.inject(ProjectStore);
-    const sourceImport = TestBed.inject(SourceImportStore);
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
     const questionsStore = TestBed.inject(QuestionsStore);
     const firstSource = sourceRead({
       id: 'source-1',
@@ -277,8 +277,8 @@ describe('QuestionsPanelComponent', () => {
     });
     projects.projects.set([projectRead()]);
     projects.select('project-1');
-    sourceImport.sources.set([firstSource, secondSource]);
-    sourceImport.setActiveSourceId(secondSource.id);
+    sourceLibrary.sources.set([firstSource, secondSource]);
+    sourceLibrary.setActiveSourceId(secondSource.id);
     questionsStore.questions.set([
       questionFixture({ id: 'active-question', source_id: secondSource.id }),
       questionFixture({
@@ -299,12 +299,12 @@ describe('QuestionsPanelComponent', () => {
 
   it('shows the save result and a clear next step to the practice', () => {
     const projects = TestBed.inject(ProjectStore);
-    const sourceImport = TestBed.inject(SourceImportStore);
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
     const questionsStore = TestBed.inject(QuestionsStore);
     const operations = TestBed.inject(OperationStore);
     projects.projects.set([projectRead()]);
     projects.select('project-1');
-    activateSource(sourceImport, sourceRead());
+    activateSource(sourceLibrary, sourceRead());
     questionsStore.questions.set([questionFixture()]);
     operations.status.set('Question saved');
 
@@ -415,9 +415,9 @@ function questionFixture(
 }
 
 function activateSource(
-  sourceImport: SourceImportStore,
+  sourceLibrary: SourceLibraryStore,
   source: SourceRead,
 ): void {
-  sourceImport.sources.set([source]);
-  sourceImport.setActiveSourceId(source.id);
+  sourceLibrary.sources.set([source]);
+  sourceLibrary.setActiveSourceId(source.id);
 }
