@@ -95,7 +95,8 @@ and practice.
 - A review day is a calendar day in the time zone of the computer the service
   runs on, which is the learner's. Attempts are stored in UTC and converted when
   they are read, so a change of the time zone applies to all of them, with the
-  next start of the app. Attempts are ordered as they were written, not by time,
+  next start of the app. `answer_shown` is the exception: whether the look fell on
+  the day of the attempt is decided when the attempt is made, and stays. Attempts are ordered as they were written, not by time,
   and a question whose last counted day lies in the future (the clock was ahead)
   is due.
 - Practice sessions persist selected question snapshots, with the explanation and

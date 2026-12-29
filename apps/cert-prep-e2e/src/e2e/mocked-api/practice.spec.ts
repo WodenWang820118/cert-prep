@@ -16,6 +16,7 @@ import {
 } from '../support/mock-api';
 import {
   chosenMistake,
+  comeBackAfterDays,
   completePracticeQuestions,
   createWorkspaceWithUploadedSource,
   seedMockApiConfig,
@@ -331,12 +332,12 @@ test('gives up a running practice with the keyboard and keeps its answers', asyn
   await expect(chosenMistake(page)).toHaveText(first.question);
 });
 
-test('practises the mistakes alone, and says why while there are none', async ({
+test('practises the mistakes due today, and says why while there are none', async ({
   page,
 }) => {
   const api = await openWorkspace(page);
   await openPractice(page);
-  const mistakes = page.getByRole('radio', { name: 'Mistakes only' });
+  const mistakes = page.getByRole('radio', { name: 'Mistakes due today' });
   await expect(mistakes).toBeDisabled();
   await expect(mistakes).toHaveAccessibleDescription(
     'There are no mistakes to practise.',
@@ -347,7 +348,15 @@ test('practises the mistakes alone, and says why while there are none', async ({
   await page.getByRole('button', { name: 'Submit answer' }).click();
   await page.getByRole('button', { name: 'See the result' }).click();
   await page.getByRole('button', { name: 'Practise again' }).click();
+  await expect(mistakes).toBeDisabled();
+  await expect(mistakes).toHaveAccessibleDescription('No mistakes are due today.');
+
+  // On the next day the page that was left open offers them.
+  await comeBackAfterDays(page, api, 1);
   await mistakes.check();
+  await expect(
+    page.getByRole('button', { name: 'Start practice' }),
+  ).toHaveAccessibleDescription('1 question this time');
   await page.getByRole('button', { name: 'Start practice' }).click();
   await expect(answerSheet(page)).toBeVisible();
   expect(api.practiceSessionPayload()).toMatchObject({

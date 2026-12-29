@@ -1,4 +1,5 @@
 export { AnswerKeyCorrectionStore } from './answer-key-correction.store';
+export { AnswerLookStore } from './answer-look.store';
 export { PracticeScopeStore } from './practice-scope.store';
 export { PracticeStore } from './practice.store';
 export { ReviewDisplayService } from './review-display.service';

@@ -17,4 +17,5 @@ export type BusyAction =
   | 'session'
   | 'attempt'
   | 'review'
+  | 'answer-look'
   | 'runtime';

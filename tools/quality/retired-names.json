@@ -420,6 +420,18 @@
     "allowed": []
   },
   {
+    "name": "Mistakes only",
+    "match": "substring",
+    "replacement": "Mistakes due today",
+    "allowed": []
+  },
+  {
+    "name": "只練錯題",
+    "match": "substring",
+    "replacement": "今天要複習的錯題",
+    "allowed": []
+  },
+  {
     "name": "Start review quiz",
     "match": "substring",
     "replacement": "Start review",

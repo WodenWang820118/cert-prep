@@ -199,8 +199,8 @@ describe('PracticePage in a review', () => {
       [
         'A',
         { effect: 'answer_seen' },
-        'Correct You saw the answer today, so this answer does not count. Next review: Dec 31.',
-        '答對了 今天看過答案，這次答對不計入。 下次複習日是 12月31日。',
+        'Correct The answer was shown that day, so this right answer does not count. Next review: Dec 31.',
+        '答對了 當天看過答案，這次答對不計入。 下次複習日是 12月31日。',
       ],
       [
         'B',

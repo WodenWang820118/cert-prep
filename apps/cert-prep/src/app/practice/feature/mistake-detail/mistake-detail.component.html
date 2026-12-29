@@ -11,7 +11,7 @@
 </p>
 <p>{{ note() }}</p>
 
-<div class="flex flex-wrap gap-3">
+<div class="flex flex-wrap items-center gap-3">
   <button
     appButton
     type="button"
@@ -25,8 +25,9 @@
   <button
     appButton
     type="button"
+    [attr.aria-describedby]="showingCosts() ? 'showing-costs' : null"
     [attr.aria-expanded]="answerShown()"
-    (click)="answerShown.set(!answerShown())"
+    (click)="toggleAnswer()"
   >
     {{
       answerShown()
@@ -34,6 +35,14 @@
         : texts().mistakes.showAnswer
     }}
   </button>
+  @if (showingCosts()) {
+    <p id="showing-costs" class="text-muted-foreground">
+      {{ texts().mistakes.showingCosts }}
+    </p>
+  }
+  @if (failure(); as failure) {
+    <p hlmAlert variant="attention" role="alert">{{ failure }}</p>
+  }
 </div>
 
 @if (answerShown()) {

@@ -35,7 +35,7 @@
                   [id]="id + '-count'"
                 >
                   @if (count === 0) {
-                    {{ texts().start.noQuestions[scope] }}
+                    {{ scopes.emptyReason(scope) }}
                   } @else {
                     {{ texts().start.questions(count) }}
                   }
@@ -103,16 +103,25 @@
           {{ reason() }}
         </p>
       }
-      <button
-        appButton
-        variant="main"
-        type="submit"
-        [attr.aria-describedby]="blocker() ? 'practice-start-blocker' : null"
-        [busy]="operations.isBusyFor('session')"
-        [disabled]="blocker() !== null"
-      >
-        {{ texts().start.start }}
-      </button>
+      <div class="flex flex-wrap items-center gap-3">
+        <button
+          appButton
+          variant="main"
+          type="submit"
+          [attr.aria-describedby]="
+            blocker() ? 'practice-start-blocker' : 'practice-start-count'
+          "
+          [busy]="operations.isBusyFor('session')"
+          [disabled]="blocker() !== null"
+        >
+          {{ texts().start.start }}
+        </button>
+        @if (!blocker()) {
+          <p id="practice-start-count" class="tabular-nums">
+            {{ texts().start.thisTime(scopes.plannedCount()) }}
+          </p>
+        }
+      </div>
     </form>
   } @else if (hasNoQuestions()) {
     <div class="grid justify-items-start gap-2">

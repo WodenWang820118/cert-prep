@@ -39,6 +39,43 @@ describe('PracticeScopeStore', () => {
     expect(scopes.scope()).toBe('review_retry');
   });
 
+  it('takes the mistakes that are due today, and says why there are none', () => {
+    const reason = () => scopes.emptyReason('review_retry');
+    expect(reason()).toBe('There are no mistakes to practise.');
+
+    setMistakes(2, false);
+    expect(scopes.counts().review_retry).toBe(0);
+    expect(reason()).toBe('No mistakes are due today.');
+    // There is nothing to add a source for.
+    expect(scopes.isEmpty()).toBe(false);
+
+    TestBed.inject(WrongAnswersStore).wrongAnswers.update((mistakes) => [
+      { attempt_id: 'due', is_due: true } as WrongAnswerRead,
+      ...mistakes,
+    ]);
+    expect(scopes.payload('review_retry')).toEqual({
+      mode: 'review_retry',
+      wrong_attempt_ids: ['due'],
+      question_count: 1,
+    });
+  });
+
+  it('knows how many questions the practice will have, after the limit', () => {
+    expect(scopes.plannedCount()).toBe(0);
+
+    TestBed.inject(QuestionsStore).questions.set([
+      question('question-1'),
+      question('question-2'),
+    ]);
+    expect(scopes.plannedCount()).toBe(2);
+    scopes.setSessionQuestionCount(1);
+    expect(scopes.plannedCount()).toBe(1);
+
+    setMistakes(130);
+    scopes.choose('review_retry');
+    expect(scopes.plannedCount()).toBe(100);
+  });
+
   it('never asks the service for more than it takes into one practice', () => {
     setMistakes(130);
     const payload = scopes.payload('review_retry');
@@ -54,11 +91,12 @@ describe('PracticeScopeStore', () => {
   });
 });
 
-function setMistakes(count: number): void {
+function setMistakes(count: number, isDue = true): void {
   TestBed.inject(WrongAnswersStore).wrongAnswers.set(
     Array.from(
       { length: count },
-      (_, index) => ({ attempt_id: `attempt-${index}` }) as WrongAnswerRead,
+      (_, index) =>
+        ({ attempt_id: `attempt-${index}`, is_due: isDue }) as WrongAnswerRead,
     ),
   );
 }

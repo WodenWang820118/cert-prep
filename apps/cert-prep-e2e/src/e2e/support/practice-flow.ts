@@ -469,6 +469,17 @@ export async function reviewWhatIsDueAlone(
     });
 }
 
+/** The learner comes back to the open window, days later. */
+export async function comeBackAfterDays(
+  page: Page,
+  api: MockCertPrepApi,
+  days: number,
+): Promise<void> {
+  api.passDays(days);
+  await page.clock.setFixedTime(api.now());
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+}
+
 export async function expectMistakes(
   page: Page,
   api: MockCertPrepApi,

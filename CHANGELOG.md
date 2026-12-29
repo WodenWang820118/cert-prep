@@ -10,8 +10,8 @@
 
 - One bar at the top replaces the sidebar, the header and the footer. It holds
   the project select, the button "New project" beside it, and four
-  destinations: Sources, Practice, Mistakes and Settings, the first and the
-  third with their number. The Capture Workbench is reached from Sources.
+  destinations: Sources, Practice, Mistakes and Settings, the first with the
+  number of sources, the third with how many mistakes are due today. The Capture Workbench is reached from Sources.
   Settings holds what the runtime and
   about dialogs and the footer held. The addresses are now `/sources`,
   `/sources/capture`, `/practice`, `/mistakes` and
@@ -23,7 +23,8 @@
   source below, before the learner goes on. An answer sheet along the lower edge
   shows every question of the practice and opens the answered ones again; the
   result names the right answers and leads to the mistakes. A practice takes all
-  questions, one source, or now the mistakes alone, and can be done with the
+  questions, one source, or now the mistakes that are due today, says beside
+  "Start practice" how many questions it will have, and can be done with the
   keyboard: 1 to 9 choose, Enter submits and goes on. The practice page says at
   which question an unfinished practice stopped. A source with more than 100
   questions can be practised, 100 at a time, instead of being refused. Session
@@ -34,7 +35,9 @@
   answer. A wrong answer starts over. Mistakes that were already cleared stay
   cleared. A day on which the answer was shown does not count, whether the
   learner looked at it or a choice had been removed before a right answer; the
-  question is then due the next day.
+  question is then due the next day. A line at "Show the answer" says so before
+  the look. The number of mistakes that are due is right again when the learner
+  comes back to the app on another day.
 
 - The mistakes have one page. Its head says how many are due today and starts a
   review of those alone, or names the next day. The list shows every mistake by
@@ -54,12 +57,12 @@
 
 - A source that is no longer there is named "Removed source" among the mistakes,
   not by its internal id. Several faults of the page of the mistakes are gone:
-  corrections of two questions no longer mix, loading again after a failure keeps
+  corrections of two questions no longer mix, a failed one is said once, loading again after a failure keeps
   the focus and does not say that there are no mistakes, an AI explanation does
   not outlast the answer it explained, and no empty choice is marked as correct.
 
 - After an answer and among the mistakes, the words of the source come before the
-  explanation. An explanation the model wrote is folded under "Explanation
+  explanation, and are left out when they only repeat the question. An explanation the model wrote is folded under "Explanation
   written by AI" and opens on request; those of the reading dictionary and of the
   learner stay open.
 

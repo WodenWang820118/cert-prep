@@ -7,6 +7,7 @@ import {
   ACCEPTANCE_REDACTION_STYLE,
   acceptancePrivacyMasks,
   packagedPythonVersionDetail,
+  openMainPage,
 } from './runner-context.mts';
 
 test('acceptance screenshot privacy contract covers source, OCR, and generated content', () => {
@@ -127,3 +128,23 @@ class RecordingLocator {
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 }
+
+test('a main page is found with its number, its due mistakes in words, or neither', async () => {
+  const names: RegExp[] = [];
+  const link = {
+    getByRole: (_role: string, { name }: { name: string | RegExp }) => {
+      if (name instanceof RegExp) names.push(name);
+      return link;
+    },
+    click: async () => undefined,
+  };
+  await openMainPage(link as unknown as Page, 'Mistakes');
+
+  const [mistakes] = names;
+  for (const name of ['Mistakes', 'Mistakes 3', 'Mistakes, 3 to review today']) {
+    assert.match(name, mistakes);
+  }
+  for (const name of ['Go to Mistakes', 'See mistakes', 'Mistakes in Chinese']) {
+    assert.doesNotMatch(name, mistakes);
+  }
+});

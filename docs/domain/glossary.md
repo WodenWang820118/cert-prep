@@ -107,7 +107,7 @@
 | 練習         | `PracticeSession`         | 一次作答；模式有整份、隨機抽題、錯題重練                           |
 | 練習狀態     | `PracticeSessionStatus`   | 進行中、完成（每題都答過）、放棄                                   |
 | 練習模式     | `PracticeSessionMode`     | 隨機抽題、整份教材（`full_source`）、錯題重練                                       |
-| 題目範圍 | Questions from（`PracticeScopeStore`） | `/practice` 開始練習前的選擇：全部題目（All questions，`random_draw`）、一份教材（One source，`full_source`）、只練錯題（Mistakes only，`review_retry`） |
+| 題目範圍 | Questions from（`PracticeScopeStore`） | `/practice` 開始練習前的選擇：全部題目（All questions，`random_draw`）、一份教材（One source，`full_source`）、今天要複習的錯題（Mistakes due today，`review_retry`，與「開始複習」相同） |
 | 答案卡 | Answer sheet（`AnswerSheetColumn`） | 練習時下緣的一排題號，每題一欄、每個選項一格：選了是灰色，評分後是綠色或紅色 |
 | 錯題頁 | Mistakes（`MistakesPage`） | `/mistakes`，今天要複習幾題、依教材與頁碼排列的全部錯題，以及所選的一題 |
 | 開始複習 | Start review | 在錯題頁開始只有今天到期的錯題的練習（`review_retry`） |
@@ -121,7 +121,7 @@
 | 作答         | `PracticeAttempt`         | 對一題的一次作答與對錯，以及作答前是否刪去過選項、當天是否先看過答案 |
 | 刪去選項     | `choice_removed`          | 作答前刪去一個錯誤選項；刪去過選項的答對不計入複習。間隔複習之前的作答沒有這項紀錄，是空值 |
 | 作答前的幫助 | `HelpBeforeAnswer`        | 作答前刪去過選項，或當天先看過答案；有其中一項時答對不計入複習，寫進那次作答 |
-| 看答案       | `AnswerLook`、`answer_shown` | 學習者在作答前看了錯題的正確答案；當天答對不計入複習，隔天才到期。每題只留最近一次看答案的時間，作答則記下當天是否先看過；有這項紀錄之前的作答是空值 |
+| 看答案       | `AnswerLook`、`answer_shown` | 學習者按「直接看答案」（Show the answer，`AnswerLookStore`），在作答前看了錯題的正確答案；當天答對不計入複習，隔天才到期。每題只留最近一次看答案的時間，作答則記下當天是否先看過；有這項紀錄之前的作答是空值 |
 | 作答紀錄     | `AnsweredQuestion`        | 一次作答與當時問的題目；專案的作答紀錄由新到舊排列                 |
 | 錯題         | `WrongAnswer`             | 答錯過、間隔複習還沒完成的題目；所選答案是最近一次答錯時選的       |
 | 間隔複習     | `SpacedReview`       | 一題錯題複習到哪裡：答錯次數、已答對的天數，以及下次複習日；答錯後隔 1 天、再隔 3 天、再隔 7 天各答對一次就訂正，中途答錯則重新開始 |

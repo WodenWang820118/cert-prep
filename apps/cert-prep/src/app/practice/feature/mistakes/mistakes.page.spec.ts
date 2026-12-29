@@ -2,7 +2,7 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
 import { QuestionsStore } from '../../../authoring/data';
-import { CERT_PREP_API } from '../../../core/data';
+import { CERT_PREP_API, OperationStore } from '../../../core/data';
 import { CURRENT_LANGUAGE, type WrongAnswerRead } from '../../../core/domain';
 import {
   appProject,
@@ -13,7 +13,7 @@ import {
 } from '../../../core/testing';
 import { ProjectStore } from '../../../projects/data';
 import { SourceImportStore } from '../../../source-library/data';
-import { RunningPracticeStore } from '../../data';
+import { RunningPracticeStore, WrongAnswersStore } from '../../data';
 import {
   mistake,
   practiceQuestion,
@@ -32,6 +32,7 @@ describe('MistakesPage', () => {
     | 'createPracticeSession'
     | 'getPracticeSession'
     | 'explainWrongAnswer'
+    | 'showCorrectAnswer'
     | 'updateQuestion'
     | 'regradePracticeQuestion',
     ReturnType<typeof vi.fn>
@@ -45,6 +46,18 @@ describe('MistakesPage', () => {
       createPracticeSession: vi.fn().mockReturnValue(of(session)),
       getPracticeSession: vi.fn().mockReturnValue(of(session)),
       explainWrongAnswer: vi.fn(),
+      // As the service does: a due question is due the next day after a look.
+      showCorrectAnswer: vi.fn((_project: string, attemptId: string) => {
+        const items = TestBed.inject(WrongAnswersStore)
+          .wrongAnswers()
+          .map((listed) =>
+            listed.attempt_id === attemptId && listed.is_due
+              ? { ...listed, ...NEXT }
+              : listed,
+          );
+        api.listWrongAnswers.mockReturnValue(of({ items }));
+        return of(items.find(({ attempt_id }) => attempt_id === attemptId));
+      }),
       updateQuestion: vi.fn().mockReturnValue(of(editableAppQuestion)),
       regradePracticeQuestion: vi
         .fn()
@@ -447,12 +460,120 @@ describe('MistakesPage', () => {
       press('Show the answer');
 
       api.listWrongAnswers.mockReturnValue(
-        of({ items: [mistake('1', { rationale: 'Said anew.' })] }),
+        of({ items: [mistake('1', { ...NEXT, rationale: 'Said anew.' })] }),
       );
       window.dispatchEvent(new Event('focus'));
       render();
 
       expect(text()).toContain('Said anew.');
+    });
+
+    describe('when the learner looks at its answer', () => {
+      const costs = 'a right answer today does not count as a review day.';
+      const show = () => buttonByText(page, 'Show the answer');
+      const answer = () => page.querySelector('app-mistake-answer');
+
+      it('says before what it costs, then keeps the question with its new day', () => {
+        open(mistake('1'), mistake('2'));
+        choose('Question 2');
+        expect(
+          page.querySelector(`#${show()?.getAttribute('aria-describedby')}`)
+            ?.textContent,
+        ).toContain(costs);
+
+        const told = new Subject<WrongAnswerRead>();
+        api.showCorrectAnswer.mockReturnValue(told);
+        press('Show the answer');
+        expect(api.showCorrectAnswer).toHaveBeenCalledWith(
+          appProject.id,
+          'attempt-2',
+          { signal: expect.any(AbortSignal) },
+        );
+        expect(answer()).toBeNull();
+        expect(document.activeElement).toBe(show());
+
+        told.next(mistake('2', NEXT));
+        told.complete();
+        render();
+        expect(answer()).not.toBeNull();
+        expect(document.activeElement).toBe(buttonByText(page, 'Hide the answer'));
+        expect(text()).not.toContain(costs);
+        expect(shown()).toBe('Question 2');
+        expect(
+          page.querySelector('label[for="mistake-2"]')?.textContent,
+        ).toContain('Dec 31');
+        expect(heading()).toBe('1 to review today');
+      });
+
+      it('keeps the question also when the page had chosen it', () => {
+        open(mistake('1'), mistake('2'));
+        press('Show the answer');
+
+        expect(shown()).toBe('Question 1');
+        expect(answer()).not.toBeNull();
+      });
+
+      it('says why it cannot, beside the button alone, and shows nothing', () => {
+        open(mistake('1'), mistake('2'));
+
+        failLate(api.showCorrectAnswer, 'Show the answer', { status: 0 });
+
+        expect(answer()).toBeNull();
+        expect(show()?.parentElement?.querySelector('[role="alert"]')?.textContent)
+          .toBe('The local service could not be reached.');
+        expect(TestBed.inject(OperationStore).error()).toBeNull();
+        expect(text()).toContain(costs);
+
+        choose('Question 2');
+        choose('Question 1');
+        expect(page.querySelector('[role="alert"]')).toBeNull();
+      });
+
+      it('does not open the answer of a question chosen meanwhile', () => {
+        const told = new Subject<WrongAnswerRead>();
+        api.showCorrectAnswer.mockReturnValue(told);
+        open(mistake('1'), mistake('2'));
+        press('Show the answer');
+        choose('Question 2');
+
+        told.next(mistake('1', NEXT));
+        told.complete();
+        render();
+
+        expect(shown()).toBe('Question 2');
+        expect(answer()).toBeNull();
+      });
+
+      it('has nothing to say while the question is not due', () => {
+        open(mistake('1', NEXT));
+        expect(text()).not.toContain(costs);
+        expect(show()?.getAttribute('aria-describedby')).toBeNull();
+
+        press('Show the answer');
+        expect(api.showCorrectAnswer).toHaveBeenCalledOnce();
+        expect(answer()).not.toBeNull();
+      });
+
+      it('closes the answer when the question is due again', () => {
+        open(mistake('1'));
+        press('Show the answer');
+        expect(answer()).not.toBeNull();
+
+        api.listWrongAnswers.mockReturnValue(of({ items: [mistake('1')] }));
+        window.dispatchEvent(new Event('focus'));
+        render();
+
+        expect(answer()).toBeNull();
+        expect(text()).toContain(costs);
+      });
+    });
+
+    it('does not quote a source that repeats the question', () => {
+      open(mistake('1', { source_excerpt: '1 Question 1 A B' }));
+      press('Show the answer');
+
+      expect(page.querySelector('blockquote')).toBeNull();
+      expect(page.querySelector('figcaption')?.textContent).toBe('N1.pdf, Page 1');
     });
 
     it('marks no choice as right without a right answer, an empty one neither', () => {
@@ -646,6 +767,7 @@ describe('MistakesPage', () => {
       expect(
         page.querySelector('app-mistake-answer [role="alert"]')?.textContent,
       ).toBe('Question update failed');
+      expect(TestBed.inject(OperationStore).error()).toBeNull();
       expect(document.activeElement).toBe(
         buttonByText(page, 'Save the answer key'),
       );

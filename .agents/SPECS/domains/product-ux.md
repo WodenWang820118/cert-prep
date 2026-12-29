@@ -99,7 +99,10 @@ practice, or review flows after a source has been captured.
   nonempty choices, an answer present in the choices, and either a
   citation page or source excerpt. An explanation is left out when there is none.
 - What the model wrote may be wrong, so the source comes first. After an answer
-  and among the mistakes the source's own words stand above the explanation. An
+  and among the mistakes the source's own words stand above the explanation,
+  unless they hold the whole question, which is on the page already
+  (`quoteBeyondQuestion`, compared without spaces, line breaks and character
+  widths). The source and its page are named in any case. An
   explanation of the dictionary or the learner stays open. One of the model is
   folded under "Explanation written by AI" and closed again for each question.
 - Source files, Questions, and the practice of one source share an explicit active source
@@ -154,7 +157,20 @@ practice, or review flows after a source has been captured.
 - A review of the mistakes is a `review_retry` practice: "Start review" takes the
   mistakes that are due today, "Review only this one" the chosen one, due or not.
   Both open the practice page and use session-time question snapshots. "Mistakes
-  only" on the practice page still takes all of them.
+  due today" on the practice page starts the same review as "Start review".
+- "Show the answer" tells the service first and shows the answer only once it
+  knows (`AnswerLookStore`). While the question is due, one line at the button
+  says before the press that a right answer today does not count any more. Then the
+  question stays chosen with its new day, the answer stays open and the focus
+  stays on the button. A failure is said beside the button and shows nothing.
+  An answer that is still open when its question becomes due again is closed,
+  because nobody told the service about the look of that day.
+- "Today" is said where the day of the press or of the look at the page is meant:
+  in the top bar, on the start page, among the mistakes, and at "Show the
+  answer". The list of mistakes behind it is asked for again when the window is
+  looked at again on another day, or the practice page is opened then
+  (`refreshOnAnotherDay`); nothing polls. A list still on its way when an answer
+  or a look changes it is dropped.
 - In such a practice one wrong choice can be taken away before the answer: never
   the right one, never the last wrong answer, once for a question, and only
   while two others are left. Which one goes follows from the practice and the
@@ -181,7 +197,8 @@ practice, or review flows after a source has been captured.
   exists. The texts say "answer key" (標準答案), since "correct the answer" reads
   as changing one's own. An explanation of the dictionary or the model goes with
   the answer it argued for, and the form says so; the learner's own stays. An AI
-  explanation asked for before goes, too. How a correction ends is said with
+  explanation asked for before goes, too. How a correction ends, also that it
+  failed, is said once, with
   its own question.
 - Wrong-answer responses carry `source_id` for per-source grouping. Filenames
   remain client-derived from loaded sources instead of duplicating filename
@@ -213,9 +230,10 @@ The bar at the top stays in view:
   never open a form. The button "New project" beside it opens the form in a small
   dialog. The focus returns to the button when the dialog closes, and goes to the
   page when a project was created.
-- Sources carries the number of sources, Mistakes the number of all open mistakes,
-  due or not, which the page repeats in words ("4 mistakes in all"); a number of
-  zero is not shown. `aria-current="page"` marks the destination, also
+- Sources carries the number of sources, Mistakes the number of mistakes that are
+  due today, which its accessible name says in words ("Mistakes, 2 to review
+  today"). All mistakes are counted on their page alone. A number of zero is not
+  shown: at Mistakes it would read as no mistakes left. `aria-current="page"` marks the destination, also
   on its second page and while a practice runs.
 - A destination with two pages links them in its page head, by the name of the
   other page.
@@ -241,12 +259,16 @@ Page requirements:
 - Sources: show the workspace banner and the two-column Source files / Questions
   workbench.
 - Practice, before the start: the unfinished practice, "Questions from" (All
-  questions with their number, One source with its select, Mistakes only) and
-  `Start practice`. A choice without questions cannot be chosen and says why.
-  Without any question there is one sentence and the way to Sources.
+  questions with their number, One source with its select, Mistakes due today) and
+  `Start practice`, with how many questions this practice will have beside it. A
+  choice without questions cannot be chosen and says why; for the mistakes it
+  tells "none due today" from "none". That one practice takes at most 100 is said
+  only where the choice has more.
+  Without any question or mistake there is one sentence and the way to Sources.
 - Practice, one question at a time: the question stays after `Submit answer` and
   shows the grade in words and colour, the source with its page or time range and
-  excerpt, and the explanation. What is missing is left out without a word.
+  excerpt, and the explanation. What is missing, or an excerpt that repeats the
+  question, is left out without a word.
   `Next question` goes on, after the last one `See the result`.
 - `Abandon` stands at the head of the question, away from the main action.
   The confirmation says that the practice cannot be continued and that the answers
@@ -297,7 +319,8 @@ Page requirements:
 - Mistakes, the chosen question: beside the list, at 720 px and below under it on
   the same screen. It shows the three review days (which are done, the date of
   the next), and for a question that is not due that practising it does not count
-  yet. The answer, its source and its explanations are not on the page, for a
+  yet. For one that is due, a line at `Show the answer` says what the look costs.
+  The answer, its source and its explanations are not on the page, for a
   screen reader neither, before `Show the answer`; choosing another question
   closes them again.
 

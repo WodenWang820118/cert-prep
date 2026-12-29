@@ -392,14 +392,16 @@ export async function clickConsentInstall(run: SmokeRunState): Promise<void> {
 
 export type MainPage = 'Sources' | 'Practice' | 'Mistakes' | 'Settings';
 
-/** Opens a destination of the top bar; a count may follow its name. */
+/** Opens a destination of the top bar; what it counts may follow its name. */
 export async function openMainPage(
   page: Page,
   destination: MainPage,
 ): Promise<void> {
   await page
     .getByRole('navigation', { name: 'Main pages', exact: true })
-    .getByRole('link', { name: new RegExp(`^${destination}( \\d+)?$`, 'u') })
+    .getByRole('link', {
+      name: new RegExp(`^${destination}( \\d+|, \\d+ to review today)?$`, 'u'),
+    })
     .click({ timeout: 30_000 });
 }
 

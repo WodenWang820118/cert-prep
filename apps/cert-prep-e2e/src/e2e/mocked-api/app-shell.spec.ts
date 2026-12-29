@@ -23,6 +23,7 @@ import {
   selectProject,
 } from '../support/app-shell';
 import {
+  comeBackAfterDays,
   completePracticeQuestions,
   seedMockApiConfig,
   startRandomDraw,
@@ -183,7 +184,7 @@ test('gives the focus back to the button of the form, or to the page of the new 
   await expect(page.getByRole('main')).toBeFocused();
 });
 
-test('counts the sources and the open mistakes beside their names', async ({
+test('counts the sources and the mistakes that are due beside their names', async ({
   page,
 }) => {
   const api = await installMockCertPrepApi(page);
@@ -200,7 +201,28 @@ test('counts the sources and the open mistakes beside their names', async ({
   await startRandomDraw(page, api, 1);
   await expect(links.nth(1)).toHaveAttribute('aria-current', 'page');
   await completePracticeQuestions(page, api, [api.question], wrongChoiceForQuestion);
-  await expect(links).toHaveText([/^\s*Sources\s*1\s*$/, 'Practice', /^\s*Mistakes\s*1\s*$/, 'Settings']);
+  await expect.poll(() => api.wrongAnswers()).toHaveLength(1);
+  // Not due before the next day; a 0 would read as no mistakes at all.
+  const today = [/^\s*Sources\s*1\s*$/, 'Practice', 'Mistakes', 'Settings'];
+  await expect(links).toHaveText(today);
+
+  // The page is open since then, and it is not the one of the mistakes.
+  await comeBackAfterDays(page, api, 1);
+  await expect(links.nth(2)).toHaveText(/^\s*Mistakes\s*1\s*$/);
+  await expect(links.nth(2)).toHaveAccessibleName('Mistakes, 1 to review today');
+
+  await openMistakes(page);
+  await page.getByRole('button', { name: 'Show the answer' }).click();
+  await expect(page.locator('app-mistake-answer')).toBeVisible();
+  await expect(links).toHaveText(today);
+  await expect(links.nth(2)).toHaveAccessibleName('Mistakes');
+
+  await comeBackAfterDays(page, api, 1);
+  await expect(links.nth(2)).toHaveAccessibleName('Mistakes, 1 to review today');
+  await page.getByRole('button', { name: 'Start review' }).click();
+  await page.getByRole('radio', { name: api.question.answer }).check();
+  await page.getByRole('button', { name: 'Submit answer' }).click();
+  await expect(links).toHaveText(today);
 });
 
 test('opens a page at its top, also from the middle of a long one', async ({

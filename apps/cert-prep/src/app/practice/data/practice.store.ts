@@ -1,4 +1,4 @@
-import { inject, Injectable } from '@angular/core';
+import { computed, inject, Injectable } from '@angular/core';
 import { from, map, Observable, of, switchMap } from 'rxjs';
 import { QuestionsStore } from '../../authoring/data';
 import { CERT_PREP_API, OperationStore } from '../../core/data';
@@ -35,19 +35,24 @@ export class PracticeStore {
     this.unfinished.reset();
   }
 
-  /** Why no practice can start in this mode, or nothing. */
-  startBlocker(mode: PracticeSessionMode): (() => string) | null {
+  /** Why no practice at all can start, or nothing. */
+  readonly sessionBlocker = computed<(() => string) | null>(() => {
     if (this.projects.selectedProject() === null) {
       return () => this.texts().messages.projectRequired;
     }
     const isRunning =
       this.running.session() !== null && !this.running.sessionComplete();
-    if (isRunning || this.unfinished.summary() !== null) {
-      return () => this.texts().messages.sessionStillActive;
-    }
-    return this.scopes.counts()[mode] === 0
-      ? () => this.texts().start.noQuestions[mode]
+    return isRunning || this.unfinished.summary() !== null
+      ? () => this.texts().messages.sessionStillActive
       : null;
+  });
+
+  /** Why no practice can start in this mode, or nothing. */
+  startBlocker(mode: PracticeSessionMode): (() => string) | null {
+    const blocker = this.sessionBlocker();
+    return blocker === null && this.scopes.counts()[mode] === 0
+      ? () => this.scopes.emptyReason(mode)
+      : blocker;
   }
 
   createPracticeSession(mode: PracticeSessionMode = this.scopes.scope()): void {

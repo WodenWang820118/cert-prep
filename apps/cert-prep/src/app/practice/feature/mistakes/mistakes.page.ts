@@ -27,6 +27,7 @@ import {
 import { SourceImportStore } from '../../../source-library/data';
 import {
   AnswerKeyCorrectionStore,
+  AnswerLookStore,
   PracticeStore,
   ReviewDisplayService,
   ReviewRetryNavigationService,
@@ -57,9 +58,11 @@ export class MistakesPage {
   protected readonly operations = inject(OperationStore);
   protected readonly texts = injectTexts(PRACTICE_TEXTS);
   protected readonly questionLimit = MAX_PRACTICE_QUESTIONS;
+  private readonly looks = inject(AnswerLookStore);
   private readonly display = inject(ReviewDisplayService);
   private readonly language = inject(CURRENT_LANGUAGE);
-  private readonly practice = inject(PracticeStore);
+  /** Why no practice can start, such as an unfinished one. */
+  protected readonly startBlocker = inject(PracticeStore).sessionBlocker;
   private readonly retryNavigation = inject(ReviewRetryNavigationService);
   private readonly sourceImport = inject(SourceImportStore);
   private readonly sources = this.sourceImport.sources;
@@ -83,10 +86,6 @@ export class MistakesPage {
     const next = this.mistakes.nextReviewOn();
     return next === null ? texts.title : texts.noneDueToday(this.dayLabel(next));
   });
-  /** Why no practice can start, such as an unfinished one. */
-  protected readonly startBlocker = computed(() =>
-    this.practice.startBlocker('review_retry'),
-  );
   protected readonly correctionMessage = computed(() => {
     const corrections = this.corrections.corrections();
     const chosenId = this.chosenId();
@@ -127,7 +126,7 @@ export class MistakesPage {
     }),
   );
 
-  private readonly chosenId = signal<string | null>(null);
+  protected readonly chosenId = signal<string | null>(null);
   /** What the learner chose, else the first one due, else the first. */
   protected readonly chosen = computed(() => {
     const inOrder = this.bySource().flatMap(({ places }) =>
@@ -145,11 +144,13 @@ export class MistakesPage {
   constructor() {
     this.mistakes.refresh();
     this.corrections.clear();
+    this.looks.clear();
     this.returnFocus();
   }
 
   protected choose(questionId: string): void {
     this.corrections.clear(this.chosen()?.question_id);
+    this.looks.clear();
     this.chosenId.set(questionId);
     afterNextRender(
       () =>

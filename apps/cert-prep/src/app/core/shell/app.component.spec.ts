@@ -46,10 +46,14 @@ describe('App', () => {
     await vi.waitFor(() => expect(strip()).toBeNull());
     const operations = TestBed.inject(OperationStore);
 
-    const answer = operations.run('attempt', 'Done', () => NEVER).subscribe();
-    TestBed.tick();
-    expect(strip()).toBeNull();
-    answer.unsubscribe();
+    for (const answeredAtOnce of ['attempt', 'answer-look'] as const) {
+      const answer = operations
+        .run(answeredAtOnce, 'Done', () => NEVER)
+        .subscribe();
+      TestBed.tick();
+      expect(strip()).toBeNull();
+      answer.unsubscribe();
+    }
     const start = operations.run('session', 'Done', () => NEVER).subscribe();
     TestBed.tick();
     expect(strip()?.textContent).toContain('Working');

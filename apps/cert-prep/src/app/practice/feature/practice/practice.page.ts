@@ -12,7 +12,7 @@ import { OperationStore } from '../../../core/data';
 import { injectTexts } from '../../../core/domain';
 import { ProjectStore } from '../../../projects/data';
 import { SourceImportStore } from '../../../source-library/data';
-import { RunningPracticeStore } from '../../data';
+import { RunningPracticeStore, WrongAnswersStore } from '../../data';
 import { PRACTICE_TEXTS } from '../../domain';
 import { PracticeSessionComponent } from '../practice-session/practice-session.component';
 import { PracticeStartComponent } from '../practice-start/practice-start.component';
@@ -27,6 +27,7 @@ import { PracticeStartComponent } from '../practice-start/practice-start.compone
 })
 export class PracticePage implements OnInit {
   protected readonly running = inject(RunningPracticeStore);
+  private readonly mistakes = inject(WrongAnswersStore);
   private readonly operations = inject(OperationStore);
   private readonly projects = inject(ProjectStore);
   private readonly questionsStore = inject(QuestionsStore);
@@ -54,6 +55,7 @@ export class PracticePage implements OnInit {
       return;
     }
     this.questionsStore.load(project.id);
+    this.mistakes.refreshOnAnotherDay();
     if (this.sourceImport.sources().length === 0) {
       this.sourceImport.loadLatestSource(project.id);
     }

@@ -85,7 +85,7 @@ classDiagram
 - 幾個原因同時成立時只說一個：已到期的題目先說看過答案（`answer_seen`），再說刪去過選項（`choice_removed`），因為看過答案後，當天怎麼答都不計入；還沒到期的題目先說刪去過選項，再說還沒到期（`not_due`），不說看過答案，因為看答案沒有讓它少算。
 - 複習進度每次都由作答紀錄算出，不另外儲存；只多記錄每次作答前是否刪去過選項（`choice_removed`）、當天是否先看過答案（`answer_shown`），以及每題最近一次看答案的時間（`practice_answer_looks`，隨題目與專案一起刪除）。因為作答自己記下是否先看過，之後再看答案不會改變它的結果；沒有 `answer_shown` 的舊作答照當時的規則計入。間隔複習之前的作答沒有 `choice_removed`：那時答對一次就訂正，已訂正的題目因此保持已訂正。
 - 每次作答都帶著它對複習的影響（`reviewed_answers`，API 的 `PracticeAttemptRead.review`）：當天的結果，之後的作答不會改變它；重評答案後才會重算。答對一題不是錯題的題目沒有影響，是空值。畫面只轉述它，不自行計算。
-- 「天」是學習者的日曆日（`LearnerCalendar`）。作答時間以 UTC 儲存，讀取時換算成這台電腦的時區；服務在學習者自己的電腦上執行，所以就是學習者的時區。換了時區，所有作答都用新的時區重算；Windows 在程式啟動時決定時區，所以下次啟動 App 時生效。
+- 「天」是學習者的日曆日（`LearnerCalendar`）。作答時間以 UTC 儲存，讀取時換算成這台電腦的時區；服務在學習者自己的電腦上執行，所以就是學習者的時區。換了時區，所有作答都用新的時區重算；Windows 在程式啟動時決定時區，所以下次啟動 App 時生效。例外是 `answer_shown`：看答案與作答是否在同一天，在作答時就決定，換時區後不再重算。
 - 作答依寫入順序排列，不依時間：電腦時鐘可能曾經調快。上一次計入的日期晚於今天時，這題視為到期。
 - 同段的另一題（`same_passage_question`）與錯題同教材同頁，錄音則是同一時間區間；加入正在進行的練習時排在那一題之後。已完成的練習加題後恢復進行中，全部答過後再次完成。
 
@@ -160,8 +160,8 @@ sequenceDiagram
 
 | 層        | 公開 API（`index.ts`）                                                                                                                                                      | 負責                                                                                                                               |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `domain`  | 全部型別與常數（`export *`） | 練習模式與題數上限、建立練習的 payload、畫面上的題目、答案卡（`answerSheet`）、依教材與頁碼排列的錯題（`mistakesBySource`）、複習日（`reviewDays`、`calendarDayLabel`）、可以刪去的選項（`removableChoice`）、複習影響（`ReviewEffect`）、AI 能不能解說（`aiCanExplain`）、解說與答案更正狀態、教材標籤與初始狀態 |
-| `data`    | `PracticeStore`、`RunningPracticeStore`、`ReviewStore`、`PracticeScopeStore`、`UnfinishedPracticeStore`、`WrongAnswersStore`、`WrongAnswerExplanationStore`、`AnswerKeyCorrectionStore`、`ReviewRetryNavigationService`、`ReviewDisplayService` | 開始、繼續練習與送出答案（`PracticeStore`）；畫面上的題目、評分與結果（`RunningPracticeStore`）；錯題重練才有的刪去選項與同段的另一題（`ReviewStore`，刪去的選項由 `RemovedChoicesService` 記在這台電腦）；題目範圍與題數（`PracticeScopeStore`）；沒做完的練習停在哪一題與放棄（`UnfinishedPracticeStore`）；錯題與今天到期的錯題（`WrongAnswersStore`）、AI 解說（`WrongAnswerExplanationStore`）、更正答案（`AnswerKeyCorrectionStore`）；複習導覽與顯示標籤 |
+| `domain`  | 全部型別與常數（`export *`） | 練習模式與題數上限、建立練習的 payload、畫面上的題目、答案卡（`answerSheet`）、依教材與頁碼排列的錯題（`mistakesBySource`）、複習日（`reviewDays`、`calendarDayLabel`）、可以刪去的選項（`removableChoice`）、沒有重複整個題目的教材原文（`quoteBeyondQuestion`）、複習影響（`ReviewEffect`）、AI 能不能解說（`aiCanExplain`）、解說與答案更正狀態、教材標籤與初始狀態 |
+| `data`    | `PracticeStore`、`RunningPracticeStore`、`ReviewStore`、`PracticeScopeStore`、`UnfinishedPracticeStore`、`WrongAnswersStore`、`AnswerLookStore`、`WrongAnswerExplanationStore`、`AnswerKeyCorrectionStore`、`ReviewRetryNavigationService`、`ReviewDisplayService` | 開始、繼續練習與送出答案（`PracticeStore`）；畫面上的題目、評分與結果（`RunningPracticeStore`）；錯題重練才有的刪去選項與同段的另一題（`ReviewStore`，刪去的選項由 `RemovedChoicesService` 記在這台電腦）；題目範圍與題數（`PracticeScopeStore`）；沒做完的練習停在哪一題與放棄（`UnfinishedPracticeStore`）；錯題與今天到期的錯題，換日後再看視窗時重新讀取（`WrongAnswersStore`）、告訴服務學習者看了答案，服務記下後才顯示（`AnswerLookStore`）、AI 解說（`WrongAnswerExplanationStore`）、更正答案（`AnswerKeyCorrectionStore`）；複習導覽與顯示標籤 |
 | `ui`      | `ChoiceListComponent`、`AnswerExplanationComponent`、`AnswerComparisonComponent`、`SourceQuoteComponent`、`RationaleComponent`、`AnswerSheetComponent`、`MistakeListComponent`、`ReviewDaysComponent`、`PracticeKeysDirective` | 練習與錯題共用的展示元件，只有輸入與輸出，不注入 store：選項、解說、上次選的答案與正確答案並排、教材出處、答案卡、錯題清單、複習日、鍵盤 |
 | `feature` | `PracticePage`、`MistakesPage` | 兩個路由頁面與它們的容器 |
 

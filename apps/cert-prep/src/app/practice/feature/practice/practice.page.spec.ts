@@ -11,8 +11,13 @@ import {
   provideCertPrepHttpResourceClientFake,
 } from '../../../core/testing';
 import { ProjectStore } from '../../../projects/data';
-import { RunningPracticeStore, UnfinishedPracticeStore } from '../../data';
 import {
+  RunningPracticeStore,
+  UnfinishedPracticeStore,
+  WrongAnswersStore,
+} from '../../data';
+import {
+  mistake,
   practiceAttempt,
   practiceQuestion,
   practiceSession,
@@ -95,6 +100,11 @@ describe('PracticePage', () => {
     page.querySelector<HTMLInputElement>(
       `input[name="practiceScope"][value="${value}"]`,
     );
+  /** The text that `aria-describedby` points to. */
+  const described = (control: Element | null) =>
+    document
+      .getElementById(control?.getAttribute('aria-describedby') ?? '')
+      ?.textContent?.trim();
   const shows = (text: string) =>
     vi.waitFor(() => expect(page.textContent).toContain(text));
   const press = (key: string, init: KeyboardEventInit = {}) =>
@@ -126,12 +136,12 @@ describe('PracticePage', () => {
     render();
     await vi.waitFor(() => expect(scope('random_draw')?.checked).toBe(true));
     expect(scope('review_retry')?.disabled).toBe(true);
-    const reason = scope('review_retry')?.getAttribute('aria-describedby') ?? '';
-    expect(document.getElementById(reason)?.textContent?.trim()).toBe(
+    expect(described(scope('review_retry'))).toBe(
       'There are no mistakes to practise.',
     );
     const size = page.querySelector<HTMLInputElement>('input[type="number"]');
     expect([size?.value, size?.max]).toEqual(['2', '2']);
+    expect(described(button('Start practice'))).toBe('2 questions this time');
 
     scope('full_source')?.click();
     await vi.waitFor(() =>
@@ -140,6 +150,7 @@ describe('PracticePage', () => {
       ),
     );
     expect(page.querySelector('input[type="number"]')).toBeNull();
+    expect(described(button('Start practice'))).toBe('1 question this time');
     button('Start practice')?.click();
     await vi.waitFor(() =>
       expect(api.createPracticeSession).toHaveBeenCalledWith(
@@ -148,6 +159,56 @@ describe('PracticePage', () => {
         expect.anything(),
       ),
     );
+  });
+
+  it('reviews the mistakes that are due today, as the page of the mistakes does', async () => {
+    withQuestions();
+    const store = TestBed.inject(WrongAnswersStore);
+    store.wrongAnswers.set([mistake('later', { is_due: false })]);
+    render();
+    await vi.waitFor(() => expect(scope('random_draw')?.checked).toBe(true));
+    expect(scope('review_retry')?.disabled).toBe(true);
+    expect(described(scope('review_retry'))).toBe('No mistakes are due today.');
+
+    store.wrongAnswers.update((mistakes) => [
+      ...mistakes,
+      mistake('1'),
+      mistake('2'),
+    ]);
+    await vi.waitFor(() => expect(scope('review_retry')?.disabled).toBe(false));
+    scope('review_retry')?.click();
+    await vi.waitFor(() =>
+      expect(described(button('Start practice'))).toBe('2 questions this time'),
+    );
+    button('Start practice')?.click();
+    await vi.waitFor(() =>
+      expect(api.createPracticeSession).toHaveBeenCalledWith(
+        appProject.id,
+        {
+          mode: 'review_retry',
+          wrong_attempt_ids: ['attempt-1', 'attempt-2'],
+          question_count: 2,
+        },
+        expect.anything(),
+      ),
+    );
+  });
+
+  it('asks again what is due when it is opened on another day', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 29) });
+    try {
+      TestBed.inject(WrongAnswersStore).load(appProject.id);
+      render();
+      TestBed.tick();
+      expect(api.listWrongAnswers).toHaveBeenCalledTimes(1);
+
+      vi.setSystemTime(new Date(2026, 11, 30));
+      render();
+      TestBed.tick();
+      expect(api.listWrongAnswers).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps the number of questions within what there is', async () => {

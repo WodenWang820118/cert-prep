@@ -77,8 +77,12 @@ export interface MockCertPrepApi {
     projectId?: string,
   ): readonly MockWrongAnswerExplanationRead[];
   wrongAnswers(projectId?: string): readonly WrongAnswerRead[];
+  /** The wrong answers whose question the learner looked at the answer of. */
+  answerLooks(projectId?: string): readonly string[];
   /** Moves the clock of the service. */
   passDays(days: number, projectId?: string): void;
+  /** Noon of the day on the clock of the service. */
+  now(projectId?: string): Date;
   devicePreferenceUpdates(): readonly DevicePreferenceUpdate[];
   settleDeviceSwitch(): void;
   setDeviceState(
@@ -116,6 +120,7 @@ interface MockProjectState {
   readonly attempts: PracticeAttemptRead[];
   readonly wrongAnswerExplanations: MockWrongAnswerExplanationRead[];
   readonly wrongAnswers: WrongAnswerRead[];
+  readonly answerLooks: string[];
   /** By question, the last day on which its answer was shown while it was due. */
   readonly answerShownOn: Map<string, number>;
   /** Days the clock of the service has moved since the first one. */
@@ -706,9 +711,24 @@ export async function installMockCertPrepApi(
       return;
     }
 
-    const explanationAttemptId = wrongAnswerExplanationAttemptId(
+    const lookedAtId = wrongAnswerIdOf(path, projectId, 'show-correct-answer');
+    if (method === 'POST' && lookedAtId !== null) {
+      const looked = lookAtAnswer(projectState, lookedAtId);
+      if (looked === null) {
+        await fulfillJson(route, 404, {
+          code: 'not_found',
+          message: 'Wrong answer not found.',
+        });
+        return;
+      }
+      await fulfillJson(route, 200, looked);
+      return;
+    }
+
+    const explanationAttemptId = wrongAnswerIdOf(
       path,
       projectId,
+      'explanation',
     );
     if (method === 'POST' && explanationAttemptId !== null) {
       // Any wrong answer can be explained, also of a mistake that was cleared.
@@ -961,9 +981,16 @@ export async function installMockCertPrepApi(
         stateFor(projectStates, projectId, lastProjectState),
       ),
     ],
+    answerLooks: (projectId) => [
+      ...stateFor(projectStates, projectId, lastProjectState).answerLooks,
+    ],
     passDays: (days, projectId) => {
       stateFor(projectStates, projectId, lastProjectState).day += days;
     },
+    now: (projectId) =>
+      new Date(
+        `${mockDate(stateFor(projectStates, projectId, lastProjectState).day)}T12:00:00`,
+      ),
     devicePreferenceUpdates: () => [...devicePreferenceUpdates],
     settleDeviceSwitch: () => {
       if (currentDevicePreference?.status === 'pending') {
@@ -999,6 +1026,7 @@ function createMockProjectState(args: {
     attempts: [],
     wrongAnswerExplanations: [],
     wrongAnswers: [],
+    answerLooks: [],
     answerShownOn: new Map(),
     day: 0,
     sourceUploaded: false,
@@ -1310,6 +1338,12 @@ export function expectedSeenPaths(api: MockCertPrepApi): Set<string> {
         ]
       : []),
     `GET /projects/${api.project.id}/wrong-answers`,
+    ...api
+      .answerLooks()
+      .map(
+        (attemptId) =>
+          `POST /projects/${api.project.id}/wrong-answers/${attemptId}/show-correct-answer`,
+      ),
     ...explanationPaths,
   ]);
 }
@@ -1541,6 +1575,27 @@ function wrongAnswersToday(projectState: MockProjectState): WrongAnswerRead[] {
   }));
 }
 
+/** The mistake after a look at its answer: a due one is due the next day. */
+function lookAtAnswer(
+  projectState: MockProjectState,
+  attemptId: string,
+): WrongAnswerRead | null {
+  const { wrongAnswers, answerLooks, answerShownOn, day } = projectState;
+  const place = wrongAnswers.findIndex(
+    ({ attempt_id }) => attempt_id === attemptId,
+  );
+  const known = wrongAnswers[place];
+  if (known === undefined) {
+    return null;
+  }
+  answerLooks.push(attemptId);
+  if (known.next_review_on <= mockDate(day)) {
+    answerShownOn.set(known.question_id, day);
+    wrongAnswers[place] = { ...known, next_review_on: mockDate(day + 1) };
+  }
+  return wrongAnswersToday(projectState)[place];
+}
+
 /** What an answer does to the review of its question, as the service says it. */
 function reviewAnswer(
   projectState: MockProjectState,
@@ -1675,12 +1730,14 @@ function hasSourceExcerpt<T extends QuestionRead>(
   );
 }
 
-function wrongAnswerExplanationAttemptId(
+/** The id in the address of what can be asked for with one wrong answer. */
+function wrongAnswerIdOf(
   path: string,
   projectId: string,
+  request: 'explanation' | 'show-correct-answer',
 ): string | null {
   const prefix = `/projects/${projectId}/wrong-answers/`;
-  const suffix = '/explanation';
+  const suffix = `/${request}`;
 
   if (!path.startsWith(prefix) || !path.endsWith(suffix)) {
     return null;

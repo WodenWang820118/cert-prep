@@ -7,6 +7,7 @@ import {
   linkedSignal,
   output,
 } from '@angular/core';
+import { HlmAlert } from '@spartan-ng/helm/alert';
 import { OperationStore } from '../../../core/data';
 import {
   contentLanguage,
@@ -16,7 +17,11 @@ import {
 } from '../../../core/domain';
 import { ButtonComponent } from '../../../core/ui';
 import { SourceImportStore } from '../../../source-library/data';
-import { AnswerKeyCorrectionStore, ReviewDisplayService } from '../../data';
+import {
+  AnswerKeyCorrectionStore,
+  AnswerLookStore,
+  ReviewDisplayService,
+} from '../../data';
 import { calendarDayLabel, PRACTICE_TEXTS, reviewDays } from '../../domain';
 import { ReviewDaysComponent } from '../../ui';
 import { MistakeAnswerComponent } from '../mistake-answer/mistake-answer.component';
@@ -27,7 +32,7 @@ import { MistakeAnswerComponent } from '../mistake-answer/mistake-answer.compone
  */
 @Component({
   selector: 'app-mistake-detail',
-  imports: [ButtonComponent, MistakeAnswerComponent, ReviewDaysComponent],
+  imports: [ButtonComponent, MistakeAnswerComponent, ReviewDaysComponent, HlmAlert],
   templateUrl: './mistake-detail.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'grid content-start gap-5' },
@@ -37,11 +42,14 @@ export class MistakeDetailComponent {
   /** The id of the text that says why no practice can start now, if so. */
   readonly startBlocker = input<string | null>(null);
   readonly reviewRequested = output<void>();
+  /** The question has to stay chosen: with its answer shown it is not due. */
+  readonly answerRequested = output<void>();
 
   protected readonly corrections = inject(AnswerKeyCorrectionStore);
   protected readonly operations = inject(OperationStore);
   protected readonly texts = injectTexts(PRACTICE_TEXTS);
   private readonly language = inject(CURRENT_LANGUAGE);
+  private readonly looks = inject(AnswerLookStore);
   private readonly display = inject(ReviewDisplayService);
   private readonly sources = inject(SourceImportStore).sources;
 
@@ -68,10 +76,43 @@ export class MistakeDetailComponent {
       ? this.texts().mistakes.tryAgainFirst
       : this.texts().mistakes.notDueYet(this.nextDay()),
   );
-  private readonly questionId = computed(() => this.wrongAnswer().question_id);
-  /** Closed again for each question, not when the list is loaded again. */
-  protected readonly answerShown = linkedSignal({
-    source: this.questionId,
-    computation: () => false,
+  /**
+   * Closed again for each question, not when the list is loaded again. It closes
+   * also when the question becomes due, on a page left open until that day: the
+   * service does not know that the answer is still on it.
+   */
+  protected readonly answerShown = linkedSignal<
+    { readonly id: string; readonly due: boolean },
+    boolean
+  >({
+    source: () => ({
+      id: this.wrongAnswer().question_id,
+      due: this.wrongAnswer().is_due,
+    }),
+    computation: ({ id, due }, previous) =>
+      previous?.source.id === id &&
+      (previous.source.due || !due) &&
+      previous.value,
   });
+  /** Whether a look at the answer costs the learner the review of today. */
+  protected readonly showingCosts = computed(
+    () => this.wrongAnswer().is_due && !this.answerShown(),
+  );
+  protected readonly failure = computed(() =>
+    this.looks.failureOf(this.wrongAnswer().question_id),
+  );
+
+  protected toggleAnswer(): void {
+    if (this.answerShown()) {
+      this.answerShown.set(false);
+      return;
+    }
+    const asked = this.wrongAnswer();
+    this.answerRequested.emit();
+    this.looks.look(asked).subscribe((mayShow) => {
+      if (mayShow && this.wrongAnswer().question_id === asked.question_id) {
+        this.answerShown.set(true);
+      }
+    });
+  }
 }
