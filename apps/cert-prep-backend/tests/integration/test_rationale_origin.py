@@ -68,21 +68,23 @@ def _completed(reply: dict) -> QuestionSuggestion:
     return completed
 
 
-@pytest.mark.parametrize("rationale", ["Beta is the widget.", None, "", "<think>So.</think>"])
+@pytest.mark.parametrize(
+    "rationale",
+    ["Beta is the widget.", "<think>Alpha?\nNo.</think> Beta is the widget.", None, "", "<think>So.</think>"],
+)
 def test_what_the_model_writes_is_the_models_and_nothing_stands_in_for_what_it_does_not_write(
     rationale: str | None,
 ) -> None:
-    written = rationale == "Beta is the widget."
+    written = rationale is not None and rationale.endswith("Beta is the widget.")
     reasoned = _reasoned(**({} if rationale is None else {"rationale": rationale}))
 
     assert reasoned.rationale == ("Beta is the widget." if written else "")
     assert reasoned.rationale_origin is (RationaleOrigin.MODEL if written else None)
 
-    if rationale != "<think>So.</think>":
-        completed = _completed({"answer": "2", "confidence": 0.8, "rationale": rationale})
-        assert completed.answer == "2 beta"
-        assert completed.rationale == ("Beta is the widget." if written else "")
-        assert completed.rationale_origin is (RationaleOrigin.MODEL if written else None)
+    completed = _completed({"answer": "2", "confidence": 0.8, "rationale": rationale})
+    assert completed.answer == "2 beta"
+    assert completed.rationale == ("Beta is the widget." if written else "")
+    assert completed.rationale_origin is (RationaleOrigin.MODEL if written else None)
 
 
 def test_a_question_the_model_did_not_explain_is_stored_without_one_and_can_be_practised(
@@ -128,10 +130,27 @@ def test_only_new_words_make_an_explanation_the_learners(client: TestClient, aut
 
     # The editor sends the explanation with every change, trimmed.
     assert edit(question="Corrected?")[1] == "model"
-    assert edit(answer="Ignore the cited source", rationale=question["rationale"].strip())[1] == "model"
+    assert edit(answer=question["answer"], rationale=question["rationale"].strip())[1] == "model"
     assert edit(rationale="My own words.") == ("My own words.", "learner")
     assert edit(question="Corrected again?", rationale="My own words.")[1] == "learner"
+    assert edit(answer="Ignore the cited source") == ("My own words.", "learner")
     assert edit(rationale=" ")[1] is None
+
+
+def test_an_explanation_goes_with_the_answer_it_argued_for(client: TestClient, auth_headers) -> None:
+    project_id = _create_project(client, auth_headers)
+    source_id = _upload_source(client, auth_headers, project_id)
+    question = _generate_playable_question(client, auth_headers, project_id, source_id)
+    assert question["rationale_origin"] == "model"
+
+    edited = client.patch(
+        f"/projects/{project_id}/questions/{question['id']}",
+        headers=auth_headers,
+        json={"answer": "Ignore the cited source", "rationale": question["rationale"]},
+    ).json()
+
+    assert edited["answer"] == "Ignore the cited source"
+    assert (edited["rationale"], edited["rationale_origin"]) == (None, None)
 
 
 def test_a_question_written_by_hand_has_the_learners_explanation_or_none(

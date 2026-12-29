@@ -23,4 +23,17 @@ describe('QuestionEditService', () => {
     expect(payload.answer).toBe('2. Second');
     expect(payload.answer_key_source).toBe('manual');
   });
+
+  it('sends null for an answer and an explanation that were cleared', () => {
+    const service = TestBed.inject(QuestionEditService);
+    const question = questionFixture({ choices: ['A', 'B'], answer: 'A' });
+
+    const payload = service.updatePayload(question, {
+      ...service.editFromQuestion(question),
+      answer: '',
+      rationale: ' ',
+    });
+
+    expect(payload).toMatchObject({ answer: null, rationale: null });
+  });
 });

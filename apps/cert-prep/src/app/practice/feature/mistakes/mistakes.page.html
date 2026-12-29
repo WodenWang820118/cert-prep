@@ -65,6 +65,7 @@
         [wrongAnswer]="wrongAnswer"
         [startBlocker]="startBlocker() ? 'review-blocker' : null"
         (reviewRequested)="review([wrongAnswer.attempt_id])"
+        (answerRequested)="chosenId.set(wrongAnswer.question_id)"
       />
     </div>
   } @else if (mistakes.loaded() && !mistakes.loadFailed()) {

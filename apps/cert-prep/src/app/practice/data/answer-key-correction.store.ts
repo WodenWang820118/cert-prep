@@ -5,7 +5,11 @@ import {
   OperationStore,
   RequestErrorWording,
 } from '../../core/data';
-import { injectTexts } from '../../core/domain';
+import {
+  injectTexts,
+  type CertPrepGeneratedClient,
+  type Message,
+} from '../../core/domain';
 import { ProjectStore } from '../../projects/data';
 import {
   NO_ANSWER_KEY_CORRECTION,
@@ -14,6 +18,12 @@ import {
 } from '../domain';
 import { WrongAnswerExplanationStore } from './wrong-answer-explanation.store';
 import { WrongAnswersStore } from './wrong-answers.store';
+
+interface Correction {
+  readonly projectId: string;
+  readonly questionId: string;
+  readonly answer: string;
+}
 
 /** Replaces the answer of a question and grades its attempts again. */
 @Injectable({ providedIn: 'root' })
@@ -76,7 +86,7 @@ export class AnswerKeyCorrectionStore {
       this.projects.selectedProjectId() === projectId;
 
     let replaced = false;
-    let failure = (): string => this.texts().mistakes.keyNotCorrected;
+    let failure: Message | null = null;
 
     this.setState(questionId, { saving: true });
     this.operations
@@ -84,33 +94,23 @@ export class AnswerKeyCorrectionStore {
         'review',
         'Answer key corrected',
         (signal) =>
-          from(
-            this.api.updateQuestion(
-              projectId,
-              questionId,
-              // The explanation argued for the wrong key, so it goes with it.
-              { answer, answer_key_source: 'manual', rationale: '' },
-              { signal },
-            ),
-          ).pipe(
-            tap(() => {
-              replaced = true;
-              if (belongsHere()) {
-                this.explanations.forget(questionId);
-              }
-            }),
-            switchMap(() =>
-              this.api.regradePracticeQuestion(projectId, questionId, {
-                signal,
-              }),
-            ),
+          this.replaceAndRegrade({ projectId, questionId, answer }, signal, () => {
+            replaced = true;
+            if (belongsHere()) {
+              this.explanations.forget(questionId);
+            }
+          }).pipe(
             tap({
               error: (error: unknown) => {
-                failure = this.requestErrors.message(error, failure);
+                failure = this.requestErrors.message(
+                  error,
+                  () => this.texts().mistakes.keyNotCorrected,
+                );
               },
             }),
           ),
-        belongsHere,
+        // A failure is said in the form of its question, not for the app.
+        () => failure === null && belongsHere(),
       )
       .subscribe((result) => {
         if (!belongsHere()) {
@@ -128,6 +128,26 @@ export class AnswerKeyCorrectionStore {
           this.texts().mistakes.keyCorrected(result.regraded_attempts);
         this.setState(questionId, { message });
       });
+  }
+
+  private replaceAndRegrade(
+    { projectId, questionId, answer }: Correction,
+    signal: AbortSignal,
+    replaced: () => void,
+  ): ReturnType<CertPrepGeneratedClient['regradePracticeQuestion']> {
+    return from(
+      this.api.updateQuestion(
+        projectId,
+        questionId,
+        { answer, answer_key_source: 'manual' },
+        { signal },
+      ),
+    ).pipe(
+      tap(replaced),
+      switchMap(() =>
+        this.api.regradePracticeQuestion(projectId, questionId, { signal }),
+      ),
+    );
   }
 
   private setState(

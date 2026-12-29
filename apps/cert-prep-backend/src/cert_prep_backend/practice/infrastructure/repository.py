@@ -15,7 +15,7 @@ from cert_prep_backend.practice.application.ports import (
     ProjectSources,
     StudyProjects,
 )
-from cert_prep_backend.practice.domain.attempt import PracticeAttempt
+from cert_prep_backend.practice.domain.attempt import AnswerLook, PracticeAttempt
 from cert_prep_backend.practice.domain.session import PracticeQuestion, PracticeSession
 from cert_prep_backend.practice.domain.wrong_answer import AnsweredQuestion
 
@@ -110,7 +110,8 @@ class SqlitePracticeRepository:
                 selected_answer,
                 is_correct,
                 created_at,
-                choice_removed
+                choice_removed,
+                answer_shown
             FROM practice_attempts
             WHERE project_id = ?
             ORDER BY {_LAST_MADE_FIRST}
@@ -129,7 +130,8 @@ class SqlitePracticeRepository:
                 selected_answer,
                 is_correct,
                 created_at,
-                choice_removed
+                choice_removed,
+                answer_shown
             FROM practice_attempts
             WHERE project_id = ? AND id = ?
             """,
@@ -327,9 +329,9 @@ class SqlitePracticeRepository:
             """
             INSERT INTO practice_attempts(
                 id, session_id, project_id, question_id, selected_answer,
-                is_correct, created_at, choice_removed
+                is_correct, created_at, choice_removed, answer_shown
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 attempt.id,
@@ -340,7 +342,36 @@ class SqlitePracticeRepository:
                 int(attempt.is_correct),
                 attempt.created_at,
                 attempt.choice_removed,
+                attempt.answer_shown,
             ),
+        )
+
+    def last_looks(self, project_id: str) -> list[AnswerLook]:
+        rows = self._connection.execute(
+            "SELECT question_id, looked_at FROM practice_answer_looks WHERE project_id = ?",
+            (project_id,),
+        ).fetchall()
+        return [AnswerLook(**row) for row in rows]
+
+    def last_look(self, project_id: str, question_id: str) -> AnswerLook | None:
+        row = self._connection.execute(
+            """
+            SELECT question_id, looked_at
+            FROM practice_answer_looks
+            WHERE project_id = ? AND question_id = ?
+            """,
+            (project_id, question_id),
+        ).fetchone()
+        return None if row is None else AnswerLook(**row)
+
+    def save_look(self, project_id: str, look: AnswerLook) -> None:
+        self._connection.execute(
+            """
+            INSERT INTO practice_answer_looks(question_id, project_id, looked_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(question_id) DO UPDATE SET looked_at = excluded.looked_at
+            """,
+            (look.question_id, project_id, look.looked_at),
         )
 
     def answered_question_ids(self, session: PracticeSession) -> set[str]:
@@ -499,12 +530,12 @@ def _attempt_from_row(row: Row) -> PracticeAttempt:
         selected_answer=row["selected_answer"],
         is_correct=bool(row["is_correct"]),
         created_at=row["created_at"],
-        choice_removed=_choice_removed(row),
+        choice_removed=_optional_flag(row["choice_removed"]),
+        answer_shown=_optional_flag(row["answer_shown"]),
     )
 
 
-def _choice_removed(row: Row) -> bool | None:
-    value = row["choice_removed"]
+def _optional_flag(value: int | None) -> bool | None:
     return None if value is None else bool(value)
 
 
@@ -518,7 +549,8 @@ def _answered_question(project_id: str, row: Row, question: PracticeQuestion) ->
             selected_answer=row["selected_answer"],
             is_correct=bool(row["is_correct"]),
             created_at=row["created_at"],
-            choice_removed=_choice_removed(row),
+            choice_removed=_optional_flag(row["choice_removed"]),
+            answer_shown=_optional_flag(row["answer_shown"]),
         ),
         question=question,
     )

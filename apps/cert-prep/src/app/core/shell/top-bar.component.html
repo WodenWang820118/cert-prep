@@ -9,6 +9,7 @@
         [routerLink]="'/' + destination.id"
         routerLinkActive
         ariaCurrentWhenActive="page"
+        [attr.aria-label]="destination.name"
       >
         {{ texts().destinations[destination.id] }}
         @if (destination.count > 0) {

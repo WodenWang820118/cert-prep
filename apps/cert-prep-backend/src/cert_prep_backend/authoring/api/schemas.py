@@ -39,17 +39,20 @@ class QuestionCreate(BaseModel):
 
 
 class QuestionUpdate(BaseModel):
-    question: str | None = None
-    choices: list[str] | None = None
+    """Only the fields that are sent change, so no default is ever stored. Null takes a value
+    away; the fields that every question has refuse it."""
+
+    question: str = ""
+    choices: list[str] = Field(default_factory=list)
     answer: str | None = None
-    answer_key_source: AnswerKeySourceValue | None = None
+    answer_key_source: AnswerKeySourceValue = AnswerKeySource.MANUAL
     rationale: str | None = None
     citation_page: int | None = Field(default=None, ge=1)
     source_excerpt: str | None = None
     confidence: float | None = Field(default=None, ge=0, le=1)
     source_order: int | None = Field(default=None, ge=0)
     source_question_number: str | None = None
-    item_kind: QuestionItemKindValue | None = None
+    item_kind: QuestionItemKindValue = QuestionItemKind.UNKNOWN
     group_key: str | None = None
     group_prompt: str | None = None
 

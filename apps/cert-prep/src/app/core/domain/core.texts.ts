@@ -57,6 +57,7 @@ export const CORE_TEXTS = defineTexts(
       mistakes: 'Mistakes',
       settings: 'Settings',
     },
+    mistakesDue: (count: number) => `Mistakes, ${count} to review today`,
     working: 'Working...',
     installBackendFirst:
       'Install the Python backend runtime to open the local workspace.',
@@ -102,6 +103,7 @@ export const CORE_TEXTS = defineTexts(
       mistakes: '錯題',
       settings: '設定',
     },
+    mistakesDue: (count: number) => `錯題，今天要複習 ${count} 題`,
     working: '處理中…',
     installBackendFirst: '請先安裝本機服務，才能開啟工作區。',
     createFirstProject: '建立專案',

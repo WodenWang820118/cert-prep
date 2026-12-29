@@ -36,6 +36,7 @@ from cert_prep_backend.authoring.domain.reading_solver import (
 from cert_prep_backend.authoring.infrastructure.reasoning_parser import (
     admit_reasoning_item,
     json_payload,
+    user_facing_rationale,
 )
 from cert_prep_backend.authoring.infrastructure.response_parsing import (
     RATIONALE_LANGUAGE_INSTRUCTION,
@@ -256,14 +257,13 @@ class OllamaQuestionWriter:
         if answer is None:
             return None
 
-        rationale = payload.get("rationale")
         return QuestionSuggestion(
             chunk_id=source_chunk.id,
             question=candidate.question,
             choices=candidate.choices,
             answer=answer,
             answer_key_source=AnswerKeySource.AI_INFERRED,
-            rationale=rationale.strip() if isinstance(rationale, str) else "",
+            rationale=user_facing_rationale(payload.get("rationale")),
             citation_page=source_chunk.page_number,
             source_excerpt=candidate.source_excerpt,
             confidence=confidence_from_payload(payload.get("confidence")),

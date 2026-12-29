@@ -1,13 +1,17 @@
 """When a mistake leaves the list: right answers on three days, further and further apart.
 
-The rule is computed from the attempts every time. Nothing about it is stored, except in each
-attempt whether a choice was removed before the answer.
+A day on which the answer was shown does not count: the learner looked at it, or saw it in the
+grade of a right answer that did not count because a choice was removed.
+
+The rule is computed from the attempts every time. Stored for it are two facts of each attempt,
+whether a choice was removed before it and whether the learner had looked at the answer that
+day, and the last look at the answer of each question.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from enum import Enum
 
@@ -38,13 +42,20 @@ class SpacedReview:
     days_done: int
     # The day of the last wrong answer or, after it, of the last right answer that counted.
     counted_on: date
+    # The days since then on which the answer was shown, as far as they matter.
+    answer_shown_on: frozenset[date] = frozenset()
 
     @property
     def due_on(self) -> date:
+        """The day the distance between the reviews sets, whatever was shown since."""
+
         return self.counted_on + timedelta(days=REVIEW_INTERVALS_IN_DAYS[self.days_done])
 
-    def is_due(self, day: date) -> bool:
-        """Whether a right answer on this day counts.
+    def with_answer_shown(self, day: date) -> SpacedReview:
+        return replace(self, answer_shown_on=self.answer_shown_on | {day})
+
+    def is_far_enough(self, day: date) -> bool:
+        """Whether the day is far enough from the one last counted.
 
         A day before the one last counted means that the computer's clock was ahead then and
         has been put back. Waiting for that day could take years, so the question is due.
@@ -52,10 +63,22 @@ class SpacedReview:
 
         return day >= self.due_on or day < self.counted_on
 
-    def next_day(self, today: date) -> date:
-        """The day the question is due; one that is overdue keeps the day it was due on."""
+    def is_due(self, day: date) -> bool:
+        """Whether a right answer on this day counts."""
 
-        return min(self.due_on, today) if self.is_due(today) else self.due_on
+        return self.next_day(day) <= day
+
+    def next_day(self, today: date) -> date:
+        """The day from which a right answer counts, as known today.
+
+        A question that is overdue keeps the day it was due on. Once its answer was shown, the
+        day after is the earliest one. A look on a day still to come was made while the
+        computer's clock was ahead, and holds nothing up.
+        """
+
+        first = min(self.due_on, today) if self.is_far_enough(today) else self.due_on
+        after_looks = [day + timedelta(days=1) for day in self.answer_shown_on if day <= today]
+        return max([first, *after_looks])
 
 
 class ReviewEffect(str, Enum):
@@ -67,6 +90,7 @@ class ReviewEffect(str, Enum):
     CLEARED = "cleared"
     NOT_DUE = "not_due"
     CHOICE_REMOVED = "choice_removed"
+    ANSWER_SEEN = "answer_seen"
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,8 +101,6 @@ class ReviewedAnswer:
     days_done: int
     # The day from which the next right answer counts; None once the mistake is cleared.
     next_day: date | None
-    # Whether a right answer still counts on the day of this answer.
-    is_due: bool
     # The last wrong answer up to this one, which it may be itself.
     last_miss: PracticeAttempt
 
@@ -114,7 +136,6 @@ def reviewed_answers(
             effect=step.effect,
             days_done=len(REVIEW_INTERVALS_IN_DAYS) if review is None else review.days_done,
             next_day=None if review is None else review.next_day(day),
-            is_due=review is not None and review.is_due(day),
             last_miss=last_miss,
         )
     return reviewed
@@ -132,7 +153,8 @@ def _review_steps(
     attempts: Iterable[PracticeAttempt], day_of: Callable[[str], date]
 ) -> Iterator[_ReviewStep]:
     """The rule. A wrong answer starts over. A right one counts when the question is due and no
-    choice was removed; otherwise it changes nothing. The third one that counts clears the mistake.
+    choice was removed; otherwise the days done stay as they are. The third one that counts
+    clears the mistake.
     """
 
     miss_count = 0
@@ -152,6 +174,9 @@ def _review_steps(
                 review = SpacedReview(
                     miss_count=miss_count, days_done=review.days_done + 1, counted_on=day
                 )
+            elif effect is not ReviewEffect.NOT_DUE:
+                # The answer was shown before it or by its grade, so the day is over.
+                review = review.with_answer_shown(day)
         yield _ReviewStep(attempt=attempt, effect=effect, review=review)
 
 
@@ -162,10 +187,23 @@ def _effect_of_right_answer(
         # Answered before reviews were spaced: one right answer cleared a mistake then,
         # and what was cleared stays cleared.
         return ReviewEffect.CLEARED
+    # Several reasons can hold. Once the answer was shown, nothing else the learner does that
+    # day would have counted, so it goes before a removed choice. While the question is not due
+    # anyway, the look took nothing away and is not the reason.
+    is_far_enough = review.is_far_enough(day)
+    if is_far_enough and _was_shown_before(attempt, review, day):
+        return ReviewEffect.ANSWER_SEEN
     if attempt.choice_removed:
         return ReviewEffect.CHOICE_REMOVED
-    if not review.is_due(day):
+    if not is_far_enough:
         return ReviewEffect.NOT_DUE
     if review.days_done + 1 == len(REVIEW_INTERVALS_IN_DAYS):
         return ReviewEffect.CLEARED
     return ReviewEffect.COUNTED
+
+
+def _was_shown_before(attempt: PracticeAttempt, review: SpacedReview, day: date) -> bool:
+    if attempt.answer_shown is None:
+        # Answered before looks were recorded: what counted then still counts.
+        return False
+    return attempt.answer_shown or day in review.answer_shown_on

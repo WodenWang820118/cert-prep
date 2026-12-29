@@ -86,7 +86,7 @@ def test_practice_and_review_keep_the_time_range_of_a_recording_question(
     recording_client: TestClient,
 ) -> None:
     client = recording_client
-    project_id, recording_id, question, time_range = _recorded_question(client)
+    project_id, _, question, time_range = _recorded_question(client)
 
     session = _start_session(client, project_id, {"question_count": 1})
     assert [_citation(item) for item in session["questions"]] == [time_range]
@@ -98,13 +98,6 @@ def test_practice_and_review_keep_the_time_range_of_a_recording_question(
 
     wrong_answers = client.get(f"/projects/{project_id}/wrong-answers", headers=HEADERS).json()
     assert [_citation(item) for item in wrong_answers["items"]] == [time_range]
-    summary = client.get(f"/projects/{project_id}/wrong-answers/summary", headers=HEADERS).json()
-    assert [_citation(miss) for miss in summary["repeated_misses"]] == [time_range]
-    # Weak areas stay grouped by source and page; a time range is shown per question only.
-    assert [(cluster["source_id"], cluster["citation_page"]) for cluster in summary["clusters"]] == [
-        (recording_id, None)
-    ]
-    assert "citation_start_ms" not in summary["clusters"][0]
 
     retry = _start_session(
         client,
@@ -142,8 +135,6 @@ def test_practice_and_review_cite_a_page_and_no_time_range_for_page_and_unplaced
     assert {
         item["question_id"]: _citation(item) for item in wrong_answers.json()["items"]
     } == expected
-    summary = client.get(f"/projects/{project_id}/wrong-answers/summary", headers=auth_headers)
-    assert [cluster["citation_page"] for cluster in summary.json()["clusters"]] == [None, 1]
 
 
 def test_migration_37_gives_earlier_session_copies_of_recording_questions_their_time_range(

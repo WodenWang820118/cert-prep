@@ -315,6 +315,42 @@ def test_practice_session_conflicts_are_documented(tmp_path) -> None:
     ) == "ApiErrorRead"
 
 
+def test_a_look_at_an_answer_returns_a_mistake_and_an_answer_names_its_effect(tmp_path) -> None:
+    openapi = create_app(Settings(data_dir=tmp_path, api_token="contract-token")).openapi()
+
+    assert _response_schema_name(
+        openapi,
+        "/projects/{project_id}/wrong-answers/{attempt_id}/show-correct-answer",
+        "post",
+        200,
+    ) == "WrongAnswerRead"
+    assert _enum_values(openapi, "ReviewedAnswerRead", "effect") == [
+        "new_mistake",
+        "started_over",
+        "counted",
+        "cleared",
+        "not_due",
+        "choice_removed",
+        "answer_seen",
+    ]
+
+
+def test_an_edit_takes_null_only_for_what_a_question_can_be_without(tmp_path) -> None:
+    openapi = create_app(Settings(data_dir=tmp_path, api_token="contract-token")).openapi()
+    schemas = openapi["components"]["schemas"]
+
+    def nullable(schema: str) -> set[str]:
+        return {
+            name
+            for name, field in schemas[schema]["properties"].items()
+            if {"type": "null"} in field.get("anyOf", [])
+        }
+
+    assert "required" not in schemas["QuestionUpdate"]
+    editable = schemas["QuestionUpdate"]["properties"].keys()
+    assert nullable("QuestionUpdate") == nullable("QuestionRead") & editable
+
+
 def test_question_job_effective_attribution_is_required_and_nullable(tmp_path) -> None:
     openapi = create_app(Settings(data_dir=tmp_path, api_token="contract-token")).openapi()
     schema = openapi["components"]["schemas"]["QuestionGenerationJobRead"]

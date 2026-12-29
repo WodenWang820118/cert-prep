@@ -192,9 +192,15 @@ describe('PracticePage in a review', () => {
       ],
       [
         'A',
-        { effect: 'choice_removed', is_due: true, next_review_on: '2026-12-27' },
-        'Correct A choice was removed, so this answer does not count. The question is still due, since Dec 27.',
-        '答對了 刪去過選項，這次答對不計入。 這一題仍待複習（12月27日到期）。',
+        { effect: 'choice_removed' },
+        'Correct A choice was removed, so this answer does not count. Next review: Dec 31.',
+        '答對了 刪去過選項，這次答對不計入。 下次複習日是 12月31日。',
+      ],
+      [
+        'A',
+        { effect: 'answer_seen' },
+        'Correct The answer was shown that day, so this right answer does not count. Next review: Dec 31.',
+        '答對了 當天看過答案，這次答對不計入。 下次複習日是 12月31日。',
       ],
       [
         'B',

@@ -4,7 +4,7 @@
 
 ## 負責與不負責
 
-負責：用可練習的題目開始練習（隨機抽題、整份教材、錯題重練），記錄每一次作答與對錯，判斷練習何時完成，整理錯題與錯題總覽，依間隔複習決定錯題何時訂正，並在題目解說可靠時請 AI 解說錯題。
+負責：用可練習的題目開始練習（隨機抽題、整份教材、錯題重練），記錄每一次作答與對錯，判斷練習何時完成，整理錯題，依間隔複習決定錯題何時訂正，並在題目解說可靠時請 AI 解說錯題。
 
 不負責：題目怎麼產生（題目編寫）、教材與頁碼（教材來源）、用哪個 LLM 解說（AI 供應）。練習只讀它們的結果。
 
@@ -15,12 +15,13 @@
 | 練習     | `PracticeSession`    | 一次作答；模式有整份、隨機抽題、錯題重練                 |
 | 練習題目 | `PracticeQuestion`   | 練習問的一題：開始時的快照，之後改題目不影響已開始的練習 |
 | 選題     | `QuestionSelection`  | 新練習問哪些題、題數，以及隨機抽題的種子                 |
-| 作答     | `PracticeAttempt`    | 對一題的一次作答與對錯，以及作答前是否刪去過選項         |
+| 作答     | `PracticeAttempt`    | 對一題的一次作答與對錯，以及作答前是否刪去過選項、當天是否先看過答案 |
+| 作答前的幫助 | `HelpBeforeAnswer` | 作答前是否刪去過選項、當天是否先看過答案             |
+| 看答案   | `AnswerLook`         | 學習者沒有作答就看了錯題的答案；每題只留最近一次         |
 | 作答紀錄 | `AnsweredQuestion`   | 一次作答與當時問的題目                                   |
 | 錯題     | `WrongAnswer`        | 答錯過、間隔複習還沒完成的題目                           |
 | 間隔複習 | `SpacedReview`  | 一題錯題的答錯次數、已答對的天數與下次複習日             |
 | 作答對複習的影響 | `ReviewedAnswer` | 一次作答是否計入複習、為什麼，以及下次複習日 |
-| 錯題總覽 | `WrongAnswerSummary` | 目前錯題、已訂正與重複答錯的題目，依教材頁碼分組         |
 
 完整對照見 [glossary](glossary.md)；API 的列舉值對應到[概念集](../../packages/cert-prep-contracts/vocabulary/cert-prep-vocabulary-v1.json)。
 
@@ -51,44 +52,40 @@ classDiagram
     selected_answer
     is_correct
     choice_removed
+    answer_shown
   }
   class SpacedReview {
     miss_count
     days_done
     due_on
+    answer_shown_on
+    is_due(day)
     review_after(attempts, day_of)$
   }
   class ReviewedAnswer {
     effect: ReviewEffect
     days_done
     next_day
-    is_due
     last_miss: PracticeAttempt
     reviewed_answers(attempts, day_of)$
-  }
-  class WrongAnswerSummary {
-    current_wrong_count
-    cleared_count
-    repeated_misses: RepeatedMiss[]
-    clusters: WrongAnswerCluster[]
-    from_history(history, calendar)$
   }
   PracticeSession *-- PracticeQuestion : 題目快照
   PracticeSession ..> PracticeAttempt : 作答
   SpacedReview ..> PracticeAttempt : 由作答紀錄算出
   ReviewedAnswer ..> PracticeAttempt : 由作答紀錄算出
-  WrongAnswerSummary ..> SpacedReview : 目前的錯題與已訂正
 ```
 
 - 只有可練習的題目能進入新練習：題目與至少兩個選項不是空白、正確答案在選項裡，並有頁碼或原文摘錄（`PracticeQuestion.is_playable`）；題目解說可以沒有，畫面上就不顯示。錯題重練直接用錯題本身，不再檢查。
 - 開始時決定題目並保存快照（`select_questions`）：隨機抽題預設 10 題，用保存的種子抽；整份教材（`full_source`）依教材順序；錯題重練依錯題順序。一個專案同時只能有一個進行中的練習。
-- 題目的出處是頁碼，或錄音題目的時間區間（`citation_start_ms`、`citation_end_ms`）；快照、錯題與重複答錯都保留時間區間，畫面以教材證據預覽的格式（`3:12 – 3:40`）顯示，兩者皆無時仍顯示 `Page n/a`。錯題總覽的弱點分組仍依教材與頁碼。
+- 題目的出處是頁碼，或錄音題目的時間區間（`citation_start_ms`、`citation_end_ms`）；快照與錯題都保留時間區間，畫面以教材證據預覽的格式（`3:12 – 3:40`）顯示，兩者皆無時仍顯示 `Page n/a`。
 - 作答的題目必須屬於這次練習，選的答案必須是題目的選項；已放棄的練習不能再作答，已完成的仍可作答。
 - 每一題都有作答後，進行中的練習變成完成；已完成的練習不能放棄，已放棄的再放棄維持原樣。
-- 答錯的題目成為錯題，隔 1 天、再隔 3 天、再隔 7 天各答對一次才訂正（`review_after`）。間隔從上一次計入的作答算起；答錯就重新開始；還沒到期的答對與刪去過選項的答對都不計入，也沒有壞處。
-- 複習進度每次都由作答紀錄算出，不另外儲存；只多記錄每次作答前是否刪去過選項（`choice_removed`）。間隔複習之前的作答沒有這項紀錄：那時答對一次就訂正，已訂正的題目因此保持已訂正。
+- 答錯的題目成為錯題，隔 1 天、再隔 3 天、再隔 7 天各答對一次才訂正（`review_after`）。間隔從上一次計入的作答算起；答錯就重新開始；還沒到期的答對與刪去過選項的答對都不計入。
+- 顯示過答案的那一天不計入：學習者看了答案（`show_correct_answer`），或刪去過選項而不計入的答對在評分時顯示了答案。原本到期的題目改為隔天到期；還沒到期的題目維持原來的日期。電腦時鐘曾經調快的題目也是隔天到期。
+- 幾個原因同時成立時只說一個：已到期的題目先說看過答案（`answer_seen`），再說刪去過選項（`choice_removed`），因為看過答案後，當天怎麼答都不計入；還沒到期的題目先說刪去過選項，再說還沒到期（`not_due`），不說看過答案，因為看答案沒有讓它少算。
+- 複習進度每次都由作答紀錄算出，不另外儲存；只多記錄每次作答前是否刪去過選項（`choice_removed`）、當天是否先看過答案（`answer_shown`），以及每題最近一次看答案的時間（`practice_answer_looks`，隨題目與專案一起刪除）。因為作答自己記下是否先看過，之後再看答案不會改變它的結果；沒有 `answer_shown` 的舊作答照當時的規則計入。間隔複習之前的作答沒有 `choice_removed`：那時答對一次就訂正，已訂正的題目因此保持已訂正。
 - 每次作答都帶著它對複習的影響（`reviewed_answers`，API 的 `PracticeAttemptRead.review`）：當天的結果，之後的作答不會改變它；重評答案後才會重算。答對一題不是錯題的題目沒有影響，是空值。畫面只轉述它，不自行計算。
-- 「天」是學習者的日曆日（`LearnerCalendar`）。作答時間以 UTC 儲存，讀取時換算成這台電腦的時區；服務在學習者自己的電腦上執行，所以就是學習者的時區。換了時區，所有作答都用新的時區重算；Windows 在程式啟動時決定時區，所以下次啟動 App 時生效。
+- 「天」是學習者的日曆日（`LearnerCalendar`）。作答時間以 UTC 儲存，讀取時換算成這台電腦的時區；服務在學習者自己的電腦上執行，所以就是學習者的時區。換了時區，所有作答都用新的時區重算；Windows 在程式啟動時決定時區，所以下次啟動 App 時生效。例外是 `answer_shown`：看答案與作答是否在同一天，在作答時就決定，換時區後不再重算。
 - 作答依寫入順序排列，不依時間：電腦時鐘可能曾經調快。上一次計入的日期晚於今天時，這題視為到期。
 - 同段的另一題（`same_passage_question`）與錯題同教材同頁，錄音則是同一時間區間；加入正在進行的練習時排在那一題之後。已完成的練習加題後恢復進行中，全部答過後再次完成。
 
@@ -106,14 +103,14 @@ stateDiagram-v2
 
 | 用例       | 程式名稱               | 說明                                                         |
 | ---------- | ---------------------- | ------------------------------------------------------------ |
-| 開始練習   | `start_practice`       | 依模式選題、保存題目快照；已有進行中的練習時衝突             |
+| 開始練習   | `start_practice`       | 依模式選題、保存題目快照；錯題重練沒有指定題目時只取今天到期的；已有進行中的練習時衝突             |
 | 列出進行中 | `list_active_practice` | 專案進行中的練習（最多一個）                                 |
 | 查看練習   | `view_practice`        | 練習、題目快照與作答                                         |
 | 放棄練習   | `abandon_practice`     | 進行中的練習改為放棄；已完成的不能放棄                       |
 | 作答       | `answer_question`      | 評分並記錄作答，每題都答過時完成練習                         |
 | 重評作答   | `regrade_question`     | 用題目目前的答案重評這個專案裡該題的每一次作答               |
 | 列出錯題   | `list_wrong_answers`   | 目前的錯題，由新到舊                                         |
-| 錯題總覽   | `review_wrong_answers` | 目前錯題、已訂正、重複答錯與依頁分組；畫面已不使用           |
+| 看答案     | `show_correct_answer`  | 記下學習者看了一題錯題的答案，回傳看過之後的錯題；可以重複，不是目前的錯題時是 404 |
 | 找同段的另一題 | `find_same_passage_question` | 練習中某一題的同段另一題；沒有也是正常結果 |
 | 加入同段的另一題 | `add_same_passage_question` | 把它排在那一題之後；沒有時練習不變，已有其他進行中的練習時衝突 |
 | 請求解說   | `request_explanation`  | 依題目與題目解說，用 LLM 解說一次答錯的作答；題目解說來自模型或不存在時拒絕，LLM 無法使用時回報錯誤 |
@@ -152,9 +149,9 @@ sequenceDiagram
 
 ## 規則與資料來源
 
-- 資料表：`practice_sessions`、`practice_session_questions`（題目快照）、`practice_attempts` 屬練習與複習；migration 在 `platform/database.py`。專案、題目與教材由所屬上下文的用例讀取，練習的 infrastructure 不查那些資料表。
+- 資料表：`practice_sessions`、`practice_session_questions`（題目快照）、`practice_attempts`、`practice_answer_looks` 屬練習與複習；migration 在 `platform/database.py`。專案、題目與教材由所屬上下文的用例讀取，練習的 infrastructure 不查那些資料表。
 - 只有題目解說來自詞典或學習者時才請 AI 解說；提示與量測時相同（`.agents/RESEARCH/mistake-analysis-local-model-2026-12-28.md`），引用的詞句由程式核對，不在題目裡就不回傳。
-- HTTP：`/projects/{project_id}/practice-sessions`、`/projects/{project_id}/practice-sessions/{session_id}/questions/{question_id}/same-passage`（GET 查詢、POST 加入）、`/projects/{project_id}/wrong-answers`、`POST /projects/{project_id}/practice-questions/{question_id}/regrade`（DTO 在 `practice/api/schemas.py`，教材引用欄位為 `source_id`）。
+- HTTP：`/projects/{project_id}/practice-sessions`、`/projects/{project_id}/practice-sessions/{session_id}/questions/{question_id}/same-passage`（GET 查詢、POST 加入）、`/projects/{project_id}/wrong-answers`、`POST /projects/{project_id}/wrong-answers/{attempt_id}/show-correct-answer`、`POST /projects/{project_id}/practice-questions/{question_id}/regrade`（DTO 在 `practice/api/schemas.py`，教材引用欄位為 `source_id`）。
 - API 的 `PracticeSessionStatus`、`PracticeSessionMode` 列舉值對應到概念集的 `practice.session-status.*`、`practice.session-mode.*`。
 
 ## 前端
@@ -163,8 +160,8 @@ sequenceDiagram
 
 | 層        | 公開 API（`index.ts`）                                                                                                                                                      | 負責                                                                                                                               |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `domain`  | 全部型別與常數（`export *`） | 練習模式與題數上限、建立練習的 payload、畫面上的題目、答案卡（`answerSheet`）、依教材與頁碼排列的錯題（`mistakesBySource`）、複習日（`reviewDays`、`calendarDayLabel`）、可以刪去的選項（`removableChoice`）、複習影響（`ReviewEffect`）、AI 能不能解說（`aiCanExplain`）、解說與答案更正狀態、教材標籤與初始狀態 |
-| `data`    | `PracticeStore`、`RunningPracticeStore`、`ReviewStore`、`PracticeScopeStore`、`UnfinishedPracticeStore`、`WrongAnswersStore`、`WrongAnswerExplanationStore`、`AnswerKeyCorrectionStore`、`ReviewRetryNavigationService`、`ReviewDisplayService` | 開始、繼續練習與送出答案（`PracticeStore`）；畫面上的題目、評分與結果（`RunningPracticeStore`）；錯題重練才有的刪去選項與同段的另一題（`ReviewStore`，刪去的選項由 `RemovedChoicesService` 記在這台電腦）；題目範圍與題數（`PracticeScopeStore`）；沒做完的練習停在哪一題與放棄（`UnfinishedPracticeStore`）；錯題與今天到期的錯題（`WrongAnswersStore`）、AI 解說（`WrongAnswerExplanationStore`）、更正答案（`AnswerKeyCorrectionStore`）；複習導覽與顯示標籤 |
+| `domain`  | 全部型別與常數（`export *`） | 練習模式與題數上限、建立練習的 payload、畫面上的題目、答案卡（`answerSheet`）、依教材與頁碼排列的錯題（`mistakesBySource`）、複習日（`reviewDays`、`calendarDayLabel`）、可以刪去的選項（`removableChoice`）、沒有重複整個題目的教材原文（`quoteBeyondQuestion`）、複習影響（`ReviewEffect`）、AI 能不能解說（`aiCanExplain`）、解說與答案更正狀態、教材標籤與初始狀態 |
+| `data`    | `PracticeStore`、`RunningPracticeStore`、`ReviewStore`、`PracticeScopeStore`、`UnfinishedPracticeStore`、`WrongAnswersStore`、`AnswerLookStore`、`WrongAnswerExplanationStore`、`AnswerKeyCorrectionStore`、`ReviewRetryNavigationService`、`ReviewDisplayService` | 開始、繼續練習與送出答案（`PracticeStore`）；畫面上的題目、評分與結果（`RunningPracticeStore`）；錯題重練才有的刪去選項與同段的另一題（`ReviewStore`，刪去的選項由 `RemovedChoicesService` 記在這台電腦）；題目範圍與題數（`PracticeScopeStore`）；沒做完的練習停在哪一題與放棄（`UnfinishedPracticeStore`）；錯題與今天到期的錯題，換日後再看視窗時重新讀取（`WrongAnswersStore`）、告訴服務學習者看了答案，服務記下後才顯示（`AnswerLookStore`）、AI 解說（`WrongAnswerExplanationStore`）、更正答案（`AnswerKeyCorrectionStore`）；複習導覽與顯示標籤 |
 | `ui`      | `ChoiceListComponent`、`AnswerExplanationComponent`、`AnswerComparisonComponent`、`SourceQuoteComponent`、`RationaleComponent`、`AnswerSheetComponent`、`MistakeListComponent`、`ReviewDaysComponent`、`PracticeKeysDirective` | 練習與錯題共用的展示元件，只有輸入與輸出，不注入 store：選項、解說、上次選的答案與正確答案並排、教材出處、答案卡、錯題清單、複習日、鍵盤 |
 | `feature` | `PracticePage`、`MistakesPage` | 兩個路由頁面與它們的容器 |
 

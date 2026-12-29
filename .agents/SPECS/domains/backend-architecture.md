@@ -54,22 +54,49 @@ and practice.
 - Every stored explanation has its origin, `rationale_origin`: `model`,
   `dictionary` (the reading dictionary) or `learner`; without an explanation it
   is null. The question writers set it, a question written through the API is the
-  learner's, and an edit makes it the learner's only when the words change.
+  learner's, and an edit makes it the learner's only when the words change. An
+  edit that gives another answer and the same words removes an explanation of the
+  dictionary or the model, which argues for the former answer; the learner's own
+  stays.
   `RationaleOrigin` is in `cert_prep_contracts.questions`. A writer that gets no
-  explanation from the model stores none; no fixed sentence stands in for it.
+  explanation from the model stores none; no fixed sentence stands in for it,
+  and what a model wrote while thinking is left out on every path.
+- An edit of a question (`PATCH /projects/{project_id}/questions/{question_id}`)
+  changes only the fields that are sent. Null takes a value away; `question`,
+  `choices`, `answer_key_source` and `item_kind`, which every question has,
+  refuse it with 422.
 - A mistake is cleared by right answers on three days: at least 1 day after the
   last wrong answer, then at least 3 and 7 days after the right answer counted
   before. A wrong answer starts over. A right answer before the day is due, or
   with a choice removed, does not count. `practice/domain/spaced_review.py`
-  computes this from the attempts on every read; only `choice_removed` of an
-  attempt is stored for it.
+  computes this from the attempts on every read. Stored for it are
+  `choice_removed` and `answer_shown` of each attempt and, in
+  `practice_answer_looks`, the moment of the last look at the answer of each
+  question.
+- A day on which the answer was shown does not count: after a look at it
+  (`POST /projects/{project_id}/wrong-answers/{attempt_id}/show-correct-answer`),
+  or after a right answer that did not count because a choice was removed, since
+  its grade shows the answer. A question that was due is due the next day then;
+  one that was not due yet keeps its day. The endpoint returns the mistake as it is
+  afterwards, by its question when that was missed again since; it can be repeated,
+  and answers 404 when the question is no mistake.
+- An attempt stores in `answer_shown` whether such a look came before it on its
+  day. A later look therefore changes no earlier answer, and the effect of an
+  answer is computed from the attempts alone. It is null for attempts from before
+  migration 39; for a right answer among them, help earlier on its day does not
+  matter, as it did not then.
+- One effect is named when several reasons hold: on a due question `answer_seen`
+  before `choice_removed`, because after a look nothing else would have counted;
+  on a question that is not due yet `choice_removed` before `not_due`, and never
+  `answer_seen`, because the look took nothing away.
 - `choice_removed` is null for attempts from before migration 38. A right answer
   among them clears its mistake at once, as it did then, so what was cleared
   stays cleared. New attempts always have a value.
 - A review day is a calendar day in the time zone of the computer the service
   runs on, which is the learner's. Attempts are stored in UTC and converted when
   they are read, so a change of the time zone applies to all of them, with the
-  next start of the app. Attempts are ordered as they were written, not by time,
+  next start of the app. `answer_shown` is the exception: whether the look fell on
+  the day of the attempt is decided when the attempt is made, and stays. Attempts are ordered as they were written, not by time,
   and a question whose last counted day lies in the future (the clock was ahead)
   is due.
 - Practice sessions persist selected question snapshots, with the explanation and
@@ -89,9 +116,10 @@ and practice.
   compares word by word; the English variant was not measured. The program checks
   that the quoted `clue` stands in the question and leaves it out otherwise.
 - Practice sessions support `review_retry` mode. `PracticeSessionCreate` accepts
-  optional `wrong_attempt_ids`; omitted means all current wrong answers for the
-  project, while a provided list narrows retry to those current wrong-answer
-  attempts, whether they are due or not.
+  optional `wrong_attempt_ids`; omitted means the wrong answers of the project
+  that are due today, while a provided list takes those current wrong-answer
+  attempts, whether they are due or not. Without any the request is refused with
+  422.
 - `GET /projects/{project_id}/practice-sessions/{session_id}/questions/{question_id}/same-passage`
   names one more playable question of the same source and page (of the same time
   range for a recording) that the session does not ask yet: one never answered,
@@ -109,16 +137,13 @@ and practice.
   `is_due`.
 - `PracticeAttemptRead.review` says what the answer did to the review of its
   question: `effect` (`new_mistake`, `started_over`, `counted`, `cleared`,
-  `not_due`, `choice_removed`), `review_days_done` (3 once cleared),
-  `next_review_on` (null once cleared), `is_due`, and the last wrong answer up to
-  this one (`last_miss_attempt_id`, `last_miss_answer`). It is null for a right
+  `not_due`, `choice_removed`, `answer_seen`), `review_days_done` (3 once
+  cleared), `next_review_on` (null once cleared, never the day of the answer
+  itself), and the last wrong answer up to this one (`last_miss_attempt_id`, `last_miss_answer`). It is null for a right
   answer to a question that was no mistake. It is computed from the attempts of
   the question, as of the day of the answer, for a new attempt and for those of a
   session that is read again; the interface repeats it and computes nothing.
-- `WrongAnswerRead` includes nullable `source_id` and the time range, and the
-  project-scoped wrong-answer summary endpoint is
-  `GET /projects/{project_id}/wrong-answers/summary`; its repeated misses carry
-  the time range, and its clusters group by source and page.
+- `WrongAnswerRead` includes nullable `source_id` and the time range.
 - Mixed PDF/static-image upload remains a client-side batch workflow over the
   existing single-source boundary. Backend v1 keeps
   `POST /projects/{project_id}/sources` as the only upload endpoint; its

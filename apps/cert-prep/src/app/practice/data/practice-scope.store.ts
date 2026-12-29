@@ -1,7 +1,12 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { QuestionsStore } from '../../authoring/data';
+import { injectTexts } from '../../core/domain';
 import { SourceImportStore } from '../../source-library/data';
-import type { PracticeSessionMode, PracticeSessionPayload } from '../domain';
+import {
+  PRACTICE_TEXTS,
+  type PracticeSessionMode,
+  type PracticeSessionPayload,
+} from '../domain';
 import { PracticeSessionPayloadService } from './practice-session-payload.service';
 import { WrongAnswersStore } from './wrong-answers.store';
 
@@ -10,6 +15,7 @@ const SCOPES = ['random_draw', 'full_source', 'review_retry'] as const;
 /** The questions a new practice can take, and what the learner chose of them. */
 @Injectable({ providedIn: 'root' })
 export class PracticeScopeStore {
+  private readonly texts = injectTexts(PRACTICE_TEXTS);
   private readonly payloads = inject(PracticeSessionPayloadService);
   private readonly questionsStore = inject(QuestionsStore);
   private readonly sourceImport = inject(SourceImportStore);
@@ -65,7 +71,7 @@ export class PracticeScopeStore {
     () => ({
       random_draw: this.questionCount(),
       full_source: this.selectedSourceQuestionCount(),
-      review_retry: this.wrongAnswers.wrongAnswers().length,
+      review_retry: this.wrongAnswers.due().length,
     }),
   );
   /** What the learner chose; without questions there, the first with some. */
@@ -76,9 +82,17 @@ export class PracticeScopeStore {
       'random_draw'
     );
   });
+  /** No scope has a question now, so there is nothing to choose from. */
   readonly isEmpty = computed(() =>
     SCOPES.every((scope) => this.counts()[scope] === 0),
   );
+  /** How many questions the practice will have that can start now. */
+  readonly plannedCount = computed(() => {
+    const scope = this.scope();
+    return this.counts()[scope] === 0
+      ? 0
+      : (this.payload(scope).question_count ?? 0);
+  });
 
   reset(): void {
     this.chosenScope.set('random_draw');
@@ -103,6 +117,22 @@ export class PracticeScopeStore {
     }
   }
 
+  /** Why this scope has no questions now; empty while that is not known. */
+  emptyReason(scope: PracticeSessionMode): string {
+    const { mistakes, start } = this.texts();
+    if (scope !== 'review_retry') {
+      return start.noQuestions[scope];
+    }
+    // Also with a list: it is then the one of an earlier day.
+    if (this.wrongAnswers.loadFailed()) {
+      return mistakes.notLoaded;
+    }
+    if (this.wrongAnswers.wrongAnswers().length > 0) {
+      return start.noneDueToday;
+    }
+    return this.wrongAnswers.loaded() ? start.noQuestions[scope] : '';
+  }
+
   questionCountForSource(sourceId: string): number {
     return this.questionsBySource().get(sourceId) ?? 0;
   }
@@ -115,7 +145,7 @@ export class PracticeScopeStore {
       sessionQuestionCount: this.sessionQuestionCount(),
       questionCount: this.questionCount(),
       wrongAttemptIds: this.wrongAnswers
-        .wrongAnswers()
+        .due()
         .map((wrongAnswer) => wrongAnswer.attempt_id),
     });
   }

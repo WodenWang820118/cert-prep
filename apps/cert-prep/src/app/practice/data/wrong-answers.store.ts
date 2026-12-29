@@ -13,6 +13,8 @@ export class WrongAnswersStore {
     this.queryEnabled() ? this.projects.selectedProjectId() : null,
   );
   private readonly known = signal(false);
+  /** The learner's day when the list was last asked for; nothing before. */
+  private askedOn: string | null = null;
 
   readonly wrongAnswers = signal<WrongAnswerRead[]>([]);
   /** Whether the list is the project's; an empty one says nothing before. */
@@ -43,6 +45,8 @@ export class WrongAnswersStore {
         this.failed.set(false);
       } else if (status === 'error') {
         this.failed.set(true);
+        // The list is still the one of an earlier day, or none at all.
+        this.askedOn = '';
       }
     });
   }
@@ -51,8 +55,9 @@ export class WrongAnswersStore {
     if (this.projects.selectedProject()?.id !== projectId) {
       return;
     }
+    this.askedOn = today();
     if (this.queryEnabled()) {
-      this.resource.reload();
+      this.askAnew();
     } else {
       this.queryEnabled.set(true);
     }
@@ -66,9 +71,43 @@ export class WrongAnswersStore {
     }
   }
 
+  /** For a page that is looked at again: it may have been open overnight. */
+  refreshOnAnotherDay(): void {
+    if (this.askedOn !== null && this.askedOn !== today()) {
+      this.refresh();
+    }
+  }
+
+  /** Puts the mistake as it is now in its place in the list. */
+  replace(changed: WrongAnswerRead): void {
+    this.wrongAnswers.update((wrongAnswers) =>
+      wrongAnswers.map((wrongAnswer) =>
+        wrongAnswer.question_id === changed.question_id ? changed : wrongAnswer,
+      ),
+    );
+    if (this.resource.isLoading()) {
+      this.askAnew();
+    }
+  }
+
   reset(): void {
     this.wrongAnswers.set([]);
     this.known.set(false);
     this.failed.set(false);
   }
+
+  /**
+   * A list on its way may be from before what has just changed. `reload` alone
+   * would wait for it and do nothing, so it is dropped first.
+   */
+  private askAnew(): void {
+    if (this.resource.isLoading()) {
+      this.resource.set(this.wrongAnswers());
+    }
+    this.resource.reload();
+  }
+}
+
+function today(): string {
+  return new Date().toDateString();
 }

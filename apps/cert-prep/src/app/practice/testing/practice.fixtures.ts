@@ -74,7 +74,6 @@ export function reviewedAnswer(
     effect: 'counted',
     review_days_done: 1,
     next_review_on: '2026-12-31',
-    is_due: false,
     last_miss_attempt_id: 'attempt-missed',
     last_miss_answer: 'B',
     ...overrides,

@@ -7,7 +7,12 @@ from dataclasses import dataclass, replace
 from enum import Enum
 import random
 
-from cert_prep_backend.practice.domain.attempt import PracticeAttempt, answer_matches_key
+from cert_prep_backend.practice.domain.attempt import (
+    NO_HELP,
+    HelpBeforeAnswer,
+    PracticeAttempt,
+    answer_matches_key,
+)
 from cert_prep_backend.practice.domain.exceptions import (
     PracticeRuleViolation,
     PracticeSessionConflict,
@@ -221,7 +226,7 @@ class PracticeSession:
         question: PracticeQuestion,
         selected_answer: str,
         now: str,
-        choice_removed: bool = False,
+        help_before: HelpBeforeAnswer = NO_HELP,
     ) -> PracticeAttempt:
         """Grade an answer to one of this session's questions."""
 
@@ -238,7 +243,8 @@ class PracticeSession:
             selected_answer=selected_answer,
             is_correct=question.is_correct(selected_answer),
             created_at=now,
-            choice_removed=choice_removed,
+            choice_removed=help_before.choice_removed,
+            answer_shown=help_before.answer_shown,
         )
 
     def with_question_after(

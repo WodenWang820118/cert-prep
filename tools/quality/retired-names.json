@@ -420,6 +420,18 @@
     "allowed": []
   },
   {
+    "name": "Mistakes only",
+    "match": "substring",
+    "replacement": "Mistakes due today",
+    "allowed": []
+  },
+  {
+    "name": "只練錯題",
+    "match": "substring",
+    "replacement": "今天要複習的錯題",
+    "allowed": []
+  },
+  {
     "name": "Start review quiz",
     "match": "substring",
     "replacement": "Start review",
@@ -7023,6 +7035,42 @@
     "name": "openMistakesSummary",
     "match": "word",
     "replacement": "openMistakes",
+    "allowed": []
+  },
+  {
+    "name": "review_wrong_answers",
+    "match": "word",
+    "replacement": "list_wrong_answers",
+    "allowed": []
+  },
+  {
+    "name": "summarizeWrongAnswers",
+    "match": "word",
+    "replacement": "listWrongAnswers",
+    "allowed": []
+  },
+  {
+    "name": "RepeatedMiss",
+    "match": "substring",
+    "replacement": "WrongAnswer.miss_count",
+    "allowed": []
+  },
+  {
+    "name": "WrongAnswerCluster",
+    "match": "substring",
+    "replacement": "mistakesBySource",
+    "allowed": []
+  },
+  {
+    "name": "wrong-answers/summary",
+    "match": "substring",
+    "replacement": "wrong-answers",
+    "allowed": []
+  },
+  {
+    "name": "WrongAnswerSummary",
+    "match": "substring",
+    "replacement": "WrongAnswer",
     "allowed": []
   }
 ]

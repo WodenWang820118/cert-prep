@@ -51,6 +51,11 @@ export class App implements OnInit, OnDestroy {
   protected readonly operations = inject(OperationStore);
   protected readonly projects = inject(ProjectStore);
   protected readonly settingsPath = SETTINGS_PATH;
+  /** Not for what is answered at once: the strip would only move the page. */
+  protected readonly showsWorking = computed(() => {
+    const busy = this.operations.busy();
+    return busy !== null && busy !== 'attempt' && busy !== 'answer-look';
+  });
   private readonly currentPath = signal('');
   private readonly router = inject(Router);
   private readonly workspace = inject(WorkspaceFacade);

@@ -16,7 +16,11 @@ from cert_prep_backend.practice.application.explanations import (
 )
 from cert_prep_backend.practice.application.learner_calendar import learner_calendar, local_day
 from cert_prep_backend.practice.application.ports import PracticeRepository, PracticeStore
-from cert_prep_backend.practice.domain.attempt import PracticeAttempt
+from cert_prep_backend.practice.domain.attempt import (
+    AnswerLook,
+    HelpBeforeAnswer,
+    PracticeAttempt,
+)
 from cert_prep_backend.practice.domain.exceptions import (
     PracticeRuleViolation,
     PracticeSessionConflict,
@@ -32,7 +36,6 @@ from cert_prep_backend.practice.domain.session import (
 from cert_prep_backend.practice.domain.spaced_review import ReviewedAnswer, reviewed_answers
 from cert_prep_backend.practice.domain.wrong_answer import (
     WrongAnswer,
-    WrongAnswerSummary,
     current_wrong_answers,
 )
 
@@ -45,7 +48,7 @@ __all__ = [
     "list_wrong_answers",
     "regrade_question",
     "request_explanation",
-    "review_wrong_answers",
+    "show_correct_answer",
     "start_practice",
     "view_practice",
 ]
@@ -177,13 +180,17 @@ def answer_question(
         question = practice.question_for_answer(session, answer.question_id)
         if question is None:
             raise NotFoundError("Playable question not found.")
+        look = practice.last_look(project_id, question.id)
         try:
             attempt = session.answer(
                 attempt_id=attempt_id,
                 question=question,
                 selected_answer=answer.selected_answer,
                 now=now,
-                choice_removed=answer.choice_removed,
+                help_before=HelpBeforeAnswer(
+                    choice_removed=answer.choice_removed,
+                    answer_shown=look is not None and local_day(look.looked_at) == local_day(now),
+                ),
             )
         except PracticeRuleViolation as exc:
             raise ValidationError(str(exc)) from exc
@@ -254,15 +261,28 @@ def list_wrong_answers(
 ) -> tuple[WrongAnswer, ...]:
     with store.reading() as practice:
         _require_project(practice, project_id)
-        history = practice.answer_history(project_id)
-    return current_wrong_answers(history, learner_calendar(now))
+        return _current_wrong_answers(practice, project_id, now=now)
 
 
-def review_wrong_answers(store: PracticeStore, project_id: str, *, now: str) -> WrongAnswerSummary:
-    with store.reading() as practice:
+def show_correct_answer(
+    store: PracticeStore, project_id: str, attempt_id: str, *, now: str
+) -> WrongAnswer:
+    """Record that the learner looks at the answer of a mistake: a right answer does not count
+    any more that day. Returns the mistake as it is then."""
+
+    with store.writing() as practice:
         _require_project(practice, project_id)
-        history = practice.answer_history(project_id)
-    return WrongAnswerSummary.from_history(history, learner_calendar(now))
+        answered = practice.answered_question(project_id, attempt_id)
+        if answered is None or answered.attempt.is_correct:
+            raise NotFoundError("Wrong answer not found.")
+        question_id = answered.attempt.question_id
+        practice.save_look(project_id, AnswerLook(question_id=question_id, looked_at=now))
+        # By its question: it may have been missed again since the learner saw the list.
+        mistakes = _current_wrong_answers(practice, project_id, now=now)
+        mistake = next((item for item in mistakes if item.question_id == question_id), None)
+        if mistake is None:
+            raise NotFoundError("Wrong answer not found.")
+        return mistake
 
 
 def request_explanation(
@@ -345,6 +365,16 @@ def _reviews(
     return reviews
 
 
+def _current_wrong_answers(
+    practice: PracticeRepository, project_id: str, *, now: str
+) -> tuple[WrongAnswer, ...]:
+    return current_wrong_answers(
+        practice.answer_history(project_id),
+        practice.last_looks(project_id),
+        learner_calendar(now),
+    )
+
+
 def _playable_questions(
     practice: PracticeRepository, project_id: str, *, source_id: str | None
 ) -> list[PracticeQuestion]:
@@ -359,9 +389,10 @@ def _retry_candidates(
     *,
     now: str,
 ) -> list[PracticeQuestion]:
-    history = practice.answer_history(project_id)
-    current = list(current_wrong_answers(history, learner_calendar(now)))
-    if wrong_attempt_ids is not None:
+    current = list(_current_wrong_answers(practice, project_id, now=now))
+    if wrong_attempt_ids is None:
+        current = [wrong_answer for wrong_answer in current if wrong_answer.is_due]
+    else:
         by_attempt_id = {wrong_answer.attempt_id: wrong_answer for wrong_answer in current}
         try:
             current = [by_attempt_id[attempt_id] for attempt_id in dict.fromkeys(wrong_attempt_ids)]
@@ -370,5 +401,5 @@ def _retry_candidates(
                 "Wrong attempt ids must refer to current wrong answers in this project."
             ) from exc
     if not current:
-        raise ValidationError("No current wrong answers are available for review retry.")
+        raise ValidationError("No wrong answers are due for review.")
     return [wrong_answer.as_question() for wrong_answer in current]

@@ -7,5 +7,6 @@ export * from './practice.contracts';
 export * from './practice.texts';
 export * from './review-display.contracts';
 export * from './review-effect';
+export * from './source-quote';
 export * from './spaced-review';
 export * from './wrong-answer-explanation.contracts';

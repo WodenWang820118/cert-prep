@@ -62,9 +62,9 @@ async function openDestination(
   page: Page,
   name: 'Sources' | 'Practice' | 'Mistakes' | 'Settings',
 ): Promise<void> {
-  // A count of sources or mistakes may follow the name.
+  // The number of sources may follow the name, or how many mistakes are due.
   const link = mainPages(page).getByRole('link', {
-    name: new RegExp(`^${name}( \\d+)?$`),
+    name: new RegExp(`^${name}( \\d+|, \\d+ to review today)?$`),
   });
   await link.click();
   await expect(link).toHaveAttribute('aria-current', 'page');

@@ -61,6 +61,16 @@ class Learner:
         assert response.status_code == 200, response.text
         return response.json()["items"]
 
+    def look(self, attempt: str, *, days: int, status: int = 200) -> dict:
+        moment = (MISSED + timedelta(days=days)).isoformat()
+        with patch.object(practice_router, "utc_now", lambda: moment):
+            response = self.client.post(
+                f"/projects/{self.project}/wrong-answers/{attempt}/show-correct-answer",
+                headers=self.headers,
+            )
+        assert response.status_code == status, response.text
+        return response.json()
+
     def same_passage(self, method: str, session: dict, question: str):
         return self.client.request(
             method,
@@ -101,18 +111,19 @@ def test_the_list_shows_every_date_until_the_third_right_answer(learner: Learner
 
     helped = learner.answer(session, question, RIGHT, days=1, choice_removed=True)
     assert (helped["is_correct"], helped["choice_removed"]) == (True, True)
-    assert _review(learner.mistakes(days=1)[0]) == (0, _day(1), True, 2)
+    # Its grade showed the answer, so the question waits for the next day.
+    assert _review(learner.mistakes(days=1)[0]) == (0, _day(2), False, 2)
 
-    learner.answer(session, question, RIGHT, days=1)
-    assert _review(learner.mistakes(days=3)[0]) == (1, _day(4), False, 2)
-    learner.answer(session, question, RIGHT, days=4)
+    learner.answer(session, question, RIGHT, days=2)
+    assert _review(learner.mistakes(days=4)[0]) == (1, _day(5), False, 2)
+    learner.answer(session, question, RIGHT, days=5)
     # The mistake keeps what was chosen last and its attempt, also overdue.
     (mistake,) = learner.mistakes(days=30)
     assert (mistake["attempt_id"], mistake["selected_answer"]) == (missed["id"], WRONG)
-    assert _review(mistake) == (2, _day(11), True, 2)
+    assert _review(mistake) == (2, _day(12), True, 2)
 
-    learner.answer(session, question, RIGHT, days=11)
-    assert learner.mistakes(days=11) == []
+    learner.answer(session, question, RIGHT, days=12)
+    assert learner.mistakes(days=12) == []
 
 
 def test_an_answer_and_later_its_session_say_what_the_answer_did(learner: Learner) -> None:
@@ -125,26 +136,26 @@ def test_an_answer_and_later_its_session_say_what_the_answer_did(learner: Learne
         "effect": "new_mistake",
         "review_days_done": 0,
         "next_review_on": _day(1),
-        "is_due": False,
         "last_miss_attempt_id": missed["id"],
         "last_miss_answer": WRONG,
     }
 
     session = learner.practise(mode="review_retry", wrong_attempt_ids=[missed["id"]])
     helped = learner.answer(session, question, RIGHT, days=1, choice_removed=True)
-    counted = learner.answer(session, question, RIGHT, days=1)
-    assert helped["review"] == {
-        **missed["review"], "effect": "choice_removed", "is_due": True
-    }
+    seen = learner.answer(session, question, RIGHT, days=1)
+    counted = learner.answer(session, question, RIGHT, days=2)
+    not_that_day = {**missed["review"], "next_review_on": _day(2)}
+    assert helped["review"] == {**not_that_day, "effect": "choice_removed"}
+    assert seen["review"] == {**not_that_day, "effect": "answer_seen"}
     assert counted["review"] == {
         **missed["review"],
         "effect": "counted",
         "review_days_done": 1,
-        "next_review_on": _day(4),
+        "next_review_on": _day(5),
     }
 
-    learner.answer(session, question, RIGHT, days=4)
-    cleared = learner.answer(session, question, RIGHT, days=11)
+    learner.answer(session, question, RIGHT, days=5)
+    cleared = learner.answer(session, question, RIGHT, days=12)
     assert (cleared["review"]["effect"], cleared["review"]["next_review_on"]) == ("cleared", None)
 
     def attempts_of(asked: dict) -> dict[str, dict]:
@@ -156,11 +167,89 @@ def test_an_answer_and_later_its_session_say_what_the_answer_did(learner: Learne
     # What an answer did stays the same whatever came after it.
     assert attempts_of(first) == {answer["id"]: answer for answer in (missed, unmarked)}
     of_review = attempts_of(session)
-    assert [of_review[answer["id"]] for answer in (helped, counted, cleared)] == [
-        helped,
-        counted,
-        cleared,
-    ]
+    answers = [helped, seen, counted, cleared]
+    assert [of_review[answer["id"]] for answer in answers] == answers
+
+
+def test_a_look_at_the_answer_takes_the_question_out_of_that_day(learner: Learner) -> None:
+    question, other = learner.question("Which access model?"), learner.question("Other?")
+    session = learner.practise()
+    missed = learner.answer(session, question, WRONG)
+    learner.answer(session, other, WRONG)
+
+    seen = learner.look(missed["id"], days=1)
+
+    assert (seen["question_id"], seen["correct_answer"]) == (question, RIGHT)
+    assert _review(seen) == (0, _day(2), False, 1)
+    # The list says the same, looking again changes nothing, and the other question is due.
+    assert learner.look(missed["id"], days=1) == seen
+    listed = {item["question_id"]: item for item in learner.mistakes(days=1)}
+    assert listed[question] == seen
+    assert _review(listed[other]) == (0, _day(1), True, 1)
+
+    answer = learner.answer(session, question, RIGHT, days=1)
+    assert (answer["review"]["effect"], answer["review"]["next_review_on"]) == ("answer_seen", _day(2))
+    (next_day,) = [item for item in learner.mistakes(days=2) if item["question_id"] == question]
+    assert _review(next_day) == (0, _day(2), True, 1)
+    counted = learner.answer(session, question, RIGHT, days=2)
+    assert (counted["review"]["effect"], counted["review"]["next_review_on"]) == ("counted", _day(5))
+
+    # A look at a question that is not due yet leaves it its day.
+    assert _review(learner.look(missed["id"], days=3)) == (1, _day(5), False, 1)
+    # A later look, on the day it was answered or after, changes no answer from before it.
+    read = learner.client.get(
+        f"/projects/{learner.project}/practice-sessions/{session['id']}", headers=learner.headers
+    ).json()["attempts"]
+    assert {item["id"]: item for item in read}[counted["id"]] == counted
+
+
+def test_a_look_is_kept_for_its_question_when_that_is_missed_again(learner: Learner) -> None:
+    question = learner.question("Which access model?")
+    session = learner.practise()
+    first = learner.answer(session, question, WRONG)
+    learner.look(first["id"], days=1)
+    again = learner.answer(session, question, WRONG, days=1)
+    assert again["review"]["effect"] == "started_over"
+
+    # A page that still knows the former attempt gets the mistake as it is now.
+    seen = learner.look(first["id"], days=4)
+
+    assert seen["attempt_id"] == again["id"]
+    assert _review(seen) == (0, _day(5), False, 2)
+
+
+def test_only_a_present_mistake_of_the_project_can_be_looked_at(learner: Learner) -> None:
+    question = learner.question("Which access model?")
+    session = learner.practise()
+    missed = learner.answer(session, question, WRONG)
+    right = learner.answer(session, question, RIGHT, days=1)
+
+    for attempt in (right["id"], "missing"):
+        assert learner.look(attempt, days=1, status=404)["code"] == "not_found"
+    foreign = learner.client.post(
+        f"/projects/{_create_project(learner.client, learner.headers)}"
+        f"/wrong-answers/{missed['id']}/show-correct-answer",
+        headers=learner.headers,
+    )
+    assert foreign.status_code == 404
+    for days in (4, 11):
+        learner.answer(session, question, RIGHT, days=days)
+    learner.look(missed["id"], days=11, status=404)
+    # A refused look leaves nothing behind.
+    with learner.client.app.state.database.connect() as connection:
+        assert connection.execute("SELECT * FROM practice_answer_looks").fetchall() == []
+
+
+@pytest.mark.parametrize("gone", ["questions", "projects"])
+def test_a_look_goes_with_its_question_and_its_project(learner: Learner, gone: str) -> None:
+    question = learner.question("Which access model?")
+    missed = learner.answer(learner.practise(), question, WRONG)
+    learner.look(missed["id"], days=1)
+
+    with learner.client.app.state.database.connect() as connection:
+        assert connection.execute("SELECT count(*) FROM practice_answer_looks").fetchone()[0] == 1
+        connection.execute(f"DELETE FROM {gone}")
+        assert connection.execute("SELECT count(*) FROM practice_answer_looks").fetchone()[0] == 0
 
 
 def test_attempts_are_read_in_the_order_they_were_made_and_not_by_the_clock(learner: Learner) -> None:
@@ -174,17 +263,49 @@ def test_attempts_are_read_in_the_order_they_were_made_and_not_by_the_clock(lear
     assert _review(learner.mistakes(days=0)[0]) == (1, _day(3), False, 1)
 
 
-def test_a_review_can_ask_the_due_mistakes_alone(learner: Learner) -> None:
-    first, second = learner.question("First?"), learner.question("Second?")
+def test_a_review_asks_the_due_mistakes_unless_told_which(learner: Learner) -> None:
+    first, second, third = (learner.question(f"{name}?") for name in ("First", "Second", "Third"))
     session = learner.practise()
-    learner.answer(session, first, WRONG)
-    learner.answer(session, second, WRONG)
+    missed = {
+        question: learner.answer(session, question, WRONG)["id"]
+        for question in (first, second, third)
+    }
     learner.answer(session, first, RIGHT, days=1)
+    learner.look(missed[third], days=2)
 
-    due = [item["attempt_id"] for item in learner.mistakes(days=2) if item["is_due"]]
-    review = learner.practise(mode="review_retry", wrong_attempt_ids=due)
+    def review(**body) -> dict:
+        moment = (MISSED + timedelta(days=2)).isoformat()
+        with patch.object(practice_router, "utc_now", lambda: moment):
+            started = learner.practise(mode="review_retry", **body)
+        learner.client.post(
+            f"/projects/{learner.project}/practice-sessions/{started['id']}/abandon",
+            headers=learner.headers,
+        )
+        return started
 
-    assert review["question_ids"] == [second]
+    due = review()
+    assert (due["question_ids"], due["question_count"]) == ([second], 1)
+    # A list takes any present mistake, in its own order.
+    asked = review(wrong_attempt_ids=[missed[third], missed[first]])
+    assert asked["question_ids"] == [third, first]
+
+
+def test_a_review_without_a_due_mistake_is_refused(learner: Learner) -> None:
+    question = learner.question("Which access model?")
+    learner.answer(learner.practise(), question, WRONG)
+
+    with patch.object(practice_router, "utc_now", lambda: MISSED.isoformat()):
+        refused = learner.client.post(
+            f"/projects/{learner.project}/practice-sessions",
+            headers=learner.headers,
+            json={"mode": "review_retry"},
+        )
+
+    assert refused.status_code == 422
+    assert refused.json() == {
+        "code": "validation_error",
+        "message": "No wrong answers are due for review.",
+    }
 
 
 def test_one_more_from_the_same_passage_is_asked_next_in_the_same_session(learner: Learner) -> None:

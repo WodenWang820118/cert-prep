@@ -3,6 +3,8 @@ both its source and its chunk."""
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from cert_prep_backend.authoring.domain.question import QuestionEdit, NewQuestion, Question
@@ -49,11 +51,58 @@ def test_an_edit_changes_only_the_fields_given() -> None:
     assert edited.updated_at == EDITED
 
 
-def test_an_edit_may_clear_text_with_an_empty_string_but_not_with_none() -> None:
-    edited = _question().edited(QuestionEdit(rationale="", group_key=None), now=EDITED)
+@pytest.mark.parametrize(
+    "field",
+    [
+        "answer",
+        "rationale",
+        "citation_page",
+        "source_excerpt",
+        "confidence",
+        "source_order",
+        "source_question_number",
+        "group_key",
+        "group_prompt",
+    ],
+)
+def test_none_clears_a_field_that_may_be_without_a_value(field: str) -> None:
+    question = replace(_question(), group_key="group", group_prompt="Read the text.")
+    assert getattr(question, field) is not None
 
-    assert edited.rationale == ""
-    assert edited.group_key is None
+    edited = question.edited(QuestionEdit(**{field: None}), now=EDITED)
+
+    assert getattr(edited, field) is None
+    if field in {"answer", "rationale"}:
+        assert edited.rationale_origin is None
+    else:
+        assert (edited.rationale, edited.rationale_origin) == ("Only needed access.", "dictionary")
+
+
+@pytest.mark.parametrize("origin", ["dictionary", "model"])
+def test_another_answer_takes_an_explanation_along_that_the_learner_did_not_write(origin: str) -> None:
+    question = replace(_question(), rationale_origin=origin)
+
+    for edit in (
+        QuestionEdit(answer="Open shares"),
+        # The editor sends the explanation back as it was, trimmed.
+        QuestionEdit(answer="Open shares", rationale=" Only needed access."),
+        QuestionEdit(answer=None),
+    ):
+        edited = question.edited(edit, now=EDITED)
+        assert (edited.rationale, edited.rationale_origin) == (None, None)
+
+    same_answer = question.edited(QuestionEdit(answer=" Least privilege "), now=EDITED)
+    assert (same_answer.rationale, same_answer.rationale_origin) == ("Only needed access.", origin)
+    rewritten = question.edited(QuestionEdit(answer="Open shares", rationale="Mine."), now=EDITED)
+    assert (rewritten.rationale, rewritten.rationale_origin) == ("Mine.", "learner")
+
+
+def test_the_learners_own_explanation_stays_with_another_answer() -> None:
+    question = replace(_question(), rationale_origin="learner")
+
+    edited = question.edited(QuestionEdit(answer="Open shares"), now=EDITED)
+
+    assert (edited.rationale, edited.rationale_origin) == ("Only needed access.", "learner")
 
 
 def test_an_edit_keeps_the_source_status_and_creation_time() -> None:

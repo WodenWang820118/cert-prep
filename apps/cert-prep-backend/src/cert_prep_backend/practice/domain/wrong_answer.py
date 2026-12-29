@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict
-from collections.abc import Sequence
+from collections import defaultdict
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from cert_prep_backend.practice.domain.attempt import PracticeAttempt
+from cert_prep_backend.practice.domain.attempt import AnswerLook, PracticeAttempt
 from cert_prep_backend.practice.domain.session import PracticeQuestion
 from cert_prep_backend.practice.domain.spaced_review import (
     LearnerCalendar,
@@ -100,7 +100,9 @@ class AnsweredQuestion:
 
 
 def current_wrong_answers(
-    history: Sequence[AnsweredQuestion], calendar: LearnerCalendar
+    history: Sequence[AnsweredQuestion],
+    looks: Iterable[AnswerLook],
+    calendar: LearnerCalendar,
 ) -> tuple[WrongAnswer, ...]:
     """The mistakes of an answer history that are not cleared, the latest miss first."""
 
@@ -115,140 +117,13 @@ def current_wrong_answers(
         question_id: review_after(attempts_by_question[question_id], calendar.day_of)
         for question_id in last_misses
     }
-    return tuple(
-        WrongAnswer.under_review(last_miss, review, today=calendar.today)
-        for question_id, last_miss in last_misses.items()
-        if (review := reviews[question_id]) is not None
-    )
-
-
-@dataclass(frozen=True, slots=True)
-class RepeatedMiss:
-    """A question answered wrong more than once."""
-
-    question_id: str
-    question: str
-    source_id: str | None
-    citation_page: int | None
-    source_excerpt: str | None
-    miss_count: int
-    last_wrong_at: str
-    citation_start_ms: int | None = None
-    citation_end_ms: int | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class WrongAnswerCluster:
-    """Wrong answers grouped by the source page they come from."""
-
-    source_id: str | None
-    citation_page: int | None
-    current_wrong_count: int
-    cleared_count: int
-    last_wrong_at: str | None
-
-
-@dataclass(frozen=True, slots=True)
-class WrongAnswerSummary:
-    """How a learner is doing with the questions they got wrong. A question is cleared
-    once its review is done."""
-
-    current_wrong_count: int
-    cleared_count: int
-    last_wrong_date: str | None
-    repeated_misses: tuple[RepeatedMiss, ...]
-    clusters: tuple[WrongAnswerCluster, ...]
-
-    @classmethod
-    def from_history(
-        cls, history: Sequence[AnsweredQuestion], calendar: LearnerCalendar
-    ) -> WrongAnswerSummary:
-        wrong = [answered for answered in history if not answered.attempt.is_correct]
-        current = current_wrong_answers(history, calendar)
-        wrong_count_by_question = Counter(answered.attempt.question_id for answered in wrong)
-        last_wrong_by_question: dict[str, str] = {}
-        questions: dict[str, PracticeQuestion] = {}
-        for answered in wrong:
-            last_wrong_by_question.setdefault(answered.attempt.question_id, answered.attempt.created_at)
-            questions.setdefault(answered.attempt.question_id, answered.question)
-
-        cleared_question_ids = set(questions) - {item.question_id for item in current}
-        return cls(
-            current_wrong_count=len(current),
-            cleared_count=len(cleared_question_ids),
-            last_wrong_date=wrong[0].attempt.created_at if wrong else None,
-            repeated_misses=_repeated_misses(wrong_count_by_question, questions, last_wrong_by_question),
-            clusters=_clusters(current, cleared_question_ids, questions, last_wrong_by_question),
-        )
-
-
-def _repeated_misses(
-    wrong_count_by_question: Counter[str],
-    questions: dict[str, PracticeQuestion],
-    last_wrong_by_question: dict[str, str],
-) -> tuple[RepeatedMiss, ...]:
-    repeated = [
-        RepeatedMiss(
-            question_id=question_id,
-            question=questions[question_id].question,
-            source_id=questions[question_id].source_id,
-            citation_page=questions[question_id].citation_page,
-            source_excerpt=questions[question_id].source_excerpt,
-            miss_count=miss_count,
-            last_wrong_at=last_wrong_by_question[question_id],
-            citation_start_ms=questions[question_id].citation_start_ms,
-            citation_end_ms=questions[question_id].citation_end_ms,
-        )
-        for question_id, miss_count in wrong_count_by_question.items()
-        if miss_count > 1 and question_id in questions
-    ]
-    return tuple(
-        sorted(repeated, key=lambda item: (-item.miss_count, item.last_wrong_at, item.question_id))
-    )
-
-
-def _clusters(
-    current: tuple[WrongAnswer, ...],
-    cleared_question_ids: set[str],
-    questions: dict[str, PracticeQuestion],
-    last_wrong_by_question: dict[str, str],
-) -> tuple[WrongAnswerCluster, ...]:
-    counts: defaultdict[tuple[str | None, int | None], dict] = defaultdict(
-        lambda: {"current": 0, "cleared": 0, "last_wrong_at": None}
-    )
-    for wrong_answer in current:
-        cluster = counts[(wrong_answer.source_id, wrong_answer.citation_page)]
-        cluster["current"] += 1
-        cluster["last_wrong_at"] = _latest(cluster["last_wrong_at"], wrong_answer.created_at)
-    for question_id in cleared_question_ids:
-        question = questions.get(question_id)
-        if question is None:
+    days_of_looks = {look.question_id: calendar.day_of(look.looked_at) for look in looks}
+    mistakes: list[WrongAnswer] = []
+    for question_id, last_miss in last_misses.items():
+        review = reviews[question_id]
+        if review is None:
             continue
-        cluster = counts[(question.source_id, question.citation_page)]
-        cluster["cleared"] += 1
-        cluster["last_wrong_at"] = _latest(cluster["last_wrong_at"], last_wrong_by_question[question_id])
-    clusters = [
-        WrongAnswerCluster(
-            source_id=source_id,
-            citation_page=citation_page,
-            current_wrong_count=cluster["current"],
-            cleared_count=cluster["cleared"],
-            last_wrong_at=cluster["last_wrong_at"],
-        )
-        for (source_id, citation_page), cluster in counts.items()
-    ]
-    return tuple(
-        sorted(
-            clusters,
-            key=lambda item: (
-                item.source_id or "",
-                item.citation_page if item.citation_page is not None else -1,
-            ),
-        )
-    )
-
-
-def _latest(current: str | None, candidate: str) -> str:
-    if current is None or candidate > current:
-        return candidate
-    return current
+        if question_id in days_of_looks:
+            review = review.with_answer_shown(days_of_looks[question_id])
+        mistakes.append(WrongAnswer.under_review(last_miss, review, today=calendar.today))
+    return tuple(mistakes)

@@ -52,6 +52,18 @@ test.describe('in Traditional Chinese', () => {
     const heading = page.getByRole('heading', { level: 1 });
     await expect(heading).toHaveText('今天要練什麼');
     const [first, second] = api.playableQuestions;
+    await page.getByRole('radio', { name: '一份教材' }).check();
+    const label = page.locator('label[for="practice-source"]');
+    for (const width of [720, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(label).toHaveText('教材');
+      const lines = await label.evaluate((element) => {
+        const text = document.createRange();
+        text.selectNodeContents(element);
+        return new Set([...text.getClientRects()].map(({ top }) => top)).size;
+      });
+      expect(lines, `lines at ${width} px`).toBe(1);
+    }
     await page.getByRole('radio', { name: '全部題目' }).check();
     await page.getByRole('spinbutton', { name: '題數' }).fill('2');
     await page.getByRole('button', { name: '開始練習' }).click();
@@ -86,7 +98,9 @@ test.describe('in Traditional Chinese', () => {
     await page.getByRole('button', { name: '看結果' }).click();
     await expect(heading).toHaveText('答對 1 題，共 2 題');
 
-    await expect(page.getByRole('link', { name: /^錯題 1$/ })).toBeVisible();
+    // None of them is due today.
+    const mistakes = page.getByRole('link', { name: '錯題', exact: true });
+    await expect(mistakes).toHaveText('錯題');
     await page.getByRole('link', { name: '看錯題' }).click();
     await expect(page).toHaveTitle('錯題 - Cert Prep');
     await expect(heading).toHaveText('今天不用複習，下次是 6月10日');
@@ -119,15 +133,18 @@ test.describe('in Traditional Chinese', () => {
 
     api.passDays(1);
     await page.getByRole('link', { name: '練習', exact: true }).click();
-    await page.getByRole('link', { name: /^錯題 1$/ }).click();
+    await mistakes.click();
     await expect(heading).toHaveText('今天要複習 1 題');
+    await expect(
+      page.getByRole('link', { name: '錯題，今天要複習 1 題' }),
+    ).toHaveText(/^\s*錯題\s*1\s*$/);
     await expect(mistake.getByText('6月10日已到期，今天可以複習')).toBeVisible();
     await page.getByRole('button', { name: '開始複習' }).click();
     await expect(heading).toHaveText(api.question.question);
     await page.getByRole('radio', { name: api.question.answer }).check();
     await page.getByRole('button', { name: '送出答案' }).click();
     await page.getByRole('button', { name: '看結果' }).click();
-    await page.getByRole('link', { name: /^錯題 1$/ }).click();
+    await mistakes.click();
     await expect(heading).toHaveText('今天不用複習，下次是 6月13日');
     await expect(mistake.getByText('已答對')).toBeVisible();
     await page.getByRole('link', { name: '練習', exact: true }).click();

@@ -1,6 +1,8 @@
 from fastapi.testclient import TestClient
+import pytest
 
 from conftest import TestCaptureRuntimeClient, minimal_pdf
+from practice_test_support import _create_manual_question
 from cert_prep_backend.bootstrap.app import create_app
 from cert_prep_backend.platform.config import DEFAULT_OLLAMA_MODEL, Settings
 from cert_prep_backend.authoring.domain.models import (
@@ -90,6 +92,43 @@ def test_created_question_is_playable_and_editable(
 
     assert patched.status_code == 200
     assert patched.json()["question"] == "Edited playable question?"
+
+
+def test_null_clears_a_field_of_a_question_and_a_missing_one_stays(
+    client: TestClient, auth_headers
+) -> None:
+    project_id = _create_project(client, auth_headers)
+    source_id = _upload_source(client, auth_headers, project_id)
+    question = _create_manual_question(client, auth_headers, project_id, source_id, source_order=3)
+    path = f"/projects/{project_id}/questions/{question['id']}"
+
+    cleared = client.patch(path, headers=auth_headers, json={"rationale": None, "source_order": None})
+
+    assert cleared.status_code == 200
+    changed = {"rationale": None, "rationale_origin": None, "source_order": None}
+    stored = client.get(f"/projects/{project_id}/questions", headers=auth_headers).json()["items"]
+    for read in (cleared.json(), *stored):
+        assert {**read, "updated_at": None} == {**question, **changed, "updated_at": None}
+
+
+@pytest.mark.parametrize("field", ["question", "choices", "answer_key_source", "item_kind"])
+def test_null_is_refused_for_what_every_question_has(
+    client: TestClient, auth_headers, field: str
+) -> None:
+    project_id = _create_project(client, auth_headers)
+    source_id = _upload_source(client, auth_headers, project_id)
+    question = _create_manual_question(client, auth_headers, project_id, source_id)
+
+    refused = client.patch(
+        f"/projects/{project_id}/questions/{question['id']}",
+        headers=auth_headers,
+        json={field: None, "answer": "Allow unrestricted access"},
+    )
+
+    assert refused.status_code == 422
+    assert refused.json()["code"] == "validation_error"
+    (stored,) = client.get(f"/projects/{project_id}/questions", headers=auth_headers).json()["items"]
+    assert stored == question
 
 
 def test_generation_preserves_existing_source_questions(

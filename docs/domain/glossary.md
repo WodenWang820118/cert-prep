@@ -107,7 +107,7 @@
 | 練習         | `PracticeSession`         | 一次作答；模式有整份、隨機抽題、錯題重練                           |
 | 練習狀態     | `PracticeSessionStatus`   | 進行中、完成（每題都答過）、放棄                                   |
 | 練習模式     | `PracticeSessionMode`     | 隨機抽題、整份教材（`full_source`）、錯題重練                                       |
-| 題目範圍 | Questions from（`PracticeScopeStore`） | `/practice` 開始練習前的選擇：全部題目（All questions，`random_draw`）、一份教材（One source，`full_source`）、只練錯題（Mistakes only，`review_retry`） |
+| 題目範圍 | Questions from（`PracticeScopeStore`） | `/practice` 開始練習前的選擇：全部題目（All questions，`random_draw`）、一份教材（One source，`full_source`）、今天要複習的錯題（Mistakes due today，`review_retry`，與「開始複習」相同） |
 | 答案卡 | Answer sheet（`AnswerSheetColumn`） | 練習時下緣的一排題號，每題一欄、每個選項一格：選了是灰色，評分後是綠色或紅色 |
 | 錯題頁 | Mistakes（`MistakesPage`） | `/mistakes`，今天要複習幾題、依教材與頁碼排列的全部錯題，以及所選的一題 |
 | 開始複習 | Start review | 在錯題頁開始只有今天到期的錯題的練習（`review_retry`） |
@@ -115,22 +115,21 @@
 | 再練同一頁的一題、再練這段錄音的一題 | One more from the same page、One more from this part of the recording | 把引用同一頁（錄音是同一段時間）的另一題加進這次的錯題重練，排在剛作答的題目之後 |
 | 上次選錯的答案 | Last wrong answer（`last_miss_answer`） | 最近一次答錯時選的答案；複習答對後和正確答案並排 |
 | 複習日 | `ReviewDay` | 一題錯題要答對的三天之一：已答對、下次或之後；只有下次的日期是已知的 |
-| 更正標準答案 | Correct the answer key（`AnswerKeyCorrectionStore`） | 學習者替題目選另一個正確答案，不是改自己的作答；題目解說一併移除，並重評每次作答 |
+| 更正標準答案 | Correct the answer key（`AnswerKeyCorrectionStore`） | 學習者替題目選另一個正確答案，不是改自己的作答；詞典或模型寫的題目解說一併移除，學習者自己寫的保留，並重評每次作答 |
 | 練習題目     | `PracticeQuestion`        | 練習問的一題：開始時的快照，之後改題目不影響已開始的練習           |
 | 選題         | `QuestionSelection`       | 新練習問哪些題、題數，以及隨機抽題的種子                           |
-| 作答         | `PracticeAttempt`         | 對一題的一次作答與對錯，以及作答前是否刪去過選項                   |
+| 作答         | `PracticeAttempt`         | 對一題的一次作答與對錯，以及作答前是否刪去過選項、當天是否先看過答案 |
 | 刪去選項     | `choice_removed`          | 作答前刪去一個錯誤選項；刪去過選項的答對不計入複習。間隔複習之前的作答沒有這項紀錄，是空值 |
+| 作答前的幫助 | `HelpBeforeAnswer`        | 作答前刪去過選項，或當天先看過答案；有其中一項時答對不計入複習，寫進那次作答 |
+| 看答案       | `AnswerLook`、`answer_shown` | 學習者按「直接看答案」（Show the answer，`AnswerLookStore`），在作答前看了錯題的正確答案；當天答對不計入複習，隔天才到期。每題只留最近一次看答案的時間，作答則記下當天是否先看過；有這項紀錄之前的作答是空值 |
 | 作答紀錄     | `AnsweredQuestion`        | 一次作答與當時問的題目；專案的作答紀錄由新到舊排列                 |
 | 錯題         | `WrongAnswer`             | 答錯過、間隔複習還沒完成的題目；所選答案是最近一次答錯時選的       |
 | 間隔複習     | `SpacedReview`       | 一題錯題複習到哪裡：答錯次數、已答對的天數，以及下次複習日；答錯後隔 1 天、再隔 3 天、再隔 7 天各答對一次就訂正，中途答錯則重新開始 |
 | 作答對複習的影響 | `ReviewedAnswer`    | 一次作答對該題的間隔複習做了什麼：影響、已答對的天數、下次複習日，以及到這次為止最近一次答錯。由作答紀錄算出，不另外儲存 |
-| 複習影響     | `ReviewEffect`            | 成為錯題（`new_mistake`）、重新開始（`started_over`）、計入（`counted`）、訂正（`cleared`）、還沒到期而不計入（`not_due`）、刪去過選項而不計入（`choice_removed`） |
-| 下次複習日   | `next_review_on`          | 從這一天起答對才計入；到期或已過期的題目今天就該複習（`is_due`）   |
+| 複習影響     | `ReviewEffect`            | 成為錯題（`new_mistake`）、重新開始（`started_over`）、計入（`counted`）、訂正（`cleared`）、還沒到期而不計入（`not_due`）、刪去過選項而不計入（`choice_removed`）、當天答案已經顯示過而不計入（`answer_seen`） |
+| 下次複習日   | `next_review_on`          | 從這一天起答對才計入；到期或已過期的題目今天就該複習（`is_due`）。到期當天看過答案的題目，改為隔天 |
 | 學習者的日曆 | `LearnerCalendar`         | 今天是哪一天、一個時間落在哪一天，依這台電腦的時區；複習的間隔以日曆日計算 |
 | 同段的另一題 | `same_passage_question`   | 與錯題同教材同頁（錄音為同一時間區間）的另一題，沒答過的優先，其次是最久沒答的；沒有也是正常結果 |
-| 錯題總覽     | `WrongAnswerSummary`      | 目前的錯題、已訂正（答錯過、間隔複習已完成）的題數與最近一次答錯時間 |
-| 重複答錯     | `RepeatedMiss`            | 答錯超過一次的題目                                                 |
-| 錯題分組     | `WrongAnswerCluster`      | 依教材與頁碼分組的錯題與已訂正題數                                 |
 | 練習規則違反 | `PracticeRuleViolation`   | 作答或開始練習違反規則，例如選項不在題目裡                         |
 | 練習狀態衝突 | `PracticeSessionConflict` | 練習的狀態不允許這個要求，例如已放棄的練習不能再作答               |
 | AI 解說      | explanation               | 學習者要求時，由 LLM 依題目與題目解說說明錯題的文字；題目解說來自詞典或學習者時才有，目前只在中文介面提供 |

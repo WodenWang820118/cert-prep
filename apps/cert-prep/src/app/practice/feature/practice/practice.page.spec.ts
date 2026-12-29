@@ -11,8 +11,13 @@ import {
   provideCertPrepHttpResourceClientFake,
 } from '../../../core/testing';
 import { ProjectStore } from '../../../projects/data';
-import { RunningPracticeStore, UnfinishedPracticeStore } from '../../data';
 import {
+  RunningPracticeStore,
+  UnfinishedPracticeStore,
+  WrongAnswersStore,
+} from '../../data';
+import {
+  mistake,
   practiceAttempt,
   practiceQuestion,
   practiceSession,
@@ -47,6 +52,7 @@ describe('PracticePage', () => {
     vi.clearAllMocks();
     api.listQuestions.mockReturnValue(of({ items: [] }));
     api.listSources.mockReturnValue(of({ items: [appSource] }));
+    api.listWrongAnswers.mockReturnValue(of({ items: [] }));
     TestBed.configureTestingModule({
       imports: [PracticePage],
       providers: [
@@ -76,6 +82,11 @@ describe('PracticePage', () => {
     );
   }
 
+  /** The app asks for them when a project is chosen. */
+  function loadMistakes(): void {
+    TestBed.inject(WrongAnswersStore).load(appProject.id);
+  }
+
   function offerUnfinished(): UnfinishedPracticeStore {
     const unfinished = TestBed.inject(UnfinishedPracticeStore);
     unfinished.summary.set({
@@ -95,6 +106,11 @@ describe('PracticePage', () => {
     page.querySelector<HTMLInputElement>(
       `input[name="practiceScope"][value="${value}"]`,
     );
+  /** The text that `aria-describedby` points to. */
+  const described = (control: Element | null) =>
+    document
+      .getElementById(control?.getAttribute('aria-describedby') ?? '')
+      ?.textContent?.trim();
   const shows = (text: string) =>
     vi.waitFor(() => expect(page.textContent).toContain(text));
   const press = (key: string, init: KeyboardEventInit = {}) =>
@@ -103,6 +119,7 @@ describe('PracticePage', () => {
     );
 
   it('leads to the sources while there is no question', async () => {
+    loadMistakes();
     render();
     expect(heading()).toBe('What will you practise today?');
     await shows('There are no questions yet. Add a source to get some.');
@@ -123,15 +140,18 @@ describe('PracticePage', () => {
 
   it('offers what has questions and says why the rest cannot be chosen', async () => {
     withQuestions();
+    loadMistakes();
     render();
     await vi.waitFor(() => expect(scope('random_draw')?.checked).toBe(true));
     expect(scope('review_retry')?.disabled).toBe(true);
-    const reason = scope('review_retry')?.getAttribute('aria-describedby') ?? '';
-    expect(document.getElementById(reason)?.textContent?.trim()).toBe(
-      'There are no mistakes to practise.',
+    await vi.waitFor(() =>
+      expect(described(scope('review_retry'))).toBe(
+        'There are no mistakes to practise.',
+      ),
     );
     const size = page.querySelector<HTMLInputElement>('input[type="number"]');
     expect([size?.value, size?.max]).toEqual(['2', '2']);
+    expect(described(button('Start practice'))).toBe('2 questions this time');
 
     scope('full_source')?.click();
     await vi.waitFor(() =>
@@ -140,6 +160,7 @@ describe('PracticePage', () => {
       ),
     );
     expect(page.querySelector('input[type="number"]')).toBeNull();
+    expect(described(button('Start practice'))).toBe('1 question this time');
     button('Start practice')?.click();
     await vi.waitFor(() =>
       expect(api.createPracticeSession).toHaveBeenCalledWith(
@@ -148,6 +169,128 @@ describe('PracticePage', () => {
         expect.anything(),
       ),
     );
+  });
+
+  it('says one thing in place of the choices while none has questions', async () => {
+    api.listWrongAnswers.mockReturnValue(
+      of({
+        items: [
+          mistake('1', { is_due: false, next_review_on: '2027-01-05' }),
+          mistake('2', { is_due: false, next_review_on: '2027-01-02' }),
+        ],
+      }),
+    );
+    loadMistakes();
+    render();
+
+    await shows(
+      'There are no questions to practise, and no mistakes are due before Jan 2. Add a source to get questions.',
+    );
+    expect(page.querySelector('a')?.getAttribute('href')).toBe('/sources');
+    expect(page.querySelector('form')).toBeNull();
+    expect(page.querySelector('input, select')).toBeNull();
+  });
+
+  it('says nothing about mistakes while they load', async () => {
+    const answer = new Subject<unknown>();
+    api.listWrongAnswers.mockReturnValue(answer);
+    loadMistakes();
+    render();
+    await vi.waitFor(() =>
+      expect(TestBed.inject(WrongAnswersStore).loading()).toBe(true),
+    );
+    expect(page.querySelector('form, p, a')).toBeNull();
+
+    answer.next({ items: [] });
+    answer.complete();
+    await shows('There are no questions yet. Add a source to get some.');
+  });
+
+  it.each([
+    ['the choice they offer', [mistake('1')], () => scope('review_retry')],
+    ['the page without any choice', [], () => page.querySelector('h1')],
+  ])('says that the mistakes could not be loaded; loading them again leads to %s', async (_, items, target) => {
+    api.listWrongAnswers.mockReturnValue(throwError(() => new Error('refused')));
+    loadMistakes();
+    render();
+    await shows('The mistakes could not be loaded.');
+    expect(page.textContent).not.toContain('There are no');
+    expect(page.querySelector('form, a')).toBeNull();
+
+    for (const load of ['fails', 'succeeds']) {
+      const answer = new Subject<unknown>();
+      api.listWrongAnswers.mockReturnValue(answer);
+      button('Load again')?.focus();
+      button('Load again')?.click();
+      await vi.waitFor(() => expect(button('Load again')?.disabled).toBe(true));
+      // A browser takes the focus from a disabled button; jsdom does not.
+      page.querySelector('h1')?.focus();
+      page.querySelector('h1')?.blur();
+      if (load === 'fails') {
+        answer.error(new Error('refused'));
+        await vi.waitFor(() =>
+          expect(document.activeElement).toBe(button('Load again')),
+        );
+      } else {
+        answer.next({ items });
+        answer.complete();
+      }
+    }
+    await vi.waitFor(() => {
+      expect(target()).not.toBeNull();
+      expect(document.activeElement).toBe(target());
+    });
+    expect(page.textContent).not.toContain('could not be loaded');
+  });
+
+  it('reviews the mistakes that are due today, as the page of the mistakes does', async () => {
+    withQuestions();
+    const store = TestBed.inject(WrongAnswersStore);
+    store.wrongAnswers.set([mistake('later', { is_due: false })]);
+    render();
+    await vi.waitFor(() => expect(scope('random_draw')?.checked).toBe(true));
+    expect(scope('review_retry')?.disabled).toBe(true);
+    expect(described(scope('review_retry'))).toBe('No mistakes are due today.');
+
+    store.wrongAnswers.update((mistakes) => [
+      ...mistakes,
+      mistake('1'),
+      mistake('2'),
+    ]);
+    await vi.waitFor(() => expect(scope('review_retry')?.disabled).toBe(false));
+    scope('review_retry')?.click();
+    await vi.waitFor(() =>
+      expect(described(button('Start practice'))).toBe('2 questions this time'),
+    );
+    button('Start practice')?.click();
+    await vi.waitFor(() =>
+      expect(api.createPracticeSession).toHaveBeenCalledWith(
+        appProject.id,
+        {
+          mode: 'review_retry',
+          wrong_attempt_ids: ['attempt-1', 'attempt-2'],
+          question_count: 2,
+        },
+        expect.anything(),
+      ),
+    );
+  });
+
+  it('asks again what is due when it is opened on another day', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 29) });
+    try {
+      TestBed.inject(WrongAnswersStore).load(appProject.id);
+      render();
+      TestBed.tick();
+      expect(api.listWrongAnswers).toHaveBeenCalledTimes(1);
+
+      vi.setSystemTime(new Date(2026, 11, 30));
+      render();
+      TestBed.tick();
+      expect(api.listWrongAnswers).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps the number of questions within what there is', async () => {
@@ -161,6 +304,42 @@ describe('PracticePage', () => {
       size.dispatchEvent(new Event('change'));
       expect(size.value).toBe(kept);
     }
+  });
+
+  it('follows the number while it is typed, and leaves the field alone', async () => {
+    withQuestions();
+    const fixture = render();
+    await vi.waitFor(() => expect(scope('random_draw')?.checked).toBe(true));
+    const size = page.querySelector<HTMLInputElement>('input[type="number"]');
+    if (size === null) throw new Error('Expected the number of questions.');
+    const start = () => button('Start practice');
+    expect(described(start())).toBe('2 questions this time');
+
+    for (const [typed, said] of [
+      ['1', '1 question this time'],
+      ['', null],
+      ['02', '2 questions this time'],
+      ['0', null],
+      ['-1', null],
+      ['1.5', null],
+      ['12', null],
+    ] as const) {
+      size.value = typed;
+      size.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(size.value).toBe(typed);
+      if (said === null) {
+        expect(page.textContent, typed).not.toContain('this time');
+        expect(start()?.hasAttribute('aria-describedby'), typed).toBe(false);
+      } else {
+        expect(described(start()), typed).toBe(said);
+      }
+    }
+
+    size.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(size.value).toBe('2');
+    expect(described(start())).toBe('2 questions this time');
   });
 
   it('starts nothing until the unfinished practice is continued or given up', async () => {

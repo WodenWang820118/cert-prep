@@ -30,7 +30,7 @@ export const PRACTICE_TEXTS = defineTexts(
       scopes: {
         random_draw: 'All questions',
         full_source: 'One source',
-        review_retry: 'Mistakes only',
+        review_retry: 'Mistakes due today',
       } satisfies Record<PracticeSessionMode, string>,
       source: 'Source',
       sourceOption: (filename: string, count: number) =>
@@ -41,10 +41,14 @@ export const PRACTICE_TEXTS = defineTexts(
         full_source: 'No source has questions yet.',
         review_retry: 'There are no mistakes to practise.',
       } satisfies Record<PracticeSessionMode, string>,
+      noneDueToday: 'No mistakes are due today.',
       limit: (limit: number) => `One practice takes at most ${limit} questions.`,
       howMany: 'Number of questions',
+      thisTime: (count: number) => `${counted(count, 'question')} this time`,
       start: 'Start practice',
       empty: 'There are no questions yet. Add a source to get some.',
+      nothingBefore: (day: string) =>
+        `There are no questions to practise, and no mistakes are due before ${day}. Add a source to get questions.`,
       openSources: 'Go to Sources',
     },
     session: {
@@ -83,6 +87,8 @@ export const PRACTICE_TEXTS = defineTexts(
           'It was not due for review yet, so this answer does not count.',
         choice_removed: () =>
           'A choice was removed, so this answer does not count.',
+        answer_seen: () =>
+          'The answer was shown that day, so this right answer does not count.',
       } satisfies Record<ReviewEffect, (done: number) => string>,
       next: (day: string) => `Next review: ${day}.`,
       stillDue: (day: string) => `The question is still due, since ${day}.`,
@@ -140,6 +146,9 @@ export const PRACTICE_TEXTS = defineTexts(
         `Due on ${day}. You can practise it before then, but it does not count yet.`,
       reviewThisOne: 'Review only this one',
       showAnswer: 'Show the answer',
+      showingCosts:
+        'Once you have seen the answer, a right answer today does not count as a review day.',
+      answerNotShown: 'The answer could not be shown.',
       hideAnswer: 'Hide the answer',
       answerNotSet: 'This question has no correct answer yet.',
       correctKey: 'Correct the answer key',
@@ -179,7 +188,7 @@ export const PRACTICE_TEXTS = defineTexts(
       scopes: {
         random_draw: '全部題目',
         full_source: '一份教材',
-        review_retry: '只練錯題',
+        review_retry: '今天要複習的錯題',
       },
       source: '教材',
       sourceOption: (filename: string, count: number) =>
@@ -190,10 +199,14 @@ export const PRACTICE_TEXTS = defineTexts(
         full_source: '還沒有教材有題目。',
         review_retry: '目前沒有錯題。',
       },
+      noneDueToday: '今天沒有要複習的錯題。',
       limit: (limit: number) => `一次練習最多 ${limit} 題。`,
       howMany: '題數',
+      thisTime: (count: number) => `這次練習 ${count} 題`,
       start: '開始練習',
       empty: '還沒有題目，請先加入教材。',
+      nothingBefore: (day: string) =>
+        `沒有可以練習的題目，錯題要到 ${day}才需要複習。請先加入教材。`,
       openSources: '前往教材',
     },
     session: {
@@ -226,6 +239,7 @@ export const PRACTICE_TEXTS = defineTexts(
         cleared: () => '三個複習日都完成了，這一題已從錯題移除。',
         not_due: () => '還沒到複習日，這次答對不計入。',
         choice_removed: () => '刪去過選項，這次答對不計入。',
+        answer_seen: () => '當天看過答案，這次答對不計入。',
       },
       next: (day: string) => `下次複習日是 ${day}。`,
       stillDue: (day: string) => `這一題仍待複習（${day}到期）。`,
@@ -279,6 +293,8 @@ export const PRACTICE_TEXTS = defineTexts(
         `${day}才到複習日。現在也可以練，但答對還不計入。`,
       reviewThisOne: '只複習這一題',
       showAnswer: '直接看答案',
+      showingCosts: '看過答案後，今天答對不計入複習日。',
+      answerNotShown: '無法顯示答案。',
       hideAnswer: '收起答案',
       answerNotSet: '這一題還沒有正確答案。',
       correctKey: '更正標準答案',

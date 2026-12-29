@@ -254,6 +254,7 @@ def update_question(
     questions: QuestionRepository = Depends(get_question_repository),
 ) -> Question:
     try:
-        return authoring.edit_question(questions, project_id, question_id, QuestionEdit(**payload.model_dump()))
+        edit = QuestionEdit(**payload.model_dump(exclude_unset=True))
+        return authoring.edit_question(questions, project_id, question_id, edit)
     except NotFoundError as exc:
         raise not_found_error(str(exc)) from exc

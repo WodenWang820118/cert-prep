@@ -8,7 +8,7 @@
       [contentLanguage]="contentLanguage()"
       (answerSelected)="newAnswer.set($event)"
     />
-    @if (wrong.rationale) {
+    @if (wrong.rationale && wrong.rationale_origin !== 'learner') {
       <p class="text-muted-foreground">{{ texts().mistakes.explanationGoes }}</p>
     }
     @if (error(); as error) {
@@ -66,6 +66,7 @@
   <app-source-quote
     [citation]="citation()"
     [excerpt]="wrong.source_excerpt"
+    [question]="wrong.question"
     [contentLanguage]="contentLanguage()"
   />
   <app-rationale
