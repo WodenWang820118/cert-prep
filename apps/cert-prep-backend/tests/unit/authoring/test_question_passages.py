@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import replace
 import json
 
+import pytest
+
 from cert_prep_backend.authoring.domain.deterministic_parser import extract_jlpt_question_blocks
 from cert_prep_backend.authoring.domain.models import (
     QuestionGenerationStrategy,
@@ -90,6 +92,24 @@ def test_the_last_choice_and_the_excerpt_end_where_the_next_passage_begins() -> 
     assert first.source_excerpt == f"46 図書館が夜も開くのはなぜか。\n{CHOICES}"
 
 
+@pytest.mark.parametrize("last", ["4無料である", "４無料である", "無料である", "4 無料である"])
+def test_the_last_choice_ends_there_however_its_number_is_written(last: str) -> None:
+    written = _written(
+        "図書館が夜も開くのはなぜか。",
+        "46",
+        choices=("1仕事帰りに寄れる", f"{last}\n(2)\n{MUSEUM}"),
+    )
+
+    assert with_passage(written, _chunks(PAGE)[0]).choices[-1] == last
+
+
+def test_a_last_choice_with_nothing_but_the_next_passage_stays() -> None:
+    choices = ("1 仕事帰りに寄れる", f"4\n(2)\n{MUSEUM}")
+    written = _written("図書館が夜も開くのはなぜか。", "46", choices=choices)
+
+    assert with_passage(written, _chunks(PAGE)[0]).choices == choices
+
+
 def test_the_last_choice_of_a_page_ends_before_the_page_number() -> None:
     questions = extract_jlpt_question_blocks(
         _chunks(
@@ -168,6 +188,21 @@ def test_a_word_that_also_stands_in_a_passage_is_not_about_it() -> None:
 
     for word in (_written("図書館", "40"), _written("自動の貸出機")):
         assert with_passage(word, chunk) == word
+
+
+def test_a_word_with_the_number_of_a_reading_question_on_its_page_has_no_passage() -> None:
+    page = (
+        f"問題1 次の言葉の読み方を選びなさい。\n1 認識\n{CHOICES}\n"
+        f"問題2 次の文章を読んで、答えとして最もよいものを一つ選びなさい。\n{LIBRARY}\n"
+        f"1 図書館が夜も開くのはなぜか。\n{CHOICES}"
+    )
+    chunk = _chunks(page)[0]
+    word, reading = extract_jlpt_question_blocks([chunk], 10)
+
+    assert (word.question, word.passage) == ("認識", None)
+    assert reading.passage == LIBRARY
+    written = _written("認識", "1")
+    assert with_passage(written, chunk) == written
 
 
 def test_a_cloze_question_is_found_by_its_number_or_by_its_sentence() -> None:

@@ -69,7 +69,7 @@ def _question_in_source(
     for question in same_number:
         # A cloze question has only its number for a stem.
         if _is_about(suggestion, question.text) or not re.search(
-            r"[^\W\d]{3}", suggestion.question
+            r"[^\W\d]", suggestion.question
         ):
             return question
     if len(_first_chars(suggestion.question)) < _OPENING_CHARS:
@@ -171,8 +171,10 @@ def _cut_before(text: str, opening: str) -> str:
         start = _find(text, opening)
     else:
         start = _find(text, opening, at_end=True)
-    # Something of the choice stays: its label alone is no choice.
-    return text if start is None or len(text[:start].split()) < 2 else text[:start].rstrip()
+    if start is None or len(re.sub(r"\W", "", text[:start])) < 2:
+        # Something of the choice stays: its label alone is no choice.
+        return text
+    return text[:start].rstrip()
 
 
 def _first_chars(text: str) -> str:
