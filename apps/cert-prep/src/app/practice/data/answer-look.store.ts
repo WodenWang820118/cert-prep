@@ -15,9 +15,8 @@ import { ProjectStore } from '../../projects/data';
 import { PRACTICE_TEXTS } from '../domain';
 import { WrongAnswersStore } from './wrong-answers.store';
 
-/** The last look at an answer: on its way, or why the answer stays hidden. */
+/** A look at an answer: on its way, or why the answer stays hidden. */
 interface AnswerLook {
-  readonly questionId: string;
   readonly failure: Message | null;
 }
 
@@ -35,35 +34,43 @@ export class AnswerLookStore {
   private readonly texts = injectTexts(PRACTICE_TEXTS);
   private readonly wrongAnswers = inject(WrongAnswersStore);
 
-  private readonly last = linkedSignal<string | null, AnswerLook | null>({
+  /** By question: another one can be asked while the first is on its way. */
+  private readonly looks = linkedSignal<
+    string | null,
+    ReadonlyMap<string, AnswerLook>
+  >({
     source: this.projects.selectedProjectId,
-    computation: () => null,
+    computation: () => new Map(),
   });
 
   /** Why the answer of this question could not be shown, or nothing. */
   failureOf(questionId: string): string | null {
-    const look = this.last();
-    return look?.questionId === questionId && look.failure !== null
-      ? messageText(look.failure)
-      : null;
+    const failure = this.looks().get(questionId)?.failure ?? null;
+    return failure === null ? null : messageText(failure);
   }
 
-  /** Forgets why an answer could not be shown. */
-  clear(): void {
-    this.last.update((look) => (look?.failure ? null : look));
+  /** Forgets why the answer of this question, or of any, could not be shown. */
+  clear(questionId?: string): void {
+    this.looks.update(
+      (looks) =>
+        new Map(
+          [...looks].filter(
+            ([id, { failure }]) =>
+              failure === null || (questionId !== undefined && questionId !== id),
+          ),
+        ),
+    );
   }
 
   /** Whether the answer may be shown now. A second press waits for the first. */
   look({ attempt_id, question_id }: WrongAnswerRead): Observable<boolean> {
     const projectId = this.projects.selectedProjectId();
-    const last = this.last();
-    const isOnItsWay =
-      last?.questionId === question_id && last.failure === null;
+    const isOnItsWay = this.looks().get(question_id)?.failure === null;
     if (projectId === null || isOnItsWay) {
       return of(false);
     }
-    const asked: AnswerLook = { questionId: question_id, failure: null };
-    this.last.set(asked);
+    const asked: AnswerLook = { failure: null };
+    this.setLook(question_id, asked);
     const belongsHere = (): boolean =>
       this.projects.selectedProjectId() === projectId;
     let failure: Message | null = null;
@@ -89,8 +96,8 @@ export class AnswerLookStore {
       )
       .pipe(
         map((mistake) => {
-          if (this.last() === asked) {
-            this.last.set(failure === null ? null : { ...asked, failure });
+          if (this.looks().get(question_id) === asked) {
+            this.setLook(question_id, failure === null ? null : { failure });
           }
           if (mistake === null || !belongsHere()) {
             return false;
@@ -99,5 +106,17 @@ export class AnswerLookStore {
           return true;
         }),
       );
+  }
+
+  private setLook(questionId: string, look: AnswerLook | null): void {
+    this.looks.update((looks) => {
+      const changed = new Map(looks);
+      if (look === null) {
+        changed.delete(questionId);
+      } else {
+        changed.set(questionId, look);
+      }
+      return changed;
+    });
   }
 }

@@ -529,6 +529,25 @@ describe('MistakesPage', () => {
         expect(page.querySelector('[role="alert"]')).toBeNull();
       });
 
+      it('says a late failure at its own question, not at the one chosen meanwhile', () => {
+        const told = new Subject<WrongAnswerRead>();
+        api.showCorrectAnswer.mockReturnValueOnce(told);
+        open(mistake('1'), mistake('2'));
+        press('Show the answer');
+        choose('Question 2');
+        press('Show the answer');
+
+        told.error({ status: 0 });
+        render();
+        expect(page.querySelector('[role="alert"]')).toBeNull();
+
+        choose('Question 1');
+        expect(answer()).toBeNull();
+        expect(page.querySelector('[role="alert"]')?.textContent).toBe(
+          'The local service could not be reached.',
+        );
+      });
+
       it('does not open the answer of a question chosen meanwhile', () => {
         const told = new Subject<WrongAnswerRead>();
         api.showCorrectAnswer.mockReturnValue(told);
@@ -565,6 +584,22 @@ describe('MistakesPage', () => {
 
         expect(answer()).toBeNull();
         expect(text()).toContain(costs);
+      });
+
+      it.each([
+        ['goes to the button when it stood in the answer', 'Correct the answer key', 'Show the answer'],
+        ['stays where it is outside the answer', 'Review only this one', 'Review only this one'],
+      ])('closes the answer, and the focus %s', (_, from, to) => {
+        open(mistake('1'));
+        press('Show the answer');
+        buttonByText(page, from)?.focus();
+
+        api.listWrongAnswers.mockReturnValue(of({ items: [mistake('1')] }));
+        window.dispatchEvent(new Event('focus'));
+        render();
+
+        expect(answer()).toBeNull();
+        expect(document.activeElement).toBe(buttonByText(page, to));
       });
     });
 

@@ -163,8 +163,11 @@ practice, or review flows after a source has been captured.
   says before the press that a right answer today does not count any more. Then the
   question stays chosen with its new day, the answer stays open and the focus
   stays on the button. A failure is said beside the button and shows nothing.
+  Each question keeps its own state: a failure that comes after another question
+  was chosen is said once the learner returns to its question.
   An answer that is still open when its question becomes due again is closed,
-  because nobody told the service about the look of that day.
+  because nobody told the service about the look of that day. The focus, if it
+  stood in the answer, goes to "Show the answer".
 - "Today" is said where the day of the press or of the look at the page is meant:
   in the top bar, on the start page, among the mistakes, and at "Show the
   answer". The list of mistakes behind it is asked for again when the window is

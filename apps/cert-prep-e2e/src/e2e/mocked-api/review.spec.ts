@@ -460,6 +460,25 @@ test('ends a review of several days with what is due by then', async ({ page }) 
   ]);
 });
 
+test('leads back to the button when the next day closes an open answer', async ({
+  page,
+}) => {
+  const api = await installMockCertPrepApi(page);
+  await seedMockApiConfig(page, apiBaseUrl, devToken);
+  await createWorkspaceWithUploadedSource(page, api);
+  await missFirstQuestion(page, api);
+  await comeBackAfterDays(page, api, 1);
+  await page.getByRole('link', { name: 'Mistakes, 1 to review today' }).click();
+  await page.getByRole('button', { name: 'Show the answer' }).click();
+  const correct = page.getByRole('button', { name: 'Correct the answer key' });
+  await correct.focus();
+  await expect(correct).toBeFocused();
+
+  await comeBackAfterDays(page, api, 1);
+  await expect(page.locator('app-mistake-answer')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Show the answer' })).toBeFocused();
+});
+
 test('says beside the button alone why an answer cannot be shown or saved', async ({
   page,
 }) => {

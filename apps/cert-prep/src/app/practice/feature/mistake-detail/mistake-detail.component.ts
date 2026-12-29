@@ -1,11 +1,17 @@
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
+  ElementRef,
   inject,
+  Injector,
   input,
   linkedSignal,
   output,
+  untracked,
+  viewChild,
 } from '@angular/core';
 import { HlmAlert } from '@spartan-ng/helm/alert';
 import { OperationStore } from '../../../core/data';
@@ -52,6 +58,13 @@ export class MistakeDetailComponent {
   private readonly looks = inject(AnswerLookStore);
   private readonly display = inject(ReviewDisplayService);
   private readonly sources = inject(SourceImportStore).sources;
+  private readonly injector = inject(Injector);
+  private readonly toggle = viewChild.required('toggle', {
+    read: ElementRef<HTMLButtonElement>,
+  });
+  private readonly answer = viewChild('answer', {
+    read: ElementRef<HTMLElement>,
+  });
 
   private readonly source = computed(() =>
     this.sources().find(({ id }) => id === this.wrongAnswer().source_id),
@@ -101,6 +114,26 @@ export class MistakeDetailComponent {
   protected readonly failure = computed(() =>
     this.looks.failureOf(this.wrongAnswer().question_id),
   );
+
+  constructor() {
+    let openId: string | null = null;
+    // Runs while a closed answer is still on the page, with the focus in it.
+    effect(() => {
+      const id = this.wrongAnswer().question_id;
+      if (this.answerShown()) {
+        openId = id;
+        return;
+      }
+      const hadFocus = untracked(this.answer)?.nativeElement.contains(
+        document.activeElement,
+      );
+      if (hadFocus && openId === id) {
+        afterNextRender(() => this.toggle().nativeElement.focus(), {
+          injector: this.injector,
+        });
+      }
+    });
+  }
 
   protected toggleAnswer(): void {
     if (this.answerShown()) {

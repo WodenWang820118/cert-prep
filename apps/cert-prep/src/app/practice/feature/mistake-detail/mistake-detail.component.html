@@ -23,6 +23,7 @@
     {{ texts().mistakes.reviewThisOne }}
   </button>
   <button
+    #toggle
     appButton
     type="button"
     [attr.aria-describedby]="showingCosts() ? 'showing-costs' : null"
@@ -47,6 +48,7 @@
 
 @if (answerShown()) {
   <app-mistake-answer
+    #answer
     [wrongAnswer]="wrong"
     [citation]="citation()"
     [contentLanguage]="contentLanguage()"

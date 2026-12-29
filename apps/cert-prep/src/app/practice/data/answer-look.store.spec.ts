@@ -99,6 +99,31 @@ describe('AnswerLookStore', () => {
     expect(store.failureOf('1')).toBeNull();
   });
 
+  it('keeps the state of each question while another one is asked', () => {
+    const answers = [new Subject<WrongAnswerRead>(), new Subject<WrongAnswerRead>()];
+    api.showCorrectAnswer
+      .mockReturnValueOnce(answers[0])
+      .mockReturnValueOnce(answers[1]);
+    look(mistake('1'));
+    look(mistake('2'));
+    look(mistake('1'));
+    expect(api.showCorrectAnswer).toHaveBeenCalledTimes(2);
+    expect(shown).toEqual([false]);
+
+    answers[0].error({ status: 0 });
+    TestBed.tick();
+    expect(store.failureOf('1')).toBe(CORE_TEXTS.en.noConnection);
+    expect(store.failureOf('2')).toBeNull();
+    expect(TestBed.inject(OperationStore).error()).toBeNull();
+
+    answers[1].error({});
+    TestBed.tick();
+    expect(store.failureOf('2')).toBe('The answer could not be shown.');
+    store.clear('2');
+    expect(store.failureOf('2')).toBeNull();
+    expect(store.failureOf('1')).toBe(CORE_TEXTS.en.noConnection);
+  });
+
   it('forgets a failure when it is told to', () => {
     api.showCorrectAnswer.mockReturnValue(throwError(() => ({})));
     look();

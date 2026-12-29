@@ -149,8 +149,9 @@ export class MistakesPage {
   }
 
   protected choose(questionId: string): void {
-    this.corrections.clear(this.chosen()?.question_id);
-    this.looks.clear();
+    const left = this.chosen()?.question_id;
+    this.corrections.clear(left);
+    this.looks.clear(left);
     this.chosenId.set(questionId);
     afterNextRender(
       () =>
