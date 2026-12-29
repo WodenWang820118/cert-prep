@@ -86,6 +86,21 @@ describe('PracticeQuestionComponent', () => {
     expect(element.querySelector('app-answer-explanation')?.textContent?.trim()).toBe('Correct');
   });
 
+  it('leaves out an excerpt that repeats the question, but not the place', () => {
+    const { element } = render(
+      {
+        question: practiceQuestion('one', {
+          source_excerpt: '1. Question\none A B',
+        }),
+        attempt: practiceAttempt('one', 'B'),
+      },
+      '',
+      'domain.pdf, Page 1',
+    );
+    expect(element.querySelector('blockquote')).toBeNull();
+    expect(element.querySelector('figure')?.textContent?.trim()).toBe('domain.pdf, Page 1');
+  });
+
   const graded = (id: string, overrides: Partial<PracticeSessionQuestion> = {}) => ({
     question: practiceQuestion(id, overrides),
     attempt: practiceAttempt(id, 'A'),
