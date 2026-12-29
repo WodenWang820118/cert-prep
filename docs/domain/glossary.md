@@ -34,6 +34,13 @@
 | 文字分類         | `TextClassification`                          | 一段文字判斷出的內容類型與判斷依據                             |
 | 行範圍           | `LineMetadata`                                | 段落在原文的起訖行與行數                                       |
 | 題目區塊         | `ParsedQuestionBlock`                         | 從教材文字切出的一題：題號、題幹、選項與所屬題組               |
+| 考卷頁面 | `ExamPage`、`ExamLine` | 判讀文章時讀的一頁文字與其中一行；每頁重複的頁首、頁碼、側邊標籤與獨立成行的漢字讀音不算內容 |
+| 文章 | `Passage`、`passage` | 閱讀題與克漏字題所依據的完整文字，連同註解；一定取自教材原文，保留換行。兩篇對照的文章（A 與 B）與公告、表格各算一篇 |
+| 題組 | `group_key` | 依同一段指示作答的題目；有多篇短文時，每篇文章的題目自成一組。同一份教材中 `group_key` 相同且有文章的題目，用的是同一篇文章 |
+| 題組指示 | `group_prompt` | 題組的作答指示，例如「問題10 次の文章を読んで…」；不含文章 |
+| 文章題 | `PassageQuestion`、`ExamPassages` | 一份教材中依文章作答的題目：題號、題組、文章，或沒有文章的原因 |
+| 題目開頭 | `QuestionStart` | 文章題組中開始一題的那一行；用來判斷文章在哪裡結束 |
+| 沒有文章的原因 | `PassageMissing` | 文字缺漏（`text_missing`）、分界遺失（`boundary_lost`）或過長（`too_long`）；只計數，不進 API |
 | 題目形式         | `QuestionItemKind`                            | 一題是單獨的字彙題，還是題組裡的一題                           |
 | Markdown 匯出    | `MarkdownProjection`                          | 可匯出的 PDF 與用來產生 Markdown 的段落                        |
 | 教材無法提供     | `SourceUnavailable`                   | 教材不能以要求的形式提供，例如圖片沒有 Markdown                |
@@ -129,7 +136,7 @@
 | 複習影響     | `ReviewEffect`            | 成為錯題（`new_mistake`）、重新開始（`started_over`）、計入（`counted`）、訂正（`cleared`）、還沒到期而不計入（`not_due`）、刪去過選項而不計入（`choice_removed`）、當天答案已經顯示過而不計入（`answer_seen`） |
 | 下次複習日   | `next_review_on`          | 從這一天起答對才計入；到期或已過期的題目今天就該複習（`is_due`）。到期當天看過答案的題目，改為隔天 |
 | 學習者的日曆 | `LearnerCalendar`         | 今天是哪一天、一個時間落在哪一天，依這台電腦的時區；複習的間隔以日曆日計算 |
-| 同段的另一題 | `same_passage_question`   | 與錯題同教材同頁（錄音為同一時間區間）的另一題，沒答過的優先，其次是最久沒答的；沒有也是正常結果 |
+| 同段的另一題 | `same_passage_question`   | 與錯題同一篇文章的另一題；沒有時是同教材同頁（錄音為同一時間區間）的另一題。沒答過的優先，其次是最久沒答的；沒有也是正常結果 |
 | 練習規則違反 | `PracticeRuleViolation`   | 作答或開始練習違反規則，例如選項不在題目裡                         |
 | 練習狀態衝突 | `PracticeSessionConflict` | 練習的狀態不允許這個要求，例如已放棄的練習不能再作答               |
 | AI 解說      | explanation               | 學習者要求時，由 LLM 依題目與題目解說說明錯題的文字；題目解說來自詞典或學習者時才有，目前只在中文介面提供 |

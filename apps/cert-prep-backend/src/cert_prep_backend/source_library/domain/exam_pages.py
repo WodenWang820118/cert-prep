@@ -1,0 +1,150 @@
+"""The lines of a source's exam pages in reading order, without what the page printing adds.
+
+A running head, a page number or a section label at the edge of the page says nothing about the
+text between them, and a passage that goes on over a page would otherwise have them inside.
+Each is recognised by its repetition over the pages of the source, never by its words, so one
+page alone loses nothing but a decorated page number.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+from itertools import groupby
+import re
+
+_ASCII_DIGITS = str.maketrans("０１２３４５６７８９", "0123456789")
+_DASHES = "-—―–一ー"
+_PAGE_NUMBER = re.compile(rf"\s*(?P<rule>[{_DASHES}]?)\s*(?P<number>\d{{1,3}})\s*[{_DASHES}]?\s*")
+# Text recognition reads the readings printed above kanji as lines of their own.
+_READING_AID = re.compile(r"[ぁ-ゖー、，\s]{1,14}")
+_INSTRUCTION = re.compile(r"\s*(?:問題|mondai)", re.IGNORECASE)
+_EDGE_LABEL = re.compile(r"[一-鿿]{2}")
+_LINES_THAT_CAN_HOLD_A_PAGE_NUMBER = 4
+_PAGES_WITH_THE_SAME_LABEL = 3
+
+
+@dataclass(frozen=True, slots=True)
+class ExamPage:
+    page_number: int
+    chunk_index: int
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class ExamLine:
+    page: ExamPage
+    # Where the line starts in the text of its page.
+    offset: int
+    text: str
+
+    def matching_text(self) -> str:
+        """The line with ASCII digits, for patterns; the text itself stays as recognised."""
+
+        return self.text.translate(_ASCII_DIGITS)
+
+
+def page_runs(pages: Sequence[ExamPage]) -> Iterator[list[ExamPage]]:
+    """The pages in runs without a missing page: over a gap no text is known to go on."""
+
+    ordered = sorted(pages, key=lambda page: (page.page_number, page.chunk_index))
+    for _, run in groupby(
+        enumerate(ordered), key=lambda item: item[1].page_number - item[0]
+    ):
+        yield [page for _, page in run]
+
+
+def printed_lines(pages: Sequence[ExamPage]) -> dict[int, list[ExamLine]]:
+    """The lines of each page, by page number, without running heads, page numbers, labels at
+    the edge and lines that only hold readings."""
+
+    lines = {page.page_number: _lines(page) for page in pages}
+    heads = Counter(_head(page_lines) for page_lines in lines.values())
+    labels = Counter(
+        label for page_lines in lines.values() for label in {line.text.strip() for line in page_lines}
+        if _EDGE_LABEL.fullmatch(label)
+    )
+    number_distances = Counter(
+        number - page for page, page_lines in lines.items()
+        for number in {int(match["number"]) for _, match in _page_numbers(page_lines)}
+    )
+    printed: dict[int, list[ExamLine]] = {}
+    heads_seen: set[str] = set()
+    for page, page_lines in sorted(lines.items()):
+        head = _head(page_lines)
+        # The first page with a head keeps it: it can name a new part of the exam.
+        head_line = page_lines[0] if head in heads_seen and _repeats(head, heads) else None
+        heads_seen.add(head)
+        printed[page] = _without_reading_aids(
+            [
+                line
+                for line in _without_page_number(page, page_lines, number_distances)
+                if labels[line.text.strip()] < _PAGES_WITH_THE_SAME_LABEL
+                and line is not head_line
+            ]
+        )
+    return printed
+
+
+def _lines(page: ExamPage) -> list[ExamLine]:
+    lines = []
+    offset = 0
+    for text in page.text.splitlines(keepends=True):
+        lines.append(ExamLine(page=page, offset=offset, text=text.rstrip("\r\n")))
+        offset += len(text)
+    return lines
+
+
+def _head(lines: Sequence[ExamLine]) -> str:
+    """The words of the first line: its numbers change from page to page, and text recognition
+    takes a Roman one for a letter. An instruction is no head, though two groups can have the
+    same one."""
+
+    if not lines or _INSTRUCTION.match(lines[0].text):
+        return ""
+    return re.sub(r"[\W\d_IⅠl]", "", lines[0].text)
+
+
+def _repeats(head: str, heads: Counter[str]) -> bool:
+    return bool(head) and heads[head] >= (2 if len(head) >= 4 else _PAGES_WITH_THE_SAME_LABEL)
+
+
+def _page_numbers(lines: Sequence[ExamLine]) -> list[tuple[ExamLine, re.Match[str]]]:
+    last_lines = [line for line in lines if line.text.strip()][-_LINES_THAT_CAN_HOLD_A_PAGE_NUMBER:]
+    return [
+        (line, match)
+        for line in last_lines
+        if (match := _PAGE_NUMBER.fullmatch(line.matching_text())) is not None
+    ]
+
+
+def _without_page_number(
+    page: int, lines: list[ExamLine], number_distances: Counter[int]
+) -> list[ExamLine]:
+    for line, match in reversed(_page_numbers(lines)):
+        # The printed number runs with the pages of the file, or stands between dashes.
+        if number_distances[int(match["number"]) - page] >= 2 or match["rule"]:
+            return [other for other in lines if other is not line]
+    return lines
+
+
+def _without_reading_aids(lines: list[ExamLine]) -> list[ExamLine]:
+    """Without the blocks after a blank line that hold only readings: the text before and after
+    them belongs together. Other blank lines stay, one each."""
+
+    kept: list[ExamLine] = []
+    blank: ExamLine | None = None
+    continues = False
+    for is_blank, group in groupby(lines, key=lambda line: not line.text.strip()):
+        block = list(group)
+        if is_blank:
+            blank = block[0]
+        elif blank is not None and all(_READING_AID.fullmatch(line.text) for line in block):
+            continues = True
+        else:
+            if kept and blank is not None and not continues:
+                kept.append(blank)
+            kept.extend(block)
+            blank, continues = None, False
+    return kept

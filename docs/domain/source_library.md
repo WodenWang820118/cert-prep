@@ -22,6 +22,11 @@
 | 擷取方式         | `ExtractionMethod`       | `text_recognition`、`transcription`、`none`，或歷史資料的 `text_layer`                    |
 | 內容類型         | `ContentProfile`            | 教材的題型慣例，例如 `jlpt_vocabulary`、`jlpt_grouped` |
 | 題目形式         | `QuestionItemKind`          | 一題是單獨的字彙題，還是題組裡的一題                   |
+| 考卷頁面         | `ExamPage`、`ExamLine`      | 判讀文章時讀的一頁文字與其中一行                       |
+| 文章             | `Passage`                   | 閱讀題與克漏字題所依據的完整文字，取自教材原文         |
+| 文章題           | `PassageQuestion`、`ExamPassages` | 一份教材中依文章作答的題目，與各自的文章         |
+| 題目開頭         | `QuestionStart`             | 文章題組中開始一題的那一行                             |
+| 沒有文章的原因   | `PassageMissing`            | 文字缺漏、分界遺失或過長                               |
 | Markdown 匯出    | `MarkdownProjection`        | 可匯出的 PDF 與用來產生 Markdown 的段落                |
 | 教材無法提供     | `SourceUnavailable` | 教材不能以要求的形式提供，例如圖片沒有 Markdown        |
 | 匯入作業         | `SourceOperation`         | 一次匯入、擷取、檢閱或重試，以及它還能不能取消         |
