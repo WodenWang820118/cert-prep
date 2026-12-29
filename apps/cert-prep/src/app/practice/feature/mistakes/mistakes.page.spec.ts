@@ -455,6 +455,64 @@ describe('MistakesPage', () => {
       expect(hidden()).toEqual([]);
     });
 
+    describe('about a passage', () => {
+      const region = () => page.querySelector('[role="region"]');
+      const visible = () => region()?.closest('[data-state="closed"]') === null;
+
+      it('shows the passage when asked, which is no look at the answer', () => {
+        open(
+          mistake('1', { passage: '猫は眠る。' }),
+          mistake('2', { passage: '猫は眠る。' }),
+          mistake('3'),
+        );
+        expect(visible()).toBe(false);
+
+        press('Show the passage');
+        expect(visible()).toBe(true);
+        expect(region()?.textContent).toContain('猫は眠る。');
+        expect(api.showCorrectAnswer).not.toHaveBeenCalled();
+        expect(page.querySelector('app-choice-list')).toBeNull();
+
+        press('Hide the passage');
+        expect(visible()).toBe(false);
+        press('Show the passage');
+        choose('Question 2');
+        expect(visible()).toBe(false);
+
+        choose('Question 3');
+        expect(region()).toBeNull();
+        expect(buttonByText(page, 'Show the passage')).toBeNull();
+      });
+
+      it('says that it was not read, with its source and page', () => {
+        TestBed.inject(QuestionsStore).questions.update((questions) =>
+          questions.map((question) => ({
+            ...question,
+            item_kind: 'grouped_question' as const,
+            group_prompt: '次の文章を読んで、答えなさい。',
+          })),
+        );
+        open(mistake('1', { citation_page: 4 }));
+
+        expect(buttonByText(page, 'Show the passage')).toBeNull();
+        const passage = page.querySelector('app-passage')?.textContent;
+        expect(passage).toContain('please look at the original file.');
+        expect(passage).toContain('N1.pdf, Page 4');
+      });
+
+      it('names the blank it asks for, in the list, too', () => {
+        open(mistake('1', { question: '41' }), mistake('2'));
+
+        expect(shown()).toBe('Blank 41');
+        expect(
+          page.querySelector('#chosen-mistake')?.getAttribute('lang'),
+        ).toBeNull();
+        const words = page.querySelector('app-mistake-list label .line-clamp-3');
+        expect(words?.textContent).toBe('Blank 41');
+        expect(words?.getAttribute('lang')).toBeNull();
+      });
+    });
+
     it('keeps the answer open when the list is loaded again', () => {
       open(mistake('1'));
       press('Show the answer');

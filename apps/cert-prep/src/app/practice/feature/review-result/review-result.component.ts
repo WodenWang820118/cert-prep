@@ -20,7 +20,7 @@ import { PRACTICE_TEXTS } from '../../domain';
     <ol class="mt-4 mb-6 list-none p-0">
       @for (row of rows(); track $index) {
         <li class="border-t border-border py-3 last:border-b">
-          <p class="line-clamp-2 wrap-anywhere" [attr.lang]="row.contentLanguage">{{ row.question }}</p>
+          <p class="line-clamp-2 wrap-anywhere" [attr.lang]="row.words.contentLanguage">{{ row.words.text }}</p>
           <p class="mt-1 text-sm text-muted-foreground">{{ row.outcome }}</p>
         </li>
       }
@@ -40,8 +40,12 @@ export class ReviewResultComponent {
     this.running.answered().map(({ question, attempt }) => {
       const source = this.sources().find(({ id }) => id === question?.source_id);
       return {
-        question: question?.question ?? this.texts().session.questionGone,
-        contentLanguage: question ? contentLanguage(source?.language_hint) : null,
+        words: question
+          ? this.display.questionWords(
+              question.question,
+              contentLanguage(source?.language_hint),
+            )
+          : { text: this.texts().session.questionGone, contentLanguage: null },
         outcome: attempt.review
           ? this.texts().review.together(this.display.reviewOutcome(attempt))
           : this.texts().review.noMistake,

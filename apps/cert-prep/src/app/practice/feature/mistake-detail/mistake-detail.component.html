@@ -2,8 +2,26 @@
 <h2
   id="chosen-mistake"
   class="text-xl leading-[1.6] whitespace-pre-line wrap-anywhere"
-  [attr.lang]="contentLanguage()"
->{{ wrong.question }}</h2>
+  [attr.lang]="words().contentLanguage"
+>{{ words().text }}</h2>
+
+@if (passage(); as passage) {
+  @if (passage.text === null) {
+    <app-passage [text]="null" [citation]="citation()" />
+  } @else {
+    <div hlmCollapsible [(expanded)]="passageShown">
+      <button appButton hlmCollapsibleTrigger icon="lucideChevronDown">
+        {{ passageShown() ? texts().passage.hide : texts().passage.show }}
+      </button>
+      <div hlmCollapsibleContent class="mt-3">
+        <app-passage
+          [text]="passage.text"
+          [contentLanguage]="contentLanguage()"
+        />
+      </div>
+    </div>
+  }
+}
 
 <app-review-days [days]="days()" [next]="nextLabel()" />
 <p class="text-muted-foreground">

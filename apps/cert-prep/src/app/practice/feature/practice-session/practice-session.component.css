@@ -12,8 +12,44 @@
   padding: calc(var(--spacing) * 6);
 }
 
+app-passage {
+  margin-bottom: calc(var(--spacing) * 5);
+}
+
 @media (max-width: 720px) {
   .practice-session-content {
     padding-inline: calc(var(--spacing) * 3);
+  }
+}
+
+/* The passage beside its question. The page stands still (`styles.css`), and each
+   of the two scrolls by itself, so that the text and the choices are seen together. */
+@media (min-width: 1100px) {
+  :host:has(.has-passage-beside) {
+    min-height: 0;
+  }
+
+  .has-passage-beside {
+    display: grid;
+    flex: 1;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: calc(var(--spacing) * 8);
+    max-width: 1440px;
+    min-height: 0;
+    padding-block: 0;
+  }
+
+  .has-passage-beside > app-passage {
+    max-height: none;
+    margin-bottom: 0;
+    padding-block: calc(var(--spacing) * 6);
+  }
+
+  .has-passage-beside > app-practice-question {
+    position: relative;
+    padding: calc(var(--spacing) * 6) calc(var(--spacing) * 2);
+    overflow-y: auto;
+    scroll-padding-block: calc(var(--spacing) * 20);
   }
 }

@@ -115,8 +115,10 @@ export class MistakesPage {
           missCount,
           mistakes: wrongAnswers.map((wrongAnswer) => ({
             questionId: wrongAnswer.question_id,
-            question: wrongAnswer.question,
-            contentLanguage: contentLanguage(source?.language_hint),
+            words: this.display.questionWords(
+              wrongAnswer.question,
+              contentLanguage(source?.language_hint),
+            ),
             day: wrongAnswer.is_due
               ? this.texts().mistakes.today
               : this.dayLabel(wrongAnswer.next_review_on),

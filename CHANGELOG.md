@@ -69,6 +69,15 @@
 - A running practice can be abandoned at the head of its question, in two steps.
   The answers given so far stay.
 
+- The passage of a reading question is shown with it, in a practice and among the
+  mistakes: beside the question in a wide window, above it in a narrow one, each
+  with its own scrolling, also by keyboard. It stays after the answer and for the
+  next question on the same passage; those questions now follow each other in
+  every practice. Among the mistakes "Show the passage" opens it, which does not
+  count as a look at the answer. A cloze question names its blank instead of
+  showing a bare number, and a question whose passage could not be read says so
+  with its source and page.
+
 - A reading or cloze question keeps the whole passage it is about, also when that
   is printed on an earlier page, with its notes and line breaks and apart from the
   instruction of its group. Its last choice no longer runs on into the next

@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
+import { QuestionsStore } from '../../authoring/data';
 import { CERT_PREP_API } from '../../core/data';
+import { editableAppQuestion } from '../../core/testing';
 import {
   practiceAttempt,
   practiceQuestion,
@@ -33,6 +35,45 @@ describe('RunningPracticeStore', () => {
           .join(', '),
       );
   }
+
+  it('names the blank of a question that has only a number', () => {
+    running.open(
+      practiceSession([
+        practiceQuestion('one'),
+        practiceQuestion('two', { question: '（41）' }),
+      ]),
+    );
+
+    expect(running.answerSheet().map(({ blank }) => blank)).toEqual([null, '41']);
+  });
+
+  it('shows the passage of the question on screen, or that it was not read', () => {
+    TestBed.inject(QuestionsStore).questions.set([
+      {
+        ...editableAppQuestion,
+        id: 'two',
+        item_kind: 'grouped_question',
+        group_prompt: '次の文章を読んで、答えなさい。',
+        passage: null,
+      },
+    ]);
+    running.open(
+      practiceSession([
+        practiceQuestion('one', { passage: '猫は眠る。' }),
+        practiceQuestion('two'),
+        practiceQuestion('three'),
+      ]),
+    );
+    const passages = ['one', 'two', 'three'].map((id) => {
+      const passage = running.shownPassage();
+      running.grade(practiceAttempt(id, 'A'));
+      running.showNext();
+      return passage;
+    });
+
+    expect(passages).toEqual([{ text: '猫は眠る。' }, { text: null }, null]);
+    expect(running.shownPassage()).toBeNull();
+  });
 
   it('stays on a graded question until the learner goes on', () => {
     running.selectAnswer('B');

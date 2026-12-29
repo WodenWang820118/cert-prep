@@ -8,7 +8,11 @@ import {
 } from '@angular/core';
 import { injectTexts } from '../../../core/domain';
 import { ReviewDisplayService } from '../../data';
-import { PRACTICE_TEXTS, type ShownQuestion } from '../../domain';
+import {
+  PRACTICE_TEXTS,
+  type QuestionPassage,
+  type ShownQuestion,
+} from '../../domain';
 import {
   AnswerComparisonComponent,
   AnswerExplanationComponent,
@@ -31,6 +35,8 @@ import {
 export class PracticeQuestionComponent {
   readonly shown = input.required<ShownQuestion>();
   readonly selectedAnswer = input.required<string>();
+  /** On the page before the question; its heading says that it is there. */
+  readonly passage = input<QuestionPassage | null>(null);
   /** The `lang` of the source's own text. */
   readonly contentLanguage = input<string | null>(null);
   /** The source and the place in it, as far as they are known. */
@@ -43,6 +49,12 @@ export class PracticeQuestionComponent {
 
   protected readonly texts = injectTexts(PRACTICE_TEXTS);
   private readonly display = inject(ReviewDisplayService);
+  protected readonly words = computed(() => {
+    const { question } = this.shown();
+    return question === null
+      ? { text: this.texts().session.questionGone, contentLanguage: null }
+      : this.display.questionWords(question.question, this.contentLanguage());
+  });
   protected readonly grade = computed(() => {
     const attempt = this.shown().attempt;
     if (attempt === null) return null;

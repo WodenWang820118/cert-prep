@@ -58,8 +58,8 @@ import { PRACTICE_TEXTS, type ListedMistakesOfSource } from '../../domain';
                     <span class="min-w-0 flex-1">
                       <span
                         class="line-clamp-3 wrap-anywhere"
-                        [attr.lang]="mistake.contentLanguage"
-                      >{{ mistake.question }}</span>
+                        [attr.lang]="mistake.words.contentLanguage"
+                      >{{ mistake.words.text }}</span>
                       <span class="mt-1 block text-sm text-muted-foreground">
                         {{ mistake.day }}
                       </span>

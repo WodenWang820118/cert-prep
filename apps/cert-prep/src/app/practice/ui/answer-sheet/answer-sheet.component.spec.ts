@@ -5,10 +5,10 @@ import { AnswerSheetComponent } from './answer-sheet.component';
 describe('AnswerSheetComponent', () => {
   it('names each question with its state and opens the ones within reach', () => {
     const columns: AnswerSheetColumn[] = [
-      { number: 1, state: 'right', marks: ['right', 'empty'], shown: false, reachable: true },
-      { number: 2, state: 'wrong', marks: ['empty', 'wrong', 'empty'], shown: true, reachable: true },
-      { number: 3, state: 'open', marks: ['chosen', 'empty'], shown: false, reachable: true },
-      { number: 4, state: 'open', marks: ['empty', 'empty'], shown: false, reachable: false },
+      { number: 1, blank: null, state: 'right', marks: ['right', 'empty'], shown: false, reachable: true },
+      { number: 2, blank: null, state: 'wrong', marks: ['empty', 'wrong', 'empty'], shown: true, reachable: true },
+      { number: 3, blank: '41', state: 'open', marks: ['chosen', 'empty'], shown: false, reachable: true },
+      { number: 4, blank: null, state: 'open', marks: ['empty', 'empty'], shown: false, reachable: false },
     ];
     const fixture = TestBed.createComponent(AnswerSheetComponent);
     fixture.componentRef.setInput('columns', columns);
@@ -22,7 +22,7 @@ describe('AnswerSheetComponent', () => {
     expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
       'Question 1, correct',
       'Question 2, not correct',
-      'Question 3, not answered yet',
+      'Question 3, blank 41, not answered yet',
       'Question 4, not answered yet',
     ]);
     expect(buttons.map((button) => button.getAttribute('aria-current'))).toEqual([null, 'true', null, null]);
