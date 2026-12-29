@@ -61,6 +61,7 @@ def as_editable_question(suggestion: QuestionSuggestion) -> QuestionSuggestion:
         group_prompt=suggestion.group_prompt,
         rationale_origin=suggestion.rationale_origin,
         section_instruction=suggestion.section_instruction,
+        passage=suggestion.passage,
     )
 
 

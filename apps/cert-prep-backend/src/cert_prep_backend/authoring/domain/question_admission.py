@@ -93,7 +93,7 @@ def admit_extracted_question(candidate: ExtractedQuestion) -> QuestionAdmission:
     if _stem_is_a_choice(stem, candidate.choices):
         return QuestionAdmission(rejection=AdmissionRejection.STEM_IS_A_CHOICE)
     # Only exam pages are held to quoting: other study material has no printed stems.
-    if candidate.exam_page and _grounded_share(stem, candidate.source_text) < MIN_STEM_GROUNDING:
+    if candidate.exam_page and grounded_share(stem, candidate.source_text) < MIN_STEM_GROUNDING:
         return QuestionAdmission(rejection=AdmissionRejection.STEM_NOT_IN_SOURCE)
     return QuestionAdmission(question=stem)
 
@@ -141,7 +141,7 @@ def _is_printed_listening_page(source: str) -> bool:
     return bool(re.search(r"聴解|聽解", source)) or ("問題用紙" in source and "聞いて" in source)
 
 
-def _grounded_share(stem: str, source: str) -> float:
+def grounded_share(stem: str, source: str) -> float:
     """Share of the stem found in the source, ignoring whitespace and width differences."""
 
     def compact(text: str) -> str:

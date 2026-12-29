@@ -48,9 +48,9 @@ def create_question(
                 answer, answer_key_source, rationale, rationale_origin, citation_page,
                 source_excerpt,
                 confidence, source_order, source_question_number, item_kind, group_key, group_prompt,
-                created_at, updated_at
+                passage, created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 question_id,
@@ -71,6 +71,7 @@ def create_question(
                 payload.item_kind,
                 payload.group_key,
                 payload.group_prompt,
+                payload.passage,
                 now,
                 now,
             ),
@@ -275,9 +276,9 @@ def _insert_generated_question(
             answer, answer_key_source, rationale, rationale_origin, citation_page,
                 source_excerpt,
             confidence, source_order, source_question_number, item_kind, group_key, group_prompt,
-            created_at, updated_at
+            passage, created_at, updated_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             question_id,
@@ -298,10 +299,32 @@ def _insert_generated_question(
             suggestion.item_kind.value,
             suggestion.group_key,
             suggestion.group_prompt,
+            _passage_of_group(connection, project_id, source_id, suggestion),
             now,
             now,
         ),
     )
+
+
+def _passage_of_group(
+    connection: Connection, project_id: str, source_id: str, suggestion: QuestionSuggestion
+) -> str | None:
+    """The passage as the group has it: the learner may have corrected it since its first
+    questions were stored."""
+
+    if suggestion.passage is None or suggestion.group_key is None:
+        return suggestion.passage
+    row = connection.execute(
+        """
+        SELECT passage
+        FROM questions
+        WHERE project_id = ? AND source_id = ? AND group_key = ? AND passage IS NOT NULL
+        ORDER BY updated_at DESC
+        LIMIT 1
+        """,
+        (project_id, source_id, suggestion.group_key),
+    ).fetchone()
+    return suggestion.passage if row is None else row["passage"]
 
 
 def _append_generated_questions(
@@ -363,7 +386,8 @@ def list_questions(
 def update_question(
     db: Database, project_id: str, question_id: str, payload: QuestionEdit
 ) -> Question:
-    edited = get_question(db, project_id, question_id).edited(payload, now=utc_now())
+    current = get_question(db, project_id, question_id)
+    edited = current.edited(payload, now=utc_now())
     with db.connect() as connection:
         connection.execute(
             """
@@ -371,7 +395,7 @@ def update_question(
             SET question = ?, choices_json = ?, answer = ?, answer_key_source = ?, rationale = ?,
                 rationale_origin = ?, citation_page = ?, source_excerpt = ?, confidence = ?, source_order = ?,
                 source_question_number = ?, item_kind = ?, group_key = ?, group_prompt = ?,
-                updated_at = ?
+                passage = ?, updated_at = ?
             WHERE project_id = ? AND id = ?
             """,
             (
@@ -389,11 +413,28 @@ def update_question(
                 edited.item_kind,
                 edited.group_key,
                 edited.group_prompt,
+                edited.passage,
                 edited.updated_at,
                 project_id,
                 question_id,
             ),
         )
+        if current.shares_corrected_passage(edited):
+            connection.execute(
+                """
+                UPDATE questions
+                SET passage = ?, updated_at = ?
+                WHERE project_id = ? AND source_id = ? AND group_key = ? AND passage = ?
+                """,
+                (
+                    edited.passage,
+                    edited.updated_at,
+                    project_id,
+                    current.source_id,
+                    current.group_key,
+                    current.passage,
+                ),
+            )
         row = _question_query(connection, project_id, question_id)
     if row is None:
         raise NotFoundError("Question not found.")
@@ -541,6 +582,7 @@ def _question_from_row(row: Row) -> Question:
         item_kind=row["item_kind"],
         group_key=row["group_key"],
         group_prompt=row["group_prompt"],
+        passage=row["passage"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )

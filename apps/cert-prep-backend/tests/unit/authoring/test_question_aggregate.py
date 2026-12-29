@@ -37,6 +37,7 @@ def _question() -> Question:
         item_kind="vocabulary_single",
         group_key=None,
         group_prompt=None,
+        passage=None,
         created_at=CREATED,
         updated_at=CREATED,
     )
@@ -63,10 +64,13 @@ def test_an_edit_changes_only_the_fields_given() -> None:
         "source_question_number",
         "group_key",
         "group_prompt",
+        "passage",
     ],
 )
 def test_none_clears_a_field_that_may_be_without_a_value(field: str) -> None:
-    question = replace(_question(), group_key="group", group_prompt="Read the text.")
+    question = replace(
+        _question(), group_key="group", group_prompt="Read the text.", passage="The text."
+    )
     assert getattr(question, field) is not None
 
     edited = question.edited(QuestionEdit(**{field: None}), now=EDITED)
@@ -159,3 +163,30 @@ def test_a_new_question_defaults_to_a_manual_answer_key() -> None:
 
     assert authored_question.answer_key_source == "manual"
     assert authored_question.choices == ("A", "B")
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "is_shared"),
+    [
+        ("The text.", "The corrected text.", True),
+        ("The text.", "The text.", False),
+        # One question gets a passage or loses it; that says nothing about the others.
+        ("The text.", None, False),
+        (None, "The text.", False),
+    ],
+)
+def test_only_a_correction_of_the_passage_is_one_for_the_whole_group(
+    before: str | None, after: str | None, is_shared: bool
+) -> None:
+    question = replace(_question(), group_key="group", source_id="source", passage=before)
+    edited = question.edited(QuestionEdit(passage=after), now=EDITED)
+
+    assert question.shares_corrected_passage(edited) is is_shared
+    assert not replace(question, group_key=None).shares_corrected_passage(edited)
+    assert not replace(question, source_id=None).shares_corrected_passage(edited)
+
+
+def test_an_empty_passage_is_none() -> None:
+    question = replace(_question(), passage="The text.")
+
+    assert question.edited(QuestionEdit(passage=" \n"), now=EDITED).passage is None

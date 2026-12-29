@@ -17,8 +17,9 @@ def same_passage_question(
 ) -> PracticeQuestion | None:
     """Another playable question that cites the passage of this one, or None.
 
-    One never answered comes first, then the one answered longest ago; between equals the
-    order of the candidates decides. The history is newest first.
+    One about the same text comes before one that is only on the same page. Then one never
+    answered comes first, then the one answered longest ago; between equals the order of the
+    candidates decides. The history is newest first.
     """
 
     answers_since: dict[str, int] = {}
@@ -34,6 +35,9 @@ def same_passage_question(
     ]
     return max(
         others,
-        key=lambda candidate: answers_since.get(candidate.id, len(history)),
+        key=lambda candidate: (
+            candidate.has_same_passage(question),
+            answers_since.get(candidate.id, len(history)),
+        ),
         default=None,
     )

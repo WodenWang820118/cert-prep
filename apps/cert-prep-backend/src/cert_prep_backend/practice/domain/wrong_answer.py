@@ -42,6 +42,7 @@ class WrongAnswer:
     answer_key_source: str | None = None
     citation_start_ms: int | None = None
     citation_end_ms: int | None = None
+    passage: str | None = None
 
     @classmethod
     def under_review(
@@ -69,6 +70,7 @@ class WrongAnswer:
             answer_key_source=question.answer_key_source,
             citation_start_ms=question.citation_start_ms,
             citation_end_ms=question.citation_end_ms,
+            passage=question.passage,
         )
 
     def as_question(self) -> PracticeQuestion:
@@ -87,6 +89,7 @@ class WrongAnswer:
             answer_key_source=self.answer_key_source,
             citation_start_ms=self.citation_start_ms,
             citation_end_ms=self.citation_end_ms,
+            passage=self.passage,
         )
 
 

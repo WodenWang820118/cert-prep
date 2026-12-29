@@ -81,6 +81,19 @@ def test_another_page_another_source_or_no_page_is_another_passage() -> None:
     assert _found(_question("any", source_id=None), mistake=_question("mistake", source_id=None)) is None
 
 
+def test_a_question_about_the_same_text_comes_before_one_on_the_same_page() -> None:
+    mistake = _question("mistake", passage="The text.")
+    next_page = _question("next page", citation_page=4, passage="The text.")
+    other_text = _question("other text", passage="Another text.")
+    history = _history("next page")
+
+    assert _found(other_text, next_page, history=history, mistake=mistake) == "next page"
+    assert _found(other_text, mistake=mistake) == "other text"
+    # In another source the same words are another passage.
+    elsewhere = _question("elsewhere", source_id="other", passage="The text.")
+    assert _found(elsewhere, mistake=mistake) is None
+
+
 def test_the_passage_of_a_recording_is_its_time_range() -> None:
     def spoken(question_id: str, start: int, end: int) -> PracticeQuestion:
         return _question(

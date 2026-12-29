@@ -366,6 +366,7 @@ function sessionOf(questionIds: string[]): PracticeSessionRead {
       source_excerpt: 'Source excerpt.',
       source_id: 'source-1',
       answer_key_source: null,
+      passage: null,
     })),
     mode: 'random_draw',
     source_id: null,

@@ -72,6 +72,8 @@ GROUP_PROMPT_PATTERN = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 
+_INSTRUCTION_END = re.compile(r"選びなさい[。．.]?|choose[^.。?？]*[.。]", re.IGNORECASE)
+
 
 def classify_exam_text(text: str) -> TextClassification:
     raw_text = text or ""
@@ -214,7 +216,7 @@ def parse_jlpt_question_blocks(
                 source_question_number=match.group("number"),
                 item_kind=item_kind,
                 group_key=group_key,
-                group_prompt=group_prompt[1] if is_grouped_set and group_prompt else None,
+                group_prompt=group_instruction(group_prompt[1]) if is_grouped_set else None,
                 stem=stem,
                 choices=choices,
                 source_excerpt=source_excerpt[:500],
@@ -291,6 +293,13 @@ def _group_prompts(text: str) -> list[tuple[str, str]]:
     return prompts
 
 
+def group_instruction(prompt: str) -> str:
+    """The instruction alone: the pattern of a group prompt takes some of the text after it."""
+
+    end = _INSTRUCTION_END.search(prompt)
+    return prompt if end is None else prompt[: end.end()]
+
+
 def _first_group_prompt(text: str) -> tuple[str, str] | None:
     prompts = _group_prompts(text)
     return prompts[0] if prompts else None
@@ -345,6 +354,7 @@ def _prompt_is_grouped_question_set(prompt: str) -> bool:
         "conversation",
         "dialogue",
         "\u6b21\u306e\u6587",
+        "\u306e\u6587\u7ae0",
         "\u672c\u6587",
         "\u4f1a\u8a71",
         "\u7a7a\u6b04",

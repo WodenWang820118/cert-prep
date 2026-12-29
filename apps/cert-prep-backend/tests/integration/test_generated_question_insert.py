@@ -34,6 +34,7 @@ def _full_suggestion(chunk: dict) -> QuestionSuggestion:
         item_kind="grouped_question",
         group_key="group-1",
         group_prompt="Read the passage.",
+        passage="The library stays open later.",
     )
 
 
@@ -122,6 +123,7 @@ def test_generated_question_insert_persists_every_column(client, auth_headers, c
         "item_kind": "grouped_question",
         "group_key": "group-1",
         "group_prompt": "Read the passage.",
+        "passage": "The library stays open later.",
         # Columns the INSERT leaves to their schema defaults.
         "citation_locator_kind": "page",
         "citation_start_ms": None,
@@ -135,4 +137,5 @@ def test_generated_question_insert_persists_every_column(client, auth_headers, c
     assert default["source_question_number"] is None
     assert default["group_key"] is None
     assert default["group_prompt"] is None
+    assert default["passage"] is None
     assert default["item_kind"] == "unknown"

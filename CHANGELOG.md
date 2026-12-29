@@ -69,6 +69,14 @@
 - A running practice can be abandoned at the head of its question, in two steps.
   The answers given so far stay.
 
+- A reading or cloze question keeps the whole passage it is about, also when that
+  is printed on an earlier page, with its notes and line breaks and apart from the
+  instruction of its group. Its last choice no longer runs on into the next
+  passage. Where it is not certain which passage belongs to a question, it has
+  none. The passage is given to the model that infers an answer, and copied into a
+  practice when it starts. A correction of a passage applies to every question of
+  its group. Questions stored before have none. The pages do not show it yet.
+
 - The AI explains a mistake only from words the model did not write: it is
   offered for questions whose explanation came from the reading dictionary or the
   learner, in the Chinese interface alone, and checks that the words it quotes

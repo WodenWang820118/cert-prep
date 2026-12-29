@@ -351,6 +351,7 @@ def _question_read(question: PracticeQuestion) -> PracticeSessionQuestionRead:
         answer_key_source=question.answer_key_source,
         citation_start_ms=question.citation_start_ms,
         citation_end_ms=question.citation_end_ms,
+        passage=question.passage,
     )
 
 
@@ -399,6 +400,7 @@ def _wrong_answer_read(wrong_answer: WrongAnswer) -> WrongAnswerRead:
         is_due=wrong_answer.is_due,
         citation_start_ms=wrong_answer.citation_start_ms,
         citation_end_ms=wrong_answer.citation_end_ms,
+        passage=wrong_answer.passage,
     )
 
 

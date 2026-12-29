@@ -13,6 +13,7 @@ from cert_prep_backend.authoring.domain.question_admission import (
     admit_extracted_question,
 )
 from cert_prep_backend.authoring.domain.normalization import normalize_answer
+from cert_prep_backend.authoring.domain.question_passages import with_passage
 from cert_prep_backend.platform.errors import LanguageModelUnavailable
 
 
@@ -133,7 +134,7 @@ def admit_reasoning_item(
     group_key = _text(raw_item.get("group_key")) or None
     group_prompt = _text(raw_item.get("group_prompt")) or None
 
-    return QuestionSuggestion(
+    suggestion = QuestionSuggestion(
         chunk_id=chunk.id,
         question=question,
         choices=choices,
@@ -149,6 +150,8 @@ def admit_reasoning_item(
         group_key=group_key,
         group_prompt=group_prompt,
     )
+    # The passage is what the source prints, whatever the model saw or wrote.
+    return with_passage(suggestion, chunk)
 
 
 def _chunk_for_item(

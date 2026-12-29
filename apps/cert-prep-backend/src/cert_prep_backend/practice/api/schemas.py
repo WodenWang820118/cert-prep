@@ -31,6 +31,8 @@ class PracticeSessionQuestionRead(BaseModel):
     answer_key_source: str | None
     citation_start_ms: int | None = None
     citation_end_ms: int | None = None
+    # The text a reading question is about, as it was when the practice started.
+    passage: str | None
 
 
 class ReviewedAnswerRead(BaseModel):
@@ -123,6 +125,8 @@ class WrongAnswerRead(BaseModel):
     is_due: bool
     citation_start_ms: int | None = None
     citation_end_ms: int | None = None
+    # The text a reading question is about, as it was when the practice started.
+    passage: str | None
 
 
 class WrongAnswerList(BaseModel):

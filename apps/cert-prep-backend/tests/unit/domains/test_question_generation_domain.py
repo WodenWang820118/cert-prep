@@ -40,6 +40,7 @@ def test_question_suggestion_serializes_answer_key_source_as_string() -> None:
         "item_kind": "unknown",
         "group_key": None,
         "group_prompt": None,
+        "passage": None,
     }
 
 

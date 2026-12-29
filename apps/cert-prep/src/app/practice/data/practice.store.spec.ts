@@ -193,6 +193,7 @@ describe('PracticeStore session modes', () => {
           source_excerpt: 'Snapshot source excerpt.',
           source_id: sources[0].id,
           answer_key_source: null,
+          passage: null,
         },
       ],
     });
@@ -208,6 +209,7 @@ describe('PracticeStore session modes', () => {
       source_excerpt: 'Snapshot source excerpt.',
       source_id: sources[0].id,
       answer_key_source: null,
+      passage: null,
     });
   });
 
@@ -248,6 +250,7 @@ describe('PracticeStore session modes', () => {
           source_excerpt: 'Source excerpt.',
           source_id: sources[0].id,
           answer_key_source: null,
+          passage: null,
         },
       ],
     });
@@ -418,6 +421,7 @@ function sessionQuestion(id: string, question: string) {
     source_excerpt: 'Source.',
     source_id: 'source-1',
     answer_key_source: null,
+    passage: null,
   };
 }
 
@@ -470,6 +474,7 @@ function editableQuestion(
     item_kind: 'vocabulary_single',
     group_key: null,
     group_prompt: null,
+    passage: null,
     created_at: '2026-06-17T00:00:00Z',
     updated_at: '2026-06-17T00:00:00Z',
     ...overrides,

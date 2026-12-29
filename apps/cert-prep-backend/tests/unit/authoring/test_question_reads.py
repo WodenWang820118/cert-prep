@@ -31,6 +31,7 @@ def _question(question_id: str, *, source_order: int | None = None) -> Question:
         item_kind="unknown",
         group_key=None,
         group_prompt=None,
+        passage=None,
         created_at="t1",
         updated_at="t1",
     )

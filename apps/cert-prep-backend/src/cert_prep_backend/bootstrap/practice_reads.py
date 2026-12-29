@@ -99,4 +99,5 @@ def _practice_source_question(authored_question: Question) -> PracticeSourceQues
         answer_key_source=answer_key_source,
         citation_start_ms=authored_question.citation_start_ms,
         citation_end_ms=authored_question.citation_end_ms,
+        passage=authored_question.passage,
     )

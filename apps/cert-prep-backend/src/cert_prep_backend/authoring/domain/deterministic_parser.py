@@ -15,6 +15,7 @@ from cert_prep_backend.authoring.domain.models import (
     QuestionSuggestion,
     SourceChunk,
 )
+from cert_prep_backend.authoring.domain.question_passages import with_passage
 
 
 MAX_PROMPT_SOURCE_CHARS = 3_000
@@ -191,25 +192,24 @@ def extract_jlpt_question_blocks(
                     )
                 )
         for block in blocks:
-            suggestions.append(
-                QuestionSuggestion(
-                    chunk_id=chunk.id,
-                    question=block.stem,
-                    choices=block.choices,
-                    answer="",
-                    answer_key_source=AnswerKeySource.MANUAL,
-                    rationale="",
-                    citation_page=chunk.page_number,
-                    source_excerpt=block.source_excerpt,
-                    confidence=1.0,
-                    source_order=block.source_order,
-                    source_question_number=block.source_question_number,
-                    item_kind=block.item_kind,
-                    group_key=block.group_key,
-                    group_prompt=block.group_prompt,
-                    section_instruction=block.section_instruction,
-                )
+            suggestion = QuestionSuggestion(
+                chunk_id=chunk.id,
+                question=block.stem,
+                choices=block.choices,
+                answer="",
+                answer_key_source=AnswerKeySource.MANUAL,
+                rationale="",
+                citation_page=chunk.page_number,
+                source_excerpt=block.source_excerpt,
+                confidence=1.0,
+                source_order=block.source_order,
+                source_question_number=block.source_question_number,
+                item_kind=block.item_kind,
+                group_key=block.group_key,
+                group_prompt=block.group_prompt,
+                section_instruction=block.section_instruction,
             )
+            suggestions.append(with_passage(suggestion, chunk))
             if len(suggestions) >= limit:
                 break
     return suggestions

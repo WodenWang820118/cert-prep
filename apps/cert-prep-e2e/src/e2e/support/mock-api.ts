@@ -1401,6 +1401,7 @@ function completeQuestion(
     item_kind: 'vocabulary_single',
     group_key: null,
     group_prompt: null,
+    passage: null,
 
 
     created_at: '2026-06-09T00:00:00Z',
@@ -1511,6 +1512,7 @@ function practiceSessionQuestion(
     source_excerpt: question.source_excerpt,
     source_id: question.source_id,
     answer_key_source: question.answer_key_source,
+    passage: question.passage,
   };
 }
 
@@ -1554,6 +1556,7 @@ function createWrongAnswer(
     source_id: question.source_id,
     created_at: attempt.created_at,
     answer_key_source: question.answer_key_source,
+    passage: question.passage,
     review_days_done: 0,
     is_due: false,
     ...review,
