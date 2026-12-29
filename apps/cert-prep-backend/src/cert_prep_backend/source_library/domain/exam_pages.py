@@ -16,7 +16,7 @@ import re
 
 _ASCII_DIGITS = str.maketrans("０１２３４５６７８９", "0123456789")
 _DASHES = "-—―–一ー"
-_PAGE_NUMBER = re.compile(rf"\s*(?P<rule>[{_DASHES}]?)\s*(?P<number>\d{{1,3}})\s*[{_DASHES}]?\s*")
+_PAGE_NUMBER = re.compile(rf"\s*+(?P<rule>[{_DASHES}]?)\s*+(?P<number>\d{{1,3}})\s*[{_DASHES}]?\s*")
 # Text recognition reads the readings printed above kanji as lines of their own.
 _READING_AID = re.compile(r"[ぁ-ゖー、，\s]{1,14}")
 _INSTRUCTION = re.compile(r"\s*(?:問題|mondai)", re.IGNORECASE)
@@ -40,9 +40,15 @@ class ExamLine:
     text: str
 
     def matching_text(self) -> str:
-        """The line with ASCII digits, for patterns; the text itself stays as recognised."""
+        """The line as patterns read it; the text itself stays as recognised."""
 
-        return self.text.translate(_ASCII_DIGITS)
+        return with_ascii_digits(self.text)
+
+
+def with_ascii_digits(text: str) -> str:
+    """The text for patterns: every character stays at its place."""
+
+    return text.translate(_ASCII_DIGITS)
 
 
 def page_runs(pages: Sequence[ExamPage]) -> Iterator[list[ExamPage]]:

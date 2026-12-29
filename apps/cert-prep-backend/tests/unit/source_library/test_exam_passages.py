@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from time import perf_counter
+
 import pytest
 
 from cert_prep_backend.source_library.domain.exam_pages import ExamPage
@@ -74,6 +76,49 @@ def test_a_list_in_a_passage_is_no_marker() -> None:
     assert _passages(read) == {46: text, 47: MUSEUM}
 
 
+@pytest.mark.parametrize("item", ["(1) 本を借りる人", "(2)席で読む人"])
+def test_a_list_in_a_passage_whose_marker_was_lost_is_no_marker(item: str) -> None:
+    text = f"{LIBRARY}\n{item}\n{MUSEUM}"
+    read = _read(f"{SEVERAL}\n{text}\n{_question(46)}\n(2)\n{MUSEUM}\n{_question(47)}")
+
+    assert _passages(read) == {46: text, 47: MUSEUM}
+
+
+@pytest.mark.parametrize("marker", ["(1)\n", ""])
+@pytest.mark.parametrize("number", ["(1)", "(2)", "（２）"])
+def test_a_number_alone_on_a_line_of_a_passage_can_be_a_marker_so_there_is_none(
+    marker: str, number: str
+) -> None:
+    text = f"{LIBRARY}\n{number}\n{MUSEUM}"
+    read = _read(f"{SEVERAL}\n{marker}{text}\n{_question(46)}\n(2)\n{MUSEUM}\n{_question(47)}")
+
+    assert _passages(read) == {46: None, 47: MUSEUM}
+    assert read.missing_counts() == {"boundary_lost": 1}
+
+
+def test_a_marker_below_a_question_without_a_number_still_counts() -> None:
+    damaged = "筆者の考えはどれか。\n1 仕事帰りに寄れる\n2 本が増える\n駅が近い\n4 無料である"
+    page = f"{SEVERAL}\n\n(1)\n{LIBRARY}\n{damaged}\n(2)\n{MUSEUM}\n{_question(47)}"
+
+    assert _passages(_read(page)) == {47: MUSEUM}
+    # With text behind it the marker can be a list item, so the text of both passages is none.
+    cloze = f"問題7 次の文章を読んで、一つ選びなさい。\n{LIBRARY}\n{_question(45)}"
+    uncertain = _read(cloze, page.replace("(2)\n", "(2)"))
+    assert _passages(uncertain) == {45: LIBRARY, 47: None}
+    assert uncertain.missing_counts() == {"boundary_lost": 1}
+
+
+@pytest.mark.parametrize("marker", ["（{}）\n", "（{}）", "（{}） "])
+def test_a_marker_in_full_width_is_no_text(marker: str) -> None:
+    one, two = marker.format("１"), marker.format("２")
+    read = _read(
+        f"{SEVERAL.translate(str.maketrans('13()', '１３（）'))}\n"
+        f"{one}{LIBRARY}\n{_question(46)}\n{two}{MUSEUM}\n{_question(47)}"
+    )
+
+    assert _passages(read) == {46: LIBRARY, 47: MUSEUM}
+
+
 def test_a_passage_on_the_pages_before_its_questions_is_joined_without_the_print_around_it() -> None:
     head = "言語知識（文法）読解"
     read = _read(
@@ -139,6 +184,18 @@ def test_the_numbers_of_the_blanks_in_a_cloze_passage_are_no_questions() -> None
     assert _passages(read) == {41: passage, 42: passage}
 
 
+def test_a_line_of_the_passage_that_starts_with_a_number_is_no_question() -> None:
+    long_ago = f"{LIBRARY}\n50年前の利用者は今の半分だったという。\n{MUSEUM}"
+    tens = f"{LIBRARY}\n60人が通い、\n30分ほど本を読む。\n{MUSEUM}"
+
+    assert _passages(_read(f"{ONE_PASSAGE}\n{long_ago}\n{_question(52)}")) == {52: long_ago}
+    assert _passages(_read(f"{ONE_PASSAGE}\n{long_ago}\n{_question(52)}\n{_question(53)}")) == {
+        52: long_ago,
+        53: long_ago,
+    }
+    assert _passages(_read(f"{ONE_PASSAGE}\n{tens}\n{_question(52)}")) == {52: tens}
+
+
 def test_a_question_whose_first_choice_lost_its_number_still_ends_the_passage() -> None:
     damaged = "52\n筆者の考えはどれか。\n仕事帰りに寄れる\n2本が増える\n3駅が近い\n4無料である"
     read = _read(f"{ONE_PASSAGE}\n{LIBRARY}\n{damaged}\n{_question(53)}")
@@ -146,7 +203,7 @@ def test_a_question_whose_first_choice_lost_its_number_still_ends_the_passage() 
     assert _passages(read) == {52: LIBRARY, 53: LIBRARY}
 
 
-@pytest.mark.parametrize("heading", ["問題」次の", "問題次の", "間題11次の", "問題Ⅰ次の"])
+@pytest.mark.parametrize("heading", ["問題」次の", "問題次の", "問題\n次の", "間題11次の", "問題Ⅰ次の"])
 def test_an_instruction_with_a_damaged_number_still_starts_a_group(heading: str) -> None:
     read = _read(
         f"{ONE_PASSAGE}\n{LIBRARY}\n{_question(52)}\n"
@@ -161,6 +218,13 @@ def test_a_sentence_that_starts_with_the_word_for_question_is_no_instruction() -
     read = _read(f"{ONE_PASSAGE}\n{text}\n{_question(52)}")
 
     assert _passages(read) == {52: text}
+
+
+@pytest.mark.parametrize("line", ["問題。", "問題、次の世代の人も同じである。"])
+def test_a_wrapped_line_with_the_word_for_question_is_no_instruction(line: str) -> None:
+    text = f"{LIBRARY}\n残るのは人手という\n{line}\n{MUSEUM}"
+
+    assert _passages(_read(f"{ONE_PASSAGE}\n{text}\n{_question(52)}")) == {52: text}
 
 
 @pytest.mark.parametrize("between", ["", "（　）"])
@@ -213,6 +277,38 @@ def test_a_vocabulary_group_and_the_listening_part_have_no_passages() -> None:
     )
 
     assert read.questions == ()
+
+
+def test_two_groups_of_a_page_without_a_number_have_their_own_keys() -> None:
+    page = "\n".join(
+        f"問題」次の文章を読んで、最もよいものを一つ選びなさい。\n{passage}\n{_question(number)}"
+        for number, passage in ((52, LIBRARY), (53, MUSEUM))
+    )
+
+    assert [(q.group_key, q.passage and q.passage.text) for q in _read(page).questions] == [
+        ("page-1:group-unnumbered", LIBRARY),
+        ("page-1:group-unnumbered-2", MUSEUM),
+    ]
+
+
+@pytest.mark.parametrize(
+    "text", ["港の美術館で", "1", "１", " ", "　", "choose ", "問題", "(1 ", "1 から "]
+)
+def test_a_very_long_line_is_read_quickly(text: str) -> None:
+    line = (text * 100_000)[:100_000]
+    pages = [
+        line,
+        f"問題10 次の文章を読んで{line}",
+        f"{ONE_PASSAGE}\n{line}端\n1{line}端\n{_question(52)}",
+    ]
+
+    started = perf_counter()
+    for page in pages:
+        _read(page)
+    _read(*pages)
+
+    # It takes well under a second, and minutes with a pattern that starts over at every character.
+    assert perf_counter() - started < 10
 
 
 def test_questions_that_start_over_in_each_group_are_found() -> None:

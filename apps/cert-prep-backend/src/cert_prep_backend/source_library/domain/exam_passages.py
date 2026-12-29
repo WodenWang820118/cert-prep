@@ -5,22 +5,23 @@ the questions; or several short passages in turn, "(1)" to "(4)", each with its 
 A passage can start or go on on an earlier page, so this reads the pages of a source together,
 while the question parser (`exam_content`) keeps reading them one by one.
 
-What is recognised with certainty: the instruction, a marker "(2)" on a line of its own, and the
-questions, whose numbers follow each other and have choices below them. The passage is what stands
-between an instruction or a marker and the next question. Where one of these was lost, the
-questions get no passage and say why: the passage of another group would mislead the learner.
+What is recognised with certainty: the instruction, a marker "(2)" at the start of the group or
+below a question, and the questions, whose numbers follow each other and have choices below them.
+The passage is what stands between an instruction or a marker and the next question. Where one of
+these was lost, the questions get no passage and say why: the passage of another group would
+mislead the learner.
 """
 
 from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 import re
 
 from .exam_content import question_group_key
-from .exam_pages import ExamLine, ExamPage, page_runs, printed_lines
+from .exam_pages import ExamLine, ExamPage, page_runs, printed_lines, with_ascii_digits
 from .exam_question_starts import (
     CHOICE_LABELS,
     QuestionStart,
@@ -37,20 +38,20 @@ _ONE = "1IⅠl|"
 _HEADING = re.compile(
     rf"\s*(?:[問間]題\s*(?P<number>[0-9{_ONE}]{{1,3}})(?![0-9個点人目]|つ(?!ぎ))"
     # Recognition can lose the number or take it for other signs, and take 問 for 間.
-    r"|[問間]題\s*[^\w\s]{0,3}\s*(?=(?:次|つぎ|右|左|下)の|$)|(?i:mondai)\s*(?P<romaji>\d{1,3}))"
+    r"|[問間]題\s*[^\w\s。、]{0,3}\s*(?=(?:次|つぎ|右|左|下)の|$)|(?i:mondai)\s*(?P<romaji>\d{1,3}))"
 )
-_OTHER_PART = re.compile(r"\s*(?:第.{1,4})?\s*(?:聴解|聽解|問題用紙|解答用紙|(?i:listening))\s*")
+_OTHER_PART = re.compile(r"\s*+(?:第.{1,4})?\s*+(?:聴解|聽解|問題用紙|解答用紙|(?i:listening))\s*")
 _INSTRUCTION_END = re.compile(
     r"(?:選\s*び\s*な\s*さ\s*い|選\s*ん\s*で\s*く\s*だ\s*さ\s*い|答\s*え\s*な\s*さ\s*い)\s*[。．.]?"
     # What the questions of the group count, as in "(2*5)".
     r"(?:\s*[（(]\s*\d+\s*[*＊×]\s*\d+\s*[）)])?"
-    r"|(?i:choose)[^.。]*[.。]"
+    r"|(?i:choose)[^.。]{0,200}[.。]"
 )
 _INSTRUCTION_LINES = 8
 _ABOUT_A_PASSAGE = re.compile(r"文章|を読ん|ページ|(?i:passage)")
 _ABOUT_LISTENING = re.compile(r"聞い|聞き")
 _ON_ANOTHER_PAGE = re.compile(r"ページ")
-_SEVERAL_PASSAGES = re.compile(rf"(?<![0-9])[{_ONE}]\s*[）)]?\s*から\s*[（(]?\s*[2-9]")
+_SEVERAL_PASSAGES = re.compile(rf"(?<![0-9])[{_ONE}]\s*+[）)]?\s*+から\s*[（(]?\s*[2-9]")
 _MARKER = re.compile(rf"\s*[（(]\s*(?P<number>[0-9{_ONE}]{{1,2}})\s*[）)]\s*(?P<text>.*)")
 _MARKERS_LOST_IN_A_ROW = 2
 # A choice goes on over at most this many lines; with more text below it a passage began there.
@@ -126,10 +127,16 @@ def read_exam_passages(pages: Sequence[ExamPage]) -> ExamPassages:
     lines_by_page = printed_lines(pages)
     questions: list[PassageQuestion] = []
     starts: list[ExamLine] = []
+    groups_with_number: Counter[tuple[int, str]] = Counter()
     for run in page_runs(pages):
         last_number: int | None = None
         run_lines = [line for page in run for line in lines_by_page[page.page_number]]
         for group in _passage_groups(run_lines):
+            place = (group.heading.page.page_number, group.number)
+            groups_with_number[place] += 1
+            if groups_with_number[place] > 1:
+                # Recognition lost the numbers of both, or took one for the other.
+                group = replace(group, number=f"{group.number}-{groups_with_number[place]}")
             reader = _GroupReader(group, last_number)
             questions += reader.questions()
             starts += reader.passage_starts()
@@ -182,6 +189,8 @@ def _instruction_and_body(lines: Sequence[ExamLine]) -> tuple[str, list[ExamLine
     column = end.end() - (head.rfind("\n", 0, end.end()) + 1)
     last_line = lines[last]
     body = list(lines[last + 1 :])
+    while body and not body[0].text.strip():
+        del body[0]
     if last_line.text[column:].strip():
         body.insert(0, ExamLine(last_line.page, last_line.offset + column, last_line.text[column:]))
     return " ".join(head[: end.end()].split()), body
@@ -256,7 +265,8 @@ class _GroupReader:
 
     def _read_segments(self) -> list[_Segment]:
         first = _MARKER.fullmatch(self._body[0].matching_text()) if self._body else None
-        has_several = _SEVERAL_PASSAGES.search(self._group.instruction) is not None
+        instruction = with_ascii_digits(self._group.instruction)
+        has_several = _SEVERAL_PASSAGES.search(instruction) is not None
         if not has_several and (first is None or first["text"]):
             return [_Segment(0, len(self._body))]
         markers = self._markers()
@@ -272,8 +282,10 @@ class _GroupReader:
         return segments
 
     def _markers(self) -> list[tuple[int, int]]:
-        """The line and the number of each marker. One with text behind it can also be a list
-        in a passage, so it counts only below a question about the passage before."""
+        """The line and the number of each marker. A passage has such lines too, so one counts
+        only at the start of the group or below a question about the passage before. Below a
+        damaged question a marker needs only one choice above it, unless it can be a list: that
+        has text behind the number."""
 
         markers: list[tuple[int, int]] = []
         for index, line in enumerate(self._body):
@@ -281,10 +293,10 @@ class _GroupReader:
             if match is None:
                 continue
             number = int(_with_ones(match["number"]))
-            last_index, last = markers[-1] if markers else (0, 0)
+            last_index, last = markers[-1] if markers else (-1, 0)
             follows = last < number <= last + 1 + _MARKERS_LOST_IN_A_ROW
-            has_question_above = not markers or _has_choices(self._body[last_index:index])
-            if follows and (not match["text"] or has_question_above):
+            is_below_a_question = _has_choices if match["text"] else _has_a_choice_label
+            if follows and (index == 0 or is_below_a_question(self._body[last_index + 1 : index])):
                 markers.append((index, number))
         return markers
 
@@ -294,11 +306,18 @@ class _GroupReader:
         lines = self._body[segment.start : first.index]
         if self._notice_start is not None:
             lines = self._body[self._notice_start :]
-        elif previous is not None and first.number > previous + 1 and _has_choices(lines):
+        elif previous is not None and first.number > previous + 1 and _has_a_choice_label(lines[1:]):
             # The number of a question was lost, so its text would count for the passage.
             return None, PassageMissing.BOUNDARY_LOST
+        elif segment.passage_number is not None and any(
+            (marker := _MARKER.fullmatch(line.matching_text())) and not marker["text"]
+            for line in lines[1:]
+        ):
+            # A number of the text, or the marker of this passage below a lost question.
+            return None, PassageMissing.BOUNDARY_LOST
         text = "\n".join(line.text.rstrip() for line in lines).strip()
-        if segment.marker is not None and (marker := _MARKER.match(text)) is not None:
+        marker = None if segment.marker is None else _MARKER.match(with_ascii_digits(text))
+        if marker is not None:
             text = text[marker.start("text") :].strip()
         if _length(text) < MIN_PASSAGE_CHARS:
             return None, PassageMissing.TEXT_MISSING
@@ -373,6 +392,10 @@ def _has_choices(lines: Sequence[ExamLine]) -> bool:
         numbers[index : index + 3] == [2, 3, 4] and numbers[index + 3 : index + 4] != [5]
         for index in range(len(numbers))
     )
+
+
+def _has_a_choice_label(lines: Sequence[ExamLine]) -> bool:
+    return any(leading_number(line) in CHOICE_LABELS for line in lines)
 
 
 def _length(text: str) -> int:
