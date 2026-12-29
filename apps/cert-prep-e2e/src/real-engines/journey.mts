@@ -56,7 +56,7 @@ interface AnchorCount {
   readonly expected: number;
 }
 
-interface DeviceReport {
+export interface DeviceReport {
   readonly designed: string;
   readonly reported: string;
   readonly observed: string;
@@ -91,10 +91,20 @@ export interface JourneyReport {
   readonly phases: readonly JourneyPhase[];
 }
 
-interface JourneyContext {
-  readonly runDir: string;
+/** Where the service answers. */
+export interface ServiceAccess {
   readonly apiBase: string;
   readonly token: string;
+}
+
+/** What the device samples of a phase need. */
+export interface SampleContext {
+  readonly runDir: string;
+  readonly adaptersPath: string;
+  readonly devicesCli: string;
+}
+
+interface JourneyContext extends ServiceAccess, SampleContext {
   readonly pdfPath: string;
   readonly imagePath: string;
   readonly recordingPath: string;
@@ -102,8 +112,6 @@ interface JourneyContext {
   readonly runtimePid: string;
   readonly engineRoot: string;
   readonly ollamaPort: string;
-  readonly adaptersPath: string;
-  readonly devicesCli: string;
   readonly runtimeVersion: string;
 }
 
@@ -168,8 +176,8 @@ function timeLeft(deadline: number): number {
   return left;
 }
 
-async function requestJson(
-  context: JourneyContext,
+export async function requestJson(
+  context: ServiceAccess,
   method: string,
   path: string,
   body?: unknown,
@@ -262,8 +270,8 @@ async function waitForExit(child: ChildProcess, timeoutMs: number): Promise<bool
   });
 }
 
-async function withSamples(
-  context: JourneyContext,
+export async function withSamples(
+  context: SampleContext,
   phase: string,
   sampleArgs: readonly string[],
   work: () => Promise<void>,
@@ -366,7 +374,7 @@ function readDecision(stdout: string): DeviceReport | null {
   return null;
 }
 
-function deviceVerdict(context: JourneyContext, phase: string, args: readonly string[]): DeviceReport {
+export function deviceVerdict(context: SampleContext, phase: string, args: readonly string[]): DeviceReport {
   const result = spawnSync(
     process.execPath,
     [
@@ -432,7 +440,7 @@ async function waitForWorkerExit(context: JourneyContext, requirement: string): 
   throw new JourneyError(`The ${requirement} worker did not release the GPU.`);
 }
 
-async function installCaptureRequirement(context: JourneyContext, requirementId: string): Promise<void> {
+export async function installCaptureRequirement(context: ServiceAccess, requirementId: string): Promise<void> {
   const listed = await requestJson(context, 'GET', '/capture-runtime/requirements');
   assertHttp(listed.status, [200]);
   const items = recordOf(listed.body)?.['items'];
@@ -469,7 +477,7 @@ async function installCaptureRequirement(context: JourneyContext, requirementId:
   });
 }
 
-async function installOllamaModel(context: JourneyContext): Promise<void> {
+export async function installOllamaModel(context: ServiceAccess): Promise<void> {
   const started = await requestJson(context, 'POST', '/llm/installations', { kind: 'ollama_model' });
   assertHttp(started.status, [200, 202]);
   const jobId = textOf(recordOf(started.body), 'id');
@@ -486,7 +494,7 @@ async function installOllamaModel(context: JourneyContext): Promise<void> {
   });
 }
 
-function llmObserved(body: unknown): { readonly server: string | null; readonly verification: string | null; readonly backend: string | null } {
+export function llmObserved(body: unknown): { readonly server: string | null; readonly verification: string | null; readonly backend: string | null } {
   const device = recordOf(recordOf(body)?.['device']);
   return {
     server: textOf(device, 'server'),
