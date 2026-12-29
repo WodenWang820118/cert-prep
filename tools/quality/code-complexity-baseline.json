@@ -240,13 +240,6 @@
   {
     "tool": "ruff",
     "rule": "C901",
-    "file": "apps/cert-prep-backend/src/cert_prep_backend/authoring/infrastructure/question_writing.py",
-    "symbol": "write_questions_with_annotations_for_strategy",
-    "value": 20
-  },
-  {
-    "tool": "ruff",
-    "rule": "C901",
     "file": "apps/cert-prep-backend/src/cert_prep_backend/capture_integration/api/capture_event_stream.py",
     "symbol": "host_event_stream",
     "value": 21
@@ -928,48 +921,6 @@
     "rule": "PLR1702",
     "file": "apps/cert-prep-backend/src/cert_prep_backend/authoring/infrastructure/question_jobs.py",
     "symbol": "_generate_fast_first_questions",
-    "value": 4
-  },
-  {
-    "tool": "ruff",
-    "rule": "PLR1702",
-    "file": "apps/cert-prep-backend/src/cert_prep_backend/authoring/infrastructure/question_writing.py",
-    "symbol": "write_questions_with_annotations_for_strategy",
-    "value": 5
-  },
-  {
-    "tool": "ruff",
-    "rule": "PLR1702",
-    "file": "apps/cert-prep-backend/src/cert_prep_backend/authoring/infrastructure/question_writing.py",
-    "symbol": "write_questions_with_annotations_for_strategy",
-    "value": 4
-  },
-  {
-    "tool": "ruff",
-    "rule": "PLR1702",
-    "file": "apps/cert-prep-backend/src/cert_prep_backend/authoring/infrastructure/question_writing.py",
-    "symbol": "write_questions_with_annotations_for_strategy",
-    "value": 4
-  },
-  {
-    "tool": "ruff",
-    "rule": "PLR1702",
-    "file": "apps/cert-prep-backend/src/cert_prep_backend/authoring/infrastructure/question_writing.py",
-    "symbol": "write_questions_with_annotations_for_strategy",
-    "value": 4
-  },
-  {
-    "tool": "ruff",
-    "rule": "PLR1702",
-    "file": "apps/cert-prep-backend/src/cert_prep_backend/authoring/infrastructure/question_writing.py",
-    "symbol": "write_questions_with_annotations_for_strategy",
-    "value": 4
-  },
-  {
-    "tool": "ruff",
-    "rule": "PLR1702",
-    "file": "apps/cert-prep-backend/src/cert_prep_backend/authoring/infrastructure/question_writing.py",
-    "symbol": "write_questions_with_annotations_for_strategy",
     "value": 4
   },
   {

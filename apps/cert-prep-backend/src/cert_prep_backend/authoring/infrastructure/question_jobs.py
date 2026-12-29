@@ -14,9 +14,9 @@ from cert_prep_backend.platform.config import Settings
 from cert_prep_backend.authoring.infrastructure import question_generation_jobs
 from cert_prep_backend.authoring.infrastructure import manual_operations
 from cert_prep_backend.authoring.infrastructure import repository as questions_repository
+from cert_prep_backend.authoring.domain.exam_chunks import is_exam_source_chunk
 from cert_prep_backend.authoring.domain.deterministic_parser import (
     extract_jlpt_question_blocks,
-    is_exam_source_chunk,
 )
 from cert_prep_backend.authoring.domain.models import (
     QuestionGenerationStrategy,
@@ -49,7 +49,7 @@ from cert_prep_backend.authoring.domain.generation import (
     ManualQuestionGenerationStatus,
 )
 from cert_prep_backend.authoring.infrastructure.question_writing import (
-    _with_chunk_source_order,
+    _with_source_order,
     question_writer_for,
     write_questions_for_strategy,
     write_questions_with_annotations_for_strategy,
@@ -494,7 +494,7 @@ def _generate_fast_first_questions(
                     raise
                 return []
             if suggestions:
-                return _with_chunk_source_order(suggestions, source_chunk)
+                return _with_source_order(suggestions, [source_chunk])
             return []
 
     return write_questions_for_strategy(

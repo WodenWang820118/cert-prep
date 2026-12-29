@@ -16,9 +16,9 @@ from cert_prep_backend.ai_providers.domain.provider import (
     JsonChat,
     JsonChatProvider,
 )
+from cert_prep_backend.authoring.domain.exam_chunks import is_exam_source_chunk
 from cert_prep_backend.authoring.domain.deterministic_parser import (
     extract_jlpt_question_blocks,
-    is_exam_source_chunk,
     source_text_and_chunks_for_prompt,
 )
 from cert_prep_backend.authoring.domain.models import (
@@ -103,7 +103,7 @@ class OllamaQuestionWriter:
         if not chunks or limit <= 0:
             return []
 
-        source, prompt_chunks = source_text_and_chunks_for_prompt(chunks, limit)
+        source, prompt_chunks = source_text_and_chunks_for_prompt(chunks)
         return self._model.json_chat_session(
             lambda chat: self._reasoning_questions(
                 chat,
@@ -159,8 +159,7 @@ class OllamaQuestionWriter:
             accepted=suggestions,
         )
         supplemental_source, supplemental_prompt_chunks = source_text_and_chunks_for_prompt(
-            supplemental_chunks,
-            missing,
+            supplemental_chunks
         )
         supplemental_payload = _request_reasoning_payload(
             chat,

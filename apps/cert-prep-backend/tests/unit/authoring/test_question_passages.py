@@ -260,10 +260,7 @@ def test_a_blank_that_was_not_read_is_kept() -> None:
         ("駅が近いので（ ）と館長は言い、", CHOICES.split("\n"), True),
         ("駅が近いので（41）と館長は言い、また（42）とも言う。", others, False),
     ):
-        item = _item(question=stem, choices=choices, answer=choices[0], source_excerpt="と館長は言い、")
-        admitted = admit_reasoning_item(item, {1: chunk}, {"page-1": chunk})
-        assert (admitted == "already_read") is is_read, stem
-        assert is_read or isinstance(admitted, QuestionSuggestion)
+        assert is_already_read(_written(stem, None, choices=choices), chunk) is is_read, stem
 
     # The number can also be that of another question on the page of the text.
     assert not is_already_read(_written("認識", "41", choices=others), chunk)
@@ -281,16 +278,9 @@ def test_a_blank_of_a_cloze_text_does_not_come_again_from_the_page_of_the_text(
 ) -> None:
     text = f"問題7 次の文章を読んで、41から42の中に入る最もよいものを、1・2・3・4から一つ選びなさい。\n{LIBRARY}\n駅が近いので（41）と館長は言い、また（42）とも言う。"
     chunk, _ = _chunks(text, f"41\n{CHOICES}\n42\n{CHOICES}")
-    item = _item(
-        question="駅が近いので（41）と館長は言い、",
-        source_excerpt="駅が近いので（41）と館長は言い、",
-        source_question_number=number,
-    )
 
-    assert admit_reasoning_item(item, {1: chunk}, {"page-1": chunk}) == "already_read"
-    other = item | {"question": "職員の数は変わらないか。", "source_question_number": "43",
-                    "source_excerpt": "職員の数は変わらないが"}
-    assert isinstance(admit_reasoning_item(other, {1: chunk}, {"page-1": chunk}), QuestionSuggestion)
+    assert is_already_read(_written("駅が近いので（41）と館長は言い、", number), chunk)
+    assert not is_already_read(_written("職員の数は変わらないか。", "43"), chunk)
 
 
 def test_a_wrong_number_does_not_lead_to_a_wrong_passage() -> None:

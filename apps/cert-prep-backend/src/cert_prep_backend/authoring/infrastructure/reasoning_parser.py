@@ -5,7 +5,7 @@ import re
 from typing import Any
 
 from cert_prep_backend.source_library.domain.exam_content import question_item_kind_from_value
-from cert_prep_backend.authoring.domain.deterministic_parser import is_exam_source_chunk
+from cert_prep_backend.authoring.domain.exam_chunks import is_of_an_exam
 from cert_prep_backend.authoring.domain.models import QuestionSuggestion, SourceChunk
 from cert_prep_backend.authoring.domain.question_admission import (
     AdmissionRejection,
@@ -109,7 +109,8 @@ def admit_reasoning_item(
             question=question,
             choices=tuple(choices),
             source_text=chunk.raw_or_text(),
-            exam_page=is_exam_source_chunk(chunk),
+            is_printed=chunk.page_number is not None,
+            exam_page=is_of_an_exam(chunk),
         )
     )
     if admission.rejection is not None or admission.question is None:

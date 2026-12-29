@@ -445,7 +445,7 @@ def test_ollama_prompt_source_skips_notice_pages_and_stays_bounded() -> None:
     )
 
     source, _ = source_text_and_chunks_for_prompt(
-        [notice, first_exam_page, long_exam_page], limit=3
+        [notice, first_exam_page, long_exam_page]
     )
 
     assert "chunk_id:cover" not in source

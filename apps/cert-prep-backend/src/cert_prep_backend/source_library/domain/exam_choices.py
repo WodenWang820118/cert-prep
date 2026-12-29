@@ -22,12 +22,16 @@ from .exam_choice_labels import (
 )
 from .exam_labels import CHOICE_LABELS, inline_labels, leading_number, matching_text
 from .exam_lettered_choices import has_lettered_choices
+from .exam_line_ends import (
+    can_go_on,
+    ends_a_sentence,
+    ends_with_a_full_stop,
+    goes_on_with_a_name,
+    is_open,
+)
 from .exam_pages import printed_width
 
 _MAX_CHOICE_CHARS = 500
-_SENTENCE_END = re.compile(r"[。．.？?！!」』）)]\s*$")
-_FULL_STOP = re.compile(r"[。？?！!]\s*$")
-_GOES_ON = re.compile(r"[（(「『、,]\s*$")
 _CONTINUES = re.compile(r"\s*[）)」』、。,]")
 _READING = re.compile(r"\s*[ぁ-ゖ]{1,14}\s*")
 # The last characters of a sentence that did not fit on its line.
@@ -42,12 +46,10 @@ _SECTION_OR_FOOTER = re.compile(
     r"\s*(?i:(?:part|section)\s+(?:\d{1,2}|[ivx]{1,4})\s*(?:$|[:：.-]\s*\S)"
     r"|continued\s+on\s+(?:the\s+)?next\s+page\s*$|page\s+\d{1,3}\s+of\s+\d{1,3}\s*$)"
 )
-# "It is described in" goes on with the name of a section, "開館して" with another word.
-_GOES_ON_WITH_A_NAME = re.compile(r"\b(?i:in|of|on|to|from|see|and|or|the|by|for|with|at)\s*$")
-_GOES_ON_WITH_A_WORD = re.compile(r"[てでのをにがはともへや]\s*$")
 # What typesetting moves to the next line to keep a word or a bracket whole.
 _ROOM_LEFT_IN_A_FULL_LINE = 4
-_LISTENING_IN_A_LINE = re.compile(r"(?:^|\s)(?:\d+\s*番|質問\s*\d+)(?:\s|$)")
+# A sentence that asks something can name such a question: "質問 1 の答えはどれか。"
+_LISTENING_IN_A_LINE = re.compile(r"(?:^|\s)(?:\d+\s*番|質問\s*\d+)(?:\s|$)(?!.*か[。？?]?\s*$)")
 _FORM = re.compile(
     r"(?:言語知識|日本語能力試験|N[1-5](?:\s|$)"
     r"|(?:解答(?:用紙|欄)|受験番号|氏名|(?:配点|得点)表)(?:[\s:：]|$)|ページ\s*\d+(?:[\s/／]|$))"
@@ -66,6 +68,7 @@ class QuestionUnreadable(StrEnum):
     MORE_THAN_FOUR_CHOICES = "more_than_four_choices"
     END_OF_CHOICE_NOT_FOUND = "end_of_choice_not_found"
     STEM_NOT_FOUND = "stem_not_found"
+    PAGE_NUMBER_NOT_CERTAIN = "page_number_not_certain"
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,6 +121,10 @@ def read_choices(
     has_columns = len({label.row for label in run}) < len(run)
     if has_columns and _FIFTH_IN_COLUMNS.search(matching_text(texts[-1])):
         return QuestionUnreadable.MORE_THAN_FOUR_CHOICES
+    if _can_hold_a_page_number(rows[: last_row + 1], choices) or (
+        _can_have_lost_its_number(rows[last_row], texts)
+    ):
+        return QuestionUnreadable.PAGE_NUMBER_NOT_CERTAIN
     labels_are_sure = all(label.is_sure for label in run)
     if not all(_is_usable(choice, labels_are_sure) for choice in choices.values()):
         return QuestionUnreadable.CHOICE_NOT_USABLE
@@ -129,11 +136,36 @@ def _is_a_fifth_choice(row: QuestionLine) -> bool:
     return number is not None and number.value == 5 and not number.can_be_text
 
 
+def _can_hold_a_page_number(rows: Sequence[QuestionLine], choices: Mapping[int, _Piece]) -> bool:
+    """Whether one of the lines is text or the number of its page, and nothing tells which. It is
+    a choice where it is all there is behind a label, and another choice is a number as well."""
+
+    numbers = {
+        choice.rows[0]
+        for choice in choices.values()
+        if len(choice.rows) == 1 and choice.text.isdecimal()
+    }
+    return any(
+        row.line.can_be_page_number and (index not in numbers or len(numbers) < 2)
+        for index, row in enumerate(rows)
+    )
+
+
+def _can_have_lost_its_number(last_row: QuestionLine, choices: Sequence[str]) -> bool:
+    """Whether the number below the last choice can be its end, though it was taken for that of
+    the page: the page has nothing else there, and the other choices end in a number."""
+
+    line = last_row.line
+    below = line.page.text[line.offset + len(line.text) :].strip()
+    *others, last = (choice[-1:].isdecimal() for choice in choices)
+    return below.isdecimal() and all(others) and not last
+
+
 def last_row_of_a_choice(rows: Sequence[QuestionLine], row: int) -> int | None:
     """Where the paragraph of a choice that starts in this row ends; None where nothing shows it."""
 
     for index in range(row, min(row + LINES_OF_A_WRAPPED_CHOICE, len(rows))):
-        if rows[index].is_short or _FULL_STOP.search(rows[index].text):
+        if rows[index].is_short or ends_with_a_full_stop(rows[index].text):
             return index
     return None
 
@@ -215,14 +247,14 @@ def _ends_a_paragraph(rows: Sequence[QuestionLine], piece: _Piece, index: int) -
     following = piece.texts[index + 1] if index + 1 < len(piece.texts) else ""
     if _CONTINUES.match(following):
         return False
-    return bool(_SENTENCE_END.search(text)) or rows[piece.rows[index]].is_short is True
+    return ends_a_sentence(text) or rows[piece.rows[index]].is_short is True
 
 
 def _is_like(text: str, others: Sequence[str]) -> bool:
     """Whether a text without a label can be a choice beside the others: a sentence among words,
     or a much longer text, belongs to the question."""
 
-    if _FULL_STOP.search(text) and not any(_FULL_STOP.search(other) for other in others):
+    if ends_with_a_full_stop(text) and not any(ends_with_a_full_stop(other) for other in others):
         return False
     return len(text) <= 3 * max(map(len, others)) + 6
 
@@ -235,7 +267,7 @@ def _without_a_reading_below(value: int, choices: Mapping[int, _Piece]) -> _Piec
     ending = _common_ending(choices, value)
     for index in range(len(piece.rows) - 1):
         text, following = piece.texts[index], piece.texts[index + 1]
-        if _GOES_ON.search(text) or _CONTINUES.match(following):
+        if is_open(text) or _CONTINUES.match(following):
             continue
         if _has_the_ending(text, ending) and _READING.fullmatch(following):
             return _cut(piece, index + 1)[0]
@@ -251,16 +283,16 @@ def _last_choice(rows: Sequence[QuestionLine], choices: Mapping[int, _Piece]) ->
     ending = _common_ending(choices, CHOICE_LABELS[-1])
     for index in range(len(piece.rows) - 1):
         text, below = piece.texts[index], piece.texts[index + 1 :]
-        if _GOES_ON.search(text) or _CONTINUES.match(below[0]):
+        if is_open(text) or _CONTINUES.match(below[0]):
             continue
         if _has_the_ending(text, ending) or _MARKER.fullmatch(matching_text(below[0])):
             return _cut(piece, index + 1)[0]
-        if _SECTION_OR_FOOTER.match(below[0]) and not _GOES_ON_WITH_A_NAME.search(text):
+        if _SECTION_OR_FOOTER.match(below[0]) and not goes_on_with_a_name(text):
             return _cut(piece, index + 1)[0]
         if not rows[piece.rows[index]].is_short:
             continue
         line = rows[piece.rows[index]].line.text
-        if _SENTENCE_END.search(text) or _starts_something_else(line, below):
+        if ends_a_sentence(text) or _starts_something_else(line, below):
             return _cut(piece, index + 1)[0]
         if not _goes_on(line, below, ending):
             is_whole = _has_room_left(text, below[0], choices) and _is_a_title(line, below)
@@ -310,9 +342,9 @@ def _is_a_title(line: str, below: Sequence[str]) -> bool:
     """Whether a short line with a paragraph below it stands under the choice: a paragraph has
     lines with more text than either of the two."""
 
-    if len(below) < 2 or _READING.fullmatch(below[0]) or _SENTENCE_END.search(below[0]):
+    if len(below) < 2 or _READING.fullmatch(below[0]) or ends_a_sentence(below[0]):
         return False
-    if _GOES_ON_WITH_A_WORD.search(line) or _GOES_ON_WITH_A_NAME.search(line):
+    if can_go_on(line):
         return False
     if _OPENS_A_NOTE_OR_A_LIST.match(below[1]):
         return False

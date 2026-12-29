@@ -4,13 +4,12 @@ from collections.abc import Sequence
 
 from cert_prep_backend.source_library.domain.exam_content import (
     ParsedQuestionBlock,
-    parse_jlpt_question_blocks,
     question_blocks,
 )
 from cert_prep_backend.authoring.domain.exam_chunks import (
     chunks_with_questions,
     exam_page,
-    is_notice_chunk,
+    is_exam_source_chunk,
 )
 from cert_prep_backend.authoring.domain.models import (
     AnswerKeySource,
@@ -26,20 +25,18 @@ MAX_PROMPT_CHUNKS = 6
 
 def source_text_and_chunks_for_prompt(
     chunks: Sequence[SourceChunk],
-    limit: int,
 ) -> tuple[str, tuple[SourceChunk, ...]]:
     """Build prompt text and return only the chunks actually represented in it."""
 
     sections: list[str] = []
     selected_chunks: list[SourceChunk] = []
     used_chars = 0
-    max_chunks = max(1, min(MAX_PROMPT_CHUNKS, max(1, limit)))
     candidates = [chunk for chunk in chunks if is_exam_source_chunk(chunk)]
     if not candidates:
         candidates = list(chunks)
 
     for chunk in candidates:
-        if len(sections) >= max_chunks:
+        if len(sections) >= MAX_PROMPT_CHUNKS:
             break
         text = chunk.raw_or_text().strip()
         if not text:
@@ -59,37 +56,12 @@ def source_text_and_chunks_for_prompt(
     return "\n\n".join(sections), tuple(selected_chunks)
 
 
-def is_exam_source_chunk(chunk: SourceChunk) -> bool:
-    """Whether a chunk looks like exam content rather than notice text. A page has no marker of
-    its own when it holds only a part of a question that was read from the whole source."""
-
-    text = chunk.raw_or_text().lower()
-    if is_notice_chunk(chunk):
-        return False
-    exam_markers = (
-        "\u554f\u984c",
-        "\u9078\u3073\u306a\u3055\u3044",
-        "\u6700\u3082\u3088\u3044",
-        "mondai",
-        "choose",
-    )
-    if any(marker in text for marker in exam_markers):
-        return True
-    if chunk.questions is not None:
-        return any(
-            chunk.page_number in question.page_numbers for question in chunk.questions.questions
-        )
-    return bool(
-        parse_jlpt_question_blocks(
-            text=chunk.raw_or_text(),
-            page_number=chunk.page_number,
-            chunk_index=chunk.chunk_index,
-        )
-    )
+def fit_one_prompt(chunks: Sequence[SourceChunk]) -> bool:
+    return len(source_text_and_chunks_for_prompt(chunks)[1]) == len(chunks)
 
 
 def extract_jlpt_question_blocks(
-    chunks: Sequence[SourceChunk], limit: int
+    chunks: Sequence[SourceChunk], limit: int | None = None
 ) -> list[QuestionSuggestion]:
     """The questions that start in these chunks, without a language model. Chunks that do not
     carry the questions of their source are read together here."""

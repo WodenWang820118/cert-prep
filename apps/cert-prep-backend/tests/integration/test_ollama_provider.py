@@ -1,3 +1,4 @@
+from dataclasses import replace
 import json
 import logging
 from io import BytesIO
@@ -435,8 +436,11 @@ def test_ollama_reasoning_uses_one_supplemental_pass_for_a_short_grounded_result
 
 
 def test_ollama_reasoning_supplements_a_malformed_initial_item_once() -> None:
+    first, second = _reasoning_chunks()
     chunks = [
-        *_reasoning_chunks(),
+        first,
+        # The first prompt has no room for the page after this one.
+        replace(second, text=second.text + " filler" * 400),
         SourceChunk(
             id="chunk-3",
             page_number=4,

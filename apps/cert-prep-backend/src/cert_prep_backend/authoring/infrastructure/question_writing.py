@@ -14,7 +14,11 @@ from cert_prep_backend.ai_providers.domain.provider import (
     JsonChatProvider,
     provider_capability,
 )
-from cert_prep_backend.authoring.domain.deterministic_parser import extract_jlpt_question_blocks
+from cert_prep_backend.authoring.domain.deterministic_parser import (
+    extract_jlpt_question_blocks,
+    fit_one_prompt,
+)
+from cert_prep_backend.authoring.domain.exam_chunks import is_of_an_exam
 from cert_prep_backend.authoring.domain.models import (
     QuestionGenerationResult,
     QuestionGenerationStrategy,
@@ -31,6 +35,7 @@ from cert_prep_backend.authoring.domain.ports import (
     FastFirstQuestionWriter,
     ReasoningQuestionWriter,
 )
+from cert_prep_backend.authoring.domain.question_admission import is_printed_listening_page
 from cert_prep_backend.authoring.infrastructure.ollama_question_writer import OllamaQuestionWriter
 from cert_prep_backend.authoring.infrastructure.placeholder_question_writer import PlaceholderQuestionWriter
 from cert_prep_backend.platform.errors import LanguageModelUnavailable
@@ -103,7 +108,7 @@ def write_questions_with_annotations_for_strategy(
     Hybrid order per page (see docs/domain/authoring.md, "PDF 匯入的出題順序"):
     pages with complete deterministic blocks only get answers (Sudachi for gated
     reading items, otherwise the fast-first model call); pages without one are sent
-    once to model extraction, whose items pass the admission rules in
+    to model extraction (see ``_asked_together``), whose items pass the admission rules in
     ``domain/question_admission.py``. The background path in ``question_jobs.py`` only
     takes pages with a deterministic block, and writes the first question of each.
 
@@ -125,99 +130,131 @@ def write_questions_with_annotations_for_strategy(
             ],
         )
 
+    writer = question_writer_for(provider, reading_lexicon=reading_lexicon)
+    completer = provider_capability(writer, FastFirstQuestionWriter)
+    extractor = provider_capability(writer, ReasoningQuestionWriter)
+    read = [] if completer is None else extract_jlpt_question_blocks(chunks)
+    result = QuestionGenerationResult(suggestions=[], unavailable_blocks=[])
+    if completer is not None:
+        result = _completed_questions(completer, read[:limit], chunks)
+    if extractor is not None:
+        pages_read = {candidate.chunk_id for candidate in read}
+        extracted = _extracted_questions(
+            extractor,
+            [chunk for chunk in chunks if chunk.id not in pages_read],
+            limit - len(result.suggestions),
+            can_all_fail=bool(read),
+        )
+        result.suggestions.extend(extracted)
+    elif not read:
+        written = writer.write_questions(chunks, limit)
+        result.suggestions.extend(
+            dedupe_suggestions([as_editable_question(item) for item in written], limit)
+        )
+    return result
+
+
+def _completed_questions(
+    completer: FastFirstQuestionWriter,
+    candidates: Sequence[QuestionSuggestion],
+    chunks: Sequence[SourceChunk],
+) -> QuestionGenerationResult:
+    """The questions read from the source with an answer, and those that got none."""
+
+    chunks_by_id = {chunk.id: chunk for chunk in chunks}
     generated: list[QuestionSuggestion] = []
     unavailable_blocks: list[UnavailableQuestionBlock] = []
-    writer = question_writer_for(provider, reading_lexicon=reading_lexicon)
-    fast_first_provider = provider_capability(writer, FastFirstQuestionWriter)
-    if fast_first_provider is not None and deterministic:
-        chunks_by_id = {chunk.id: chunk for chunk in chunks}
-        for candidate in deterministic:
-            source_chunk = chunks_by_id.get(candidate.chunk_id)
-            if source_chunk is None:
-                unavailable_blocks.append(
-                    _unavailable_block(candidate, "Parsed block source chunk is unavailable.")
-                )
-                continue
-            try:
-                completed = fast_first_provider.write_fast_first_question(
-                    source_chunk,
-                    candidate,
-                )
-            except LanguageModelUnavailable as exc:
-                if not is_non_fatal_generation_error(exc):
-                    raise
-                completed = None
-                failure_reason = str(exc)
-            else:
-                failure_reason = "Capture Runtime question completion returned no playable answer."
-            if completed is not None:
-                editable = as_editable_question(completed)
-                if _playable_suggestions([editable], 1):
-                    generated.append(editable)
-                    continue
-                failure_reason = "Capture Runtime question completion returned an incomplete answer."
-            unavailable_blocks.append(_unavailable_block(candidate, failure_reason))
-        generated = dedupe_suggestions(generated, limit)
-        reasoning_provider = provider_capability(writer, ReasoningQuestionWriter)
-        if reasoning_provider is not None:
-            parsed_chunk_ids = {candidate.chunk_id for candidate in deterministic}
-            for index, chunk in enumerate(chunks):
-                remaining = limit - len(generated)
-                if remaining <= 0:
-                    break
-                if chunk.id in parsed_chunk_ids:
-                    continue
-                # The source parser may have stopped at the limit. Check this
-                # page with its continuation before treating it as unparsed.
-                if any(
-                    candidate.chunk_id == chunk.id
-                    for candidate in extract_jlpt_question_blocks(chunks[index : index + 2], 1)
-                ):
-                    continue
-                try:
-                    suggestions = reasoning_provider.write_reasoning_questions([chunk], remaining)
-                except LanguageModelUnavailable as exc:
-                    if not is_non_fatal_generation_error(exc):
-                        raise
-                    continue
-                suggestions = _with_chunk_source_order(suggestions, chunk)
-                generated = dedupe_suggestions(
-                    [*generated, *(as_editable_question(item) for item in suggestions)], limit
-                )
-        return QuestionGenerationResult(
-            suggestions=generated,
-            unavailable_blocks=unavailable_blocks,
-        )
-
-    reasoning_provider = provider_capability(writer, ReasoningQuestionWriter)
-    remaining = limit - len(generated)
-    if remaining > 0:
-        if reasoning_provider is not None:
-            generated.extend(
-                as_editable_question(suggestion)
-                for suggestion in reasoning_provider.write_reasoning_questions(chunks, remaining)
+    for candidate in candidates:
+        try:
+            completed = completer.write_fast_first_question(
+                chunks_by_id[candidate.chunk_id], candidate
             )
-        elif not generated:
-            generated = [
-                as_editable_question(suggestion)
-                for suggestion in writer.write_questions(chunks, limit)
-            ]
-    return QuestionGenerationResult(
-        suggestions=dedupe_suggestions(
-            [*_playable_suggestions(deterministic, limit), *generated],
-            limit,
-        ),
-        unavailable_blocks=unavailable_blocks,
-    )
+        except LanguageModelUnavailable as exc:
+            if not is_non_fatal_generation_error(exc):
+                raise
+            completed = None
+            failure_reason = str(exc)
+        else:
+            failure_reason = "Capture Runtime question completion returned no playable answer."
+        if completed is not None:
+            editable = as_editable_question(completed)
+            if _playable_suggestions([editable], 1):
+                generated.append(editable)
+                continue
+            failure_reason = "Capture Runtime question completion returned an incomplete answer."
+        unavailable_blocks.append(_unavailable_block(candidate, failure_reason))
+    return QuestionGenerationResult(suggestions=generated, unavailable_blocks=unavailable_blocks)
 
 
-def _with_chunk_source_order(
-    suggestions: Sequence[QuestionSuggestion], chunk: SourceChunk
+def _extracted_questions(
+    extractor: ReasoningQuestionWriter,
+    chunks: Sequence[SourceChunk],
+    limit: int,
+    *,
+    can_all_fail: bool,
+) -> list[QuestionSuggestion]:
+    """The questions a model finds in these chunks, asked for one prompt after the other. A call
+    that fails is left out. When not one was answered, that is no source without questions, but
+    a failure."""
+
+    generated: list[QuestionSuggestion] = []
+    failure: LanguageModelUnavailable | None = None
+    was_answered = False
+    for together in _asked_together(chunks):
+        remaining = limit - len(generated)
+        if remaining <= 0:
+            break
+        try:
+            suggestions = extractor.write_reasoning_questions(together, remaining)
+        except LanguageModelUnavailable as exc:
+            if not is_non_fatal_generation_error(exc):
+                raise
+            failure = exc
+            continue
+        was_answered = True
+        suggestions = _with_source_order(suggestions, together)
+        generated = dedupe_suggestions(
+            [*generated, *(as_editable_question(item) for item in suggestions)], limit
+        )
+    if failure is not None and not was_answered and not can_all_fail:
+        raise failure
+    return generated
+
+
+def _asked_together(chunks: Sequence[SourceChunk]) -> list[list[SourceChunk]]:
+    """Each page of an exam alone, since it holds several questions, and as many pages of other
+    material as one prompt has room for: a model finds more to ask about a longer text. The
+    segments of a recording go together: one holds a sentence. No question of a printed listening
+    page is admitted, so it is not asked for."""
+
+    asked: list[list[SourceChunk]] = []
+    segments: list[SourceChunk] = []
+    for chunk in chunks:
+        if not chunk.raw_or_text().strip():
+            continue
+        if chunk.page_number is None:
+            segments.append(chunk)
+        elif is_printed_listening_page(chunk.raw_or_text()):
+            continue
+        elif (
+            asked
+            and not is_of_an_exam(chunk)
+            and not is_of_an_exam(asked[-1][-1])
+            and fit_one_prompt([*asked[-1], chunk])
+        ):
+            asked[-1].append(chunk)
+        else:
+            asked.append([chunk])
+    return [*asked, segments] if segments else asked
+
+
+def _with_source_order(
+    suggestions: Sequence[QuestionSuggestion], chunks: Sequence[SourceChunk]
 ) -> list[QuestionSuggestion]:
     # Match the deterministic parser's page/chunk order without overriding model metadata.
-    base_order = chunk_order_base(chunk.page_number, chunk.chunk_index)
+    bases = {chunk.id: chunk_order_base(chunk.page_number, chunk.chunk_index) for chunk in chunks}
     return [
-        replace(suggestion, source_order=base_order + index)
+        replace(suggestion, source_order=bases[suggestion.chunk_id] + index)
         if suggestion.source_order is None
         else suggestion
         for index, suggestion in enumerate(suggestions, start=1)

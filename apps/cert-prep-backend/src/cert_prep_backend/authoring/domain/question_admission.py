@@ -9,7 +9,8 @@ docs/domain/authoring.md, "題目收錄規則"):
 * it uses a section instruction ("次の文章を読んで…選びなさい") as the stem;
 * it repeats a choice as the stem when a page has only fragments;
 * it rewrites or translates the stem, so the question is no longer the exam's;
-* it builds items from printed listening pages, which only work with the audio.
+* it builds items from printed listening pages, which only work with the audio;
+* it asks about a passage whose questions are on the next page, with choices of its own.
 
 The rules run in a fixed order and stop at the first rejection, so every rejected item
 has exactly one reason. Structural checks of the model's JSON (missing fields,
@@ -30,6 +31,8 @@ from enum import StrEnum
 import re
 import unicodedata
 
+from cert_prep_backend.authoring.domain.question_text import choice_texts, is_written_in
+
 
 class AdmissionRejection(StrEnum):
     """Why an extracted item was not admitted. Internal: logged and measured, not in the API."""
@@ -48,15 +51,19 @@ class AdmissionRejection(StrEnum):
     SECTION_INSTRUCTION = "section_instruction"
     STEM_IS_A_CHOICE = "stem_is_a_choice"
     STEM_NOT_IN_SOURCE = "stem_not_in_source"
+    CHOICES_NOT_IN_SOURCE = "choices_not_in_source"
 
 
 @dataclass(frozen=True, slots=True)
 class ExtractedQuestion:
-    """An extracted stem and its choices, with the text of the page it came from."""
+    """An extracted stem and its choices, with the text of the page or the recording it came
+    from."""
 
     question: str
     choices: tuple[str, ...]
     source_text: str
+    # Not a segment of a recording. Only a printed page can be one of an exam.
+    is_printed: bool
     exam_page: bool
 
 
@@ -79,12 +86,13 @@ _CHOICE_LABEL = re.compile(r"^\s*(?:[0-9０-９]|[A-DＡ-Ｄa-d])\s*[.．、)）
 _TRAILING_CHOICE_LABEL = re.compile(r"\s*(?:[0-9０-９]|[A-DＡ-Ｄ])\s*[.．、)）]?\s*$")
 # "1・2・3・4" appears only in section instructions ("1・2・3・4から一つ選びなさい").
 _CHOICE_ENUMERATION = re.compile(r"[1１][・･][2２][・･][3３][・･][4４]")
+_LISTENING_NUMBER = re.compile(r"(?m)^[ \t]*(?:\d{1,2}[ \t]*)?番[ \t]*$")
 
 
 def admit_extracted_question(candidate: ExtractedQuestion) -> QuestionAdmission:
     """Apply the content rules in order; the first failing rule names the rejection."""
 
-    if _is_printed_listening_page(candidate.source_text):
+    if candidate.is_printed and is_printed_listening_page(candidate.source_text):
         return QuestionAdmission(rejection=AdmissionRejection.LISTENING_PAGE)
     stem = _question_without_glued_choices(candidate.question, candidate.choices)
     if not stem:
@@ -96,6 +104,8 @@ def admit_extracted_question(candidate: ExtractedQuestion) -> QuestionAdmission:
     # Only exam pages are held to quoting: other study material has no printed stems.
     if candidate.exam_page and grounded_share(stem, candidate.source_text) < MIN_STEM_GROUNDING:
         return QuestionAdmission(rejection=AdmissionRejection.STEM_NOT_IN_SOURCE)
+    if candidate.exam_page and not _has_printed_choices(candidate):
+        return QuestionAdmission(rejection=AdmissionRejection.CHOICES_NOT_IN_SOURCE)
     return QuestionAdmission(question=stem)
 
 
@@ -133,13 +143,29 @@ def _stem_is_a_choice(stem: str, choices: Sequence[str]) -> bool:
     return bool(core) and any(core in _CHOICE_LABEL.sub("", choice) for choice in choices)
 
 
-def _is_printed_listening_page(source: str) -> bool:
+def _has_printed_choices(candidate: ExtractedQuestion) -> bool:
+    """Whether more than half of the choices stand on the page, with or without their labels."""
+
+    printed = sum(
+        any(is_written_in(text, candidate.source_text) for text in choice_texts(choice))
+        for choice in candidate.choices
+    )
+    return printed * 2 > len(candidate.choices)
+
+
+def is_printed_listening_page(source: str) -> bool:
     """Listening booklet pages print only choices; their items need the audio.
 
-    Recognised by the section name (聴解, or 聽解 in Chinese-edited booklets) or by the
-    printed listening instruction, which mentions the question sheet and listening.
+    Recognised by the section name (聴解, or 聽解 in Chinese-edited booklets), by the
+    printed listening instruction, which mentions the question sheet and listening, or by a
+    number such as "3番", or its 番, on a line of its own: only a question that is heard
+    has one.
     """
-    return bool(re.search(r"聴解|聽解", source)) or ("問題用紙" in source and "聞いて" in source)
+    return (
+        bool(re.search(r"聴解|聽解", source))
+        or ("問題用紙" in source and "聞いて" in source)
+        or _LISTENING_NUMBER.search(source) is not None
+    )
 
 
 def grounded_share(stem: str, source: str) -> float:

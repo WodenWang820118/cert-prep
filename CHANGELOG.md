@@ -96,7 +96,11 @@
   listening part no longer become questions or parts of them. A question that is
   not certain is left out and counted in the log, also when it is open where the
   last choice ends or when the choices have letters, and one that was found does
-  not come a second time from the model. Each question belongs to the instruction
+  not come a second time from the model. The number of a page below its last
+  question is known as such on a page that stands alone, too. Pages in which no
+  question is found this way are given to the model, every page of the source and
+  not only its beginning. What a model makes up on a page of an exam is refused;
+  from notes, a chapter or a recording it may still write questions of its own. Each question belongs to the instruction
   above it, not to the first one of its page. Sources imported before are read again only
   when their questions are generated again.
 
