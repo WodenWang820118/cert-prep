@@ -310,21 +310,20 @@ def _passage_of_group(
     connection: Connection, project_id: str, source_id: str, suggestion: QuestionSuggestion
 ) -> str | None:
     """The passage as the group has it: the learner may have corrected it since its first
-    questions were stored."""
+    questions were stored. If the learner moved a question with another passage into the group,
+    the text of the source is the certain one."""
 
     if suggestion.passage is None or suggestion.group_key is None:
         return suggestion.passage
-    row = connection.execute(
+    rows = connection.execute(
         """
-        SELECT passage
+        SELECT DISTINCT passage
         FROM questions
         WHERE project_id = ? AND source_id = ? AND group_key = ? AND passage IS NOT NULL
-        ORDER BY updated_at DESC
-        LIMIT 1
         """,
         (project_id, source_id, suggestion.group_key),
-    ).fetchone()
-    return suggestion.passage if row is None else row["passage"]
+    ).fetchall()
+    return rows[0]["passage"] if len(rows) == 1 else suggestion.passage
 
 
 def _append_generated_questions(

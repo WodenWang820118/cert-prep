@@ -177,6 +177,66 @@ def test_a_passage_is_taken_away_or_added_for_one_question(
     assert _edit(client, project_id, questions["52"], {"passage": " \n"})["passage"] is None
 
 
+@pytest.mark.parametrize("stored", [1, 2])
+def test_a_passage_added_to_one_question_is_not_given_to_a_later_one(
+    client: TestClient, booklet: tuple[str, str], stored: int
+) -> None:
+    project_id, source_id = booklet
+    with client.app.state.database.connect() as connection:
+        connection.execute(
+            "UPDATE source_chunks SET text = text || ?, raw_text = raw_text || ? WHERE id = ?",
+            (*(f"\n54 職員の数はどうなるか。\n{CHOICES}",) * 2, "second-page"),
+        )
+    _generate(client, booklet, stored)
+    first = _questions(client, project_id)["52"]
+    _edit(client, project_id, first, {"passage": None})
+    _edit(client, project_id, first, {"passage": CORRECTED})
+
+    _generate(client, booklet, 10)
+
+    questions = _questions(client, project_id)
+    assert {number: item["passage"] for number, item in questions.items()} == {
+        "52": CORRECTED,
+        "53": LIBRARY,
+        "54": LIBRARY,
+    }
+
+
+def test_a_question_that_moves_to_another_group_changes_neither_group(
+    client: TestClient, booklet: tuple[str, str]
+) -> None:
+    project_id, source_id = booklet
+    _generate(client, booklet, 1)
+    first = _questions(client, project_id)["52"]
+    moved = _post(
+        client,
+        f"/projects/{project_id}/questions",
+        {
+            "question": "Which one?",
+            "choices": ["A", "B"],
+            "source_question_number": "a",
+            "source_id": source_id,
+            "chunk_id": first["chunk_id"],
+            "group_key": "another",
+            "passage": LIBRARY,
+        },
+    )
+    text = "まったく別の文章である。"
+    _edit(client, project_id, moved, {"group_key": first["group_key"], "passage": text})
+    _generate(client, booklet, 10)
+
+    questions = _questions(client, project_id)
+    assert {number: item["passage"] for number, item in questions.items()} == {
+        "a": text,
+        "52": LIBRARY,
+        "53": LIBRARY,
+    }
+
+    _edit(client, project_id, questions["52"], {"group_key": "third", "passage": CORRECTED})
+    questions = _questions(client, project_id)
+    assert (questions["52"]["passage"], questions["53"]["passage"]) == (CORRECTED, LIBRARY)
+
+
 def test_a_correction_stays_within_its_source_and_its_group(
     client: TestClient, booklet: tuple[str, str]
 ) -> None:

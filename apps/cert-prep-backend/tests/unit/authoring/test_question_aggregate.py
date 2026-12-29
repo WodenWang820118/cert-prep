@@ -186,6 +186,26 @@ def test_only_a_correction_of_the_passage_is_one_for_the_whole_group(
     assert not replace(question, source_id=None).shares_corrected_passage(edited)
 
 
+def test_a_passage_that_goes_to_another_group_with_its_question_stays_out_of_the_former_one() -> None:
+    question = replace(_question(), group_key="group", source_id="source", passage="The text.")
+    edited = question.edited(QuestionEdit(group_key="other", passage="Another text."), now=EDITED)
+
+    assert (edited.group_key, edited.passage) == ("other", "Another text.")
+    assert not question.shares_corrected_passage(edited)
+
+
+def test_a_question_leaves_its_group_with_a_passage_that_the_learner_adds() -> None:
+    question = replace(_question(), group_key="group", source_id="source")
+
+    # The editor can send the group back as it was.
+    for edit in (QuestionEdit(passage="Mine."), QuestionEdit(passage="Mine.", group_key="group")):
+        assert question.edited(edit, now=EDITED).group_key is None
+    chosen = question.edited(QuestionEdit(passage="Mine.", group_key="other"), now=EDITED)
+    assert chosen.group_key == "other"
+    for edit in (QuestionEdit(question="Which?"), QuestionEdit(passage=" ")):
+        assert question.edited(edit, now=EDITED).group_key == "group"
+
+
 def test_an_empty_passage_is_none() -> None:
     question = replace(_question(), passage="The text.")
 

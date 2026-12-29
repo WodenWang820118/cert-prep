@@ -68,8 +68,9 @@ and practice.
 - `passage` is stored with each question. `group_key` names the questions of a
   source that share it: a correction of the passage changes all of them in one
   transaction, and questions generated later take the corrected text. Adding a
-  passage, or taking it away with null, is about the one question. Questions and
-  session copies from before migration 40 have none.
+  passage, or taking it away with null, is about the one question; one with an
+  added passage leaves its group (`group_key` null). Questions and session
+  copies from before migration 40 have none.
 - A mistake is cleared by right answers on three days: at least 1 day after the
   last wrong answer, then at least 3 and 7 days after the right answer counted
   before. A wrong answer starts over. A right answer before the day is due, or

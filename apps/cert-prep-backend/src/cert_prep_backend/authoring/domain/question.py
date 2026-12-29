@@ -163,16 +163,21 @@ class Question:
             changes["rationale"] = changes["rationale_origin"] = None
         if "passage" in changes and _is_same_text(changes["passage"], None):
             changes["passage"] = None
+        elif self.passage is None and "passage" in changes:
+            # The learner adds it to this question alone, and a group has one passage.
+            if changes.get("group_key", self.group_key) == self.group_key:
+                changes["group_key"] = None
         return replace(self, **changes, updated_at=now)
 
     def shares_corrected_passage(self, edited: Question) -> bool:
         """Whether the learner's correction of the passage is one for its whole group: the group
-        has one passage, not one version for each question. Adding a passage or taking it away
-        is about the one question."""
+        has one passage, not one version for each question. Adding a passage, taking it away or
+        moving the question to another group is about the one question."""
 
         return (
             self.source_id is not None
             and self.group_key is not None
+            and edited.group_key == self.group_key
             and self.passage is not None
             and edited.passage is not None
             and edited.passage != self.passage
