@@ -115,7 +115,7 @@
 | 再練同一頁的一題、再練這段錄音的一題 | One more from the same page、One more from this part of the recording | 把引用同一頁（錄音是同一段時間）的另一題加進這次的錯題重練，排在剛作答的題目之後 |
 | 上次選錯的答案 | Last wrong answer（`last_miss_answer`） | 最近一次答錯時選的答案；複習答對後和正確答案並排 |
 | 複習日 | `ReviewDay` | 一題錯題要答對的三天之一：已答對、下次或之後；只有下次的日期是已知的 |
-| 更正標準答案 | Correct the answer key（`AnswerKeyCorrectionStore`） | 學習者替題目選另一個正確答案，不是改自己的作答；題目解說一併移除，並重評每次作答 |
+| 更正標準答案 | Correct the answer key（`AnswerKeyCorrectionStore`） | 學習者替題目選另一個正確答案，不是改自己的作答；詞典或模型寫的題目解說一併移除，學習者自己寫的保留，並重評每次作答 |
 | 練習題目     | `PracticeQuestion`        | 練習問的一題：開始時的快照，之後改題目不影響已開始的練習           |
 | 選題         | `QuestionSelection`       | 新練習問哪些題、題數，以及隨機抽題的種子                           |
 | 作答         | `PracticeAttempt`         | 對一題的一次作答與對錯，以及作答前是否刪去過選項、當天是否先看過答案 |

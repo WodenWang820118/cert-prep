@@ -76,6 +76,13 @@
   wrote it. The fixed sentences that stood in for a missing explanation are gone,
   and a question without one can be practised.
 
+- An explanation or an answer that is cleared in the form of a question is gone
+  after saving; the service kept the old one. When another answer is set and the
+  explanation is not changed, an explanation of the reading dictionary or the
+  model is removed, because it argues for the former answer; the learner's own
+  stays, also when the answer key is corrected among the mistakes. What the model
+  wrote while thinking no longer appears in an explanation.
+
 - Adopt Capture Runtime 0.15.0. A source imported while Capture Runtime
   re-checks an unchanged engine after an update fails retryably with "Capture
   Runtime is checking the installed ... engine after an update. Try again in a

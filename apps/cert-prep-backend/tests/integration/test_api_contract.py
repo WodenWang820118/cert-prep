@@ -335,6 +335,22 @@ def test_a_look_at_an_answer_returns_a_mistake_and_an_answer_names_its_effect(tm
     ]
 
 
+def test_an_edit_takes_null_only_for_what_a_question_can_be_without(tmp_path) -> None:
+    openapi = create_app(Settings(data_dir=tmp_path, api_token="contract-token")).openapi()
+    schemas = openapi["components"]["schemas"]
+
+    def nullable(schema: str) -> set[str]:
+        return {
+            name
+            for name, field in schemas[schema]["properties"].items()
+            if {"type": "null"} in field.get("anyOf", [])
+        }
+
+    assert "required" not in schemas["QuestionUpdate"]
+    editable = schemas["QuestionUpdate"]["properties"].keys()
+    assert nullable("QuestionUpdate") == nullable("QuestionRead") & editable
+
+
 def test_question_job_effective_attribution_is_required_and_nullable(tmp_path) -> None:
     openapi = create_app(Settings(data_dir=tmp_path, api_token="contract-token")).openapi()
     schema = openapi["components"]["schemas"]["QuestionGenerationJobRead"]

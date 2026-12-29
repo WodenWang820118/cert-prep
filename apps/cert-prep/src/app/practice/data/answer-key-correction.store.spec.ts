@@ -54,7 +54,7 @@ describe('AnswerKeyCorrectionStore', () => {
     expect(api.updateQuestion).toHaveBeenCalledWith(
       appProject.id,
       'question-1',
-      { answer: 'B', answer_key_source: 'manual', rationale: '' },
+      { answer: 'B', answer_key_source: 'manual' },
       options,
     );
     expect(api.regradePracticeQuestion).toHaveBeenCalledWith(

@@ -54,9 +54,17 @@ and practice.
 - Every stored explanation has its origin, `rationale_origin`: `model`,
   `dictionary` (the reading dictionary) or `learner`; without an explanation it
   is null. The question writers set it, a question written through the API is the
-  learner's, and an edit makes it the learner's only when the words change.
+  learner's, and an edit makes it the learner's only when the words change. An
+  edit that gives another answer and the same words removes an explanation of the
+  dictionary or the model, which argues for the former answer; the learner's own
+  stays.
   `RationaleOrigin` is in `cert_prep_contracts.questions`. A writer that gets no
-  explanation from the model stores none; no fixed sentence stands in for it.
+  explanation from the model stores none; no fixed sentence stands in for it,
+  and what a model wrote while thinking is left out on every path.
+- An edit of a question (`PATCH /projects/{project_id}/questions/{question_id}`)
+  changes only the fields that are sent. Null takes a value away; `question`,
+  `choices`, `answer_key_source` and `item_kind`, which every question has,
+  refuse it with 422.
 - A mistake is cleared by right answers on three days: at least 1 day after the
   last wrong answer, then at least 3 and 7 days after the right answer counted
   before. A wrong answer starts over. A right answer before the day is due, or

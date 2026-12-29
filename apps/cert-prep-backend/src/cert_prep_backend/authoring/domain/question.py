@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from enum import Enum
+from typing import Any
 
 from cert_prep_backend.authoring.domain.models import (
     AnswerKeySource,
@@ -21,6 +23,15 @@ from cert_prep_backend.source_library.domain.exam_content import (
 from cert_prep_contracts.questions import RationaleOrigin
 
 __all__ = ["QuestionEdit", "NewQuestion", "Question"]
+
+
+class _Unchanged(Enum):
+    """The value of a field that an edit does not mention."""
+
+    UNCHANGED = "unchanged"
+
+
+_UNCHANGED = _Unchanged.UNCHANGED
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,24 +74,25 @@ class NewQuestion:
 
 @dataclass(frozen=True, slots=True)
 class QuestionEdit:
-    """A learner's correction of a question: only the fields given change."""
+    """A learner's correction of a question: only the fields given change, and None takes the
+    value of a field away. The fields that every question has do not take None."""
 
-    question: str | None = None
-    choices: Sequence[str] | None = None
-    answer: str | None = None
-    answer_key_source: AnswerKeySourceValue | None = None
-    rationale: str | None = None
-    citation_page: int | None = None
-    source_excerpt: str | None = None
-    confidence: float | None = None
-    source_order: int | None = None
-    source_question_number: str | None = None
-    item_kind: QuestionItemKindValue | None = None
-    group_key: str | None = None
-    group_prompt: str | None = None
+    question: str | _Unchanged = _UNCHANGED
+    choices: Sequence[str] | _Unchanged = _UNCHANGED
+    answer: str | None | _Unchanged = _UNCHANGED
+    answer_key_source: AnswerKeySourceValue | _Unchanged = _UNCHANGED
+    rationale: str | None | _Unchanged = _UNCHANGED
+    citation_page: int | None | _Unchanged = _UNCHANGED
+    source_excerpt: str | None | _Unchanged = _UNCHANGED
+    confidence: float | None | _Unchanged = _UNCHANGED
+    source_order: int | None | _Unchanged = _UNCHANGED
+    source_question_number: str | None | _Unchanged = _UNCHANGED
+    item_kind: QuestionItemKindValue | _Unchanged = _UNCHANGED
+    group_key: str | None | _Unchanged = _UNCHANGED
+    group_prompt: str | None | _Unchanged = _UNCHANGED
 
     def __post_init__(self) -> None:
-        if self.choices is not None:
+        if self.choices is not _UNCHANGED:
             object.__setattr__(self, "choices", tuple(self.choices))
 
 
@@ -132,19 +144,28 @@ class Question:
     def edited(self, edit: QuestionEdit, *, now: str) -> Question:
         """The question after the learner's correction; its source stays the same."""
 
-        changes = {
+        changes: dict[str, Any] = {
             field: getattr(edit, field)
             for field in _EDITABLE_FIELDS
-            if getattr(edit, field) is not None
+            if getattr(edit, field) is not _UNCHANGED
         }
-        if edit.rationale is not None:
-            changes["rationale_origin"] = self._origin_of(edit.rationale)
+        # The editor sends every field, so an explanation that comes back as it was is the same.
+        rationale = changes.get("rationale", self.rationale)
+        if not _is_same_text(rationale, self.rationale):
+            is_written = not _is_same_text(rationale, None)
+            changes["rationale_origin"] = RationaleOrigin.LEARNER if is_written else None
+        elif self._explains_another_answer(changes.get("answer", self.answer)):
+            changes["rationale"] = changes["rationale_origin"] = None
         return replace(self, **changes, updated_at=now)
 
-    def _origin_of(self, rationale: str) -> RationaleOrigin | None:
-        """An explanation sent back as it was keeps its origin; the editor sends every field."""
+    def _explains_another_answer(self, answer: str | None) -> bool:
+        """Whether the explanation argues for the former answer. The learner's own words stay:
+        they are the learner's to change."""
 
-        text = rationale.strip()
-        if not text:
-            return None
-        return self.rationale_origin if text == (self.rationale or "").strip() else RationaleOrigin.LEARNER
+        return self.rationale_origin != RationaleOrigin.LEARNER and not _is_same_text(
+            answer, self.answer
+        )
+
+
+def _is_same_text(one: str | None, other: str | None) -> bool:
+    return (one or "").strip() == (other or "").strip()

@@ -179,9 +179,9 @@ practice, or review flows after a source has been captured.
   missed is said beside them.
 - The learner can correct the answer key of any mistake whose question still
   exists. The texts say "answer key" (標準答案), since "correct the answer" reads
-  as changing one's own. The explanation goes with the answer it argued for, and
-  the form says so; an
-  AI explanation asked for before goes, too. How a correction ends is said with
+  as changing one's own. An explanation of the dictionary or the model goes with
+  the answer it argued for, and the form says so; the learner's own stays. An AI
+  explanation asked for before goes, too. How a correction ends is said with
   its own question.
 - Wrong-answer responses carry `source_id` for per-source grouping. Filenames
   remain client-derived from loaded sources instead of duplicating filename

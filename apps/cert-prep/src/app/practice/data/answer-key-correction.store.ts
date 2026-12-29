@@ -88,8 +88,7 @@ export class AnswerKeyCorrectionStore {
             this.api.updateQuestion(
               projectId,
               questionId,
-              // The explanation argued for the wrong key, so it goes with it.
-              { answer, answer_key_source: 'manual', rationale: '' },
+              { answer, answer_key_source: 'manual' },
               { signal },
             ),
           ).pipe(

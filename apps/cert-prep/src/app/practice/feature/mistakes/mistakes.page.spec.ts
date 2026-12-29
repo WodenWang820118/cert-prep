@@ -555,7 +555,11 @@ describe('MistakesPage', () => {
       const updated = new Subject<unknown>();
       api.updateQuestion.mockReturnValue(updated);
       open(
-        mistake('1', { correct_answer: '1. First', selected_answer: '2. Second' }),
+        mistake('1', {
+          correct_answer: '1. First',
+          selected_answer: '2. Second',
+          rationale_origin: 'dictionary',
+        }),
         mistake('2'),
       );
       press('Show the answer');
@@ -589,7 +593,7 @@ describe('MistakesPage', () => {
       expect(api.updateQuestion).toHaveBeenCalledWith(
         appProject.id,
         '1',
-        { answer: '2. Second', answer_key_source: 'manual', rationale: '' },
+        { answer: '2. Second', answer_key_source: 'manual' },
         { signal: expect.any(AbortSignal) },
       );
       expect(shown()).toBe('Question 2');
@@ -597,6 +601,26 @@ describe('MistakesPage', () => {
         'The answer key is corrected, and 1 answer of yours graded again.',
       );
     });
+
+    it.each([
+      ['model', true],
+      ['dictionary', true],
+      ['learner', false],
+      [null, false],
+    ] as const)(
+      'says whether an explanation from %s goes with the answer key',
+      (origin, goes) => {
+        open(
+          mistake('1', {
+            rationale: origin === null ? null : 'Because A is cited.',
+            rationale_origin: origin,
+          }),
+        );
+        press('Show the answer');
+        press('Correct the answer key');
+        expect(text().includes('is removed with it')).toBe(goes);
+      },
+    );
 
     it('says no more of the last correction once the next one begins', () => {
       open(mistake('1'), mistake('2'));

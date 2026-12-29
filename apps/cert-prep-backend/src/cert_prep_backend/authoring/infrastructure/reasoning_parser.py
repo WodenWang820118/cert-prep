@@ -92,7 +92,7 @@ def admit_reasoning_item(
     )
     choices = _unique_texts(raw_item.get("choices"))
     answer = _text(raw_item.get("answer"))
-    rationale = _user_facing_rationale(raw_item.get("rationale"))
+    rationale = user_facing_rationale(raw_item.get("rationale"))
     confidence = _confidence(raw_item.get("confidence"))
     if not question or len(choices) < 2 or not answer:
         return AdmissionRejection.INCOMPLETE_ITEM
@@ -300,7 +300,9 @@ def _confidence(value: Any) -> float | None:
     return None
 
 
-def _user_facing_rationale(value: Any) -> str:
+def user_facing_rationale(value: Any) -> str:
+    """The explanation in a model's reply, without what it wrote while thinking."""
+
     rationale = _text(value)
     if not rationale:
         return ""
