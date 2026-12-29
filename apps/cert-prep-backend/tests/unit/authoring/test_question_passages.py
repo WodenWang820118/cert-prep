@@ -171,6 +171,35 @@ def test_a_question_written_by_a_model_gets_the_passage_of_the_source() -> None:
     assert question.source_question_number is None
 
 
+def test_a_question_read_from_the_page_does_not_come_again_from_a_model() -> None:
+    chunk = _chunks(PAGE)[0]
+    assert "美術館の教室について正しいのはどれか。" in [
+        question.question for question in extract_jlpt_question_blocks([chunk], 10)
+    ]
+
+    for written in ("美術館の教室について正しいのはどれか。", "美術館の教室について 正しいのはどれか"):
+        item = _item(question=written, source_question_number="47")
+        assert admit_reasoning_item(item, {1: chunk}, {"page-1": chunk}) == "already_read"
+
+
+@pytest.mark.parametrize("number", ["41", None])
+def test_a_blank_of_a_cloze_text_does_not_come_again_from_the_page_of_the_text(
+    number: str | None,
+) -> None:
+    text = f"問題7 次の文章を読んで、41から42の中に入る最もよいものを、1・2・3・4から一つ選びなさい。\n{LIBRARY}\n駅が近いので（41）と館長は言い、また（42）とも言う。"
+    chunk, _ = _chunks(text, f"41\n{CHOICES}\n42\n{CHOICES}")
+    item = _item(
+        question="駅が近いので（41）と館長は言い、",
+        source_excerpt="駅が近いので（41）と館長は言い、",
+        source_question_number=number,
+    )
+
+    assert admit_reasoning_item(item, {1: chunk}, {"page-1": chunk}) == "already_read"
+    other = item | {"question": "職員の数は変わらないか。", "source_question_number": "43",
+                    "source_excerpt": "職員の数は変わらないが"}
+    assert isinstance(admit_reasoning_item(other, {1: chunk}, {"page-1": chunk}), QuestionSuggestion)
+
+
 def test_a_wrong_number_does_not_lead_to_a_wrong_passage() -> None:
     chunk = _chunks(PAGE)[0]
 

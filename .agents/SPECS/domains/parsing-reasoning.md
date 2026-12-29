@@ -45,6 +45,13 @@ readiness after a validated CaptureDocument has been persisted.
 - Reasoning failure does not corrupt or remove a successfully persisted source
   source or its raw capture provenance.
 
+- The questions of a source are read from all its pages together
+  (`source_library/domain/exam_questions.py`), one way for every paper: numbers
+  that follow each other, each with four labelled choices. One lost label or
+  number is filled in only where the lines show where the part starts. Where a
+  number, a stem or a choice is not certain there is no question, and the log
+  counts it by its reason. A question that was read does not come again from a
+  model's reply (`already_read`).
 - A reading or cloze question has the text it is about in `passage`, read from the
   stored pages of the whole source (`source_library/domain/exam_passages.py`) and
   never from a model's reply. `group_prompt` holds the instruction alone, and

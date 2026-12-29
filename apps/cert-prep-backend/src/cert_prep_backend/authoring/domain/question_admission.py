@@ -41,6 +41,7 @@ class AdmissionRejection(StrEnum):
     ANSWER_NOT_IN_CHOICES = "answer_not_in_choices"
     EXCERPT_NOT_IN_SOURCE = "excerpt_not_in_source"
     NOT_A_QUESTION_ITEM = "not_a_question_item"
+    ALREADY_READ = "already_read"
     # Content rules applied by admit_extracted_question.
     LISTENING_PAGE = "listening_page"
     CHOICES_ONLY = "choices_only"

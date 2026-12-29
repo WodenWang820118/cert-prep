@@ -39,6 +39,39 @@ def with_passage(suggestion: QuestionSuggestion, chunk: SourceChunk) -> Question
     return _ending_before(suggestion, _text_after(question, chunk))
 
 
+def is_already_read(suggestion: QuestionSuggestion, chunk: SourceChunk) -> bool:
+    """Whether the question parser read this question of a model from the source, too. A model
+    also makes a cloze question from the page with its text: there the number is a blank."""
+
+    read = [] if chunk.questions is None else chunk.questions.questions
+    page = chunk.page_number
+    if any(
+        question.page.page_number == page and _is_the_same_stem(suggestion.question, question.stem)
+        for question in read
+    ):
+        return True
+    blanks = {
+        (question.page.page_number, question.number)
+        for question in read
+        if question.stem == str(question.number)
+    }
+    number = (suggestion.source_question_number or "").strip()
+    return any(
+        number in ("", str(question.question_number))
+        and page in {question.page_number, *question.passage.pages}
+        and (number or _is_about(suggestion, question.passage.text))
+        for question in chunk.passages.questions
+        if question.passage is not None
+        and (question.page_number, question.question_number) in blanks
+    )
+
+
+def _is_the_same_stem(one: str, other: str) -> bool:
+    if "".join(one.split()) == "".join(other.split()):
+        return True
+    return min(grounded_share(one, other), grounded_share(other, one)) >= MIN_STEM_GROUNDING
+
+
 def _question_in_source(
     suggestion: QuestionSuggestion, chunk: SourceChunk
 ) -> PassageQuestion | None:

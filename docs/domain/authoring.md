@@ -190,10 +190,8 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-  Page[一頁 OCR 文字] --> Primary[確定性解析器<br/>source_library exam_content]
-  Primary -->|完整題目不足| Fallback[OCR 容錯備援<br/>ocr_exam_content]
-  Primary --> Blocks{有完整題目?}
-  Fallback --> Blocks
+  Pages[整份教材的 OCR 文字] --> Read[確定性解析器<br/>source_library exam_questions]
+  Read --> Blocks{這一頁有題目?}
   Blocks -->|有| Reading{題節指示含「読み方」?}
   Reading -->|是，且唯一讀音相符| Dict[Sudachi 讀音解答<br/>不呼叫模型]
   Reading -->|否或棄答| Fast[模型補答案<br/>write_fast_first_question]
@@ -205,13 +203,46 @@ flowchart TD
   Admit -->|拒收| Log[只記錄原因的計數]
 ```
 
-- 解析器：確定性解析器是主路徑，行為固定；只有某頁完整題目不足時才改用 `source_library/domain/ocr_exam_content.py` 的容錯備援，且備援必須抽得更多、又不能丟掉主路徑的合理題目（見該模組說明）。
+- 解析器：只有一種讀法，見下節。不確定的題目不產生，只在記錄中依原因計數。
 - 有完整題目的頁面只補答案；沒有完整題目的頁面才交給模型抽題，且每頁只交一次（`question_writing.py`、`question_jobs.py`）。模型抽出的題目依頁碼與頁內順序取得 `source_order`，練習順序與原卷一致。
 - 抽題提示詞列出解析器讀取的確切鍵名；`qwen3.5:9b` 仍常回 `question_stem`，所以解析器同時接受 `question`、`question_stem`、`stem`。
 
+### 從頁面讀出題目
+
+`source_library/domain/exam_questions.py` 把整份教材的頁面一起讀一次，結果附在每個段落上（`SourceChunk.questions`，由 `authoring/domain/exam_chunks.py` 的 `chunks_with_exam_content` 附上），所以跨頁的題目也讀得到。單獨的段落（錄音、來源不明）各自讀，題本的版本說明頁不讀。`exam_content.py` 再補上題組、指示與順序。判讀順序：
+
+1. 去掉頁面印刷的內容（`exam_pages.py`）：重複的頁首、頁碼、側邊標籤與漢字讀音。
+2. 以大題指示分出題組（`exam_instructions.py`）；聽力部分不讀，「3番」這類題號下只有選項，沒有題目。
+3. 決定哪些行首號碼是題號（`exam_numbering.py`）：選出彼此連續、且每一號之後都有選項的一串號碼。題號可寫成「45」「45.」「45）」「（45）」，半形或全形，後面可以沒有空格。選項編號、文章裡的數字、日期與「（1）」這類文章編號因此不會成為題號。題號只辨識出第一個數字，或完全遺失時，兩題之間的選項組數必須和缺少的題號一樣多，才補上題號；有文章的題組不補完全遺失的題號，因為那裡可能是下一篇文章。
+4. 讀出四個選項（`exam_choice_labels.py`、`exam_choices.py`）：編號在行首或行中，一欄、兩欄或四欄。「2泊分」這類數量不算編號，「（注1）」不算選項。
+5. 四個編號遺失一個時，只在另外三個依序出現、且看得出缺少的選項從哪裡開始時補上：前一行以句號結束，或比整行短。選項必須和其他三個相似，否則那一行屬於題幹。
+6. 最後一個選項在段落結束處結束，之後的頁碼、文章與指示不算在內。
+7. 克漏字題只有題號與選項，題幹就是題號。兩欄選項被讀成先左後右時（`exam_columns.py`），各題缺少的編號必須和最後一題之後的編號完全相同，才分配給各題。
+
+題號、題幹或任何一個選項不確定時沒有題目。原因（`QuestionUnreadable`）的題數寫入記錄：`Read N questions from the pages; not certain and left out, by reason: {...}`。五個選項與以 A 到 D 標示的題目不在讀取範圍內。
+
+以前有兩層：逐頁的正規表示式，以及題目不足時的容錯備援。現在合併為一種讀法。`exam_question_starts.py` 保留給文章使用，因為文章的結尾也需要選項不完整的題目。
+
+量測（2026-12-29，三次 N1 考試的五份題本，每份 66 題，共 330 題；標準答案在修改解析器之前寫成）。「正確」指題號、題幹與四個選項都和頁面文字相同：
+
+| 題型 | 題數 | 修改前：找到／正確 | 修改後：找到／正確 |
+| --- | --- | --- | --- |
+| 文字、語彙 | 125 | 62／37 | 124／124 |
+| 文法 | 50 | 20／12 | 47／47 |
+| 句子重組 | 25 | 9／6 | 19／19 |
+| 克漏字 | 20 | 3／0 | 16／16 |
+| 閱讀 | 100 | 46／41 | 100／100 |
+| 公告 | 10 | 4／1 | 9／8 |
+| 合計 | 330 | 144／97 | 315／314 |
+| 不存在的題目 | | 28 | 0 |
+
+沒有找到的 15 題：兩個以上的選項編號遺失（4 題）、句子重組題的兩欄文字交錯（5 題）、克漏字題的選項與編號混亂（4 題）、題號排在選項之後（1 題）、最後兩個選項的分界不明（1 題）。修改前正確的 97 題全部保留；其中 75 題每個欄位相同，19 題的原文摘錄不再混入前一題、文章或頁碼，3 題補上同頁的指示。2011 至 2023 年的十份題本由 451 題增為 651 題，減少的都是聽力選項、附註或與前後題混合的項目。
+
+模型抽題時，解析器已讀出的題目不再收錄（`already_read`），包括模型從文章頁寫出的克漏字題。
+
 ### 閱讀題的文章
 
-題目由 `exam_content.py` 逐頁解析，文章則由 `source_library/domain/exam_passages.py` 讀整份教材的頁面：文章可能在題目的前一頁，也可能跨頁。`SourceLibraryQuestionSources.chunks_of` 把整份教材的判讀結果附在每個段落上（`SourceChunk.passages`），解析器與模型寫出的題目都經 `domain/question_passages.py` 的 `with_passage` 取得文章、題組與題組指示。文章一定來自教材，不採用模型寫的內容。
+文章由 `source_library/domain/exam_passages.py` 讀整份教材的頁面：文章可能在題目的前一頁，也可能跨頁。`SourceLibraryQuestionSources.chunks_of` 把整份教材的文章也附在每個段落上（`SourceChunk.passages`），解析器與模型寫出的題目都經 `domain/question_passages.py` 的 `with_passage` 取得文章、題組與題組指示。文章一定來自教材，不採用模型寫的內容。
 
 判讀順序：
 
@@ -228,7 +259,7 @@ flowchart TD
 
 量測（2026-12-29，三次 N1 考試的五份題本，每份 26 題閱讀與克漏字題，共 130 題；文字由 Capture Runtime 的辨識方式取得）：
 
-| 項目 | 修改前 | 修改後 |
+| 項目 | 沒有文章時 | 加入文章後 |
 | --- | --- | --- |
 | 解析器找到的題目 | 51 | 51 |
 | 其中文章完整（98% 以上的字） | 0 | 51 |
@@ -236,7 +267,7 @@ flowchart TD
 | 最後一個選項混入文章或指示 | 6 | 0 |
 | 混入頁碼或頁面標籤 | 21 | 1 |
 
-其餘 79 題的題號或選項編號不是解析器認得的形式，仍由模型抽題；以它們的題幹與題號驗證，130 題都對應到完整的文章。只有題幹而沒有題號時，108 題有完整的文章，其餘 22 題（主要是克漏字題）沒有文章，沒有一題對應到別篇。另以 2011 至 2023 年的十份題本檢查：找到 228 題，其中 217 題有文章，沒有發現別組的文章，但有一篇公告混入後一題的題目文字；一份省略大題指示的題本完全沒有文章。最長的文章是 1,422 字。
+之後解析器改為上節的讀法，找到 130 題中的 125 題，每一題都有完整的文章，沒有別篇文章。其餘的題目由模型抽題；以全部 130 題的題幹與題號驗證，130 題都對應到完整的文章。只有題幹而沒有題號時，108 題有完整的文章，其餘 22 題（主要是克漏字題）沒有文章，沒有一題對應到別篇。另以 2011 至 2023 年的十份題本檢查：找到 228 題，其中 217 題有文章，沒有發現別組的文章，但有一篇公告混入後一題的題目文字；一份省略大題指示的題本完全沒有文章。最長的文章是 1,422 字。
 
 已儲存的題目沒有文章（migration 40 之前）。教材的頁面文字仍在 `source_chunks.raw_text`，因此可以不重新擷取就補上文章，但目前沒有這個功能；學習者可以自行補上。
 
@@ -257,6 +288,7 @@ flowchart TD
 | 9    | `answer_not_in_choices` | 答案（可為選項文字、編號或 A–D 字母）要對到選項                                       | 結構檢查                                                   |
 | 10   | `excerpt_not_in_source` | 原文摘錄要能在頁面中找到（忽略空白）                                                  | 確保出處可追溯                                             |
 | 11   | `not_a_question_item`      | 排除版本說明、著作權等非題目文字                                                      | 既有規則                                                   |
+| 12   | `already_read`          | 解析器已從同一頁讀出相同題幹，或已讀出同一個克漏字空格時拒收                          | 同一題不應出現兩次                                         |
 
 量測依據（2026-10-30，`qwen3.5:9b`、RTX 4060、三份 N1 題本、210 題標準答案）：修正抽題前，混合策略找回 40 題、答對 33 題；開放未解析頁抽題後找回 55 題、答對 46 題，但模型抽出的 65 題中有 50 題對不到標準題目。以記錄的這 65 題重算，收錄規則保留全部 15 題正確抽題、拒收 35 題（聽力頁 17、題幹就是選項 8、大題指示 6、題幹不在原文 4），另有約 7 題在切除黏著選項後與標準題目完全相同。
 
@@ -278,7 +310,7 @@ flowchart TD
 ## 規則與資料來源
 
 - 資料表：`questions`、`question_generation_jobs`、`manual_question_generations` 屬題目編寫；migration 在 `platform/database.py`。題目編寫的 SQL 不再寫 `sources` 或讀 `source_chunks`。
-- 確定性解析：`domain/deterministic_parser.py` 與教材來源的 `exam_content`。
+- 確定性解析：`domain/deterministic_parser.py`、`domain/exam_chunks.py`，與教材來源的 `exam_questions`、`exam_content`。
 - HTTP：`/projects/{project_id}/questions`、`/projects/{project_id}/sources/{source_id}/questions`、`…/question-jobs`、`…/question-generations`（DTO 在 `authoring/api/schemas.py`）；產生工作與手動作業的即時狀態經 `authoring/api/operation_events.py` 的 server-sent events（`…/question-jobs/events`、`…/question-generations/{operation_id}/events`）；事件名稱為 `question-jobs` 與 `question-generation`。串流與心跳由 `platform/sse.py` 提供，快照來自 `list_generation_jobs` 與 `view_manual_generation`，所有工作都結束時（`all_jobs_ended`）或作業結束時串流結束。
 - API 的 `AnswerKeySource`、`QuestionGenerationStrategy`、`QuestionGenerationJobStatus`、`ManualQuestionGenerationStatus` 列舉值對應到概念集的 `authoring.*`。
 

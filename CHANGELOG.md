@@ -87,6 +87,17 @@
   practice when it starts. A correction of a passage applies to every question of
   its group. Questions stored before have none.
 
+- Most questions of a printed paper are found without a language model, reading
+  and cloze questions included: the pages of a source are read together, so a
+  question can go on over a page; numbers are known in the forms "45", "45.",
+  "45）" and "（45）"; choices can stand in one, two or four columns; and one label
+  or number that text recognition lost is filled in where the lines show where
+  the choice or the question starts. Notes, page numbers and the choices of the
+  listening part no longer become questions or parts of them. A question that is
+  not certain is left out and counted in the log, and one that was found does not
+  come a second time from the model. Sources imported before are read again only
+  when their questions are generated again.
+
 - The AI explains a mistake only from words the model did not write: it is
   offered for questions whose explanation came from the reading dictionary or the
   learner, in the Chinese interface alone, and checks that the words it quotes
