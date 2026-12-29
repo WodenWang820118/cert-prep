@@ -511,7 +511,9 @@ test('says beside the button alone why an answer cannot be shown or saved', asyn
 
   await page.route(/\/questions\/[^/]+$/, (route) => route.abort());
   await page.getByRole('button', { name: 'Correct the answer key' }).click();
+  // Not the choices of the answer: the same one is still checked among those.
   await detail
+    .getByRole('group', { name: 'Which choice is the right answer' })
     .getByRole('radio', { name: wrongChoiceForQuestion(api.question) })
     .check();
   await page.getByRole('button', { name: 'Save the answer key' }).click();
