@@ -263,11 +263,16 @@ Page requirements:
   workbench.
 - Practice, before the start: the unfinished practice, "Questions from" (All
   questions with their number, One source with its select, Mistakes due today) and
-  `Start practice`, with how many questions this practice will have beside it. A
-  choice without questions cannot be chosen and says why; for the mistakes it
-  tells "none due today" from "none". That one practice takes at most 100 is said
-  only where the choice has more.
-  Without any question or mistake there is one sentence and the way to Sources.
+  `Start practice`, with how many questions this practice will have beside it.
+  That number follows the field "Number of questions" while the learner types and
+  is hidden while the entry is empty or impossible; the field itself is put right
+  only when the learner leaves it. A choice without questions cannot be chosen and
+  says why; for the mistakes it tells "none due today" from "none" and from a list
+  that could not be loaded, and says nothing while the list loads. That one
+  practice takes at most 100 is said only where the choice has more.
+  While no choice has questions, one sentence stands in place of the choices:
+  there are no questions, or no questions and no mistakes due before a day, each
+  with the way to Sources; or the mistakes could not be loaded, with `Load again`.
 - Practice, one question at a time: the question stays after `Submit answer` and
   shows the grade in words and colour, the source with its page or time range and
   excerpt, and the explanation. What is missing, or an excerpt that repeats the

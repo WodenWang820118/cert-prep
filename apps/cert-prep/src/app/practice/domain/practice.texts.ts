@@ -47,6 +47,8 @@ export const PRACTICE_TEXTS = defineTexts(
       thisTime: (count: number) => `${counted(count, 'question')} this time`,
       start: 'Start practice',
       empty: 'There are no questions yet. Add a source to get some.',
+      nothingBefore: (day: string) =>
+        `There are no questions to practise, and no mistakes are due before ${day}. Add a source to get questions.`,
       openSources: 'Go to Sources',
     },
     session: {
@@ -203,6 +205,8 @@ export const PRACTICE_TEXTS = defineTexts(
       thisTime: (count: number) => `這次練習 ${count} 題`,
       start: '開始練習',
       empty: '還沒有題目，請先加入教材。',
+      nothingBefore: (day: string) =>
+        `沒有可以練習的題目，錯題要到 ${day}才需要複習。請先加入教材。`,
       openSources: '前往教材',
     },
     session: {

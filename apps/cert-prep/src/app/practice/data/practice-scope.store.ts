@@ -82,11 +82,9 @@ export class PracticeScopeStore {
       'random_draw'
     );
   });
-  /** Neither questions nor mistakes, also none for another day. */
-  readonly isEmpty = computed(
-    () =>
-      this.questionCount() === 0 &&
-      this.wrongAnswers.wrongAnswers().length === 0,
+  /** No scope has a question now, so there is nothing to choose from. */
+  readonly isEmpty = computed(() =>
+    SCOPES.every((scope) => this.counts()[scope] === 0),
   );
   /** How many questions the practice will have that can start now. */
   readonly plannedCount = computed(() => {
@@ -119,13 +117,20 @@ export class PracticeScopeStore {
     }
   }
 
-  /** Why this scope has no questions now. */
+  /** Why this scope has no questions now; empty while that is not known. */
   emptyReason(scope: PracticeSessionMode): string {
-    const { noQuestions, noneDueToday } = this.texts().start;
-    return scope === 'review_retry' &&
-      this.wrongAnswers.wrongAnswers().length > 0
-      ? noneDueToday
-      : noQuestions[scope];
+    const { mistakes, start } = this.texts();
+    if (scope !== 'review_retry') {
+      return start.noQuestions[scope];
+    }
+    // Also with a list: it is then the one of an earlier day.
+    if (this.wrongAnswers.loadFailed()) {
+      return mistakes.notLoaded;
+    }
+    if (this.wrongAnswers.wrongAnswers().length > 0) {
+      return start.noneDueToday;
+    }
+    return this.wrongAnswers.loaded() ? start.noQuestions[scope] : '';
   }
 
   questionCountForSource(sourceId: string): number {

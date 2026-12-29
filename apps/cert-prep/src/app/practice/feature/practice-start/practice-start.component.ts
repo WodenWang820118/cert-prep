@@ -5,6 +5,8 @@ import {
   computed,
   ElementRef,
   inject,
+  linkedSignal,
+  viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
@@ -13,14 +15,23 @@ import { HlmNativeSelect } from '@spartan-ng/helm/native-select';
 import { HlmRadioGroupImports } from '@spartan-ng/helm/radio-group';
 import { QuestionsStore } from '../../../authoring/data';
 import { OperationStore } from '../../../core/data';
-import { injectTexts } from '../../../core/domain';
-import { ButtonComponent, PageHeadComponent } from '../../../core/ui';
+import { CURRENT_LANGUAGE, injectTexts } from '../../../core/domain';
+import {
+  ButtonComponent,
+  PageHeadComponent,
+  returnFocusAfter,
+} from '../../../core/ui';
 import {
   PracticeScopeStore,
   PracticeStore,
   UnfinishedPracticeStore,
+  WrongAnswersStore,
 } from '../../data';
-import { MAX_PRACTICE_QUESTIONS, PRACTICE_TEXTS } from '../../domain';
+import {
+  calendarDayLabel,
+  MAX_PRACTICE_QUESTIONS,
+  PRACTICE_TEXTS,
+} from '../../domain';
 import { UnfinishedPracticeComponent } from '../unfinished-practice/unfinished-practice.component';
 
 /** What the next practice takes its questions from, and its start. */
@@ -36,15 +47,21 @@ export class PracticeStartComponent {
   protected readonly operations = inject(OperationStore);
   protected readonly scopes = inject(PracticeScopeStore);
   protected readonly unfinished = inject(UnfinishedPracticeStore);
+  protected readonly mistakes = inject(WrongAnswersStore);
   protected readonly scopeOrder = [
     'random_draw',
     'full_source',
     'review_retry',
   ] as const;
   protected readonly questionLimit = MAX_PRACTICE_QUESTIONS;
+  private readonly language = inject(CURRENT_LANGUAGE);
   private readonly practice = inject(PracticeStore);
   private readonly questionsStore = inject(QuestionsStore);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly again = viewChild('again', {
+    read: ElementRef<HTMLButtonElement>,
+  });
+  private loadsAgain = false;
 
   protected readonly blocker = computed(() =>
     this.practice.startBlocker(this.scopes.scope()),
@@ -52,15 +69,57 @@ export class PracticeStartComponent {
   protected readonly largestDraw = computed(() =>
     Math.min(this.questionLimit, this.scopes.questionCount()),
   );
-  /** Not while the questions load, and not when they could not be loaded. */
-  protected readonly hasNoQuestions = computed(
-    () =>
-      this.scopes.isEmpty() &&
-      !this.questionsStore.questionsLoading() &&
-      !this.questionsStore.questionsError(),
-  );
+  /**
+   * What the learner is typing as the number of questions, or nothing. The field
+   * is written anew with the number that counts, and that ends the typing.
+   */
+  protected readonly typedCount = linkedSignal<unknown, string | null>({
+    source: () => [
+      this.scopes.scope(),
+      this.scopes.effectiveRandomQuestionCount(),
+    ],
+    computation: () => null,
+  });
+  /** How many questions the practice will have, if one can start with them. */
+  protected readonly plannedCount = computed(() => {
+    if (this.blocker() !== null) return null;
+    const typed = this.typedCount();
+    if (typed === null) return this.scopes.plannedCount();
+    const count = Number(typed);
+    return Number.isInteger(count) && count >= 1 && count <= this.largestDraw()
+      ? count
+      : null;
+  });
+  /**
+   * Why there is nothing to choose. Nothing while something still loads, and
+   * when the questions could not be loaded, which is said for the whole app.
+   */
+  protected readonly nothingToChoose = computed(() => {
+    if (
+      !this.scopes.isEmpty() ||
+      this.questionsStore.questionsLoading() ||
+      this.questionsStore.questionsError()
+    ) {
+      return null;
+    }
+    const { mistakes, start } = this.texts();
+    if (this.mistakes.loadFailed()) return mistakes.notLoaded;
+    const next = this.mistakes.nextReviewOn();
+    if (next !== null) {
+      return start.nothingBefore(calendarDayLabel(next, this.language()));
+    }
+    return this.mistakes.loaded() ? start.empty : null;
+  });
 
   constructor() {
+    returnFocusAfter(
+      () => this.mistakes.loading(),
+      () => {
+        if (!this.loadsAgain) return null;
+        this.loadsAgain = false;
+        return this.again()?.nativeElement ?? this.firstChoice();
+      },
+    );
     let offered = false;
     afterRenderEffect(() => {
       const offers = this.unfinished.summary() !== null;
@@ -74,15 +133,28 @@ export class PracticeStartComponent {
 
   /** For the learner who comes back from a result with the keyboard. */
   focusScope(): void {
-    this.element.nativeElement
-      .querySelector<HTMLInputElement>('input[name="practiceScope"]:checked')
-      ?.focus();
+    this.firstChoice()?.focus();
+  }
+
+  protected loadMistakesAgain(): void {
+    this.loadsAgain = true;
+    this.mistakes.refresh();
+  }
+
+  /** The chosen scope, else the heading of a page without any choice. */
+  private firstChoice(): HTMLElement | null {
+    const page = this.element.nativeElement;
+    return (
+      page.querySelector<HTMLElement>('input[name="practiceScope"]:checked') ??
+      page.querySelector('h1')
+    );
   }
 
   protected setQuestionCount(field: HTMLInputElement): void {
     this.scopes.setSessionQuestionCount(field.value);
     // The number that counts, also when it is the one from before.
     field.value = String(this.scopes.effectiveRandomQuestionCount());
+    this.typedCount.set(null);
   }
 
   protected start(event: Event): void {

@@ -52,6 +52,18 @@ test.describe('in Traditional Chinese', () => {
     const heading = page.getByRole('heading', { level: 1 });
     await expect(heading).toHaveText('今天要練什麼');
     const [first, second] = api.playableQuestions;
+    await page.getByRole('radio', { name: '一份教材' }).check();
+    const label = page.locator('label[for="practice-source"]');
+    for (const width of [720, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(label).toHaveText('教材');
+      const lines = await label.evaluate((element) => {
+        const text = document.createRange();
+        text.selectNodeContents(element);
+        return new Set([...text.getClientRects()].map(({ top }) => top)).size;
+      });
+      expect(lines, `lines at ${width} px`).toBe(1);
+    }
     await page.getByRole('radio', { name: '全部題目' }).check();
     await page.getByRole('spinbutton', { name: '題數' }).fill('2');
     await page.getByRole('button', { name: '開始練習' }).click();

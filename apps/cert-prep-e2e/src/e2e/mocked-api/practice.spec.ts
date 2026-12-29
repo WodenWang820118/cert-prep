@@ -65,8 +65,23 @@ test('goes from the start to the mistakes with the keyboard alone', async ({
   await expect(scope).toBeChecked();
   const size = page.getByRole('spinbutton', { name: 'Number of questions' });
   await reach(size);
+  const thisTime = page.getByText(/this time/);
+  await expect(thisTime).toHaveText(
+    `${api.playableQuestions.length} questions this time`,
+  );
+  await page.keyboard.press('Control+A');
+  await page.keyboard.press('Delete');
+  await expect(thisTime).toHaveCount(0);
+  await page.keyboard.type('01');
+  await expect(thisTime).toHaveText('1 question this time');
+  await expect(size).toHaveValue('01');
+  await page.keyboard.type('0');
+  await expect(thisTime).toHaveCount(0);
+  await expect(size).toHaveValue('010');
   await page.keyboard.press('Control+A');
   await page.keyboard.type('2');
+  await expect(thisTime).toHaveText('2 questions this time');
+  await expect(size).toBeFocused();
   await page.keyboard.press('Enter');
 
   const heading = page.getByRole('heading', { level: 1 });

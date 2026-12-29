@@ -59,13 +59,14 @@
               min="1"
               [max]="largestDraw()"
               [value]="scopes.effectiveRandomQuestionCount()"
+              (input)="typedCount.set(size.value)"
               (change)="setQuestionCount(size)"
             />
           </hlm-field>
         }
         @case ('full_source') {
           <hlm-field class="practice-select-field max-w-full">
-            <label hlmFieldLabel for="practice-source">{{ texts().start.source }}</label>
+            <label hlmFieldLabel class="shrink-0" for="practice-source">{{ texts().start.source }}</label>
             <select
               #source
               hlmNativeSelect
@@ -109,26 +110,42 @@
           variant="main"
           type="submit"
           [attr.aria-describedby]="
-            blocker() ? 'practice-start-blocker' : 'practice-start-count'
+            blocker()
+              ? 'practice-start-blocker'
+              : plannedCount() === null
+                ? null
+                : 'practice-start-count'
           "
           [busy]="operations.isBusyFor('session')"
           [disabled]="blocker() !== null"
         >
           {{ texts().start.start }}
         </button>
-        @if (!blocker()) {
+        @if (plannedCount(); as count) {
           <p id="practice-start-count" class="tabular-nums">
-            {{ texts().start.thisTime(scopes.plannedCount()) }}
+            {{ texts().start.thisTime(count) }}
           </p>
         }
       </div>
     </form>
-  } @else if (hasNoQuestions()) {
+  } @else if (nothingToChoose(); as reason) {
     <div class="grid justify-items-start gap-2">
-      <p>{{ texts().start.empty }}</p>
-      <a class="workbench-link" routerLink="/sources">
-        {{ texts().start.openSources }}
-      </a>
+      <p>{{ reason }}</p>
+      @if (mistakes.loadFailed()) {
+        <button
+          #again
+          appButton
+          type="button"
+          [busy]="mistakes.loading()"
+          (click)="loadMistakesAgain()"
+        >
+          {{ texts().mistakes.loadAgain }}
+        </button>
+      } @else {
+        <a class="workbench-link" routerLink="/sources">
+          {{ texts().start.openSources }}
+        </a>
+      }
     </div>
   }
 </section>
