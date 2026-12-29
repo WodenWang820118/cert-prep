@@ -72,6 +72,12 @@ export class ReviewStore {
       this.samePassage.hasValue() &&
       this.samePassage.value().question_id !== null,
   );
+  /** Otherwise it has only its place in the source in common with this one. */
+  readonly isAboutSamePassage = computed(
+    () =>
+      this.samePassage.hasValue() &&
+      this.samePassage.value().has_same_passage,
+  );
 
   /** Not while an answer is on its way: it was sent with all its choices. */
   removeChoice(): void {

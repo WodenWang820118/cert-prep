@@ -1,12 +1,22 @@
 <div
   class="practice-session-content"
+  [class.has-passage-beside]="running.shownPassage()?.text"
   appPracticeKeys
   (choicePressed)="choose($event)"
   (enterPressed)="submitOrGoOn()"
 >
+  @if (running.shownPassage(); as passage) {
+    <app-passage
+      [text]="passage.text"
+      [contentLanguage]="contentLanguage()"
+      [citation]="citation()"
+    />
+  }
   @if (running.shownQuestion(); as shown) {
     <app-practice-question
+      [appScrollStop]="texts().session.question"
       [shown]="shown"
+      [passage]="running.shownPassage()"
       [selectedAnswer]="running.selectedAnswer()"
       [contentLanguage]="contentLanguage()"
       [citation]="citation()"

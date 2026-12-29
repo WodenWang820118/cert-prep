@@ -10,11 +10,13 @@ import {
   type PracticeSessionQuestion,
   type ShownQuestion,
 } from '../domain';
+import { QuestionPassageService } from './question-passage.service';
 import { RemovedChoicesService } from './removed-choices.service';
 
 /** The practice on screen: one question at a time, their grades, the result. */
 @Injectable({ providedIn: 'root' })
 export class RunningPracticeStore {
+  private readonly passages = inject(QuestionPassageService);
   private readonly questionsStore = inject(QuestionsStore);
   private readonly removedChoices = inject(RemovedChoicesService);
 
@@ -65,6 +67,11 @@ export class RunningPracticeStore {
           question: this.questions()[index],
           attempt: this.attempts().get(id) ?? null,
         };
+  });
+  /** What the question on screen is about, if that is a text. */
+  readonly shownPassage = computed(() => {
+    const question = this.shownQuestion()?.question;
+    return question ? this.passages.passageOf(question.id, question) : null;
   });
   /** The choice taken away from the open question on screen. */
   readonly removedChoice = computed(() => {

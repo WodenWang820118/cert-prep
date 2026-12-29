@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import secrets
 from uuid import uuid4
 
@@ -25,12 +25,17 @@ from cert_prep_backend.practice.domain.exceptions import (
     PracticeRuleViolation,
     PracticeSessionConflict,
 )
-from cert_prep_backend.practice.domain.same_passage import same_passage_question
+from cert_prep_backend.practice.domain.same_passage import (
+    OneMoreQuestion,
+    passages_together,
+    same_passage_question,
+)
 from cert_prep_backend.practice.domain.session import (
     SOURCE_REQUIRED_FOR_FULL_SOURCE_MESSAGE,
     PracticeQuestion,
     PracticeSession,
     PracticeSessionMode,
+    QuestionSelection,
     select_questions,
 )
 from cert_prep_backend.practice.domain.spaced_review import ReviewedAnswer, reviewed_answers
@@ -129,6 +134,7 @@ def start_practice(
             )
         except PracticeRuleViolation as exc:
             raise ValidationError(str(exc)) from exc
+        selection = _with_passages_together(practice, project_id, selection, candidates)
         practice.add_session(
             PracticeSession.start(
                 session_id=session_id,
@@ -230,7 +236,7 @@ def regrade_question(store: PracticeStore, project_id: str, question_id: str) ->
 
 def find_same_passage_question(
     store: PracticeStore, project_id: str, session_id: str, question_id: str
-) -> PracticeQuestion | None:
+) -> OneMoreQuestion | None:
     """One more question from the passage of a question of this session; None is a normal answer."""
 
     with store.reading() as practice:
@@ -246,8 +252,9 @@ def add_same_passage_question(
     with store.writing() as practice:
         session = _session(practice, project_id, session_id)
         session.ensure_accepts_answers()
-        added = _same_passage_question(practice, session, question_id)
-        if added is not None:
+        found = _same_passage_question(practice, session, question_id)
+        if found is not None:
+            added = found.question
             # A session that was completed becomes active again, so no other one may be.
             _require_no_active_session(practice, project_id, except_for=session_id)
             practice.save_added_question(
@@ -321,9 +328,33 @@ def _require_no_active_session(
         )
 
 
+def _with_passages_together(
+    practice: PracticeRepository,
+    project_id: str,
+    selection: QuestionSelection,
+    candidates: Sequence[PracticeQuestion],
+) -> QuestionSelection:
+    """The same questions; those about one passage follow each other as in the source."""
+
+    by_id = {question.id: question for question in candidates}
+    selected = [by_id[question_id] for question_id in selection.question_ids]
+    sources = dict.fromkeys(
+        question.source_id
+        for question in selected
+        if question.passage is not None and question.source_id is not None
+    )
+    source_order = [
+        question.id
+        for source_id in sources
+        for question in practice.source_questions(project_id, source_id=source_id)
+    ]
+    asked = passages_together(selected, source_order)
+    return replace(selection, question_ids=tuple(question.id for question in asked))
+
+
 def _same_passage_question(
     practice: PracticeRepository, session: PracticeSession, question_id: str
-) -> PracticeQuestion | None:
+) -> OneMoreQuestion | None:
     question = next((item for item in session.questions if item.id == question_id), None)
     if question is None:
         raise NotFoundError("Question not found in this practice session.")

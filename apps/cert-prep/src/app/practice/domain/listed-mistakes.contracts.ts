@@ -1,9 +1,9 @@
+import type { QuestionWords } from './review-display.contracts';
+
 /** A mistake in the list, in the words of the interface. */
 export interface ListedMistake {
   readonly questionId: string;
-  readonly question: string;
-  /** The `lang` of the source's own text. */
-  readonly contentLanguage: string | null;
+  readonly words: QuestionWords;
   /** When it is reviewed: today, or its next day. */
   readonly day: string;
 }

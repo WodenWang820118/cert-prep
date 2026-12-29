@@ -93,6 +93,8 @@ practice, or review flows after a source has been captured.
   due the next day: after a look at the answer, or after the grade of a right
   answer with a choice removed. The days are the learner's calendar days. The rule is said
   where mistakes are listed, and no date it depends on is hidden.
+- Questions about one passage follow each other in a practice, in the order of
+  the source, whatever was drawn at random; the service puts them together.
 - A practice of all questions or of one source takes playable editable
   questions. The service takes at most 100 into one practice.
 - A playable question requires question text, at least two
@@ -186,8 +188,10 @@ practice, or review flows after a source has been captured.
   the loaded mistakes decide whether it is due and since when, because a review
   can take several days. A list that is older than the answer does not count;
   the answer's own date holds until the list is loaded again.
-- "One more from the same page", or "One more from this part of the recording",
-  puts a question that cites the same place right after the graded one. It is an
+- "Another question on this passage", "One more from the same page" or "One more
+  from this part of the recording" puts a question about the same passage, else
+  one that cites the same place, right after the graded one. The service says
+  whether the passage is the same, which can go on over several pages. It is an
   ordinary question of the practice, and is only offered when the service has one.
 - The mistakes have one page. It shows no statistics: the counts of cleared
   questions and repeated misses and the grouping by chosen answer are gone, since
@@ -281,6 +285,40 @@ Page requirements:
   the start of a
   practice with the focus on the choices. An answer on its way is waited for, and
   a failed request leaves the practice as it was.
+- A question about a passage shows it before the question (`app-passage`). From
+  1,100 px on the passage stands at the left and the question at the right; the
+  page is as high as the window and each of the two scrolls by itself, so that
+  the choices and the text are seen together. Below that the passage stands above
+  the question in a box of 45 % of the window. It stays after the answer. Questions
+  that follow each other on one passage keep the box and its place; another
+  passage starts at its top, and a narrow page scrolls back to it.
+- The passage is stored with the line breaks of the page, about forty characters
+  apart. The interface joins them to the printed paragraphs
+  (`passageParagraphs`), so that the text fits any width: words in Latin letters
+  with a space, Japanese and Chinese without one, and after a hyphen at the end
+  of a line without one and with the hyphen, since nothing tells whether it
+  belongs to the word. An empty line always ends a paragraph. The mark of a note
+  goes back to the text it stands at, and each note keeps its own line.
+- The rows of a notice stay rows (`rowsAmong`): items of a list, labels, times and
+  prices, and lines with columns. A number opens an item only when a line with the
+  number before or after it is there, too, because a text also numbers its blanks
+  and its underlined parts. In doubt there is a line too many.
+- The box is a region named "Passage" and one stop of the Tab key; the arrow keys
+  scroll it while 1 to 9 and Enter stay with the question. The heading of the
+  question tells a screen reader that there is a passage and does not read it;
+  the words for that are nowhere else on the page. When the passage was not read,
+  the heading refers to the sentence that everybody sees.
+  The question beside it is such a stop, too, while it does not fit
+  (`appScrollStop`): a graded question has nothing else that takes the focus.
+  The box scrolls by plain overflow: `hlm-scroll-area` needs one more library and
+  adds nothing for the keyboard or a screen reader.
+- A question whose passage was not read says so, with its source and page. The
+  practice keeps no reason, so the question as it is stored now decides: a
+  `grouped_question` without a passage whose group instruction speaks of a text.
+  The kind alone is not enough, because the single sentences of a grammar section
+  are grouped, too, and have no passage.
+- A cloze question is stored with its number alone. It is called "Blank 41"
+  wherever its question would stand, and on the answer sheet.
 - The answer sheet along the lower edge has a column for each question and a
   bubble for each choice: grey for the chosen one, green or red once graded. It
   opens graded questions and the next open one, never a later one.
@@ -290,8 +328,9 @@ Page requirements:
   and no key, click or screen reader chooses it. After the answer it adds, from
   the top: what the answer did and the next date, said with the grade; after a
   right answer the last wrong answer beside the right one (after a wrong one the
-  choices show both); below the explanation `Ask the AI to explain` and `One more
-  from the same page`, each only where there is one. Its end lists every
+  choices show both); below the explanation `Ask the AI to explain` and one more
+  question on the same passage or from the same page, each only where there is
+  one. Its end lists every
   question with its next day or that it has left the mistakes, and leads back to
   them. An ordinary practice shows none of this.
 - Practice by keyboard: 1 to 9 choose, Enter submits and goes on, except in a
@@ -300,7 +339,7 @@ Page requirements:
   The focus follows: to `Next question` after the grade, then to the question.
 - Leaving the page keeps the question and the chosen answer. Session numbers and
   metrics are not shown.
-- The parts for a question are shared and hold no store: `practice/ui` (choices,
+- The parts for a question are shared and hold no store: `practice/ui` (passage, choices,
   grade, source quote, explanation by its origin, last wrong answer beside the
   right one, answer sheet, keys) and `app-action-bar` in
   `core/ui`.
@@ -327,7 +366,9 @@ Page requirements:
   yet. For one that is due, a line at `Show the answer` says what the look costs.
   The answer, its source and its explanations are not on the page, for a
   screen reader neither, before `Show the answer`; choosing another question
-  closes them again.
+  closes them again. A passage is folded behind `Show the passage` below the
+  question, anew for each one, and open during the review. Reading it is no look
+  at the answer.
 
 ## Original Product Guardrails
 

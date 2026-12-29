@@ -55,6 +55,8 @@ class PracticeQuestion:
     # The time range a recording question cites; a page question has none.
     citation_start_ms: int | None = None
     citation_end_ms: int | None = None
+    # The text a reading question is about.
+    passage: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "choices", tuple(self.choices))
@@ -81,11 +83,19 @@ class PracticeQuestion:
             return False
         return self.citation_page is not None or bool((self.source_excerpt or "").strip())
 
+    def has_same_passage(self, other: PracticeQuestion) -> bool:
+        """White space alone is no passage."""
+
+        return bool((self.passage or "").strip()) and self.passage == other.passage
+
     def cites_same_passage(self, other: PracticeQuestion) -> bool:
-        """The same page of the same source, or the same time range of the same recording."""
+        """The same passage of the same source; or, for a question without one, the same page or
+        the same time range of a recording."""
 
         if self.source_id is None or self.source_id != other.source_id:
             return False
+        if self.has_same_passage(other):
+            return True
         if self.citation_start_ms is not None and self.citation_end_ms is not None:
             return (self.citation_start_ms, self.citation_end_ms) == (
                 other.citation_start_ms,

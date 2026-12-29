@@ -22,6 +22,7 @@ export function practiceQuestion(
     source_excerpt: 'Source excerpt.',
     source_id: 'source-1',
     answer_key_source: null,
+    passage: null,
     ...overrides,
   };
 }
@@ -99,6 +100,7 @@ export function mistake(
     source_id: 'source-1',
     created_at: '2026-12-27T00:00:00Z',
     answer_key_source: null,
+    passage: null,
     miss_count: 1,
     review_days_done: 0,
     next_review_on: '2026-12-28',

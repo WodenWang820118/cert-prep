@@ -272,6 +272,7 @@ class OllamaQuestionWriter:
             item_kind=candidate.item_kind,
             group_key=candidate.group_key,
             group_prompt=candidate.group_prompt,
+            passage=candidate.passage,
             section_instruction=candidate.section_instruction,
         )
 

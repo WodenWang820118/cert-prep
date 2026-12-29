@@ -35,7 +35,22 @@ def test_classifier_identifies_grouped_question_sets_with_prompt() -> None:
     assert [block.source_question_number for block in blocks] == ["12", "13"]
     assert {block.item_kind for block in blocks} == {QuestionItemKind.GROUPED_QUESTION}
     assert {block.group_key for block in blocks} == {"page-5:group-3"}
-    assert blocks[0].group_prompt is not None
+    assert blocks[0].group_prompt == "Mondai 3 Choose the best word for each blank."
+
+
+def test_a_group_prompt_is_the_instruction_without_the_text_below_it() -> None:
+    instruction = "問題10 次の文章を読んで、最もよいものを一つ選びなさい。"
+    text = f"{instruction}\n駅前の図書館は夜も開く。\n52 なぜか。\n1 甲\n2 乙\n3 丙\n4 丁"
+
+    (block,) = parse_jlpt_question_blocks(text=text, page_number=1)
+
+    assert (block.group_prompt, block.stem) == (instruction, "なぜか。")
+
+
+def test_a_group_of_several_passages_is_recognised_as_a_group() -> None:
+    text = "問題8 次の(1)から(4)の文章を読んで、最もよいものを一つ選びなさい。\n46 なぜか。\n1 甲\n2 乙\n3 丙\n4 丁"
+
+    assert classify_exam_text(text).content_profile is ContentProfile.JLPT_GROUPED
 
 
 def test_parser_excludes_decorated_matching_page_footer_from_last_choice() -> None:

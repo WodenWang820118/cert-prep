@@ -14,6 +14,16 @@ export const PRACTICE_TEXTS = defineTexts(
     removedSource: 'Removed source',
     noPage: 'Page n/a',
     page: (page: number) => `Page ${page}`,
+    /** In place of a question that has only a number. */
+    blank: (number: string) => `Blank ${number}`,
+    passage: {
+      title: 'Passage',
+      about: 'This question is about a passage.',
+      notRead:
+        'The passage of this question could not be read; please look at the original file.',
+      show: 'Show the passage',
+      hide: 'Hide the passage',
+    },
     start: {
       title: 'What will you practise today?',
       position: (number: number, total: number) =>
@@ -54,6 +64,7 @@ export const PRACTICE_TEXTS = defineTexts(
     session: {
       position: (number: number, total: number) =>
         `Question ${number} of ${total}`,
+      question: 'Question',
       choices: 'Choices',
       submit: 'Submit answer',
       next: 'Next question',
@@ -94,14 +105,19 @@ export const PRACTICE_TEXTS = defineTexts(
       stillDue: (day: string) => `The question is still due, since ${day}.`,
       together: (sentences: readonly string[]) => sentences.join(' '),
       noMistake: 'This question is not one of your mistakes.',
+      samePassage: 'Another question on this passage',
       samePage: 'One more from the same page',
       sameRecordingPart: 'One more from this part of the recording',
       backToMistakes: 'Back to Mistakes',
     },
     sheet: {
       label: 'Answer sheet',
-      question: (number: number, state: 'right' | 'wrong' | 'open') =>
-        `Question ${number}, ${{ right: 'correct', wrong: 'not correct', open: 'not answered yet' }[state]}`,
+      question: (
+        number: number,
+        state: 'right' | 'wrong' | 'open',
+        blank: string | null,
+      ) =>
+        `Question ${number}, ${blank === null ? '' : `blank ${blank}, `}${{ right: 'correct', wrong: 'not correct', open: 'not answered yet' }[state]}`,
     },
     result: {
       score: (correct: number, total: number) => `${correct} of ${total} correct`,
@@ -173,6 +189,14 @@ export const PRACTICE_TEXTS = defineTexts(
     removedSource: '已移除的教材',
     noPage: '沒有頁碼',
     page: (page: number) => `第 ${page} 頁`,
+    blank: (number: string) => `空格 ${number}`,
+    passage: {
+      title: '文章',
+      about: '這一題要看文章作答。',
+      notRead: '這一題的文章沒有讀到，請對照原始檔。',
+      show: '顯示文章',
+      hide: '收起文章',
+    },
     start: {
       title: '今天要練什麼',
       position: (number: number, total: number) =>
@@ -212,6 +236,7 @@ export const PRACTICE_TEXTS = defineTexts(
     session: {
       position: (number: number, total: number) =>
         `第 ${number} 題，共 ${total} 題`,
+      question: '題目',
       choices: '選項',
       submit: '送出答案',
       next: '下一題',
@@ -245,14 +270,19 @@ export const PRACTICE_TEXTS = defineTexts(
       stillDue: (day: string) => `這一題仍待複習（${day}到期）。`,
       together: (sentences: readonly string[]) => sentences.join(''),
       noMistake: '這一題不在錯題裡。',
+      samePassage: '再練同一篇文章的一題',
       samePage: '再練同一頁的一題',
       sameRecordingPart: '再練這段錄音的一題',
       backToMistakes: '回到錯題',
     },
     sheet: {
       label: '答案卡',
-      question: (number: number, state: 'right' | 'wrong' | 'open') =>
-        `第 ${number} 題，${{ right: '答對了', wrong: '答錯了', open: '還沒作答' }[state]}`,
+      question: (
+        number: number,
+        state: 'right' | 'wrong' | 'open',
+        blank: string | null,
+      ) =>
+        `第 ${number} 題，${blank === null ? '' : `空格 ${blank}，`}${{ right: '答對了', wrong: '答錯了', open: '還沒作答' }[state]}`,
     },
     result: {
       score: (correct: number, total: number) =>

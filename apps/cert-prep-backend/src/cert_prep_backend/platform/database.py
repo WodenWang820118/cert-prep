@@ -2156,6 +2156,15 @@ MIGRATIONS: Final[tuple[tuple[int, str], ...]] = (
             ON practice_answer_looks(project_id);
         """,
     ),
+    (
+        40,
+        # The text a reading question is about. Questions and session copies stored before this
+        # migration have none: their group prompt holds at most its first 80 characters.
+        """
+        ALTER TABLE questions ADD COLUMN passage TEXT;
+        ALTER TABLE practice_session_questions ADD COLUMN passage TEXT;
+        """,
+    ),
 )
 
 

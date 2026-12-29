@@ -1,4 +1,5 @@
 import type { PracticeAttemptRead } from '../../core/domain';
+import { askedBlank } from './asked-blank';
 import type { PracticeSessionQuestion } from './practice.contracts';
 
 /** One bubble: not chosen, chosen and not sent yet, or graded. */
@@ -7,6 +8,8 @@ type AnswerSheetMark = 'empty' | 'chosen' | 'right' | 'wrong';
 /** One question on the answer sheet, with a bubble for each of its choices. */
 export interface AnswerSheetColumn {
   readonly number: number;
+  /** The blank it asks for when it has no words of its own. */
+  readonly blank: string | null;
   readonly state: 'right' | 'wrong' | 'open';
   readonly marks: readonly AnswerSheetMark[];
   /** The question on screen. */
@@ -37,6 +40,7 @@ export function answerSheet(sheet: AnswerSheetState): AnswerSheetColumn[] {
     const filledIndex = choices.indexOf(answer);
     return {
       number: index + 1,
+      blank: askedBlank(sheet.questions[index]?.question ?? ''),
       state: attempt === undefined ? 'open' : grade,
       marks: choices.map((_, choice) =>
         choice === filledIndex ? filled : 'empty',

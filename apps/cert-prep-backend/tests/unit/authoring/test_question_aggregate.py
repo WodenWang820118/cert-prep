@@ -37,6 +37,7 @@ def _question() -> Question:
         item_kind="vocabulary_single",
         group_key=None,
         group_prompt=None,
+        passage=None,
         created_at=CREATED,
         updated_at=CREATED,
     )
@@ -63,10 +64,13 @@ def test_an_edit_changes_only_the_fields_given() -> None:
         "source_question_number",
         "group_key",
         "group_prompt",
+        "passage",
     ],
 )
 def test_none_clears_a_field_that_may_be_without_a_value(field: str) -> None:
-    question = replace(_question(), group_key="group", group_prompt="Read the text.")
+    question = replace(
+        _question(), group_key="group", group_prompt="Read the text.", passage="The text."
+    )
     assert getattr(question, field) is not None
 
     edited = question.edited(QuestionEdit(**{field: None}), now=EDITED)
@@ -159,3 +163,50 @@ def test_a_new_question_defaults_to_a_manual_answer_key() -> None:
 
     assert authored_question.answer_key_source == "manual"
     assert authored_question.choices == ("A", "B")
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "is_shared"),
+    [
+        ("The text.", "The corrected text.", True),
+        ("The text.", "The text.", False),
+        # One question gets a passage or loses it; that says nothing about the others.
+        ("The text.", None, False),
+        (None, "The text.", False),
+    ],
+)
+def test_only_a_correction_of_the_passage_is_one_for_the_whole_group(
+    before: str | None, after: str | None, is_shared: bool
+) -> None:
+    question = replace(_question(), group_key="group", source_id="source", passage=before)
+    edited = question.edited(QuestionEdit(passage=after), now=EDITED)
+
+    assert question.shares_corrected_passage(edited) is is_shared
+    assert not replace(question, group_key=None).shares_corrected_passage(edited)
+    assert not replace(question, source_id=None).shares_corrected_passage(edited)
+
+
+def test_a_passage_that_goes_to_another_group_with_its_question_stays_out_of_the_former_one() -> None:
+    question = replace(_question(), group_key="group", source_id="source", passage="The text.")
+    edited = question.edited(QuestionEdit(group_key="other", passage="Another text."), now=EDITED)
+
+    assert (edited.group_key, edited.passage) == ("other", "Another text.")
+    assert not question.shares_corrected_passage(edited)
+
+
+def test_a_question_leaves_its_group_with_a_passage_that_the_learner_adds() -> None:
+    question = replace(_question(), group_key="group", source_id="source")
+
+    # The editor can send the group back as it was.
+    for edit in (QuestionEdit(passage="Mine."), QuestionEdit(passage="Mine.", group_key="group")):
+        assert question.edited(edit, now=EDITED).group_key is None
+    chosen = question.edited(QuestionEdit(passage="Mine.", group_key="other"), now=EDITED)
+    assert chosen.group_key == "other"
+    for edit in (QuestionEdit(question="Which?"), QuestionEdit(passage=" ")):
+        assert question.edited(edit, now=EDITED).group_key == "group"
+
+
+def test_an_empty_passage_is_none() -> None:
+    question = replace(_question(), passage="The text.")
+
+    assert question.edited(QuestionEdit(passage=" \n"), now=EDITED).passage is None

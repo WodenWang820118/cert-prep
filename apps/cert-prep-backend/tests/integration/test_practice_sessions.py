@@ -48,6 +48,7 @@ def test_practice_session_attempts_and_wrong_answer_review(client: TestClient, a
             "answer_key_source": "ai_inferred",
             "citation_start_ms": None,
             "citation_end_ms": None,
+            "passage": None,
         }
     ]
 
@@ -132,6 +133,7 @@ def test_review_retry_session_uses_current_wrong_answer_snapshots(
             "answer_key_source": "manual",
             "citation_start_ms": None,
             "citation_end_ms": None,
+            "passage": None,
         }
     ]
 

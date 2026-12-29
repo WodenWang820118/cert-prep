@@ -6,10 +6,12 @@ import {
   type PracticeAttemptRead,
 } from '../../core/domain';
 import {
+  askedBlank,
   calendarDayLabel,
   PRACTICE_TEXTS,
   presentReview,
   type QuestionCitation,
+  type QuestionWords,
   type ReviewEffect,
   type SourceLabel,
 } from '../domain';
@@ -45,6 +47,14 @@ export class ReviewDisplayService {
     }
     const day = calendarDayLabel(next_review_on, this.language());
     return [effect, is_due ? texts.stillDue(day) : texts.next(day)];
+  }
+
+  /** What a question asks, or which blank when it has no words of its own. */
+  questionWords(question: string, contentLanguage: string | null): QuestionWords {
+    const blank = askedBlank(question);
+    return blank === null
+      ? { text: question, contentLanguage }
+      : { text: this.texts().blank(blank), contentLanguage: null };
   }
 
   /** `null` for the sources while it is not known which there are. */

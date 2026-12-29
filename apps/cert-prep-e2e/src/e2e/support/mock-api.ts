@@ -21,6 +21,7 @@ import type {
   WrongAnswerExplanationRead,
   WrongAnswerRead,
 } from '@cert-prep/api';
+import { readingQuestions } from './reading-questions';
 
 export const apiBaseUrl = 'http://127.0.0.1:8765';
 export const devToken = 'cert-prep-local-dev-token';
@@ -97,6 +98,8 @@ export interface MockCertPrepApiOptions {
   readonly pendingDeviceSwitch?: boolean;
   /** One more question on the page of the first one. */
   readonly secondOnFirstPage?: boolean;
+  /** One more source, `source-reading`, with questions about passages. */
+  readonly readingQuestions?: boolean;
 }
 
 interface MockUploadHold {
@@ -176,6 +179,19 @@ export async function installMockCertPrepApi(
       question_count: 1,
       chunks_count: 1,
     }),
+    ...(options.readingQuestions === true
+      ? [
+          sourceRead(project.id, {
+            id: 'source-reading',
+            filename: 'jlpt-n1-passages.pdf',
+            sha256: 'source-reading-sha',
+            page_count: 4,
+            processed_page_count: 4,
+            question_count: readingQuestions.length,
+            chunks_count: 4,
+          }),
+        ]
+      : []),
   ] as const satisfies readonly SourceRead[];
 
   const questions = [
@@ -319,6 +335,11 @@ export async function installMockCertPrepApi(
       citation_page: null,
       source_order: 30001,
     }),
+    ...(options.readingQuestions === true
+      ? readingQuestions.map((question) =>
+          completeQuestion(project.id, 'source-reading', question),
+        )
+      : []),
   ] as const satisfies readonly QuestionRead[];
 
   const playableQuestions = questions.filter(isCompletePlayableQuestion);
@@ -901,7 +922,15 @@ export async function installMockCertPrepApi(
         await fulfillJson(
           route,
           200,
-          method === 'GET' ? { question_id: found?.id ?? null } : session,
+          method === 'GET'
+            ? {
+                question_id: found?.id ?? null,
+                has_same_passage: sharesPassage(
+                  found,
+                  projectState.questions.find(({ id }) => id === passageQuestionId),
+                ),
+              }
+            : session,
         );
         return;
       }
@@ -1401,6 +1430,7 @@ function completeQuestion(
     item_kind: 'vocabulary_single',
     group_key: null,
     group_prompt: null,
+    passage: null,
 
 
     created_at: '2026-06-09T00:00:00Z',
@@ -1511,6 +1541,7 @@ function practiceSessionQuestion(
     source_excerpt: question.source_excerpt,
     source_id: question.source_id,
     answer_key_source: question.answer_key_source,
+    passage: question.passage,
   };
 }
 
@@ -1554,6 +1585,7 @@ function createWrongAnswer(
     source_id: question.source_id,
     created_at: attempt.created_at,
     answer_key_source: question.answer_key_source,
+    passage: question.passage,
     review_days_done: 0,
     is_due: false,
     ...review,
@@ -1674,21 +1706,36 @@ function reviewOf(
   };
 }
 
-/** Another question of the same source and page that the session does not ask. */
+function sharesPassage(
+  one: QuestionRead | null,
+  other: QuestionRead | undefined,
+): boolean {
+  return Boolean(one?.passage) && one?.passage === other?.passage;
+}
+
+/**
+ * Another question of the same source that the session does not ask: about the
+ * same passage, else on the same page.
+ */
 function samePassageQuestion(
   projectState: MockProjectState,
   session: PracticeSessionRead,
   questionId: string,
 ): CompleteQuestion | null {
   const question = projectState.questions.find(({ id }) => id === questionId);
+  const others = projectState.playableQuestions.filter(
+    (candidate) =>
+      !session.question_ids.includes(candidate.id) &&
+      candidate.source_id === question?.source_id,
+  );
   return (
-    projectState.playableQuestions.find(
+    others.find((candidate) => sharesPassage(candidate, question)) ??
+    others.find(
       (candidate) =>
-        !session.question_ids.includes(candidate.id) &&
-        candidate.source_id === question?.source_id &&
         candidate.citation_page !== null &&
-        candidate.citation_page === question.citation_page,
-    ) ?? null
+        candidate.citation_page === question?.citation_page,
+    ) ??
+    null
   );
 }
 

@@ -64,7 +64,9 @@ describe('PracticePage in a review', () => {
     api.listQuestions.mockReturnValue(of({ items: [] }));
     api.listSources.mockReturnValue(of({ items: [appSource] }));
     api.listWrongAnswers.mockReturnValue(of({ items: [listed()] }));
-    api.findSamePassageQuestion.mockReturnValue(of({ question_id: null }));
+    api.findSamePassageQuestion.mockReturnValue(
+      of({ question_id: null, has_same_passage: false }),
+    );
     TestBed.configureTestingModule({
       imports: [PracticePage],
       providers: [
@@ -324,7 +326,7 @@ describe('PracticePage in a review', () => {
       expect(page.querySelectorAll('[role="alert"]')).toHaveLength(1);
     });
 
-    it.each<[string, Partial<PracticeSessionQuestion>, string, string]>([
+    it.each<[string, Partial<PracticeSessionQuestion>, string, string, boolean?]>([
       ['page', {}, 'One more from the same page', '再練同一頁的一題'],
       [
         'part of a recording',
@@ -336,8 +338,23 @@ describe('PracticePage in a review', () => {
         'One more from this part of the recording',
         '再練這段錄音的一題',
       ],
-    ])('says that one more comes from the same %s', async (_, cited, en, zh) => {
-      api.findSamePassageQuestion.mockReturnValue(of({ question_id: 'added' }));
+      [
+        'passage, wherever it stands',
+        { passage: '猫は眠る。' },
+        'Another question on this passage',
+        '再練同一篇文章的一題',
+        true,
+      ],
+      [
+        'page, about another passage',
+        { passage: '猫は眠る。' },
+        'One more from the same page',
+        '再練同一頁的一題',
+      ],
+    ])('says that one more comes from the same %s', async (_, cited, en, zh, has_same_passage = false) => {
+      api.findSamePassageQuestion.mockReturnValue(
+        of({ question_id: 'added', has_same_passage }),
+      );
       renderGraded('A', {}, cited);
       await vi.waitFor(() => expect(button(en)).not.toBeNull());
       TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
@@ -346,7 +363,9 @@ describe('PracticePage in a review', () => {
     });
 
     it('adds one more from the same passage and goes to it', async () => {
-      api.findSamePassageQuestion.mockReturnValue(of({ question_id: 'added' }));
+      api.findSamePassageQuestion.mockReturnValue(
+        of({ question_id: 'added', has_same_passage: false }),
+      );
       const session = graded('A', {});
       api.addSamePassageQuestion.mockReturnValue(
         of({
@@ -371,7 +390,9 @@ describe('PracticePage in a review', () => {
     });
 
     it('has none of this in an ordinary practice', () => {
-      api.findSamePassageQuestion.mockReturnValue(of({ question_id: 'added' }));
+      api.findSamePassageQuestion.mockReturnValue(
+        of({ question_id: 'added', has_same_passage: false }),
+      );
       TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
       render({ ...graded('A', {}), mode: 'random_draw' });
       running.showQuestion(1);

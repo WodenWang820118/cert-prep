@@ -260,7 +260,7 @@ class QuestionJobScheduler:
                 return
             _reset_generation_attribution(self._provider)
 
-            source_chunk = self._sources.chunk(
+            source_chunk = self._sources.chunk_with_passages(
                 job.project_id, job.source_id, job.chunk_id
             )
             suggestions = [
@@ -589,6 +589,7 @@ def _compact_reasoning_chunk(source_chunk: SourceChunk) -> SourceChunk:
         locator_kind=source_chunk.locator_kind,
         start_ms=source_chunk.start_ms,
         end_ms=source_chunk.end_ms,
+        passages=source_chunk.passages,
     )
 
 

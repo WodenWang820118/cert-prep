@@ -14,6 +14,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { HlmAlert } from '@spartan-ng/helm/alert';
+import { HlmCollapsibleImports } from '@spartan-ng/helm/collapsible';
 import { OperationStore } from '../../../core/data';
 import {
   contentLanguage,
@@ -26,10 +27,11 @@ import { SourceImportStore } from '../../../source-library/data';
 import {
   AnswerKeyCorrectionStore,
   AnswerLookStore,
+  QuestionPassageService,
   ReviewDisplayService,
 } from '../../data';
 import { calendarDayLabel, PRACTICE_TEXTS, reviewDays } from '../../domain';
-import { ReviewDaysComponent } from '../../ui';
+import { PassageComponent, ReviewDaysComponent } from '../../ui';
 import { MistakeAnswerComponent } from '../mistake-answer/mistake-answer.component';
 
 /**
@@ -38,7 +40,7 @@ import { MistakeAnswerComponent } from '../mistake-answer/mistake-answer.compone
  */
 @Component({
   selector: 'app-mistake-detail',
-  imports: [ButtonComponent, MistakeAnswerComponent, ReviewDaysComponent, HlmAlert],
+  imports: [ButtonComponent, HlmAlert, HlmCollapsibleImports, MistakeAnswerComponent, PassageComponent, ReviewDaysComponent],
   templateUrl: './mistake-detail.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'grid content-start gap-5' },
@@ -57,6 +59,7 @@ export class MistakeDetailComponent {
   private readonly language = inject(CURRENT_LANGUAGE);
   private readonly looks = inject(AnswerLookStore);
   private readonly display = inject(ReviewDisplayService);
+  private readonly passages = inject(QuestionPassageService);
   private readonly sources = inject(SourceImportStore).sources;
   private readonly injector = inject(Injector);
   private readonly toggle = viewChild.required('toggle', {
@@ -72,6 +75,20 @@ export class MistakeDetailComponent {
   protected readonly contentLanguage = computed(() =>
     contentLanguage(this.source()?.language_hint),
   );
+  protected readonly words = computed(() =>
+    this.display.questionWords(
+      this.wrongAnswer().question,
+      this.contentLanguage(),
+    ),
+  );
+  protected readonly passage = computed(() =>
+    this.passages.passageOf(this.wrongAnswer().question_id, this.wrongAnswer()),
+  );
+  /** Folded for each question that is chosen. Reading it is no look at the answer. */
+  protected readonly passageShown = linkedSignal({
+    source: () => this.wrongAnswer().question_id,
+    computation: () => false,
+  });
   protected readonly citation = computed(() =>
     this.display.citedPlace(this.source()?.filename ?? null, this.wrongAnswer()),
   );

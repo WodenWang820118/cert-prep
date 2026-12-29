@@ -45,6 +45,15 @@ readiness after a validated CaptureDocument has been persisted.
 - Reasoning failure does not corrupt or remove a successfully persisted source
   source or its raw capture provenance.
 
+- A reading or cloze question has the text it is about in `passage`, read from the
+  stored pages of the whole source (`source_library/domain/exam_passages.py`) and
+  never from a model's reply. `group_prompt` holds the instruction alone, and
+  `group_key` joins the questions about one passage. Where the start or the end of
+  a passage is not certain the question has none; it stays a `grouped_question`,
+  and the reasons are counted in the log. A passage has at most 6,000 characters.
+- The prompt that infers one answer has the passage above the question, up to
+  2,400 characters; a longer one is left out, never cut.
+
 ## Source boundary
 
 The source pipeline validates the uploaded envelope locally, then routes PDF,

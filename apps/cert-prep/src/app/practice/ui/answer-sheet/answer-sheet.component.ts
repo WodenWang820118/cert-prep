@@ -23,7 +23,7 @@ import { PRACTICE_TEXTS, type AnswerSheetColumn } from '../../domain';
           type="button"
           [disabled]="!column.reachable"
           [attr.aria-current]="column.shown ? 'true' : null"
-          [attr.aria-label]="texts().question(column.number, column.state)"
+          [attr.aria-label]="texts().question(column.number, column.state, column.blank)"
           (click)="questionOpened.emit(column.number)"
         >
           {{ column.number }}

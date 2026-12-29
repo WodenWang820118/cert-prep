@@ -36,6 +36,7 @@ class QuestionCreate(BaseModel):
     item_kind: QuestionItemKindValue = QuestionItemKind.UNKNOWN
     group_key: str | None = None
     group_prompt: str | None = None
+    passage: str | None = None
 
 
 class QuestionUpdate(BaseModel):
@@ -55,6 +56,7 @@ class QuestionUpdate(BaseModel):
     item_kind: QuestionItemKindValue = QuestionItemKind.UNKNOWN
     group_key: str | None = None
     group_prompt: str | None = None
+    passage: str | None = None
 
 
 class QuestionRead(BaseModel):
@@ -79,6 +81,9 @@ class QuestionRead(BaseModel):
     item_kind: QuestionItemKindValue
     group_key: str | None
     group_prompt: str | None
+    # The text a reading question is about. A correction changes it for every question of the
+    # source with the same group key.
+    passage: str | None
     created_at: str
     updated_at: str
 

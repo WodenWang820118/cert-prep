@@ -199,9 +199,9 @@ class SqlitePracticeRepository:
             INSERT INTO practice_session_questions(
                 session_id, project_id, question_id, question_order, question,
                 choices_json, correct_answer, rationale, rationale_origin, citation_page,
-                source_excerpt, created_at, source_id, citation_start_ms, citation_end_ms
+                source_excerpt, created_at, source_id, citation_start_ms, citation_end_ms, passage
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 session.id,
@@ -219,6 +219,7 @@ class SqlitePracticeRepository:
                 question.source_id,
                 question.citation_start_ms,
                 question.citation_end_ms,
+                question.passage,
             ),
         )
 
@@ -260,7 +261,8 @@ class SqlitePracticeRepository:
                 citation_start_ms,
                 citation_end_ms,
                 source_excerpt,
-                source_id
+                source_id,
+                passage
             FROM practice_session_questions
             WHERE project_id = ? AND session_id = ? AND question_id = ?
             """,
@@ -415,7 +417,8 @@ class SqlitePracticeRepository:
                 citation_start_ms,
                 citation_end_ms,
                 source_excerpt,
-                source_id
+                source_id,
+                passage
             FROM practice_session_questions
             WHERE project_id = ? AND session_id = ?
             """,
@@ -471,7 +474,8 @@ class SqlitePracticeRepository:
                 citation_start_ms,
                 citation_end_ms,
                 source_excerpt,
-                source_id
+                source_id,
+                passage
             FROM practice_session_questions
             WHERE project_id = ?
             """,
@@ -518,6 +522,7 @@ def _question_from_row(row: Row) -> PracticeQuestion:
         answer_key_source=_optional_text(row, "answer_key_source"),
         citation_start_ms=row["citation_start_ms"],
         citation_end_ms=row["citation_end_ms"],
+        passage=row["passage"],
     )
 
 
@@ -575,6 +580,7 @@ def _snapshot_question(snapshot: Row, authored_question: PracticeSourceQuestion 
         answer_key_source=None if authored_question is None else authored_question.answer_key_source,
         citation_start_ms=snapshot["citation_start_ms"],
         citation_end_ms=snapshot["citation_end_ms"],
+        passage=snapshot["passage"],
     )
 
 
@@ -606,6 +612,7 @@ def _question_as_answered(
         answer_key_source=None if authored_question is None else authored_question.answer_key_source,
         citation_start_ms=snapshot["citation_start_ms"],
         citation_end_ms=snapshot["citation_end_ms"],
+        passage=snapshot["passage"],
     )
 
 

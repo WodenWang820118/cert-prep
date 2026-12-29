@@ -54,6 +54,7 @@ def test_the_migration_adds_a_column_and_a_table_and_keeps_everything_else(
             schema_before = {name: sql for _, name, _, sql in _normalised_schema(connection)}
             before = _content(connection)
 
+    _stop_at(monkeypatch, 39)
     with Database(version_38).connect() as connection:
         schema_after = {name: sql for _, name, _, sql in _normalised_schema(connection)}
         after = _content(connection)

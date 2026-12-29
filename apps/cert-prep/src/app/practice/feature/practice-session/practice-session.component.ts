@@ -23,7 +23,12 @@ import {
   UnfinishedPracticeStore,
 } from '../../data';
 import { PRACTICE_TEXTS } from '../../domain';
-import { AnswerSheetComponent, PracticeKeysDirective } from '../../ui';
+import {
+  AnswerSheetComponent,
+  PassageComponent,
+  PracticeKeysDirective,
+  ScrollStopDirective,
+} from '../../ui';
 import { AbandonPracticeComponent } from '../abandon-practice/abandon-practice.component';
 import { ChoiceRemovalComponent } from '../choice-removal/choice-removal.component';
 import { PracticeQuestionComponent } from '../practice-question/practice-question.component';
@@ -33,7 +38,7 @@ import { ReviewResultComponent } from '../review-result/review-result.component'
 /** The running practice with its answer sheet, by mouse or keyboard alone. */
 @Component({
   selector: 'app-practice-session',
-  imports: [RouterLink, AbandonPracticeComponent, ActionBarComponent, AnswerSheetComponent, ButtonComponent, ChoiceRemovalComponent, PracticeKeysDirective, PracticeQuestionComponent, ReviewFollowUpComponent, ReviewResultComponent],
+  imports: [RouterLink, AbandonPracticeComponent, ActionBarComponent, AnswerSheetComponent, ButtonComponent, ChoiceRemovalComponent, PassageComponent, PracticeKeysDirective, PracticeQuestionComponent, ReviewFollowUpComponent, ReviewResultComponent, ScrollStopDirective],
   templateUrl: './practice-session.component.html',
   styleUrl: './practice-session.component.css',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -87,7 +92,11 @@ export class PracticeSessionComponent {
 
   protected goOn(): void {
     this.running.showNext();
-    this.afterRender(() => this.focusHeading());
+    this.afterRender(() => {
+      this.focusHeading();
+      // Where the page scrolls as a whole, the text is above the question.
+      this.query('app-passage')?.scrollIntoView?.({ block: 'nearest' });
+    });
   }
 
   protected submitOrGoOn(): void {

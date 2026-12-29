@@ -53,6 +53,7 @@ class NewQuestion:
     item_kind: QuestionItemKindValue = QuestionItemKind.UNKNOWN
     group_key: str | None = None
     group_prompt: str | None = None
+    passage: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "choices", tuple(self.choices))
@@ -90,6 +91,7 @@ class QuestionEdit:
     item_kind: QuestionItemKindValue | _Unchanged = _UNCHANGED
     group_key: str | None | _Unchanged = _UNCHANGED
     group_prompt: str | None | _Unchanged = _UNCHANGED
+    passage: str | None | _Unchanged = _UNCHANGED
 
     def __post_init__(self) -> None:
         if self.choices is not _UNCHANGED:
@@ -110,6 +112,7 @@ _EDITABLE_FIELDS = (
     "item_kind",
     "group_key",
     "group_prompt",
+    "passage",
 )
 
 
@@ -138,6 +141,8 @@ class Question:
     item_kind: QuestionItemKindValue
     group_key: str | None
     group_prompt: str | None
+    # The text the question is about; the questions with the same group key share it.
+    passage: str | None
     created_at: str
     updated_at: str
 
@@ -156,7 +161,27 @@ class Question:
             changes["rationale_origin"] = RationaleOrigin.LEARNER if is_written else None
         elif self._explains_another_answer(changes.get("answer", self.answer)):
             changes["rationale"] = changes["rationale_origin"] = None
+        if "passage" in changes and _is_same_text(changes["passage"], None):
+            changes["passage"] = None
+        elif self.passage is None and "passage" in changes:
+            # The learner adds it to this question alone, and a group has one passage.
+            if changes.get("group_key", self.group_key) == self.group_key:
+                changes["group_key"] = None
         return replace(self, **changes, updated_at=now)
+
+    def shares_corrected_passage(self, edited: Question) -> bool:
+        """Whether the learner's correction of the passage is one for its whole group: the group
+        has one passage, not one version for each question. Adding a passage, taking it away or
+        moving the question to another group is about the one question."""
+
+        return (
+            self.source_id is not None
+            and self.group_key is not None
+            and edited.group_key == self.group_key
+            and self.passage is not None
+            and edited.passage is not None
+            and edited.passage != self.passage
+        )
 
     def _explains_another_answer(self, answer: str | None) -> bool:
         """Whether the explanation argues for the former answer. The learner's own words stay:

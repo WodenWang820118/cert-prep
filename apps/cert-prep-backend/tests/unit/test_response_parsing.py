@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from cert_prep_backend.authoring.domain.models import QuestionSuggestion
@@ -9,6 +11,7 @@ from cert_prep_backend.authoring.infrastructure.ollama_question_writer import (
     _supplemental_reasoning_user_prompt,
 )
 from cert_prep_backend.authoring.infrastructure.response_parsing import (
+    MAX_PROMPT_PASSAGE_CHARS,
     RATIONALE_LANGUAGE_INSTRUCTION,
     answer_from_payload,
     confidence_from_payload,
@@ -83,6 +86,31 @@ def test_fast_first_prompt_reading_candidate_shape_and_ending() -> None:
     assert "Pick the best answer from the choices." not in prompt
     assert prompt.endswith(RATIONALE_LANGUAGE_INSTRUCTION)
     assert prompt.splitlines()[-1] == RATIONALE_LANGUAGE_INSTRUCTION
+
+
+@pytest.mark.parametrize("prompt_for", [fast_first_prompt, fast_first_retry_prompt])
+def test_a_passage_stands_above_its_question_in_the_prompt(prompt_for) -> None:
+    candidate = _candidate(
+        question="筆者の考えはどれか。",
+        choices=["1 適応", "2 合致", "3 妥当", "4 適切"],
+        source_excerpt="筆者の考えはどれか。",
+    )
+    passage = "図書館は夜も開く。\n本を返せるからだ。"
+    prompt = prompt_for(replace(candidate, passage=passage))
+
+    without = prompt_for(candidate)
+    assert prompt == without.replace("Question:", f"Passage:\n{passage}\nQuestion:", 1)
+    # Half a passage could lead to another answer, so a passage that does not fit is left out.
+    assert prompt_for(replace(candidate, passage="文" * (MAX_PROMPT_PASSAGE_CHARS + 1))) == without
+
+
+def test_a_cloze_question_with_kana_choices_is_not_asked_for_a_reading() -> None:
+    candidate = _candidate(
+        question="41", choices=["1 それでも", "2 それなら"], source_excerpt="41"
+    )
+
+    assert "keys target, reading" in fast_first_prompt(candidate)
+    assert "keys target, reading" not in fast_first_prompt(replace(candidate, passage="朝の散歩。"))
 
 
 def test_fast_first_prompt_non_reading_candidate_shape_and_ending() -> None:

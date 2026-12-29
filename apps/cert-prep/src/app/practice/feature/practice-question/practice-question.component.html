@@ -8,9 +8,12 @@
   <h1
     class="practice-question-text mt-2 mb-4 text-xl leading-[1.6] whitespace-pre-line focus:outline-none"
     tabindex="-1"
-    aria-describedby="practice-position"
-    [attr.lang]="shown().question ? contentLanguage() : null"
-  >{{ shown().question?.question ?? texts().session.questionGone }}</h1>
+    [attr.aria-describedby]="describedBy()"
+    [attr.lang]="words().contentLanguage"
+  >{{ words().text }}</h1>
+  @if (passage()?.text) {
+    <p id="practice-passage" hidden>{{ texts().passage.about }}</p>
+  }
 
   @if (shown().question; as question) {
     <app-choice-list

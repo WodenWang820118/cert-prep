@@ -200,7 +200,11 @@ def find_same_passage_question(
         found = use_cases.find_same_passage_question(store, project_id, session_id, question_id)
     except NotFoundError as exc:
         raise not_found_error(str(exc)) from exc
-    return SamePassageQuestionRead(question_id=None if found is None else found.id)
+    if found is None:
+        return SamePassageQuestionRead(question_id=None, has_same_passage=False)
+    return SamePassageQuestionRead(
+        question_id=found.question.id, has_same_passage=found.has_same_passage
+    )
 
 
 @router.post(
@@ -351,6 +355,7 @@ def _question_read(question: PracticeQuestion) -> PracticeSessionQuestionRead:
         answer_key_source=question.answer_key_source,
         citation_start_ms=question.citation_start_ms,
         citation_end_ms=question.citation_end_ms,
+        passage=question.passage,
     )
 
 
@@ -399,6 +404,7 @@ def _wrong_answer_read(wrong_answer: WrongAnswer) -> WrongAnswerRead:
         is_due=wrong_answer.is_due,
         citation_start_ms=wrong_answer.citation_start_ms,
         citation_end_ms=wrong_answer.citation_end_ms,
+        passage=wrong_answer.passage,
     )
 
 

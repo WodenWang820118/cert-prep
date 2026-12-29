@@ -12,6 +12,11 @@ RATIONALE_LANGUAGE_INSTRUCTION = (
     "解說（rationale）必須用繁體中文（台灣用語）撰寫，不可用日文或英文；日文原文只放在「」裡引用。"
 )
 
+# The prompt runs in a context of 4 096 tokens with 512 of them for the answer. The study model
+# counts about half a token for a character of a Japanese passage, and one of this length leaves
+# the prompt below half of the context.
+MAX_PROMPT_PASSAGE_CHARS = 2_400
+
 _READING_CHOICE_PATTERN = re.compile(
     r"^\s*(?:[0-9０-９]+[.．、\)）]?\s*)?"
     r"[\u3040-\u309f\u30a0-\u30ffー][\u3040-\u309f\u30a0-\u30ffー \t\u3000]*$"
@@ -27,9 +32,22 @@ def is_reading_question(choices: Sequence[str]) -> bool:
     )
 
 
+def _passage_lines(candidate: QuestionSuggestion) -> str:
+    """The passage above the question, or nothing when it would not fit: half a passage could
+    lead to an answer that the rest of it contradicts."""
+
+    passage = candidate.passage or ""
+    return f"Passage:\n{passage}\n" if 0 < len(passage) <= MAX_PROMPT_PASSAGE_CHARS else ""
+
+
+def _asks_for_a_reading(candidate: QuestionSuggestion) -> bool:
+    # The choices of a cloze question can be kana words too, but it has a passage.
+    return candidate.passage is None and is_reading_question(candidate.choices)
+
+
 def fast_first_prompt(candidate: QuestionSuggestion) -> str:
     choices = "\n".join(str(choice) for choice in candidate.choices)
-    if is_reading_question(candidate.choices):
+    if _asks_for_a_reading(candidate):
         return (
             "Return only compact JSON with keys target, reading, answer, rationale, confidence. "
             "First find the target word in the question (the word whose reading is asked). "
@@ -46,6 +64,7 @@ def fast_first_prompt(candidate: QuestionSuggestion) -> str:
         "Return only compact JSON with keys answer, rationale, confidence. "
         "Answer must be one of the visible choices, exactly as shown, or its leading number. "
         "Rationale must be concise and user-facing; do not include hidden reasoning.\n"
+        f"{_passage_lines(candidate)}"
         f"Question: {candidate.question}\n"
         f"Choices:\n{choices}\n"
         f"Source excerpt:\n{candidate.source_excerpt}\n"
@@ -56,7 +75,7 @@ def fast_first_prompt(candidate: QuestionSuggestion) -> str:
 
 def fast_first_retry_prompt(candidate: QuestionSuggestion) -> str:
     choices = "\n".join(str(choice) for choice in candidate.choices)
-    if is_reading_question(candidate.choices):
+    if _asks_for_a_reading(candidate):
         return (
             "Return one JSON object only with target, reading, answer, rationale, "
             "and confidence. Do not write Markdown, analysis, or prose. "
@@ -73,6 +92,7 @@ def fast_first_retry_prompt(candidate: QuestionSuggestion) -> str:
         "Return one JSON object only with answer, rationale, and confidence. "
         "Do not write Markdown, analysis, or prose. "
         "Answer must be one of the four visible choices.\n"
+        f"{_passage_lines(candidate)}"
         f"Question: {candidate.question[:800]}\n"
         f"Choices:\n{choices}\n"
         "Choose the best visible answer.\n"

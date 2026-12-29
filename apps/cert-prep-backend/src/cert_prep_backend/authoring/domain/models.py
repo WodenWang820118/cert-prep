@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TypeAlias
 
@@ -13,6 +13,7 @@ from cert_prep_backend.source_library.domain.exam_content import (
     QuestionItemKindValue,
     question_item_kind_from_value,
 )
+from cert_prep_backend.source_library.domain.exam_passages import ExamPassages
 
 
 class QuestionGenerationStrategy(StrEnum):
@@ -51,6 +52,8 @@ class SourceChunk:
     locator_kind: str = "page"
     start_ms: int | None = None
     end_ms: int | None = None
+    # The passages of the whole source, which a question on this page can be about.
+    passages: ExamPassages = field(default=ExamPassages(), repr=False, compare=False)
 
     def excerpt_or_text_prefix(self, max_chars: int = 500) -> str:
         return self.source_excerpt or self.text[:max_chars]
@@ -108,6 +111,8 @@ class QuestionSuggestion:
     # What a question writer writes is the model's, unless it looked it up in the dictionary.
     rationale_origin: RationaleOrigin | None = RationaleOrigin.MODEL
     section_instruction: str | None = None
+    # The text a reading question is about, shared by the questions of its group.
+    passage: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "choices", tuple(self.choices))
@@ -138,6 +143,7 @@ class QuestionSuggestion:
             "item_kind": self.item_kind.value,
             "group_key": self.group_key,
             "group_prompt": self.group_prompt,
+            "passage": self.passage,
         }
 
 

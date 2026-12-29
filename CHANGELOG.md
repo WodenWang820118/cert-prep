@@ -51,9 +51,9 @@
   answer then does not count, and the page says so beforehand. The choice stays
   removed when the learner leaves and comes back. After the answer stand the last
   wrong answer beside the right one, whether the answer counted and why not, and
-  the next date. One more question from the same page, or the same part of a
-  recording, can follow, and the end lists the next day of every question, or
-  that it is due by then.
+  the next date. One more question on the same passage, from the same page or
+  from the same part of a recording can follow, and the end lists the next day of
+  every question, or that it is due by then.
 
 - A source that is no longer there is named "Removed source" among the mistakes,
   not by its internal id. Several faults of the page of the mistakes are gone:
@@ -68,6 +68,24 @@
 
 - A running practice can be abandoned at the head of its question, in two steps.
   The answers given so far stay.
+
+- The passage of a reading question is shown with it, in a practice and among the
+  mistakes: beside the question in a wide window, above it in a narrow one, each
+  with its own scrolling, also by keyboard. It stays after the answer and for the
+  next question on the same passage; those questions now follow each other in
+  every practice. Among the mistakes "Show the passage" opens it, which does not
+  count as a look at the answer. The text fits the width of the window, while the
+  rows of a notice and the notes below a text stay lines. A cloze question names
+  its blank instead of showing a bare number, and a question whose passage could
+  not be read says so with its source and page.
+
+- A reading or cloze question keeps the whole passage it is about, also when that
+  is printed on an earlier page, with its notes and line breaks and apart from the
+  instruction of its group. Its last choice no longer runs on into the next
+  passage. Where it is not certain which passage belongs to a question, it has
+  none. The passage is given to the model that infers an answer, and copied into a
+  practice when it starts. A correction of a passage applies to every question of
+  its group. Questions stored before have none.
 
 - The AI explains a mistake only from words the model did not write: it is
   offered for questions whose explanation came from the reading dictionary or the

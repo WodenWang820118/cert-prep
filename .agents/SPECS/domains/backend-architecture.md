@@ -65,6 +65,12 @@ and practice.
   changes only the fields that are sent. Null takes a value away; `question`,
   `choices`, `answer_key_source` and `item_kind`, which every question has,
   refuse it with 422.
+- `passage` is stored with each question. `group_key` names the questions of a
+  source that share it: a correction of the passage changes all of them in one
+  transaction, and questions generated later take the corrected text. Adding a
+  passage, or taking it away with null, is about the one question; one with an
+  added passage leaves its group (`group_key` null). Questions and session
+  copies from before migration 40 have none.
 - A mistake is cleared by right answers on three days: at least 1 day after the
   last wrong answer, then at least 3 and 7 days after the right answer counted
   before. A wrong answer starts over. A right answer before the day is due, or
@@ -99,8 +105,8 @@ and practice.
   the day of the attempt is decided when the attempt is made, and stays. Attempts are ordered as they were written, not by time,
   and a question whose last counted day lies in the future (the clock was ahead)
   is due.
-- Practice sessions persist selected question snapshots, with the explanation and
-  its origin, when the session is created. Attempt grading and wrong-answer review prefer the immutable
+- Practice sessions persist selected question snapshots, with the passage, the
+  explanation and its origin, when the session is created. Attempt grading and wrong-answer review prefer the immutable
   snapshot and fall back to the live question only for sessions created before the
   snapshot table exists.
 - Wrong-answer explanation API is
@@ -121,9 +127,10 @@ and practice.
   attempts, whether they are due or not. Without any the request is refused with
   422.
 - `GET /projects/{project_id}/practice-sessions/{session_id}/questions/{question_id}/same-passage`
-  names one more playable question of the same source and page (of the same time
-  range for a recording) that the session does not ask yet: one never answered,
-  else the one answered longest ago. A null `question_id` is a normal answer.
+  names one more playable question of the same source about the same passage, else
+  on the same page (of the same time range for a recording), that the session does
+  not ask yet: one never answered, else the one answered longest ago. A null `question_id` is a normal answer.
+  `has_same_passage` says whether it is about the same passage or only from the same place.
   `POST` to the same path puts it right after the question and returns the
   session, unchanged when there is none; a completed session becomes active
   again, unless another one is active (409 `active_session_exists`).

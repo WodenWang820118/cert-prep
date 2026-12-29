@@ -132,6 +132,7 @@ flowchart LR
   n_apps_cert_prep_src_app_practice_feature --> n_apps_cert_prep_src_app_projects_data
   n_apps_cert_prep_src_app_practice_feature --> n_apps_cert_prep_src_app_source_library_data
   n_apps_cert_prep_src_app_practice_feature --> n_libs_ui_alert_src
+  n_apps_cert_prep_src_app_practice_feature --> n_libs_ui_collapsible_src
   n_apps_cert_prep_src_app_practice_feature --> n_libs_ui_field_src
   n_apps_cert_prep_src_app_practice_feature --> n_libs_ui_input_src
   n_apps_cert_prep_src_app_practice_feature --> n_libs_ui_native_select_src
@@ -140,6 +141,7 @@ flowchart LR
   n_apps_cert_prep_src_app_practice_ui --> n_apps_cert_prep_src_app_core_domain
   n_apps_cert_prep_src_app_practice_ui --> n_apps_cert_prep_src_app_core_ui
   n_apps_cert_prep_src_app_practice_ui --> n_apps_cert_prep_src_app_practice_domain
+  n_apps_cert_prep_src_app_practice_ui --> n_libs_ui_alert_src
   n_apps_cert_prep_src_app_practice_ui --> n_libs_ui_collapsible_src
   n_apps_cert_prep_src_app_practice_ui --> n_libs_ui_field_src
   n_apps_cert_prep_src_app_practice_ui --> n_libs_ui_item_src
