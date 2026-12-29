@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from itertools import pairwise
 import json
 import re
 from typing import TypeAlias
@@ -172,11 +174,11 @@ def question_blocks(page: ExamPage, questions: Sequence[ExamQuestion]) -> list[P
 
     on_page = [question for question in questions if question.page == page]
     instructions = _section_instructions(page.text, [question.offset for question in on_page])
-    prompts = _group_prompts(page.text) if on_page else []
-    group = prompts[0] if prompts and _prompt_is_grouped_question_set(prompts[0][1]) else None
+    groups = _groups(page.text) if on_page else []
     blocks: list[ParsedQuestionBlock] = []
     for index, question in enumerate(on_page, start=1):
         above = [text for offset, text in instructions if offset < question.offset]
+        group = next((group for start, group in reversed(groups) if start < question.offset), None)
         blocks.append(
             ParsedQuestionBlock(
                 source_order=chunk_order_base(page.page_number, page.chunk_index) + index,
@@ -204,6 +206,22 @@ def question_blocks(page: ExamPage, questions: Sequence[ExamQuestion]) -> list[P
     return blocks
 
 
+def _groups(text: str) -> list[tuple[int, tuple[str, str] | None]]:
+    """Where the instructions of a page start, each with the number and the text of a question
+    group; None below one that is about no text."""
+
+    matching = _matching_text(text)
+    starts = {match.start("heading") for match in _SECTION_HEADING.finditer(matching)}
+    starts |= {match.start() for match in _GROUP_PROMPT.finditer(matching)}
+    groups: list[tuple[int, tuple[str, str] | None]] = []
+    for start, end in pairwise([*sorted(starts), len(text)]):
+        match = _GROUP_PROMPT.match(matching, start, end)
+        prompt = "" if match is None else _clean_exam_text(text[start : match.end()])
+        is_group = match is not None and _prompt_is_grouped_question_set(prompt)
+        groups.append((start, (match["number"], prompt) if match and is_group else None))
+    return groups
+
+
 def _section_instructions(text: str, questions: Sequence[int]) -> list[tuple[int, str]]:
     """The instructions of a page, each with the place where it starts. Each ends before the next
     instruction or question at the latest."""
@@ -215,7 +233,7 @@ def _section_instructions(text: str, questions: Sequence[int]) -> list[tuple[int
     boundaries = sorted([*headings, *questions, len(text)])
 
     def end_after(start: int) -> int:
-        return next(boundary for boundary in boundaries if boundary > start)
+        return boundaries[bisect_right(boundaries, start)]
 
     instructions = {
         match.start(): _clean_exam_text(

@@ -1,8 +1,7 @@
 """Which lines of a passage group open a question.
 
-The question parser needs a stem and all four choices in order. Here the start alone counts, so a
-question whose choice label was lost, or whose choices are printed in two columns, still ends the
-passage above it.
+The reader of the questions (`exam_questions`) gives only those whose parts are all certain. Here
+the start alone counts, so a question that could not be read still ends the passage above it.
 """
 
 from __future__ import annotations

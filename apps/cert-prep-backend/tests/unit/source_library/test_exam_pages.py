@@ -11,7 +11,7 @@ def _pages(*texts: str) -> list[ExamPage]:
 
 def _texts(*texts: str) -> list[list[str]]:
     lines = printed_lines(_pages(*texts))
-    return [[line.text for line in lines[page]] for page in sorted(lines)]
+    return [[line.text for line in page_lines] for page_lines in lines.values()]
 
 
 def test_a_repeated_head_stays_only_where_it_first_appears() -> None:
@@ -33,8 +33,30 @@ def test_two_groups_with_the_same_instruction_keep_it() -> None:
 def test_page_numbers_that_run_with_the_pages_or_stand_between_dashes_are_no_text() -> None:
     assert _texts("甲の文。\n13", "乙の文。\n14") == [["甲の文。"], ["乙の文。"]]
     assert _texts("甲の文。\n—27—") == [["甲の文。"]]
+    assert _texts("甲の文。\n27\n—") == [["甲の文。"]]
+    # A dash before it alone can be a minus sign.
+    assert _texts("甲の文。\n-27") == [["甲の文。", "-27"]]
+    assert _texts("甲の文。\n-13", "乙の文。\n-14") == [["甲の文。"], ["乙の文。"]]
     # One page alone does not say what its last number is.
     assert _texts("甲の文。\n13") == [["甲の文。", "13"]]
+
+
+def test_the_same_question_or_choice_on_top_of_two_pages_is_no_head() -> None:
+    for first, below in (
+        ("1 Select the correct option", "1 near"),
+        ("1. Select the correct option.", "Choose with care."),
+        ("4 No change is needed", "5 What did they say?"),
+        ("2 No change is needed", "3 near"),
+    ):
+        page = [first, below]
+        assert _texts("\n".join(page), "\n".join(page)) == [page, page]
+    assert _texts("12 読解問題用紙\n甲の文。", "13 読解問題用紙\n乙の文。")[1] == ["乙の文。"]
+
+
+def test_two_time_chunks_keep_their_own_lines() -> None:
+    chunks = [ExamPage(None, 0, "甲"), ExamPage(None, 1, "乙")]
+    assert [[line.text for line in lines] for lines in printed_lines(chunks).values()] == [["甲"], ["乙"]]
+    assert [len(run) for run in page_runs(chunks)] == [1, 1]
 
 
 def test_a_label_at_the_edge_of_several_pages_is_no_text() -> None:

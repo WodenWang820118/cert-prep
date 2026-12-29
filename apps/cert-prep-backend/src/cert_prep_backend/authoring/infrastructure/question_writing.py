@@ -104,8 +104,8 @@ def write_questions_with_annotations_for_strategy(
     pages with complete deterministic blocks only get answers (Sudachi for gated
     reading items, otherwise the fast-first model call); pages without one are sent
     once to model extraction, whose items pass the admission rules in
-    ``domain/question_admission.py``. The background path in ``question_jobs.py`` follows
-    the same order one page at a time; change both together.
+    ``domain/question_admission.py``. The background path in ``question_jobs.py`` only
+    takes pages with a deterministic block, and writes the first question of each.
 
     A non-fatal completion failure is scoped to the parsed block that caused it.
     Runtime/provider failures that are not safe to continue still propagate so

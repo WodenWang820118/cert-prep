@@ -211,6 +211,23 @@ def test_parser_preserves_untyped_kana_paragraphs_in_stem_and_choices() -> None:
         assert '"question_block_count": 1' in classify_exam_text(text).detail
 
 
+def test_a_question_belongs_to_the_instruction_above_it() -> None:
+    choices = "1 甲\n2 乙\n3 丙\n4 丁"
+    passage = "問題8 次の文章を読んで、最もよいものを一つ選びなさい。"
+    words = "問題9 次の言葉の使い方として最もよいものを一つ選びなさい。"
+    for last, instruction in ((words, words), ("問題9 言葉の使い方", "問題9 言葉の使い方")):
+        text = f"45 どれか。\n{choices}\n{passage}\n図書館の話。\n46 なぜか。\n{choices}\n{last}\n47 貸出\n{choices}"
+
+        above, reading, word = parse_jlpt_question_blocks(text=text, page_number=1)
+
+        assert (reading.group_key, reading.group_prompt) == ("page-1:group-8", passage)
+        assert reading.item_kind is QuestionItemKind.GROUPED_QUESTION
+        for block in (above, word):
+            assert (block.group_key, block.group_prompt) == (None, None)
+            assert block.item_kind is QuestionItemKind.VOCABULARY_SINGLE
+        assert word.section_instruction == instruction
+
+
 def test_time_chunk_questions_follow_their_chunk_and_group_by_chunk() -> None:
     # A recording's chunk has no page: its questions order by chunk (as page 0) and a
     # question group is keyed by the chunk, never by a page it does not have.

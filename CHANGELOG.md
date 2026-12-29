@@ -94,8 +94,10 @@
   or number that text recognition lost is filled in where the lines show where
   the choice or the question starts. Notes, page numbers and the choices of the
   listening part no longer become questions or parts of them. A question that is
-  not certain is left out and counted in the log, and one that was found does not
-  come a second time from the model. Sources imported before are read again only
+  not certain is left out and counted in the log, also when it is open where the
+  last choice ends or when the choices have letters, and one that was found does
+  not come a second time from the model. Each question belongs to the instruction
+  above it, not to the first one of its page. Sources imported before are read again only
   when their questions are generated again.
 
 - The AI explains a mistake only from words the model did not write: it is

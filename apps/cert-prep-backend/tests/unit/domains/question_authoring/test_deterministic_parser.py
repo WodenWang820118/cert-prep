@@ -8,6 +8,7 @@ from cert_prep_backend.authoring.domain.deterministic_parser import (
     is_exam_source_chunk,
     source_text_and_chunks_for_prompt,
 )
+from cert_prep_backend.authoring.domain.exam_chunks import chunks_with_exam_content
 from cert_prep_backend.authoring.domain.models import (
     SourceChunk,
     to_source_chunk,
@@ -48,6 +49,18 @@ def test_formal_extractor_keeps_notice_rejection_even_with_question_like_text() 
     )
     assert not is_exam_source_chunk(chunk)
     assert extract_jlpt_question_blocks([chunk], limit=10) == []
+
+
+def test_a_page_with_a_part_of_a_question_of_its_source_is_exam_text() -> None:
+    chunks = chunks_with_exam_content(
+        [
+            _stored_chunk("first", 1, "図書館の話。\n56.問い。\n1 甲\n2 乙"),
+            _stored_chunk("second", 2, "3 丙\n4 丁"),
+            _stored_chunk("other", 4, "図書館は駅の前にある。"),
+        ]
+    )
+
+    assert [is_exam_source_chunk(chunk) for chunk in chunks] == [True, True, False]
 
 
 def _stored_chunk(chunk_id: str, page: int, text: str) -> SourceChunk:

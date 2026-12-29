@@ -42,7 +42,7 @@
 | 題目開頭 | `QuestionStart`、`NumberedStart` | 開始一題的那一行。前者用來判斷文章在哪裡結束，選項不完整也算；後者用來讀出題目，記下題號、把握程度與選項到哪一行 |
 | 考卷題組 | `ExamGroup` | 一段指示與它下面的各行；聽力部分另外標示，不從中讀題 |
 | 考卷題目 | `ExamQuestion`、`ExamQuestions` | 從整份教材的頁面讀出、題號、題幹與四個選項都確定的題目，以及沒有讀出的題數與原因 |
-| 沒有讀出的原因 | `QuestionUnreadable` | 找不到選項（`choices_not_found`）、選項缺編號而分界不明（`choice_without_label`）、選項不能使用（`choice_not_usable`）、超過四個選項（`more_than_four_choices`）、沒有題幹（`stem_not_found`）；題號遺失另計為 `number_not_found`。只計數，不進 API |
+| 沒有讀出的原因 | `QuestionUnreadable` | 找不到選項（`choices_not_found`）、選項缺編號而分界不明（`choice_without_label`）、選項不能使用（`choice_not_usable`）、超過四個選項（`more_than_four_choices`）、最後一個選項在哪裡結束不明（`end_of_choice_not_found`）、沒有題幹（`stem_not_found`）；題號遺失另計為 `number_not_found`。只計數，不進 API |
 | 題目中的一行 | `QuestionLine` | 題號之後到下一題之前的一行，以及它是否比整行短 |
 | 行首號碼 | `LeadingNumber` | 一行開頭的號碼與印刷形式，例如「45」「45）」「（45）」；也可能是數量 |
 | 選項編號 | `ChoiceLabel`、`ChoiceLabels`、`InlineLabel` | 選項前的 1 到 4；在行首，或分欄排列時在行中 |

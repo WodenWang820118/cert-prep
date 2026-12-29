@@ -2,8 +2,8 @@
 
 A booklet prints one instruction for a group ("問題10 次の文章を読んで…"), then the passage, then
 the questions; or several short passages in turn, "(1)" to "(4)", each with its own questions.
-A passage can start or go on on an earlier page, so this reads the pages of a source together,
-while the question parser (`exam_content`) keeps reading them one by one.
+A passage can start or go on on an earlier page, so this reads the pages of a source together, as
+the reader of the questions (`exam_questions`) does.
 
 What is recognised with certainty: the instruction, a marker "(2)" at the start of the group or
 below a question, and the questions, whose numbers follow each other and have choices below them.
@@ -107,7 +107,7 @@ def read_exam_passages(pages: Sequence[ExamPage]) -> ExamPassages:
     groups_with_number: Counter[tuple[int, str]] = Counter()
     for run in page_runs(pages):
         last_number: int | None = None
-        run_lines = [line for page in run for line in lines_by_page[page.page_number]]
+        run_lines = [line for page in run for line in lines_by_page[page]]
         for group in exam_groups(run_lines):
             if group.heading is None or group.is_about_listening or not group.is_about_a_passage():
                 continue
@@ -122,7 +122,7 @@ def read_exam_passages(pages: Sequence[ExamPage]) -> ExamPassages:
             last_number = reader.last_number
     pages_with_questions = {question.page_number for question in questions}
     page_ends = [
-        _print_below_the_text(page, lines_by_page[page.page_number])
+        _print_below_the_text(page, lines_by_page[page])
         for page in pages
         if page.page_number in pages_with_questions
     ]
@@ -232,16 +232,19 @@ class _GroupReader:
         has text behind the number."""
 
         markers: list[tuple[int, int]] = []
+        above = _LabelsAbove()
         for index, line in enumerate(self._body):
             match = _MARKER.fullmatch(line.matching_text())
-            if match is None:
-                continue
-            number = int(with_ones(match["number"]))
-            last_index, last = markers[-1] if markers else (-1, 0)
-            follows = last < number <= last + 1 + _MARKERS_LOST_IN_A_ROW
-            is_below_a_question = _has_choices if match["text"] else _has_a_choice_label
-            if follows and (index == 0 or is_below_a_question(self._body[last_index + 1 : index])):
-                markers.append((index, number))
+            if match is not None:
+                number = int(with_ones(match["number"]))
+                last = markers[-1][1] if markers else 0
+                follows = last < number <= last + 1 + _MARKERS_LOST_IN_A_ROW
+                is_below_a_question = above.has_choices if match["text"] else above.has_a_label
+                if follows and (index == 0 or is_below_a_question()):
+                    markers.append((index, number))
+                    above = _LabelsAbove()
+                    continue
+            above.add(number_of(line))
         return markers
 
     def _passage(
@@ -328,14 +331,29 @@ class _GroupReader:
         return end
 
 
-def _has_choices(lines: Sequence[ExamLine]) -> bool:
-    """Whether choices 2, 3 and 4 follow each other here; a longer list goes on with 5."""
+class _LabelsAbove:
+    """The numbers at the start of the lines above a line, read one by one."""
 
-    numbers = [number for line in lines if (number := number_of(line)) is not None]
-    return any(
-        numbers[index : index + 3] == [2, 3, 4] and numbers[index + 3 : index + 4] != [5]
-        for index in range(len(numbers))
-    )
+    def __init__(self) -> None:
+        self._last: list[int] = []
+        self._has_label = False
+        self._has_choices = False
+
+    def add(self, number: int | None) -> None:
+        if number is None:
+            return
+        # A longer list goes on with 5.
+        self._has_choices = self._has_choices or (self._last == [2, 3, 4] and number != 5)
+        self._has_label = self._has_label or number in CHOICE_LABELS
+        self._last = [*self._last[-2:], number]
+
+    def has_a_label(self) -> bool:
+        return self._has_label
+
+    def has_choices(self) -> bool:
+        """Whether choices 2, 3 and 4 follow each other."""
+
+        return self._has_choices or self._last == [2, 3, 4]
 
 
 def _has_a_choice_label(lines: Sequence[ExamLine]) -> bool:

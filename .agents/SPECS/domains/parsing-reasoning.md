@@ -50,8 +50,11 @@ readiness after a validated CaptureDocument has been persisted.
   that follow each other, each with four labelled choices. One lost label or
   number is filled in only where the lines show where the part starts. Where a
   number, a stem or a choice is not certain there is no question, and the log
-  counts it by its reason. A question that was read does not come again from a
-  model's reply (`already_read`).
+  counts it by its reason. That holds for the end of the last choice, too: a
+  short line whose continuation is neither certain nor excluded gives none. A
+  question with lettered or with five choices is never read as another one. A
+  question that was read does not come again from a model's reply
+  (`already_read`); the number and the choices tell, never the stem alone.
 - A reading or cloze question has the text it is about in `passage`, read from the
   stored pages of the whole source (`source_library/domain/exam_passages.py`) and
   never from a model's reply. `group_prompt` holds the instruction alone, and

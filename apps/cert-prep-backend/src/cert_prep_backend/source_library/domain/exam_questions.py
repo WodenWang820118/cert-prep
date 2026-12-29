@@ -12,7 +12,6 @@ from collections import Counter
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 import re
-import unicodedata
 
 from .exam_choice_labels import QuestionLine
 from .exam_choices import QuestionUnreadable, read_choices
@@ -20,7 +19,14 @@ from .exam_columns import ColumnQuestion, questions_in_columns
 from .exam_instructions import ExamGroup, exam_groups
 from .exam_labels import CHOICE_LABELS, leading_number, matching_text
 from .exam_numbering import NumberedStart, numbered_questions
-from .exam_pages import ExamLine, ExamPage, page_runs, printed_lines, with_ascii_digits
+from .exam_pages import (
+    ExamLine,
+    ExamPage,
+    page_runs,
+    printed_lines,
+    printed_width,
+    with_ascii_digits,
+)
 
 # The width of a line, in half-width characters, from which a page shows where lines are full.
 _MEASURABLE_WIDTH = 40
@@ -28,6 +34,7 @@ _MEASURABLE_WIDTH = 40
 _FULL_LINE = 0.85
 # A longer gap between two numbers is another list, not lost questions.
 _QUESTIONS_LOST_AT_MOST = 10
+_FILLS_BLANKS = re.compile(r"入る|入れる|空欄|空所|(?i:blank)")
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +42,8 @@ class ExamQuestion:
     """A question whose number, stem and choices are certain."""
 
     page: ExamPage
+    # All pages it stands on, by number.
+    page_numbers: frozenset[int | None]
     number: int
     # Where it starts in the text of its page.
     offset: int
@@ -57,10 +66,8 @@ def read_exam_questions(pages: Sequence[ExamPage]) -> ExamQuestions:
     unreadable: Counter[str] = Counter()
     for run in page_runs(pages):
         last_number: int | None = None
-        lines = [line for page in run for line in lines_by_page[page.page_number]]
-        full_widths = {
-            page.page_number: _full_width(lines_by_page[page.page_number]) for page in run
-        }
+        lines = [line for page in run for line in lines_by_page[page]]
+        full_widths = {page: _full_width(lines_by_page[page]) for page in run}
         for group in exam_groups(list(_unfolded(lines))):
             if group.is_about_listening:
                 continue
@@ -72,21 +79,16 @@ def read_exam_questions(pages: Sequence[ExamPage]) -> ExamQuestions:
 
 
 def _full_width(lines: Sequence[ExamLine]) -> float | None:
-    widest = max((_width(line.text) for line in lines), default=0)
+    widest = max((printed_width(line.text) for line in lines), default=0)
     return _FULL_LINE * widest if widest >= _MEASURABLE_WIDTH else None
 
-
-def _width(text: str) -> int:
-    return sum(
-        2 if unicodedata.east_asian_width(character) in "WFA" else 1 for character in text.strip()
-    )
 
 
 class _GroupReader:
     """The questions below one instruction."""
 
     def __init__(
-        self, group: ExamGroup, full_widths: dict[int | None, float | None], last_number: int | None
+        self, group: ExamGroup, full_widths: dict[ExamPage, float | None], last_number: int | None
     ) -> None:
         self._rows = [_row(line, full_widths) for line in group.body if line.text.strip()]
         self.questions: list[ExamQuestion] = []
@@ -99,7 +101,7 @@ class _GroupReader:
         starts = numbered_questions(
             self._rows, last_number, has_passages=group.is_about_a_passage()
         )
-        is_cloze = self._is_a_cloze_text(group.instruction, starts)
+        is_cloze = self._is_a_cloze_text(group, starts)
         if starts:
             self._count_lost_numbers(last_number, starts[0])
         for start, following in zip(starts, [*starts[1:], None], strict=False):
@@ -116,9 +118,20 @@ class _GroupReader:
         for index in range(start.last_row + 1, end):
             number = leading_number(matching_text(self._rows[index].line.text))
             if number is not None and number.value == start.number.value + 1:
-                if not number.can_be_text and number.value not in CHOICE_LABELS:
-                    return index
+                if number.can_be_text or number.value in CHOICE_LABELS:
+                    continue
+                if number.value == 5 and self._next_number(index) == 5:
+                    # The fifth choice of question 4, above question 5.
+                    continue
+                return index
         return end
+
+    def _next_number(self, index: int) -> int | None:
+        for row in self._rows[index + 1 :]:
+            number = leading_number(matching_text(row.line.text))
+            if number is not None:
+                return number.value
+        return None
 
     def _add_questions_in_columns(self, questions: Sequence[ColumnQuestion]) -> None:
         lines = [row.line for row in self._rows[questions[0].row :]]
@@ -127,6 +140,7 @@ class _GroupReader:
             self.questions.append(
                 ExamQuestion(
                     page=line.page,
+                    page_numbers=frozenset(row.page.page_number for row in lines),
                     number=question.number,
                     offset=line.offset,
                     stem=str(question.number),
@@ -152,24 +166,34 @@ class _GroupReader:
         if isinstance(read, QuestionUnreadable):
             self.unreadable[read.value] += 1
             return
+        # Recognition can leave a part of the number before the stem.
+        stem = read.stem.lstrip("」』）)、。 ")
+        if not stem and not is_cloze:
+            self.unreadable[QuestionUnreadable.STEM_NOT_FOUND.value] += 1
+            return
+        lines = [row.line for row in rows[: read.last_row + 1]]
         self.questions.append(
             ExamQuestion(
                 page=opening.line.page,
+                page_numbers=frozenset(line.page.page_number for line in lines),
                 number=number,
                 offset=opening.line.offset,
-                # Recognition can leave a part of the number before the stem.
-                stem=read.stem.lstrip("」』）)、。 ") or str(number),
+                stem=stem or str(number),
                 choices=read.choices,
-                excerpt=_excerpt([row.line for row in rows[: read.last_row + 1]]),
+                excerpt=_excerpt(lines),
             )
         )
 
-    def _is_a_cloze_text(self, instruction: str, starts: Sequence[NumberedStart]) -> bool:
-        """Whether the numbers of the questions stand for blanks in the text above them. Then the
-        number is all there is of a question besides its choices."""
+    def _is_a_cloze_text(self, group: ExamGroup, starts: Sequence[NumberedStart]) -> bool:
+        """Whether the numbers of the questions stand for blanks in the text above them, and the
+        instruction asks to fill them. Then the number is all there is of a question besides its
+        choices. A year or a century in a passage can have such a number, too."""
 
         first = next((start.row for start in starts if start.has_choices), 0)
-        above = "\n".join([instruction, *(row.line.text for row in self._rows[:first])])
+        above = "\n".join([group.instruction, *(row.line.text for row in self._rows[:first])])
+        asks = above if group.heading is None else group.instruction
+        if _FILLS_BLANKS.search("".join(asks.split())) is None:
+            return False
         numbers = set(re.findall(r"\d+", with_ascii_digits(above)))
         return (
             sum(str(start.number.value) in numbers for start in starts if start.number.value > 4)
@@ -177,11 +201,11 @@ class _GroupReader:
         )
 
 
-def _row(line: ExamLine, full_widths: dict[int | None, float | None]) -> QuestionLine:
-    full_width = full_widths[line.page.page_number]
+def _row(line: ExamLine, full_widths: dict[ExamPage, float | None]) -> QuestionLine:
+    full_width = full_widths[line.page]
     if full_width is None or not _ends_with_its_line(line):
         return QuestionLine(line)
-    return QuestionLine(line, is_short=_width(line.text) < full_width)
+    return QuestionLine(line, is_short=printed_width(line.text) < full_width)
 
 
 def _ends_with_its_line(line: ExamLine) -> bool:
@@ -212,13 +236,32 @@ def _unfolded(lines: Sequence[ExamLine]) -> Iterator[ExamLine]:
 
     for line in lines:
         start = 0
-        expected = 1
-        for match in _BOUNDARY_IN_LINE.finditer(matching_text(line.text)):
-            number = match["number"]
-            if expected == 5:
-                yield ExamLine(line.page, line.offset + start, line.text[start : match.start()])
-                start = match.start()
-                expected = 1
-            elif number is not None and int(number) == expected:
-                expected += 1
-        yield ExamLine(line.page, line.offset + start, line.text[start:])
+        for end in [*_ends_of_questions(matching_text(line.text)), len(line.text)]:
+            yield ExamLine(line.page, line.offset + start, line.text[start:end])
+            start = end
+
+
+def _ends_of_questions(text: str) -> Iterator[int]:
+    """Where a line goes on behind the fourth choice of a question. A "5" there is the next
+    question, or a fifth choice when the number after that of the question comes behind it."""
+
+    question: int | None = None
+    behind_a_fifth: int | None = None
+    expected = 1
+    label_end = 0
+    for match in _BOUNDARY_IN_LINE.finditer(text):
+        number = int(match["number"]) if match["number"] else None
+        if expected > 1 and not text[label_end : match.start()].strip():
+            # The text of a choice: "4 40 items".
+            continue
+        if expected > CHOICE_LABELS[-1] or (number is not None and number == behind_a_fifth):
+            yield match.start()
+            is_five = expected > CHOICE_LABELS[-1] and number == 5
+            behind_a_fifth = question + 1 if is_five and question is not None else None
+            question, expected = number, 1
+            continue
+        question = number if question is None else question
+        if number == expected:
+            expected += 1
+            label_end = match.end()
+            behind_a_fifth = None

@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
+from itertools import islice
 import re
 
+from .exam_choice_labels import is_listening_row
+from .exam_labels import inline_labels, leading_number, matching_text
 from .exam_pages import ExamLine, with_ascii_digits
 
 ONE = "1IⅠl|"
@@ -92,7 +95,8 @@ def with_ones(number: str) -> str:
 
 
 def _instruction_and_body(lines: Sequence[ExamLine]) -> tuple[str, list[ExamLine]]:
-    head = "\n".join(line.text for line in lines[:_INSTRUCTION_LINES])
+    lines_of_the_head = _first_question(lines[:_INSTRUCTION_LINES])
+    head = "\n".join(line.text for line in lines[:lines_of_the_head])
     end = _INSTRUCTION_END.search(head)
     if end is None:
         return " ".join(lines[0].text.split()), list(lines[1:])
@@ -105,3 +109,23 @@ def _instruction_and_body(lines: Sequence[ExamLine]) -> tuple[str, list[ExamLine
     if last_line.text[column:].strip():
         body.insert(0, ExamLine(last_line.page, last_line.offset + column, last_line.text[column:]))
     return " ".join(head[: end.end()].split()), body
+
+
+def _first_question(lines: Sequence[ExamLine]) -> int:
+    """The first line that is a question: the next number at the start of a line, or behind its
+    own on the same line, is the label 1. Its text can ask to choose, too, but is no instruction."""
+
+    question: int | None = None
+    for index, line in enumerate(lines):
+        text = matching_text(line.text)
+        number = leading_number(text) if index and not is_listening_row(text) else None
+        # The instruction can go on with "4から一つ", and "(1)" is the number of a passage.
+        if number is None or number.is_enclosed or text.startswith("か", number.end):
+            continue
+        if number.value == 1 and question is not None:
+            return question
+        labels = islice(inline_labels(text, number.end), 2)
+        if [label.value for label in labels] == [1, 2]:
+            return index
+        question = index
+    return len(lines)

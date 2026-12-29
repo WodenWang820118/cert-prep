@@ -153,7 +153,7 @@ def admit_reasoning_item(
     if is_already_read(suggestion, chunk):
         return AdmissionRejection.ALREADY_READ
     # The passage is what the source prints, whatever the model saw or wrote.
-    return with_passage(suggestion, chunk)
+    return with_passage(suggestion, chunk, can_hold_page_print=True)
 
 
 def _chunk_for_item(

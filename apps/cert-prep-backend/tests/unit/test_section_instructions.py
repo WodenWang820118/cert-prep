@@ -87,7 +87,7 @@ def test_inline_items_are_not_part_of_the_heading_instruction() -> None:
     assert [block.section_instruction for block in blocks] == [first, second]
 
 
-def test_grouping_still_uses_the_first_group_prompt() -> None:
+def test_grouping_uses_the_prompt_above_the_question() -> None:
     first = "問題1 __の読み方を候補から選びなさい。"
     second = "問題2 空欄に合う語を候補から選びなさい。"
     blocks = parse_jlpt_question_blocks(
@@ -97,6 +97,6 @@ def test_grouping_still_uses_the_first_group_prompt() -> None:
         page_number=1,
     )
     assert [block.section_instruction for block in blocks] == [first, second]
-    assert {block.group_prompt for block in blocks} == {first}
-    assert {block.group_key for block in blocks} == {"page-1:group-1"}
+    assert [block.group_prompt for block in blocks] == [first, second]
+    assert [block.group_key for block in blocks] == ["page-1:group-1", "page-1:group-2"]
     assert {block.item_kind for block in blocks} == {QuestionItemKind.GROUPED_QUESTION}

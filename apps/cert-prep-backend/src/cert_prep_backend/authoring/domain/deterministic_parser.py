@@ -60,7 +60,8 @@ def source_text_and_chunks_for_prompt(
 
 
 def is_exam_source_chunk(chunk: SourceChunk) -> bool:
-    """Return whether a chunk looks like exam content rather than notice text."""
+    """Whether a chunk looks like exam content rather than notice text. A page has no marker of
+    its own when it holds only a part of a question that was read from the whole source."""
 
     text = chunk.raw_or_text().lower()
     if is_notice_chunk(chunk):
@@ -72,7 +73,13 @@ def is_exam_source_chunk(chunk: SourceChunk) -> bool:
         "mondai",
         "choose",
     )
-    return any(marker in text for marker in exam_markers) or bool(
+    if any(marker in text for marker in exam_markers):
+        return True
+    if chunk.questions is not None:
+        return any(
+            chunk.page_number in question.page_numbers for question in chunk.questions.questions
+        )
+    return bool(
         parse_jlpt_question_blocks(
             text=chunk.raw_or_text(),
             page_number=chunk.page_number,

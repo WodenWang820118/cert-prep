@@ -13,16 +13,19 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from itertools import groupby
 import re
+import unicodedata
+
+from .exam_labels import CHOICE_LABELS, leading_number, matching_text
 
 _ASCII_DIGITS = str.maketrans("０１２３４５６７８９", "0123456789")
 _DASHES = "-—―–一ー"
-_PAGE_NUMBER = re.compile(rf"\s*+(?P<rule>[{_DASHES}]?)\s*+(?P<number>\d{{1,3}})\s*+[{_DASHES}]?\s*+")
+_PAGE_NUMBER = re.compile(rf"\s*+(?P<rule>[{_DASHES}]?)\s*+(?P<number>\d{{1,3}})\s*+(?P<end>[{_DASHES}]?)\s*+")
 # What recognition leaves of a page number between dashes.
 _DASH_ALONE = re.compile(rf"\s*[{_DASHES}]\s*")
 # Text recognition reads the readings printed above kanji as lines of their own.
 _READING_AID = re.compile(r"[ぁ-ゖー、，\s]{1,14}")
 _INSTRUCTION = re.compile(r"\s*(?:問題|mondai)", re.IGNORECASE)
-_SENTENCE = re.compile(r"[。？?]\s*$|か\s*$")
+_SENTENCE = re.compile(r"[。？?.．]\s*$|か\s*$")
 _LONG_HEAD = 8
 _EDGE_LABEL = re.compile(r"[一-鿿]{2}(?:[·・]?[一-鿿]{2})?")
 _LINES_THAT_CAN_HOLD_A_PAGE_NUMBER = 4
@@ -58,27 +61,38 @@ def with_ascii_digits(text: str) -> str:
     return text.translate(_ASCII_DIGITS)
 
 
+def printed_width(text: str) -> int:
+    """How much room the text takes in its line, in half-width characters."""
+
+    return sum(
+        2 if unicodedata.east_asian_width(character) in "WFA" else 1 for character in text.strip()
+    )
+
+
 def page_runs(pages: Sequence[ExamPage]) -> Iterator[list[ExamPage]]:
     """The pages in runs without a missing page: over a gap no text is known to go on."""
 
-    ordered = sorted(pages, key=lambda page: (page.page_number or 0, page.chunk_index))
     for _, run in groupby(
-        enumerate(ordered),
+        enumerate(_in_order(pages)),
         key=lambda item: ((item[1].page_number or 0) - item[0], item[1].chunk_index - item[0]),
     ):
         yield [page for _, page in run]
 
 
+def _in_order(pages: Sequence[ExamPage]) -> list[ExamPage]:
+    return sorted(pages, key=lambda page: (page.page_number or 0, page.chunk_index))
+
+
 def printed_lines(
     pages: Sequence[ExamPage], *, keeps_rare_readings: bool = False
-) -> dict[int | None, list[ExamLine]]:
-    """The lines of each page, by page number, without running heads, page numbers, labels at
-    the edge and lines that only hold readings. In a source with one or two such lines they can
-    be the text of a question."""
+) -> dict[ExamPage, list[ExamLine]]:
+    """The lines of each page, in the order of the pages, without running heads, page numbers,
+    labels at the edge and lines that only hold readings. In a source with one or two such lines
+    they can be the text of a question."""
 
+    lines = {page: _lines(page) for page in _in_order(pages)}
     if any(page.page_number is None for page in pages):
-        return {page.page_number: _lines(page) for page in pages}
-    lines = {page.page_number: _lines(page) for page in pages}
+        return lines
     heads = Counter(_head(page_lines) for page_lines in lines.values())
     labels = Counter(
         label
@@ -87,7 +101,7 @@ def printed_lines(
         if label
     )
     number_distances = Counter(
-        number - page for page, page_lines in lines.items()
+        number - (page.page_number or 0) for page, page_lines in lines.items()
         for number in {int(match["number"]) for _, match in _page_numbers(page_lines)}
     )
     repeated_heads = {head for head in heads if _repeats(head, heads) and len(head) >= _LONG_HEAD}
@@ -95,9 +109,9 @@ def printed_lines(
         is_aid for page_lines in lines.values() for _, is_aid in _blocks(page_lines)
     )
     has_reading_aids = reading_aids >= _READING_AIDS_OF_A_SOURCE or not keeps_rare_readings
-    printed: dict[int, list[ExamLine]] = {}
+    printed: dict[ExamPage, list[ExamLine]] = {}
     heads_seen: set[str] = set()
-    for page, page_lines in sorted(lines.items()):
+    for page, page_lines in lines.items():
         head = _head(page_lines)
         # The first page with a head keeps it: it can name a new part of the exam.
         head_line = page_lines[0] if head in heads_seen and _repeats(head, heads) else None
@@ -132,12 +146,23 @@ def _label(line: ExamLine) -> str:
 
 def _head(lines: Sequence[ExamLine]) -> str:
     """The words of the first line: its numbers change from page to page, and text recognition
-    takes a Roman one for a letter. An instruction or a question is no head, though the same
-    one can stand on top of two pages."""
+    takes a Roman one for a letter. An instruction, a question or a choice is no head, though the
+    same one can stand on top of two pages."""
 
     if not lines or _INSTRUCTION.match(lines[0].text) or _SENTENCE.search(lines[0].text):
         return ""
-    return _words(lines[0].text)
+    return "" if _is_numbered_text(lines) else _words(lines[0].text)
+
+
+def _is_numbered_text(lines: Sequence[ExamLine]) -> bool:
+    """Whether the first line is a question with its first choice below it, or a choice with the
+    next label or question below it. A head can have a number, too: that of the page."""
+
+    numbers = [leading_number(matching_text(line.text)) for line in lines[:2]]
+    if len(numbers) < 2 or numbers[0] is None or numbers[1] is None:
+        return False
+    first, second = numbers[0].value, numbers[1].value
+    return second == CHOICE_LABELS[0] or (first in CHOICE_LABELS and second == first + 1)
 
 
 def _words(text: str) -> str:
@@ -158,15 +183,22 @@ def _page_numbers(lines: Sequence[ExamLine]) -> list[tuple[ExamLine, re.Match[st
 
 
 def _without_page_number(
-    page: int, lines: list[ExamLine], number_distances: Counter[int]
+    page: ExamPage, lines: list[ExamLine], number_distances: Counter[int]
 ) -> list[ExamLine]:
+    """Without the number that runs with the pages of the file, or stands between dashes. A dash
+    before it alone can be a minus sign; the one behind it can be on a line of its own."""
+
     end = len(lines)
     while end > 1 and (not lines[end - 1].text.strip() or _DASH_ALONE.fullmatch(lines[end - 1].text)):
         end -= 1
+    has_a_dash_below = any(line.text.strip() for line in lines[end:])
     lines = lines[:end]
     for line, match in reversed(_page_numbers(lines)):
-        # The printed number runs with the pages of the file, or stands between dashes.
-        if number_distances[int(match["number"]) - page] >= 2 or match["rule"]:
+        runs_with_the_pages = (
+            number_distances[int(match["number"]) - (page.page_number or 0)] >= 2
+        )
+        is_between_dashes = match["rule"] and match["end"]
+        if runs_with_the_pages or is_between_dashes or (has_a_dash_below and line is lines[-1]):
             return [other for other in lines if other is not line]
     return lines
 

@@ -3,6 +3,7 @@ gives them back."""
 
 from __future__ import annotations
 
+import re
 from time import perf_counter
 
 import pytest
@@ -165,6 +166,16 @@ def test_the_choices_of_a_listening_question_have_no_question() -> None:
     assert _found(read) == [(7, "なぜか。", CHOICES)]
 
 
+def test_the_first_listening_question_stands_in_the_instruction() -> None:
+    read = _read(
+        "問題5 では、長めの話をききます。メモをとってもかまいません。\n1 番\n"
+        "まず話を聞いてください。それから、質問を聞いて、一つ選んでください。\n1）3\n質問1\n"
+        f"{LABELLED}\n質問2\n{LABELLED}"
+    )
+
+    assert _found(read) == []
+
+
 def test_a_question_goes_on_over_a_page_without_the_print_around_it() -> None:
     head = "言語知識（文法）読解"
     first = f"{head}\n{VOCABULARY}\n{FULL_LINE}\n7 なぜか。\n1 仕事帰りに寄れる\n2 本が増える\n13"
@@ -188,12 +199,102 @@ def test_the_last_choice_ends_above_the_next_passage() -> None:
     assert read.questions[0].excerpt.endswith("4 無料である")
 
 
+@pytest.mark.parametrize(
+    ("others", "last"),
+    [
+        # The next line opens with a small letter, or has the ending of the other choices.
+        (("a shared key", "a plain handshake", "a fixed secret"), "a handshake followed by\nan encrypted session"),
+        (("安いから", "広いから", "静かだから"), "夜の九時まで開館して\nいて寄りやすいから"),
+        (("安い。", "広い。", "静かだ。"), "夜の九時まで開館して\nいて寄りやすい。"),
+        (("安い", "広い", "静か"), "夜の九時まで開いてい\nる"),
+    ],
+)
+def test_a_last_choice_that_goes_on_in_the_next_line_is_whole(
+    others: tuple[str, ...], last: str
+) -> None:
+    choices = "\n".join(f"{label} {text}" for label, text in enumerate((*others, last), 1))
+    for below in ("", f"\n8 どれか。\n{LABELLED}", f"\n問題3 次の文を読んで選びなさい。\n8 どれか。\n{LABELLED}"):
+        read = _read(f"{VOCABULARY}\n7 なぜか。\n{choices}{below}")
+
+        assert _found(read)[0] == (7, "なぜか。", (*others, " ".join(last.split())))
+
+
+@pytest.mark.parametrize("below", ["いるから", "図書館だより", "16", "-5", "いるから\n1 はやい\n2 おそい"])
+def test_a_last_choice_with_an_open_end_gives_no_question(below: str) -> None:
+    choices = "1 安い\n2 広い\n3 静か\n4 夜の九時まで開館して"
+    read = _read(f"{VOCABULARY}\n7 なぜか。\n{choices}\n{below}\n8 どれか。\n{LABELLED}")
+
+    assert [q.number for q in read.questions] == [8]
+    assert dict(read.unreadable) == {"end_of_choice_not_found": 1}
+
+
+@pytest.mark.parametrize(
+    "below",
+    [
+        "(2)次の文章は、図書館の広報から取ったものである。",
+        "町の図書館が来月から夜九時まで開くことになった",
+        "1 はやい\n2 おそい",
+        "第二部 読解",
+        f"図書館だより\n{LIBRARY}",
+    ],
+)
+def test_a_last_choice_ends_above_what_cannot_go_on_with_it(below: str) -> None:
+    choices = "1 安い\n2 広い\n3 静か\n4 夜の九時まで開館"
+    read = _read(f"{VOCABULARY}\n7 なぜか。\n{choices}\n{below}")
+
+    assert _found(read) == [(7, "なぜか。", ("安い", "広い", "静か", "夜の九時まで開館"))]
+
+
+def test_a_negative_number_is_the_text_of_a_choice() -> None:
+    read = _read("48 計算の結果はいくつか。\n1 10\n2 5\n3 0\n4\n-5")
+
+    assert _found(read) == [(48, "計算の結果はいくつか。", ("10", "5", "0", "-5"))]
+
+
+def test_the_same_stem_on_top_of_two_pages_is_read_on_both() -> None:
+    def item(number: int) -> str:
+        return f"{number} Select the correct option.\n1 near\n2 far\n3 high\n4 low"
+
+    read = _read(f"{item(1)}\n{item(2)}", item(3))
+
+    assert [q.number for q in read.questions] == [1, 2, 3]
+
+
+
+def test_choices_that_start_with_a_number_stand_on_one_line() -> None:
+    read = _read("7 How many?\n1 10 items 2 20 items 3 30 items 4 40 items 8 And now? 1 1 item 2 2 items 3 3 items 4 4 items")
+
+    assert _found(read) == [
+        (7, "How many?", ("10 items", "20 items", "30 items", "40 items")),
+        (8, "And now?", ("1 item", "2 items", "3 items", "4 items")),
+    ]
+
+
+def test_a_first_question_below_a_heading_without_an_instruction_is_read() -> None:
+    choices = ("Please choose the right tool.", "Please use it.", "Please keep it.", "Please take it.")
+    labelled = "\n".join(f"{label} {choice}" for label, choice in enumerate(choices, 1))
+    read = _read(f"Mondai 1 Grammar\n1 Which sentence\nis correct?\n{labelled}")
+
+    assert _found(read) == [(1, "Which sentence is correct?", choices)]
+
+
 def test_a_cloze_question_is_its_number_and_the_choices() -> None:
     text = f"問題7 次の文章を読んで、41から42の中に入る最もよいものを、1・2・3・4から一つ選びなさい。\n{LIBRARY}\n駅が近いので（41）と言い、また（42）とも言う。"
 
     assert _found(_read(f"{text}\n41\n{LABELLED}\n42)\n{LABELLED}")) == [
         (41, "41", CHOICES),
         (42, "42", CHOICES),
+    ]
+
+
+def test_a_number_without_a_stem_is_no_question_outside_a_cloze_text() -> None:
+    centuries = "20世紀に建てられた館は、21世紀になって建て直された。"
+    read = _read(f"{READING}\n{LIBRARY}\n{centuries}\n20\n{LABELLED}\n21 なぜか。\n{LABELLED}")
+    assert [q.number for q in read.questions] == [21]
+    assert dict(read.unreadable) == {"stem_not_found": 1}
+
+    assert _found(_read(f"{VOCABULARY}\n10 ）\n{LABELLED}\n11 なぜか。\n{LABELLED}")) == [
+        (11, "なぜか。", CHOICES)
     ]
 
 
@@ -232,14 +333,41 @@ def test_sections_can_start_over_with_the_first_number() -> None:
     assert [q.number for q in read.questions] == [1, 2, 3, 1, 2, 3]
 
 
-def test_a_question_with_five_choices_or_letters_is_not_read_with_four() -> None:
-    letters = "\n".join(
-        f"{letter}. {choice}" for letter, choice in zip("ABCD", CHOICES, strict=True)
-    )
+@pytest.mark.parametrize(
+    "form", ["A. ", "a. ", "A: ", "a：", "[A] ", "(a) ", "a) ", "A.", "Ａ．", "【a】", "A ", "a "]
+)
+def test_questions_with_letters_are_not_read_as_the_choices_of_another(form: str) -> None:
+    def labels(place: int) -> str:
+        return form.translate({ord(letter): ord(letter) + place for letter in "AaＡ"})
+
+    letters = "\n".join(f"{labels(place)}{choice}" for place, choice in enumerate(CHOICES))
     questions = "\n".join(f"{number}. なぜか。\n{letters}" for number in range(1, 5))
 
-    assert _found(_read(f"7 なぜか。\n{LABELLED}\n5 近くにある")) == []
     assert _found(_read(f"10. どれか。\n{letters}\n{questions}")) == []
+    # A list of the answers below the last question.
+    assert _found(_read(f"10. どれか。\n{letters}\n1. b\n2. c\n3. a\n4. d")) == []
+
+
+def test_letters_in_a_question_are_no_choices() -> None:
+    stem = "次の会話を読んで答えなさい。 A：どこへ行きますか。 B：図書館です。 A：いいですね。"
+    choices = ("Both (a) and (b)", "Plan A", "A、B、C の三つ", "B")
+    labelled = "\n".join(f"{label} {choice}" for label, choice in enumerate(choices, 1))
+
+    assert _found(_read(f"7 {stem}\n{labelled}")) == [(7, stem, choices)]
+
+
+def test_a_question_with_five_choices_is_not_read_with_four() -> None:
+    assert _found(_read(f"7 なぜか。\n{LABELLED}\n5 近くにある")) == []
+    assert _found(_read("7 Which?\n1 near 2 far 3 high\n4 low 5 wide")) == []
+    in_one_line = " ".join(
+        f"{number} Which? 1 near 2 far 3 high 4 low 5 wide" for number in range(1, 9)
+    )
+    assert _found(_read(in_one_line)) == []
+    assert _found(_read(re.sub(r" (?=\d)", "\n", in_one_line))) == []
+
+
+def test_numbers_of_four_digits_give_no_question() -> None:
+    assert _found(_read(f"999 なぜか。\n{LABELLED}\n1000 どれか。\n{LABELLED}")) == []
 
 
 @pytest.mark.parametrize(

@@ -8,11 +8,12 @@ ends. Otherwise the question has no certain choices, and says so.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from os.path import commonprefix
 import re
+import unicodedata
 
 from .exam_choice_labels import (
     LINES_OF_A_WRAPPED_CHOICE,
@@ -21,6 +22,7 @@ from .exam_choice_labels import (
     choice_labels,
 )
 from .exam_labels import CHOICE_LABELS, inline_labels, leading_number, matching_text
+from .exam_pages import printed_width
 
 _MAX_CHOICE_CHARS = 500
 _SENTENCE_END = re.compile(r"[。．.？?！!」』）)]\s*$")
@@ -30,14 +32,25 @@ _CONTINUES = re.compile(r"\s*[）)」』、。,]")
 _READING = re.compile(r"\s*[ぁ-ゖ]{1,14}\s*")
 # The last characters of a sentence that did not fit on its line.
 _REST_OF_A_SENTENCE = re.compile(r"\s*[ぁ-ゖ]{1,2}\s*")
+# A small letter opens no sentence, but it can be the letter of a list: "a.".
+_GOES_ON_IN_SMALL_LETTERS = re.compile(r"\s*[a-z](?![.．)）:：\]])")
 # The number of the next passage of a group.
 _MARKER = re.compile(r"\s*[（(]\s*\d{1,2}\s*[）)]\s*")
+_PART_OF_THE_EXAM = re.compile(r"\s*第\s*[\d一二三四五六]{1,2}\s*部(?:分)?(?:\s|$)")
+# What typesetting moves to the next line to keep a word or a bracket whole.
+_ROOM_LEFT_IN_A_FULL_LINE = 4
 _LISTENING_IN_A_LINE = re.compile(r"(?:^|\s)(?:\d+\s*番|質問\s*\d+)(?:\s|$)")
 _FORM = re.compile(
     r"(?:言語知識|日本語能力試験|N[1-5](?:\s|$)"
     r"|(?:解答(?:用紙|欄)|受験番号|氏名|(?:配点|得点)表)(?:[\s:：]|$)|ページ\s*\d+(?:[\s/／]|$))"
 )
-_LETTERED_CHOICES = re.compile(r"(?<!\S)[（(]?A[）).．]\s.*?\s[（(]?B[）).．]\s")
+# "A.", "a)", "[A]", "A:", or a letter alone before other text than the next letter.
+_LETTER = re.compile(
+    r"(?<!\S)(?P<open>[（(\[［【])?(?P<letter>[A-Da-dＡ-Ｄａ-ｄ])"
+    r"(?:(?P<mark>[）)\]］】.．:：])(?=\s*\S)|(?=\s+(?![A-Da-dＡ-Ｄａ-ｄ](?:\s|$))\S))"
+)
+_OPENS_A_NOTE_OR_A_LIST = re.compile(r"\s*[\d（(]")
+_FIFTH_IN_COLUMNS = re.compile(r"(?<=\s)5(?:[.．]\s*|\s+)\S")
 _FIRST_CHOICE_AGAIN = re.compile(r"[。?？]\s*1(?!\d|[.．]\d)")
 
 
@@ -48,6 +61,7 @@ class QuestionUnreadable(StrEnum):
     CHOICE_WITHOUT_LABEL = "choice_without_label"
     CHOICE_NOT_USABLE = "choice_not_usable"
     MORE_THAN_FOUR_CHOICES = "more_than_four_choices"
+    END_OF_CHOICE_NOT_FOUND = "end_of_choice_not_found"
     STEM_NOT_FOUND = "stem_not_found"
 
 
@@ -87,13 +101,20 @@ def read_choices(
         if split is None:
             return QuestionUnreadable.CHOICE_WITHOUT_LABEL
         stem, choices = split
-    choices = {value: _up_to_its_end(rows, value, choices) for value in CHOICE_LABELS}
     if not stem.text and not stem_can_be_empty or _is_no_stem(stem.text):
         return QuestionUnreadable.STEM_NOT_FOUND
+    last_choice = _last_choice(rows, choices)
+    if last_choice is None:
+        return QuestionUnreadable.END_OF_CHOICE_NOT_FOUND
+    choices = {value: _without_a_reading_below(value, choices) for value in CHOICE_LABELS[:-1]}
+    choices[CHOICE_LABELS[-1]] = last_choice
     label_row, last_row = min(choices[4].rows, default=0), max(choices[4].rows, default=0)
     if any(map(_is_a_fifth_choice, rows[label_row + 1 : last_row + 1 + LINES_OF_A_WRAPPED_CHOICE])):
         return QuestionUnreadable.MORE_THAN_FOUR_CHOICES
     texts = tuple(choices[value].text for value in CHOICE_LABELS)
+    has_columns = len({label.row for label in run}) < len(run)
+    if has_columns and _FIFTH_IN_COLUMNS.search(matching_text(texts[-1])):
+        return QuestionUnreadable.MORE_THAN_FOUR_CHOICES
     if not all(_is_usable(text, all(label.is_sure for label in run)) for text in texts):
         return QuestionUnreadable.CHOICE_NOT_USABLE
     return ReadChoices(stem.text, texts, last_row)
@@ -202,39 +223,103 @@ def _is_like(text: str, others: Sequence[str]) -> bool:
     return len(text) <= 3 * max(map(len, others)) + 6
 
 
-def _up_to_its_end(
-    rows: Sequence[QuestionLine], value: int, choices: Mapping[int, _Piece]
-) -> _Piece:
-    """A choice without what is printed below it. The last one ends with its paragraph, or where
-    the others show that it does: with the same characters. Above another choice only a reading
-    can stand that recognition put on a line of its own."""
+def _without_a_reading_below(value: int, choices: Mapping[int, _Piece]) -> _Piece:
+    """A choice above another one without a reading that recognition put on a line of its own.
+    Nothing else can stand between them."""
 
     piece = choices[value]
-    is_last = value == CHOICE_LABELS[-1]
-    ending = _common_ending([choices[other].text for other in choices if other != value])
+    ending = _common_ending(choices, value)
     for index in range(len(piece.rows) - 1):
         text, following = piece.texts[index], piece.texts[index + 1]
         if _GOES_ON.search(text) or _CONTINUES.match(following):
             continue
-        has_the_ending = ending and "".join(text.split()).endswith(ending)
-        if (
-            (has_the_ending and (is_last or _READING.fullmatch(following)))
-            or (is_last and rows[piece.rows[index]].is_short and not _is_a_rest(text, following))
-            or (is_last and _MARKER.fullmatch(matching_text(following)))
-        ):
+        if _has_the_ending(text, ending) and _READING.fullmatch(following):
             return _cut(piece, index + 1)[0]
     return piece
 
 
-def _is_a_rest(text: str, following: str) -> bool:
-    return not _SENTENCE_END.search(text) and _REST_OF_A_SENTENCE.fullmatch(following) is not None
+def _last_choice(rows: Sequence[QuestionLine], choices: Mapping[int, _Piece]) -> _Piece | None:
+    """The last choice without what is printed below it. It ends where the others show that it
+    does, with the same characters, or with its paragraph. None where the next line can belong
+    to it, but need not: one with a wrong end would mislead the learner."""
+
+    piece = choices[CHOICE_LABELS[-1]]
+    ending = _common_ending(choices, CHOICE_LABELS[-1])
+    for index in range(len(piece.rows) - 1):
+        text, below = piece.texts[index], piece.texts[index + 1 :]
+        if _GOES_ON.search(text) or _CONTINUES.match(below[0]):
+            continue
+        if _has_the_ending(text, ending) or _MARKER.fullmatch(matching_text(below[0])):
+            return _cut(piece, index + 1)[0]
+        if not rows[piece.rows[index]].is_short:
+            continue
+        line = rows[piece.rows[index]].line.text
+        if _SENTENCE_END.search(text) or _starts_something_else(line, below):
+            return _cut(piece, index + 1)[0]
+        if not _goes_on(line, below, ending):
+            return _cut(piece, index + 1)[0] if _is_a_title(line, below) else None
+    return piece
 
 
-def _common_ending(texts: Sequence[str]) -> str:
-    """The last characters that all these choices have: a full stop that they have nowhere else,
-    or at least two characters."""
+def _starts_something_else(line: str, below: Sequence[str]) -> bool:
+    """Whether the text below a line that is not full is another one: the next passage, another
+    list, or a line with more text than the one above it has room for."""
 
-    compact = ["".join(text.split()) for text in texts]
+    following = matching_text(below[0])
+    if _MARKER.match(following) or _PART_OF_THE_EXAM.match(following):
+        return True
+    numbers = [leading_number(matching_text(text)) for text in below[:LINES_OF_A_WRAPPED_CHOICE]]
+    if numbers[0] is not None and not numbers[0].can_be_text:
+        values = [number.value for number in numbers if number is not None]
+        if values[0] == len(CHOICE_LABELS) + 1 or values[:2] == [1, 2]:
+            return True
+    return not _can_be_wrapped(line, below[0])
+
+
+def _goes_on(line: str, below: Sequence[str], ending: str) -> bool:
+    """Whether the next line belongs to the choice for certain: it opens as no other text does,
+    or the choice then ends like the others."""
+
+    if _REST_OF_A_SENTENCE.fullmatch(below[0]) or _GOES_ON_IN_SMALL_LETTERS.match(below[0]):
+        return True
+    for following in below[:LINES_OF_A_WRAPPED_CHOICE]:
+        if not _can_be_wrapped(line, following):
+            return False
+        if _has_the_ending(following, ending):
+            return True
+        line = following
+    return False
+
+
+def _is_a_title(line: str, below: Sequence[str]) -> bool:
+    """Whether a short line with a paragraph below it stands under the choice: a paragraph has
+    lines with more text than either of the two."""
+
+    if len(below) < 2 or _READING.fullmatch(below[0]) or _SENTENCE_END.search(below[0]):
+        return False
+    if _OPENS_A_NOTE_OR_A_LIST.match(below[1]):
+        return False
+    return not any(_can_be_wrapped(above, below[1]) for above in (line, below[0]))
+
+
+def _can_be_wrapped(line: str, following: str) -> bool:
+    """Whether a line can be full, when this is the text it goes on with. A word moves to the
+    next line as a whole."""
+
+    word = re.match(r"[!-~]*", following.strip())
+    room = max(_ROOM_LEFT_IN_A_FULL_LINE, printed_width(word[0]) if word else 0)
+    return printed_width(following) <= printed_width(line) + room
+
+
+def _has_the_ending(text: str, ending: str) -> bool:
+    return bool(ending) and "".join(text.split()).endswith(ending)
+
+
+def _common_ending(choices: Mapping[int, _Piece], value: int) -> str:
+    """The last characters that all choices but this one have: a full stop that they have nowhere
+    else, or at least two characters."""
+
+    compact = ["".join(choices[other].text.split()) for other in choices if other != value]
     if all(text.endswith("。") and text.count("。") == 1 for text in compact):
         return "。"
     ending = commonprefix([text[::-1] for text in compact])[::-1]
@@ -249,6 +334,7 @@ def _is_no_stem(text: str) -> bool:
         _FORM.match(text) is not None
         or _LISTENING_IN_A_LINE.search(text) is not None
         or _has_choices_inside(text)
+        or _has_letters_as_labels(text, len(CHOICE_LABELS))
     )
 
 
@@ -259,13 +345,38 @@ def _has_choices_inside(text: str) -> bool:
     return expected > CHOICE_LABELS[-1]
 
 
+def _has_letters_as_labels(text: str, enough: int) -> bool:
+    """Whether the choices of a question with letters stand in this text: all from A to D, or so
+    many of them with a mark behind the letter. "(a)" can also refer to a text."""
+
+    found = [
+        (unicodedata.normalize("NFKC", match["letter"]), match["open"], match["mark"])
+        for match in _LETTER.finditer(text)
+    ]
+    return any(
+        _in_order(letters, (letter for letter, _, _ in found)) == len(letters)
+        or _in_order(letters, (letter for letter, opened, mark in found if mark and not opened))
+        >= enough
+        for letters in ("ABCD", "abcd")
+    )
+
+
+def _in_order(letters: str, found: Iterable[str]) -> int:
+    """How many of the letters, from the first one, follow each other in the others."""
+
+    count = 0
+    for letter in found:
+        count += letters[count : count + 1] == letter
+    return count
+
+
 def _is_usable(text: str, labels_are_sure: bool) -> bool:
     if not text or len(text) > _MAX_CHOICE_CHARS:
         return False
     matching = matching_text(text)
     if (
         _FIRST_CHOICE_AGAIN.search(matching)
-        or _LETTERED_CHOICES.search(matching)
+        or _has_letters_as_labels(matching, 2)
         or _has_choices_inside(matching)
     ):
         # The text of another question stands here: its number was lost, or was taken for a label.
