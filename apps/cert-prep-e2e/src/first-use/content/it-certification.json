@@ -1,0 +1,450 @@
+{
+ "title": "North Pier Field Certificate: Networks, Backup, and Access",
+ "language": "en",
+ "sections": [
+  {
+   "title": "Network paths and devices",
+   "questions": [
+    {
+     "number": 1,
+     "stem": "At the North Pier office, a Veybridge router discards a packet when its destination matches no route and no default route is configured, and a packet has now arrived for an address that is absent from the table while the default route is empty. What happens to that packet?",
+     "choices": [
+      "It is discarded.",
+      "It is sent out every interface.",
+      "It is returned to the sender with its addresses swapped.",
+      "It is held until a matching route is added."
+     ],
+     "answer": [
+      1
+     ],
+     "why": "The stated rule discards a packet when no route matches and no default route is configured, which is this packet's situation."
+    },
+    {
+     "number": 2,
+     "stem": "Harborline firewalls at the depot apply rules from top to bottom and stop at the first match: first allow TCP port 443 from any address, then deny all traffic from 10.8.0.0/16, then allow all traffic from 10.8.1.20. Which rule handles a TCP port 443 packet from 10.8.1.20?",
+     "choices": [
+      "The third rule, because the source address has its own allow line.",
+      "The first rule, so the packet is allowed and later lines are not read.",
+      "The second rule, so the packet is denied as part of 10.8.0.0/16.",
+      "No listed rule, so the packet waits for a later list."
+     ],
+     "answer": [
+      2
+     ],
+     "why": "The packet is TCP port 443, so the first rule matches, and the firewall stops there."
+    },
+    {
+     "number": 3,
+     "stem": "Brinewell marks a move as roaming only when a client reassociates to a new access point within 3 seconds on the same network name, and a tablet left access point Red at 09:00:00 and associated to access point Blue, which uses that same name, at 09:00:02. How is that move classified?",
+     "choices": [
+      "As a new sign-in, because the tablet changed access points.",
+      "As a failed roam, because two seconds is too slow.",
+      "As a roam, because both stated conditions are met.",
+      "As a roam only if the tablet also changed its address."
+     ],
+     "answer": [
+      3
+     ],
+     "why": "The tablet reassociated within 3 seconds, and both access points use the same network name."
+    },
+    {
+     "number": 4,
+     "stem": "Quillnet's recursive server answers from its cache only when the cache entry is newer than its stated lifetime and otherwise asks an authoritative server, and the cache entry for print.mire.internal is older than its lifetime. Where does the answer come from?",
+     "choices": [
+      "From the cache, because an entry still exists.",
+      "From a random Quillnet peer on the same subnet.",
+      "From the client, which keeps a second copy of every name.",
+      "From an authoritative server, because the cache entry is past its lifetime."
+     ],
+     "answer": [
+      4
+     ],
+     "why": "The cache is used only while the entry is newer than its lifetime, and this entry is older, so Quillnet asks an authoritative server."
+    },
+    {
+     "number": 5,
+     "stem": "Choose two. Nimbuspath keeps a path in service only when its measured loss stays under 2 percent and at least one backup link on that path is up, and the readings are East at 0.4 percent with its backup up, West at 0.3 percent with its only backup down, South at 3.1 percent with its backup up, and North at 1.1 percent with its backup up. Which paths stay in service?",
+     "choices": [
+      "The East path",
+      "The West path",
+      "The North path",
+      "The South path"
+     ],
+     "answer": [
+      1,
+      3
+     ],
+     "why": "East and North each have loss under 2 percent and a backup that is up. West fails the backup test, and South fails the loss test."
+    },
+    {
+     "number": 6,
+     "stem": "A Lumenarc access interface forwards a frame only when the frame's VLAN equals the single VLAN in the table, and a frame tagged for VLAN 10 arrives on gi-3. What does the switch do with that frame?",
+     "exhibit": "Interface | VLAN | Mode\ngi-1 | 10 | access\ngi-2 | 10 | access\ngi-3 | 20 | access\ngi-4 | 10,20 | trunk",
+     "choices": [
+      "It forwards the frame because gi-1 and gi-2 are in VLAN 10.",
+      "It drops the frame because gi-3 is an access interface for VLAN 20 only.",
+      "It moves the frame to gi-4 so VLAN 10 can leave the switch.",
+      "It retags the frame as VLAN 20 and sends it back out gi-3."
+     ],
+     "answer": [
+      2
+     ],
+     "why": "The table lists gi-3 as access mode for VLAN 20 only, and VLAN 10 does not equal VLAN 20, so the frame is dropped."
+    },
+    {
+     "number": 7,
+     "stem": "Mire Gate's procedure for a new Lumenarc link says that the listening stage exchanges bridge information and does not forward user frames. The learning stage records source addresses and still does not forward user frames. User frames move across the link only after it reaches forwarding. Last night the new link was still in learning. What was done with user frames on that link?",
+     "choices": [
+      "They were forwarded because source addresses were being recorded.",
+      "They were forwarded because bridge information had already been exchanged.",
+      "Each one was sent back to its sender as a test.",
+      "They were not forwarded."
+     ],
+     "answer": [
+      4
+     ],
+     "why": "User frames are not forwarded during learning, and the link was still in that stage."
+    },
+    {
+     "number": 8,
+     "stem": "A Nimbuspath tunnel stays up only while three checks succeed: the far device answers a hello every 5 seconds, the clock difference stays under 2 seconds, and the tunnel key named on both ends is identical. At 14:10 the far device answered the hello, the clocks differed by half a second, and both ends used the key harbor-9. Which conclusion follows?",
+     "choices": [
+      "The tunnel stays up, because every check succeeded.",
+      "The tunnel goes down, because a hello every 5 seconds is too frequent.",
+      "The tunnel goes down, because half a second exceeds the clock limit.",
+      "The tunnel goes down, because the key name must differ at each end."
+     ],
+     "answer": [
+      1
+     ],
+     "why": "The hello was answered, half a second is under the 2-second limit, and both ends named harbor-9, so all three checks succeeded."
+    },
+    {
+     "number": 9,
+     "stem": "Choose two. Packetloom calls a capture useful for a loss report only when it includes both directions and covers at least 60 seconds, and Monday has both directions and lasts 90 seconds, Tuesday has one direction and lasts 120 seconds, Wednesday has both directions and lasts 40 seconds, and Thursday has both directions and lasts 60 seconds. Which captures are useful?",
+     "choices": [
+      "The Tuesday capture",
+      "The Wednesday capture",
+      "The Monday capture",
+      "None of the captures",
+      "The Thursday capture"
+     ],
+     "answer": [
+      3,
+      5
+     ],
+     "why": "Monday lasts 90 seconds with both directions, and Thursday lasts 60 seconds with both directions. Tuesday has one direction, and Wednesday is shorter than 60 seconds."
+    },
+    {
+     "number": 10,
+     "stem": "Asterfold assigns a VLAN from the first matching line, a voice phone to VLAN 30, a device with the certificate role printer to VLAN 40, and every other port to VLAN 10, and port 7 presents the role printer and is not a voice phone. Which VLAN does it receive?",
+     "choices": [
+      "VLAN 30",
+      "VLAN 40",
+      "VLAN 10",
+      "No VLAN, because a printer cannot present a role"
+     ],
+     "answer": [
+      2
+     ],
+     "why": "Port 7 is not a voice phone, so the first line does not match. The printer role matches the second line, which assigns VLAN 40."
+    },
+    {
+     "number": 11,
+     "stem": "Copperlane labels a cable run acceptable only when the measured length is 90 meters or less and the tester reports zero wire-map faults, and run B-14 measures 90 meters and reports zero wire-map faults. How should that run be labeled?",
+     "choices": [
+      "Unacceptable, because 90 meters exceeds the allowed length.",
+      "Unacceptable, because a length of exactly 90 meters is ignored.",
+      "Unacceptable, because the tester must report a fault.",
+      "Acceptable."
+     ],
+     "answer": [
+      4
+     ],
+     "why": "The rule allows 90 meters or less with zero wire-map faults, and run B-14 meets both parts."
+    },
+    {
+     "number": 12,
+     "stem": "The site standard lets a Lumenarc access port enable portfast only when the port connects to one end host and does not face another switch, and port 12 connects to one desktop and does not face another switch. What does the standard allow?",
+     "choices": [
+      "Portfast must stay off because the port is an access port.",
+      "Portfast must stay off because a desktop counts as another switch.",
+      "Portfast may be enabled only after the port is aimed at another switch.",
+      "Portfast may be enabled."
+     ],
+     "answer": [
+      4
+     ],
+     "why": "Port 12 connects to one end host and does not face another switch, so both conditions for portfast are met."
+    }
+   ]
+  },
+  {
+   "title": "Backup and restore",
+   "questions": [
+    {
+     "number": 1,
+     "stem": "Keepsake Vault treats a backup set as restorable only after the checksum stored with the set matches a new checksum of the same files, and this morning the stored checksum matched the new one. What may the operator conclude?",
+     "choices": [
+      "The set is not restorable, because a match means the files changed.",
+      "The set is restorable.",
+      "The set is restorable only when the checksums differ.",
+      "The set must be deleted because a second checksum was made."
+     ],
+     "answer": [
+      2
+     ],
+     "why": "A matching pair of checksums is the condition the vault gives for a restorable set, and the two checksums matched."
+    },
+    {
+     "number": 2,
+     "stem": "Driftcopy's incremental job copies only files whose archive flag is set and then clears that flag, and in the selected folder ledger.dat has the flag set while logo.png does not. Which file does the next incremental job copy?",
+     "choices": [
+      "ledger.dat only",
+      "logo.png only",
+      "Both files",
+      "Neither file"
+     ],
+     "answer": [
+      1
+     ],
+     "why": "Only ledger.dat has the archive flag set, and an incremental job copies files with that flag."
+    },
+    {
+     "number": 3,
+     "stem": "Amberreel overwrites the tape written least recently but never a tape still inside its 14-day hold, and Oak was written 20 days ago, Pine 3 days ago, Reed 40 days ago, and Ash 16 days ago, with Pine the only tape still inside the hold. Which tape is overwritten next?",
+     "choices": [
+      "Oak, because its name comes first.",
+      "Pine, because it was written most recently.",
+      "Reed, because it is the oldest tape outside the hold.",
+      "Ash, because it follows Oak in the list."
+     ],
+     "answer": [
+      3
+     ],
+     "why": "Reed was written 40 days ago, older than Oak and Ash, and it is outside the hold. Pine is still inside the 14-day hold."
+    },
+    {
+     "number": 4,
+     "stem": "Choose two. A Siltbox snapshot is kept only when it has both a recorded start time and a recorded finish time, and snapshot K has both, L has a start and no finish, M has a finish and no start, and N has both. Which snapshots are kept?",
+     "choices": [
+      "Snapshot L",
+      "Snapshot K",
+      "Snapshot M",
+      "Snapshot N"
+     ],
+     "answer": [
+      2,
+      4
+     ],
+     "why": "K and N each have a start time and a finish time. L lacks a finish, and M lacks a start."
+    },
+    {
+     "number": 5,
+     "stem": "Nightjar calls a job on time only when the result is completed and the finish is no later than 90 minutes after the start. Which job in the table is on time?",
+     "exhibit": "Job | Start | Finish | Result\nnight-1 | 01:00 | 01:40 | completed\nnight-2 | 02:00 | 02:10 | failed\nday-1 | 12:00 | 14:00 | completed",
+     "choices": [
+      "night-1",
+      "night-2",
+      "day-1",
+      "night-1 and day-1"
+     ],
+     "answer": [
+      1
+     ],
+     "why": "night-1 completed in 40 minutes. night-2 failed, and day-1 took 120 minutes, which is past 90."
+    },
+    {
+     "number": 6,
+     "stem": "Pebblefork replicates a folder to the cabin site only after the local job finishes without error and the folder's file count equals the count at the cabin. Yesterday the job finished without error, but the cabin was short by four files. This morning the job again finished without error, and the two counts matched. What does Pebblefork do as of that morning check?",
+     "choices": [
+      "It withholds the folder because yesterday's count was short.",
+      "It replicates the folder only after a later job reports an error.",
+      "It replicates the folder.",
+      "It deletes the cabin copy because the counts once differed."
+     ],
+     "answer": [
+      3
+     ],
+     "why": "The morning job finished without error and the file counts matched, so both conditions for replication are met."
+    },
+    {
+     "number": 7,
+     "stem": "Keepsake Vault keeps a daily set on disk for 7 days and may remove that disk copy only after the same set has been written to Amberreel tape. The Sunday set is 9 days old, and its tape write finished last night. The Monday set is 6 days old, and its tape write has not started. Which disk copy may be removed today?",
+     "choices": [
+      "Both, because each set is at least 6 days old.",
+      "The Sunday set only.",
+      "The Monday set only.",
+      "Neither, because a finished tape write forbids removal."
+     ],
+     "answer": [
+      2
+     ],
+     "why": "Sunday is past 7 days and its tape write has finished. Monday is only 6 days old and has no tape write."
+    },
+    {
+     "number": 8,
+     "stem": "A Driftcopy full job copies every selected file and ignores the archive flag, and the selected folder holds one file with the flag set and one with the flag clear. What does the full job copy?",
+     "choices": [
+      "Only the file with the flag set.",
+      "Only the file with the flag clear.",
+      "Nothing, until every flag is set.",
+      "Both files."
+     ],
+     "answer": [
+      4
+     ],
+     "why": "A full job copies every selected file and does not consult the archive flag, so both files are copied."
+    },
+    {
+     "number": 9,
+     "stem": "The recovery order for this failed mail store is fixed, with Amberreel restoring the newest tape that completed, Siltbox then applying only snapshots newer than that tape, and Driftcopy not used, and last night's tape completed with one snapshot taken after it. Which action comes first?",
+     "choices": [
+      "Restore the newest completed Amberreel tape.",
+      "Apply the Siltbox snapshot before any tape is read.",
+      "Run a Driftcopy full job because the store failed.",
+      "Apply every snapshot, including those older than the tape.",
+      "Delete the completed tape and start from an empty store."
+     ],
+     "answer": [
+      1
+     ],
+     "why": "The order starts with the newest completed Amberreel tape. The newer snapshot comes after that tape, and Driftcopy is not used."
+    },
+    {
+     "number": 10,
+     "stem": "Nightjar skips a weekday job when the previous weekday job is still running, and Tuesday's job is still running at Wednesday's start time. What does Nightjar do then?",
+     "choices": [
+      "It starts Wednesday beside the running Tuesday job.",
+      "It stops Tuesday and starts Wednesday.",
+      "It skips Wednesday's job.",
+      "It deletes Tuesday's unfinished files, then starts Wednesday."
+     ],
+     "answer": [
+      3
+     ],
+     "why": "Wednesday's start arrives while Tuesday's job is still running, so the weekday rule skips Wednesday."
+    }
+   ]
+  },
+  {
+   "title": "Access rights",
+   "questions": [
+    {
+     "number": 1,
+     "stem": "Keylatch grants a login only when the password is correct and the account is unlocked, and the password entered for clerk-44 is correct while that account is unlocked. What does Keylatch do?",
+     "choices": [
+      "It refuses the login because a correct password is not enough.",
+      "It grants the login.",
+      "It locks the account, then refuses the login.",
+      "It grants the login only when the password is wrong."
+     ],
+     "answer": [
+      2
+     ],
+     "why": "The password is correct and the account is unlocked, so both conditions for granting the login are met."
+    },
+    {
+     "number": 2,
+     "stem": "Roleweave lets someone change a record only when that person holds the editor role on the record's folder, and the trainee holds the reader role, not the editor role, on the payroll folder. Which statement follows?",
+     "choices": [
+      "The trainee may change the record because every role includes editing.",
+      "The trainee may change the record because the folder name is visible.",
+      "The trainee may change the record after copying it inside the same folder.",
+      "The trainee may not change the record."
+     ],
+     "answer": [
+      4
+     ],
+     "why": "A change requires the editor role on that folder, and the trainee holds the reader role instead."
+    },
+    {
+     "number": 3,
+     "stem": "Choose two. Gatefolio opens a locker only when the request comes from the office network and the account has the locker-member right, and locker 2 is requested from the office network by an account with that right, locker 5 from a home network by an account with that right, and locker 8 from the office network by an account with that right. Which lockers open?",
+     "choices": [
+      "Locker 2",
+      "Locker 5",
+      "Locker 8",
+      "No locker, because more than one request arrived"
+     ],
+     "answer": [
+      1,
+      3
+     ],
+     "why": "Lockers 2 and 8 meet both conditions. Locker 5 is requested from a home network, so it stays closed."
+    },
+    {
+     "number": 4,
+     "stem": "Cedargrant allows a write in a folder only when the account's role on that folder is editor, and clerk-44 asks to write a file in the notices folder. What is the result?",
+     "exhibit": "Account | Role | Folder\nclerk-44 | reader | payroll\nclerk-44 | editor | notices\nlead-7 | editor | payroll\nlead-7 | reader | notices",
+     "choices": [
+      "The write is refused because clerk-44 is a reader on payroll.",
+      "The write is refused because lead-7 is the editor on payroll.",
+      "The write is allowed.",
+      "The write is allowed only in the payroll folder."
+     ],
+     "answer": [
+      3
+     ],
+     "why": "The table gives clerk-44 the editor role on notices, and the request is a write in notices."
+    },
+    {
+     "number": 5,
+     "stem": "Oathline asks for a second factor only after the password is accepted, and it accepts that factor only from a token registered to the same account. The password for clerk-44 was accepted this afternoon. The token presented next is registered to lead-7, not to clerk-44. Does Oathline accept the sign-in?",
+     "choices": [
+      "Yes, because the password was accepted and some token was presented.",
+      "No, because the token is not registered to clerk-44.",
+      "Yes, because a token registered to any account is enough.",
+      "No, because the second factor is checked before the password."
+     ],
+     "answer": [
+      2
+     ],
+     "why": "The password was accepted, but the second factor must come from a token registered to clerk-44, and this token belongs to lead-7."
+    },
+    {
+     "number": 6,
+     "stem": "Keylatch locks an account after three wrong passwords in a row and does not lock it when a correct password arrives before the third failure, and clerk-44 entered two wrong passwords and then a correct one. What is the account's state?",
+     "choices": [
+      "Locked, because two wrong passwords are enough.",
+      "Locked, because a later correct password completes the lock.",
+      "Removed, because a correct password after a failure deletes it.",
+      "Unlocked."
+     ],
+     "answer": [
+      4
+     ],
+     "why": "A lock needs three wrong passwords in a row, and a correct password arrived after only two failures."
+    },
+    {
+     "number": 7,
+     "stem": "Roleweave copies a parent's rights onto a child folder only when the child is marked inherit and otherwise uses the rights written on the child itself, and the archive folder is not marked inherit. Which rights does it use?",
+     "choices": [
+      "Only the rights written on the archive folder itself.",
+      "The parent's rights, because every child copies them.",
+      "The parent's rights, because the parent names editors.",
+      "No rights, because a missing inherit mark deletes the folder."
+     ],
+     "answer": [
+      1
+     ],
+     "why": "The archive folder is not marked inherit, so it does not copy the parent and uses the rights written on itself."
+    },
+    {
+     "number": 8,
+     "stem": "Gatefolio denies a request that names a locker the account is not allowed to see and records that denial, and lead-7 requests locker 9, which that account is not allowed to see. What does Gatefolio do?",
+     "choices": [
+      "It opens locker 9 and skips the record.",
+      "It denies the request and records the denial.",
+      "It opens locker 9, then records a denial.",
+      "It deletes locker 9."
+     ],
+     "answer": [
+      2
+     ],
+     "why": "lead-7 is not allowed to see locker 9, so the request is denied and the denial is recorded."
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,352 @@
+{
+ "title": "英語科綜合練習：詞彙、克漏字與閱讀",
+ "language": "en",
+ "sections": [
+  {
+   "instruction": "一、詞彙：請依各題句意，選出最適當的一個答案。",
+   "passage": null,
+   "questions": [
+    {
+     "number": 1,
+     "stem": "The museum closes the front doors at six, so visitors who arrive at seven will find the entrance ______.",
+     "choices": [
+      "shut",
+      "noisy",
+      "square",
+      "purple"
+     ],
+     "answer": [
+      1
+     ],
+     "why": "The doors have been closed, so the entrance is shut. Noisy, square, and purple do not follow from closing the doors."
+    },
+    {
+     "number": 2,
+     "stem": "After the long drought, one afternoon of rain was not enough to ______ the empty pond.",
+     "choices": [
+      "paint",
+      "refill",
+      "fold",
+      "spell"
+     ],
+     "answer": [
+      2
+     ],
+     "why": "An empty pond needs water put back into it, so refill fits. Paint, fold, and spell do not fill a pond."
+    },
+    {
+     "number": 3,
+     "stem": "Please ______ your voice in the reading room; people at the next table are studying.",
+     "choices": [
+      "raise",
+      "sharpen",
+      "lower",
+      "boil"
+     ],
+     "answer": [
+      3
+     ],
+     "why": "People are studying nearby, so the speaker asks for a quieter voice. Raise would make it louder."
+    },
+    {
+     "number": 4,
+     "stem": "The recipe says to ______ the soup for twenty minutes, until it becomes thick.",
+     "choices": [
+      "freeze",
+      "translate",
+      "borrow",
+      "simmer"
+     ],
+     "answer": [
+      4
+     ],
+     "why": "Keeping soup just below a boil makes it thick over time, which is what simmer means here. Freezing would harden it instead."
+    },
+    {
+     "number": 5,
+     "stem": "She missed the bus, so she had to ______ the rest of the way to school.",
+     "choices": [
+      "walk",
+      "invent",
+      "sink",
+      "announce"
+     ],
+     "answer": [
+      1
+     ],
+     "why": "Missing the bus leaves her to go the remaining distance on foot. Invent, sink, and announce do not get her to school."
+    },
+    {
+     "number": 6,
+     "stem": "The two maps disagree, so we should ______ them before we choose a route.",
+     "choices": [
+      "tear",
+      "compare",
+      "bury",
+      "fry"
+     ],
+     "answer": [
+      2
+     ],
+     "why": "Maps that disagree need to be set side by side before a route is chosen. Tearing, burying, or frying them would not resolve the difference."
+    },
+    {
+     "number": 7,
+     "stem": "This glass is ______; if you drop it, it will break into many pieces.",
+     "choices": [
+      "flexible",
+      "liquid",
+      "fragile",
+      "invisible"
+     ],
+     "answer": [
+      3
+     ],
+     "why": "Something that breaks into many pieces when dropped is fragile. Flexible glass would bend, and liquid or invisible does not explain the breaking."
+    },
+    {
+     "number": 8,
+     "stem": "The hall was so ______ that latecomers had to stand along the back wall.",
+     "choices": [
+      "empty",
+      "frozen",
+      "silent",
+      "crowded"
+     ],
+     "answer": [
+      4
+     ],
+     "why": "Latecomers had to stand because there was no room left, so the hall was crowded. An empty hall would have had seats."
+    },
+    {
+     "number": 9,
+     "stem": "Before you sign the form, ______ every line and ask about anything you do not understand.",
+     "choices": [
+      "read",
+      "erase",
+      "hide",
+      "cook"
+     ],
+     "answer": [
+      1
+     ],
+     "why": "The next step is to ask about anything not understood, which follows from reading every line. Erasing, hiding, or cooking the form does not lead to that."
+    },
+    {
+     "number": 10,
+     "stem": "The flashlight grew dim because the batteries were nearly ______.",
+     "choices": [
+      "full",
+      "dead",
+      "loud",
+      "square"
+     ],
+     "answer": [
+      2
+     ],
+     "why": "A dim flashlight is explained by batteries that are nearly dead. Full batteries would keep it bright, and loud or square does not affect the light."
+    }
+   ]
+  },
+  {
+   "instruction": "二、克漏字：請閱讀下列短文，從每題四個選項中選出最適當者，使文章通順完整。",
+   "passage": "On Thursday the lane behind the bakery becomes a small market. Sellers set up tables after closing, and the owner lets them hang lamps on the back wall. Last week rain began early. Most sellers covered their goods, but one student selling notebooks had left a sheet at home. The baker (11) and brought out a spare cloth. They tied it up so the pages stayed (12).\n\nShoppers still came, though they hurried from table to table. A child stopped to watch the student mend a torn page. The student explained each step, and the child copied the knot with a piece of string. Near nine the rain (13). Sellers packed their boxes, swept leaves, and thanked the baker. The lane grew quiet. They hung the damp cloth in the kitchen so it would be (14) by morning, and the student promised to return next Thursday with a proper (15).",
+   "questions": [
+    {
+     "number": 11,
+     "stem": "Which word best completes blank (11)?",
+     "choices": [
+      "slept",
+      "argued",
+      "noticed",
+      "painted"
+     ],
+     "answer": [
+      3
+     ],
+     "why": "The student had no sheet in the rain, and the baker then brought out a spare cloth, so noticed is the verb that leads into that action."
+    },
+    {
+     "number": 12,
+     "stem": "Which word best completes blank (12)?",
+     "choices": [
+      "loud",
+      "angry",
+      "late",
+      "dry"
+     ],
+     "answer": [
+      4
+     ],
+     "why": "They tied up a cloth over the notebooks during the rain so the pages stayed dry."
+    },
+    {
+     "number": 13,
+     "stem": "Which word best completes blank (13)?",
+     "choices": [
+      "stopped",
+      "sneezed",
+      "borrowed",
+      "baked"
+     ],
+     "answer": [
+      1
+     ],
+     "why": "After this point the sellers pack up and leave, so the rain stopped. Rain cannot sneeze, borrow, or bake."
+    },
+    {
+     "number": 14,
+     "stem": "Which word best completes blank (14)?",
+     "choices": [
+      "heavier",
+      "dry",
+      "lost",
+      "frozen"
+     ],
+     "answer": [
+      2
+     ],
+     "why": "The damp cloth is hung in the kitchen so that it would be dry by morning."
+    },
+    {
+     "number": 15,
+     "stem": "Which word best completes blank (15)?",
+     "choices": [
+      "silence",
+      "cloud",
+      "cover",
+      "ladder"
+     ],
+     "answer": [
+      3
+     ],
+     "why": "The student had left a sheet at home, so the promised return item is a proper cover for the notebooks."
+    }
+   ]
+  },
+  {
+   "instruction": "三、閱讀測驗：請閱讀下列短文，選出最適當的答案。",
+   "passage": "The West Stair Garden sits on the roof of a three-story clinic. Volunteers may plant only in boxes that the clinic has marked with a green tag, and they may water those boxes only before eight in the morning or after six in the evening. Boxes with a red tag belong to the clinic's herb study and must be left alone.\n\nOne keeper writes the Tuesday log. Last Tuesday the keeper arrived at half past six in the evening, filled two cans, and worked until five past seven. The keeper watered every green-tagged box on the south side and skipped the three red-tagged boxes beside the door. The log also says that the lemon thyme looked yellow. A notice by the stair says a yellow leaf must be reported to the duty nurse, but a volunteer must not pull the plant up. The keeper left the thyme in its box and put a note in the nurse's tray.\n\nOn Friday the nurse wrote back. The yellow leaves came from a loose drain, not from disease, and the drain was fixed on Thursday. The note thanked the keeper for leaving the plant in place. It added that Friday mornings are closed because the roof is washed then. Members who want more time may come on Sunday from seven to nine in the morning, and that visit still follows the green-tag rule.",
+   "questions": [
+    {
+     "number": 16,
+     "stem": "When may a volunteer water a green-tagged box?",
+     "choices": [
+      "Only while the roof is being washed on Friday morning",
+      "At any hour, as long as the box is on the south side",
+      "Only on Sunday from seven to nine",
+      "Only before eight in the morning or after six in the evening"
+     ],
+     "answer": [
+      4
+     ],
+     "why": "The passage says volunteers may water green-tagged boxes only before eight in the morning or after six in the evening."
+    },
+    {
+     "number": 17,
+     "stem": "What did the keeper do with the three red-tagged boxes last Tuesday?",
+     "choices": [
+      "The keeper skipped them.",
+      "The keeper watered them before the green-tagged boxes.",
+      "The keeper carried them down from the roof.",
+      "The keeper changed their tags to green."
+     ],
+     "answer": [
+      1
+     ],
+     "why": "The log says the keeper watered every green-tagged box on the south side and skipped the three red-tagged boxes beside the door."
+    },
+    {
+     "number": 18,
+     "stem": "Why did the keeper leave the yellow lemon thyme in its box?",
+     "choices": [
+      "The duty nurse had already pulled it up.",
+      "A volunteer must not pull up a plant that shows a yellow leaf.",
+      "The thyme box carried a red tag.",
+      "The roof was being washed on Tuesday evening."
+     ],
+     "answer": [
+      2
+     ],
+     "why": "The stair notice says a yellow leaf must be reported, but a volunteer must not pull the plant up, and the keeper left it in its box."
+    },
+    {
+     "number": 19,
+     "stem": "According to the nurse's note, what made the leaves yellow?",
+     "choices": [
+      "A disease found on Friday",
+      "Water left in the cans overnight",
+      "A loose drain",
+      "The Sunday morning visit"
+     ],
+     "answer": [
+      3
+     ],
+     "why": "The nurse wrote that the yellow leaves came from a loose drain, not from disease, and that the drain was fixed on Thursday."
+    }
+   ]
+  },
+  {
+   "instruction": "四、閱讀測驗：請閱讀下列短文，選出最適當的答案。",
+   "passage": "Hill Button Workshop lends hand tools to people who live in the building. A member may borrow two tools at a time. Every loan must be back by the end of the next day the workshop is open. The workshop is open on Wednesday and Saturday, from one to four in the afternoon. A tool that misses that deadline is written on the chalkboard, and its borrower may not take anything new until it is back.\n\nLast Saturday a retired porter borrowed a hammer and a hand drill at two o'clock. A saw was free, yet the porter did not take it. On Wednesday the porter returned both tools just before two o'clock. The clerk wiped the drill, checked the hammer's handle, and erased the porter's line from the chalkboard. The porter then asked to borrow the saw. The clerk said no, because the saw had already been promised to another member for that same afternoon.\n\nA notice by the door adds two rules. The workshop never lends paint or fuel. It does lend measuring tapes, but the borrower must rewind a tape before giving it back. The clerk's book shows that the porter rewound a tape borrowed in the previous month. A member who wants a tool on a closed day may drop a note in the wall box. The clerk reads those notes on the next open day.",
+   "questions": [
+    {
+     "number": 20,
+     "stem": "How many tools may a member borrow at one time?",
+     "choices": [
+      "One",
+      "Three",
+      "As many as are free that afternoon",
+      "Two"
+     ],
+     "answer": [
+      4
+     ],
+     "why": "The passage says a member may borrow two tools at a time, and the porter left the free saw behind."
+    },
+    {
+     "number": 21,
+     "stem": "When did the porter bring the hammer and the drill back?",
+     "choices": [
+      "On Wednesday, just before two o'clock",
+      "On Saturday at two o'clock",
+      "On a morning when the workshop was closed",
+      "During the previous month"
+     ],
+     "answer": [
+      1
+     ],
+     "why": "Saturday at two is when the porter borrowed the tools. The return was on Wednesday, just before two."
+    },
+    {
+     "number": 22,
+     "stem": "Why did the clerk refuse to lend the saw?",
+     "choices": [
+      "The porter was still listed on the chalkboard.",
+      "The saw had already been promised to another member.",
+      "The workshop never lends saws.",
+      "The porter had taken three tools on Saturday."
+     ],
+     "answer": [
+      2
+     ],
+     "why": "The clerk said no because the saw had already been promised to another member that afternoon. The porter's line had already been erased, and the loan had been two tools."
+    },
+    {
+     "number": 23,
+     "stem": "What must a borrower do with a measuring tape before handing it back?",
+     "choices": [
+      "Leave it on the chalkboard",
+      "Fill it with fuel",
+      "Rewind it",
+      "Keep it until the next month"
+     ],
+     "answer": [
+      3
+     ],
+     "why": "The door notice says the borrower must rewind a tape before giving it back."
+    }
+   ]
+  }
+ ]
+}
