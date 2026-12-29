@@ -24,9 +24,7 @@ from cert_prep_backend.source_library.domain.exam_questions import ExamQuestion
 
 # As many characters of a passage tell where it starts in the text of a choice.
 _OPENING_CHARS = 12
-_CHOICE_LABEL = re.compile(r"\s*[（(]?[1-4A-Da-d](?:[）).:]\s*|\s+|(?=[^\W\dA-Za-z]))")
-# The numbers of the blanks of a text follow each other; any other number is a part of it.
-_NEAR_NUMBERS = 5
+_CHOICE_LABEL = re.compile(r"\s*\(?[1-4A-Da-d](?:[).:]\s*|\s+|(?=[^\W\dA-Za-z]))")
 
 
 def with_passage(
@@ -80,34 +78,25 @@ def _is_a_read_blank(
     chunk: SourceChunk,
     questions: Sequence[ExamQuestion],
 ) -> bool:
-    """A model also makes a cloze question from the page with its text: there the number is a
-    blank. Without one, the blank in its sentence or the choices tell which question it is."""
+    """A model also makes a cloze question from the page with its text. The number can be that of
+    another question there, and a figure in the sentence need not be a blank: the choices tell."""
 
     read = {
         (question.page.page_number, question.number): question
         for question in questions
         if question.stem == str(question.number)
     }
-    blanks = {
-        question.question_number: read[question.page_number, question.question_number]
+    blanks = [
+        read[question.page_number, question.question_number]
         for question in chunk.passages.questions
         if question.passage is not None
         and (question.page_number, question.question_number) in read
         and chunk.page_number in {question.page_number, *question.passage.pages}
+        and number in (None, question.question_number)
         and (number is not None or _is_about(suggestion, question.passage.text))
-    }
-    if number is not None:
-        return number in blanks
-    in_sentence = {
-        other
-        for other in map(int, re.findall(r"(?<!\d)\d{1,3}(?!\d)", suggestion.question))
-        if any(abs(other - blank) <= _NEAR_NUMBERS for blank in blanks)
-    }
-    if in_sentence:
-        return in_sentence <= blanks.keys()
+    ]
     return any(
-        _shared_choices(suggestion, question) * 2 > len(suggestion.choices)
-        for question in blanks.values()
+        _shared_choices(suggestion, question) * 2 > len(suggestion.choices) for question in blanks
     )
 
 
@@ -126,11 +115,12 @@ def _shared_choices(suggestion: QuestionSuggestion, question: ExamQuestion) -> i
     """How many choices are the same, with or without the label a model wrote before them."""
 
     printed = {_characters(choice) for choice in question.choices}
+    written = [unicodedata.normalize("NFKC", choice) for choice in suggestion.choices]
     return sum(
         not printed.isdisjoint(
             (_characters(choice), _characters(_CHOICE_LABEL.sub("", choice, count=1)))
         )
-        for choice in suggestion.choices
+        for choice in written
     )
 
 

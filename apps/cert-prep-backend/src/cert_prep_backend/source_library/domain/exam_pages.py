@@ -9,7 +9,7 @@ page alone loses nothing but a decorated page number.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import groupby
 import re
@@ -29,6 +29,8 @@ _SENTENCE = re.compile(r"[。？?.．]\s*$|か\s*$")
 _LONG_HEAD = 8
 _EDGE_LABEL = re.compile(r"[一-鿿]{2}(?:[·・]?[一-鿿]{2})?")
 _LINES_THAT_CAN_HOLD_A_PAGE_NUMBER = 4
+# Choices further below need not belong to the first line of the page.
+_LINES_OF_A_STEM = 5
 _PAGES_WITH_THE_SAME_LABEL = 3
 # Fewer kana paragraphs in a source can be text.
 _READING_AIDS_OF_A_SOURCE = 3
@@ -93,7 +95,8 @@ def printed_lines(
     lines = {page: _lines(page) for page in _in_order(pages)}
     if any(page.page_number is None for page in pages):
         return lines
-    heads = Counter(_head(page_lines) for page_lines in lines.values())
+    heads_by_page = _heads(lines)
+    heads = Counter(heads_by_page.values())
     labels = Counter(
         label
         for page_lines in lines.values()
@@ -112,7 +115,7 @@ def printed_lines(
     printed: dict[ExamPage, list[ExamLine]] = {}
     heads_seen: set[str] = set()
     for page, page_lines in lines.items():
-        head = _head(page_lines)
+        head = heads_by_page[page]
         # The first page with a head keeps it: it can name a new part of the exam.
         head_line = page_lines[0] if head in heads_seen and _repeats(head, heads) else None
         heads_seen.add(head)
@@ -144,25 +147,41 @@ def _label(line: ExamLine) -> str:
     return re.sub(r"[·・]", "", text) if _EDGE_LABEL.fullmatch(text) else ""
 
 
-def _head(lines: Sequence[ExamLine]) -> str:
+def _heads(lines: Mapping[ExamPage, Sequence[ExamLine]]) -> dict[ExamPage, str]:
+    """The head of each page. A line some lines above choices opens a question, unless the same
+    words are the head of another page: then the end of a question can stand below them."""
+
+    heads = {page: _head(page_lines, _LINES_OF_A_STEM) for page, page_lines in lines.items()}
+    known = set(heads.values())
+    for page, page_lines in lines.items():
+        head = _head(page_lines, 1)
+        if head in known:
+            heads[page] = head
+    return heads
+
+
+def _head(lines: Sequence[ExamLine], lines_of_a_stem: int) -> str:
     """The words of the first line: its numbers change from page to page, and text recognition
     takes a Roman one for a letter. An instruction, a question or a choice is no head, though the
     same one can stand on top of two pages."""
 
     if not lines or _INSTRUCTION.match(lines[0].text) or _SENTENCE.search(lines[0].text):
         return ""
-    return "" if _is_numbered_text(lines) else _words(lines[0].text)
+    return "" if _is_numbered_text(lines, lines_of_a_stem) else _words(lines[0].text)
 
 
-def _is_numbered_text(lines: Sequence[ExamLine]) -> bool:
-    """Whether the first line is a question with its first choice below it, or a choice with the
-    next label or question below it. A head can have a number, too: that of the page."""
+def _is_numbered_text(lines: Sequence[ExamLine], lines_of_a_stem: int) -> bool:
+    """Whether the first line opens a question whose first choice is the next number, or a choice
+    above the next label or question. A head can have a number, too: that of the page."""
 
-    numbers = [leading_number(matching_text(line.text)) for line in lines[:2]]
-    if len(numbers) < 2 or numbers[0] is None or numbers[1] is None:
+    first = leading_number(matching_text(lines[0].text))
+    if first is None:
         return False
-    first, second = numbers[0].value, numbers[1].value
-    return second == CHOICE_LABELS[0] or (first in CHOICE_LABELS and second == first + 1)
+    numbers = (leading_number(matching_text(line.text)) for line in lines[1 : lines_of_a_stem + 1])
+    second = next((number.value for number in numbers if number and not number.can_be_text), None)
+    return second == CHOICE_LABELS[0] or (
+        first.value in CHOICE_LABELS and second == first.value + 1
+    )
 
 
 def _words(text: str) -> str:

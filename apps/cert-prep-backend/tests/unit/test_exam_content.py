@@ -228,6 +228,22 @@ def test_a_question_belongs_to_the_instruction_above_it() -> None:
         assert word.section_instruction == instruction
 
 
+def test_the_text_of_a_question_opens_no_group_and_belongs_to_no_instruction() -> None:
+    choices = "1 near\n2 far\n3 high\n4 low"
+    text = f"Mondai 9 Vocabulary\n47 Which word would you choose for the blank?\n{choices}"
+    (block,) = parse_jlpt_question_blocks(text=text, page_number=1)
+    assert (block.item_kind, block.group_prompt) == (QuestionItemKind.VOCABULARY_SINGLE, None)
+
+    passage = "問題8 次の文章を読んで、最もよいものを一つ選びなさい。"
+    text = (
+        f"{passage}\n図書館の話。\n46 筆者は何をするか。\n1 問題1を解く\n2 本を読む\n3 帰る\n4 寝る\n"
+        f"47 最もよいものを選びなさい。\n{choices}\n48 なぜか。\n{choices}"
+    )
+    blocks = parse_jlpt_question_blocks(text=text, page_number=1)
+    assert {block.group_prompt for block in blocks} == {passage}
+    assert blocks[-1].source_question_number == "48"
+
+
 def test_time_chunk_questions_follow_their_chunk_and_group_by_chunk() -> None:
     # A recording's chunk has no page: its questions order by chunk (as page 0) and a
     # question group is keyed by the chunk, never by a page it does not have.

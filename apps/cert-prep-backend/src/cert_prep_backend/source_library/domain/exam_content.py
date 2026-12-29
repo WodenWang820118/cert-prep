@@ -67,7 +67,8 @@ _SECTION_START = (
 )
 _SECTION_HEADING = re.compile(rf"(?m)^[ \t]*(?P<heading>{_SECTION_START}[^\r\n]*)")
 _GROUP_PROMPT = re.compile(
-    r"(?:問題|mondai)\s*(?P<number>\d{1,3})"
+    # "問題1を解く" is the text of a choice.
+    r"(?:問題|mondai)\s*(?P<number>\d{1,3})(?![\dをがはにともへ]|で(?!は))"
     r".{0,400}?(?:選びなさい|choose)[^0-9\r\n。?？.]{0,80}[。?？.]?",
     re.IGNORECASE | re.DOTALL,
 )
@@ -173,8 +174,9 @@ def question_blocks(page: ExamPage, questions: Sequence[ExamQuestion]) -> list[P
     """The questions that start on this page, with its instructions and their place in it."""
 
     on_page = [question for question in questions if question.page == page]
-    instructions = _section_instructions(page.text, [question.offset for question in on_page])
-    groups = _groups(page.text) if on_page else []
+    offsets = [question.offset for question in on_page]
+    instructions = _section_instructions(page.text, offsets)
+    groups = _groups(page.text, offsets)
     blocks: list[ParsedQuestionBlock] = []
     for index, question in enumerate(on_page, start=1):
         above = [text for offset, text in instructions if offset < question.offset]
@@ -206,16 +208,19 @@ def question_blocks(page: ExamPage, questions: Sequence[ExamQuestion]) -> list[P
     return blocks
 
 
-def _groups(text: str) -> list[tuple[int, tuple[str, str] | None]]:
+def _groups(text: str, questions: Sequence[int]) -> list[tuple[int, tuple[str, str] | None]]:
     """Where the instructions of a page start, each with the number and the text of a question
-    group; None below one that is about no text."""
+    group; None below one that is about no text. Each ends before the first question below it."""
 
+    if not questions:
+        return []
     matching = _matching_text(text)
     starts = {match.start("heading") for match in _SECTION_HEADING.finditer(matching)}
     starts |= {match.start() for match in _GROUP_PROMPT.finditer(matching)}
     groups: list[tuple[int, tuple[str, str] | None]] = []
     for start, end in pairwise([*sorted(starts), len(text)]):
-        match = _GROUP_PROMPT.match(matching, start, end)
+        behind = bisect_right(questions, start)
+        match = _GROUP_PROMPT.match(matching, start, min([end, *questions[behind : behind + 1]]))
         prompt = "" if match is None else _clean_exam_text(text[start : match.end()])
         is_group = match is not None and _prompt_is_grouped_question_set(prompt)
         groups.append((start, (match["number"], prompt) if match and is_group else None))

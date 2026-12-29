@@ -207,6 +207,17 @@ def test_a_question_read_from_the_page_does_not_come_again_from_a_model() -> Non
         assert admit_reasoning_item(item, {1: chunk}, {"page-1": chunk}) == "already_read"
 
 
+@pytest.mark.parametrize(
+    "labels", ["１ ,２ ,３ ,４ ", "１．,２．,３．,４．", "1．,2．,3．,4．", "（１）,（２）,（３）,（４）", "Ａ：,Ｂ：,Ｃ：,Ｄ："]
+)
+def test_the_labels_that_a_model_wrote_can_have_full_width(labels: str) -> None:
+    printed = [choice.split(" ")[1] for choice in CHOICES.split("\n")]
+    choices = [label + text for label, text in zip(labels.split(","), printed, strict=True)]
+    written = _written("美術館の教室について正しいのはどれか。", "47", choices=choices)
+
+    assert is_already_read(written, _chunks(PAGE)[0])
+
+
 @pytest.mark.parametrize("number", ["46", None])
 def test_a_question_that_goes_on_over_a_page_does_not_come_again_from_the_second_page(
     number: str | None,
@@ -254,6 +265,11 @@ def test_a_blank_that_was_not_read_is_kept() -> None:
         assert (admitted == "already_read") is is_read, stem
         assert is_read or isinstance(admitted, QuestionSuggestion)
 
+    # The number can also be that of another question on the page of the text.
+    assert not is_already_read(_written("認識", "41", choices=others), chunk)
+    # A figure in the sentence is no blank.
+    year = "41年前から、駅が近いので（ ）と館長は言い、"
+    assert not is_already_read(_written(year, None, choices=others), chunk)
     below = _written("（ ）", None, choices=CHOICES.split("\n"))
     assert is_already_read(below, second)
     assert not is_already_read(replace(below, choices=others), second)

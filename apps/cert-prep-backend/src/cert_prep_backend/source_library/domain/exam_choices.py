@@ -8,12 +8,11 @@ ends. Otherwise the question has no certain choices, and says so.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from os.path import commonprefix
 import re
-import unicodedata
 
 from .exam_choice_labels import (
     LINES_OF_A_WRAPPED_CHOICE,
@@ -22,6 +21,7 @@ from .exam_choice_labels import (
     choice_labels,
 )
 from .exam_labels import CHOICE_LABELS, inline_labels, leading_number, matching_text
+from .exam_lettered_choices import has_lettered_choices
 from .exam_pages import printed_width
 
 _MAX_CHOICE_CHARS = 500
@@ -37,17 +37,20 @@ _GOES_ON_IN_SMALL_LETTERS = re.compile(r"\s*[a-z](?![.．)）:：\]])")
 # The number of the next passage of a group.
 _MARKER = re.compile(r"\s*[（(]\s*\d{1,2}\s*[）)]\s*")
 _PART_OF_THE_EXAM = re.compile(r"\s*第\s*[\d一二三四五六]{1,2}\s*部(?:分)?(?:\s|$)")
+# A heading or a footer on a line of its own.
+_SECTION_OR_FOOTER = re.compile(
+    r"\s*(?i:(?:part|section)\s+(?:\d{1,2}|[ivx]{1,4})\s*(?:$|[:：.-]\s*\S)"
+    r"|continued\s+on\s+(?:the\s+)?next\s+page\s*$|page\s+\d{1,3}\s+of\s+\d{1,3}\s*$)"
+)
+# "It is described in" goes on with the name of a section, "開館して" with another word.
+_GOES_ON_WITH_A_NAME = re.compile(r"\b(?i:in|of|on|to|from|see|and|or|the|by|for|with|at)\s*$")
+_GOES_ON_WITH_A_WORD = re.compile(r"[てでのをにがはともへや]\s*$")
 # What typesetting moves to the next line to keep a word or a bracket whole.
 _ROOM_LEFT_IN_A_FULL_LINE = 4
 _LISTENING_IN_A_LINE = re.compile(r"(?:^|\s)(?:\d+\s*番|質問\s*\d+)(?:\s|$)")
 _FORM = re.compile(
     r"(?:言語知識|日本語能力試験|N[1-5](?:\s|$)"
     r"|(?:解答(?:用紙|欄)|受験番号|氏名|(?:配点|得点)表)(?:[\s:：]|$)|ページ\s*\d+(?:[\s/／]|$))"
-)
-# "A.", "a)", "[A]", "A:", or a letter alone before other text than the next letter.
-_LETTER = re.compile(
-    r"(?<!\S)(?P<open>[（(\[［【])?(?P<letter>[A-Da-dＡ-Ｄａ-ｄ])"
-    r"(?:(?P<mark>[）)\]］】.．:：])(?=\s*\S)|(?=\s+(?![A-Da-dＡ-Ｄａ-ｄ](?:\s|$))\S))"
 )
 _OPENS_A_NOTE_OR_A_LIST = re.compile(r"\s*[\d（(]")
 _FIFTH_IN_COLUMNS = re.compile(r"(?<=\s)5(?:[.．]\s*|\s+)\S")
@@ -101,7 +104,7 @@ def read_choices(
         if split is None:
             return QuestionUnreadable.CHOICE_WITHOUT_LABEL
         stem, choices = split
-    if not stem.text and not stem_can_be_empty or _is_no_stem(stem.text):
+    if not stem.text and not stem_can_be_empty or _is_no_stem(stem):
         return QuestionUnreadable.STEM_NOT_FOUND
     last_choice = _last_choice(rows, choices)
     if last_choice is None:
@@ -115,7 +118,8 @@ def read_choices(
     has_columns = len({label.row for label in run}) < len(run)
     if has_columns and _FIFTH_IN_COLUMNS.search(matching_text(texts[-1])):
         return QuestionUnreadable.MORE_THAN_FOUR_CHOICES
-    if not all(_is_usable(text, all(label.is_sure for label in run)) for text in texts):
+    labels_are_sure = all(label.is_sure for label in run)
+    if not all(_is_usable(choice, labels_are_sure) for choice in choices.values()):
         return QuestionUnreadable.CHOICE_NOT_USABLE
     return ReadChoices(stem.text, texts, last_row)
 
@@ -251,13 +255,16 @@ def _last_choice(rows: Sequence[QuestionLine], choices: Mapping[int, _Piece]) ->
             continue
         if _has_the_ending(text, ending) or _MARKER.fullmatch(matching_text(below[0])):
             return _cut(piece, index + 1)[0]
+        if _SECTION_OR_FOOTER.match(below[0]) and not _GOES_ON_WITH_A_NAME.search(text):
+            return _cut(piece, index + 1)[0]
         if not rows[piece.rows[index]].is_short:
             continue
         line = rows[piece.rows[index]].line.text
         if _SENTENCE_END.search(text) or _starts_something_else(line, below):
             return _cut(piece, index + 1)[0]
         if not _goes_on(line, below, ending):
-            return _cut(piece, index + 1)[0] if _is_a_title(line, below) else None
+            is_whole = _has_room_left(text, below[0], choices) and _is_a_title(line, below)
+            return _cut(piece, index + 1)[0] if is_whole else None
     return piece
 
 
@@ -291,11 +298,21 @@ def _goes_on(line: str, below: Sequence[str], ending: str) -> bool:
     return False
 
 
+def _has_room_left(text: str, following: str, choices: Mapping[int, _Piece]) -> bool:
+    """Whether another choice has a line so long that the next word would have had its place on
+    this one, too. Beside its page alone a line can be short because the choices are narrow."""
+
+    others = [line for value in CHOICE_LABELS[:-1] for line in choices[value].texts]
+    return max(map(printed_width, others), default=0) > _width_when_full(text, following)
+
+
 def _is_a_title(line: str, below: Sequence[str]) -> bool:
     """Whether a short line with a paragraph below it stands under the choice: a paragraph has
     lines with more text than either of the two."""
 
     if len(below) < 2 or _READING.fullmatch(below[0]) or _SENTENCE_END.search(below[0]):
+        return False
+    if _GOES_ON_WITH_A_WORD.search(line) or _GOES_ON_WITH_A_NAME.search(line):
         return False
     if _OPENS_A_NOTE_OR_A_LIST.match(below[1]):
         return False
@@ -303,12 +320,18 @@ def _is_a_title(line: str, below: Sequence[str]) -> bool:
 
 
 def _can_be_wrapped(line: str, following: str) -> bool:
-    """Whether a line can be full, when this is the text it goes on with. A word moves to the
+    """Whether a line can be full, when this is the text it goes on with."""
+
+    return printed_width(following) <= _width_when_full(line, following)
+
+
+def _width_when_full(line: str, following: str) -> int:
+    """How wide the column is at most, when a line goes on with this text. A word moves to the
     next line as a whole."""
 
     word = re.match(r"[!-~]*", following.strip())
     room = max(_ROOM_LEFT_IN_A_FULL_LINE, printed_width(word[0]) if word else 0)
-    return printed_width(following) <= printed_width(line) + room
+    return printed_width(line) + room
 
 
 def _has_the_ending(text: str, ending: str) -> bool:
@@ -326,15 +349,15 @@ def _common_ending(choices: Mapping[int, _Piece], value: int) -> str:
     return ending if len(ending) >= 2 else ""
 
 
-def _is_no_stem(text: str) -> bool:
+def _is_no_stem(stem: _Piece) -> bool:
     """The names on a form, a listening question, or the text of another question."""
 
-    text = matching_text(text)
+    text = matching_text(stem.text)
     return (
         _FORM.match(text) is not None
         or _LISTENING_IN_A_LINE.search(text) is not None
         or _has_choices_inside(text)
-        or _has_letters_as_labels(text, len(CHOICE_LABELS))
+        or has_lettered_choices(stem.texts, in_a_choice=False)
     )
 
 
@@ -345,38 +368,14 @@ def _has_choices_inside(text: str) -> bool:
     return expected > CHOICE_LABELS[-1]
 
 
-def _has_letters_as_labels(text: str, enough: int) -> bool:
-    """Whether the choices of a question with letters stand in this text: all from A to D, or so
-    many of them with a mark behind the letter. "(a)" can also refer to a text."""
-
-    found = [
-        (unicodedata.normalize("NFKC", match["letter"]), match["open"], match["mark"])
-        for match in _LETTER.finditer(text)
-    ]
-    return any(
-        _in_order(letters, (letter for letter, _, _ in found)) == len(letters)
-        or _in_order(letters, (letter for letter, opened, mark in found if mark and not opened))
-        >= enough
-        for letters in ("ABCD", "abcd")
-    )
-
-
-def _in_order(letters: str, found: Iterable[str]) -> int:
-    """How many of the letters, from the first one, follow each other in the others."""
-
-    count = 0
-    for letter in found:
-        count += letters[count : count + 1] == letter
-    return count
-
-
-def _is_usable(text: str, labels_are_sure: bool) -> bool:
+def _is_usable(choice: _Piece, labels_are_sure: bool) -> bool:
+    text = choice.text
     if not text or len(text) > _MAX_CHOICE_CHARS:
         return False
     matching = matching_text(text)
     if (
         _FIRST_CHOICE_AGAIN.search(matching)
-        or _has_letters_as_labels(matching, 2)
+        or has_lettered_choices(choice.texts, in_a_choice=True)
         or _has_choices_inside(matching)
     ):
         # The text of another question stands here: its number was lost, or was taken for a label.

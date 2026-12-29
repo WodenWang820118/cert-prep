@@ -11,13 +11,14 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
+from itertools import islice
 import re
 
 from .exam_choice_labels import QuestionLine
 from .exam_choices import QuestionUnreadable, read_choices
 from .exam_columns import ColumnQuestion, questions_in_columns
 from .exam_instructions import ExamGroup, exam_groups
-from .exam_labels import CHOICE_LABELS, leading_number, matching_text
+from .exam_labels import CHOICE_LABELS, inline_labels, leading_number, matching_text
 from .exam_numbering import NumberedStart, numbered_questions
 from .exam_pages import (
     ExamLine,
@@ -104,9 +105,16 @@ class _GroupReader:
         is_cloze = self._is_a_cloze_text(group, starts)
         if starts:
             self._count_lost_numbers(last_number, starts[0])
+        # Below question 4 this one can also be a fifth choice, so neither of them is certain.
+        fifth: NumberedStart | None = None
         for start, following in zip(starts, [*starts[1:], None], strict=False):
             end = len(self._rows) if following is None else following.row
-            self._read(start, self._before_the_next_number(start, end), is_cloze)
+            is_fifth = start is fifth
+            if following is not None and self._is_a_fifth_choice(start, following.row):
+                fifth = following
+                end += 1
+            if not is_fifth:
+                self._read(start, self._before_the_next_number(start, end), is_cloze)
             if following is not None:
                 self._count_lost_numbers(start.number.value, following)
             self.last_number = start.number.value
@@ -120,18 +128,18 @@ class _GroupReader:
             if number is not None and number.value == start.number.value + 1:
                 if number.can_be_text or number.value in CHOICE_LABELS:
                     continue
-                if number.value == 5 and self._next_number(index) == 5:
-                    # The fifth choice of question 4, above question 5.
+                if self._is_a_fifth_choice(start, index):
                     continue
                 return index
         return end
 
-    def _next_number(self, index: int) -> int | None:
-        for row in self._rows[index + 1 :]:
-            number = leading_number(matching_text(row.line.text))
-            if number is not None:
-                return number.value
-        return None
+    def _is_a_fifth_choice(self, start: NumberedStart, index: int) -> bool:
+        """Whether the 5 behind question 4 can be the label of its fifth choice."""
+
+        number = leading_number(matching_text(self._rows[index].line.text))
+        if start.number.value != 4 or number is None or number.value != 5:
+            return False
+        return not _has_choices(self._rows, index, number.end)
 
     def _add_questions_in_columns(self, questions: Sequence[ColumnQuestion]) -> None:
         lines = [row.line for row in self._rows[questions[0].row :]]
@@ -199,6 +207,28 @@ class _GroupReader:
             sum(str(start.number.value) in numbers for start in starts if start.number.value > 4)
             >= 2
         )
+
+
+def _has_choices(rows: Sequence[QuestionLine], index: int, start: int) -> bool:
+    """Whether the choices behind this place in a row can be those of the number before it, and
+    not those of the next question: its number, or the 1 of a new list, then comes first."""
+
+    line = rows[index].line
+    text = matching_text(line.text)
+    labels = list(inline_labels(text, start))
+    values = [label.value for label in labels]
+    if 1 in values and 2 in values[values.index(1) :]:
+        first = values.index(1)
+        numbers = _BOUNDARY_IN_LINE.finditer(text, start, labels[first].start)
+        # In a text with line breaks such a number is one in the stem.
+        is_unfolded = line.page.text[max(line.offset - 1, 0) : line.offset] not in ("", "\r", "\n")
+        is_below_the_next = is_unfolded and any(match["number"] in ("5", "6") for match in numbers)
+        return not is_below_the_next and values[first : first + 2] != [1, 1]
+    below = (leading_number(matching_text(row.line.text)) for row in rows[index + 1 :])
+    # A larger number than that of the next question is one in the stem.
+    small = (number.value for number in below if number is not None and number.value <= 6)
+    values = list(islice(small, 2))
+    return values[:1] != [] and values[0] in CHOICE_LABELS and values != [1, 1]
 
 
 def _row(line: ExamLine, full_widths: dict[ExamPage, float | None]) -> QuestionLine:

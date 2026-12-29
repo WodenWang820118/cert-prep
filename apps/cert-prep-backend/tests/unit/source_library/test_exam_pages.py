@@ -47,10 +47,19 @@ def test_the_same_question_or_choice_on_top_of_two_pages_is_no_head() -> None:
         ("1. Select the correct option.", "Choose with care."),
         ("4 No change is needed", "5 What did they say?"),
         ("2 No change is needed", "3 near"),
+        ("1 Select the correct option", "from the list below\n1 near"),
+        ("1 Select the correct option", "\n1 near"),
     ):
-        page = [first, below]
+        page = [first, *below.split("\n")]
         assert _texts("\n".join(page), "\n".join(page)) == [page, page]
-    assert _texts("12 読解問題用紙\n甲の文。", "13 読解問題用紙\n乙の文。")[1] == ["乙の文。"]
+    for text in ("乙の文。", "乙の文。\n46 なぜか。\n1 near"):
+        head = "読解問題用紙"
+        assert _texts(f"12 {head}\n甲の文。", f"13 {head}\n{text}")[1] == text.split("\n")
+
+
+def test_a_head_with_the_number_of_its_page_goes_above_the_end_of_a_question() -> None:
+    first, second = "7 なぜ", "建てたのか。\n1 near"
+    assert _texts(f"12 読解問題用紙\n甲の文。\n{first}", f"13 読解問題用紙\n{second}")[1] == second.split("\n")
 
 
 def test_two_time_chunks_keep_their_own_lines() -> None:
