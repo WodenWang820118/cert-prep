@@ -23,6 +23,7 @@ from cert_prep_backend.practice.domain.session import (
     select_questions,
 )
 from cert_prep_backend.practice.domain.same_passage import (
+    OneMoreQuestion,
     passages_together,
     same_passage_question,
 )
@@ -49,6 +50,7 @@ __all__ = [
     "AnsweredQuestion",
     "ExplanationRefused",
     "LearnerCalendar",
+    "OneMoreQuestion",
     "PracticeAttempt",
     "PracticeQuestion",
     "PracticeRuleViolation",

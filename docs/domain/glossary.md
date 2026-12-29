@@ -119,7 +119,7 @@
 | 錯題頁 | Mistakes（`MistakesPage`） | `/mistakes`，今天要複習幾題、依教材與頁碼排列的全部錯題，以及所選的一題 |
 | 開始複習 | Start review | 在錯題頁開始只有今天到期的錯題的練習（`review_retry`） |
 | 刪去一個錯誤選項 | Remove one wrong choice（`removableChoice`） | 錯題重練時，作答前刪去一個選項：不會是正確答案，也不會是上次選錯的；每題一次，刪去後這次答對不計入複習日。作答前只記在這台電腦（`RemovedChoicesService`） |
-| 再練同一頁的一題、再練這段錄音的一題 | One more from the same page、One more from this part of the recording | 把引用同一頁（錄音是同一段時間）的另一題加進這次的錯題重練，排在剛作答的題目之後 |
+| 再練同一篇文章的一題、再練同一頁的一題、再練這段錄音的一題 | Another question on this passage、One more from the same page、One more from this part of the recording | 把同一篇文章的另一題，或引用同一頁（錄音是同一段時間）的另一題加進這次的錯題重練，排在剛作答的題目之後 |
 | 上次選錯的答案 | Last wrong answer（`last_miss_answer`） | 最近一次答錯時選的答案；複習答對後和正確答案並排 |
 | 複習日 | `ReviewDay` | 一題錯題要答對的三天之一：已答對、下次或之後；只有下次的日期是已知的 |
 | 更正標準答案 | Correct the answer key（`AnswerKeyCorrectionStore`） | 學習者替題目選另一個正確答案，不是改自己的作答；詞典或模型寫的題目解說一併移除，學習者自己寫的保留，並重評每次作答 |
@@ -139,7 +139,7 @@
 | 複習影響     | `ReviewEffect`            | 成為錯題（`new_mistake`）、重新開始（`started_over`）、計入（`counted`）、訂正（`cleared`）、還沒到期而不計入（`not_due`）、刪去過選項而不計入（`choice_removed`）、當天答案已經顯示過而不計入（`answer_seen`） |
 | 下次複習日   | `next_review_on`          | 從這一天起答對才計入；到期或已過期的題目今天就該複習（`is_due`）。到期當天看過答案的題目，改為隔天 |
 | 學習者的日曆 | `LearnerCalendar`         | 今天是哪一天、一個時間落在哪一天，依這台電腦的時區；複習的間隔以日曆日計算 |
-| 同段的另一題 | `same_passage_question`   | 與錯題同一篇文章的另一題；沒有時是同教材同頁（錄音為同一時間區間）的另一題。沒答過的優先，其次是最久沒答的；沒有也是正常結果 |
+| 同段的另一題 | `same_passage_question`、`OneMoreQuestion` | 與錯題同一篇文章的另一題（`has_same_passage`）；沒有時是同教材同頁（錄音為同一時間區間）的另一題。沒答過的優先，其次是最久沒答的；沒有也是正常結果 |
 | 練習規則違反 | `PracticeRuleViolation`   | 作答或開始練習違反規則，例如選項不在題目裡                         |
 | 練習狀態衝突 | `PracticeSessionConflict` | 練習的狀態不允許這個要求，例如已放棄的練習不能再作答               |
 | AI 解說      | explanation               | 學習者要求時，由 LLM 依題目與題目解說說明錯題的文字；題目解說來自詞典或學習者時才有，目前只在中文介面提供 |

@@ -188,8 +188,10 @@ practice, or review flows after a source has been captured.
   the loaded mistakes decide whether it is due and since when, because a review
   can take several days. A list that is older than the answer does not count;
   the answer's own date holds until the list is loaded again.
-- "One more from the same page", or "One more from this part of the recording",
-  puts a question that cites the same place right after the graded one. It is an
+- "Another question on this passage", "One more from the same page" or "One more
+  from this part of the recording" puts a question about the same passage, else
+  one that cites the same place, right after the graded one. The service says
+  whether the passage is the same, which can go on over several pages. It is an
   ordinary question of the practice, and is only offered when the service has one.
 - The mistakes have one page. It shows no statistics: the counts of cleared
   questions and repeated misses and the grouping by chosen answer are gone, since
@@ -326,8 +328,9 @@ Page requirements:
   and no key, click or screen reader chooses it. After the answer it adds, from
   the top: what the answer did and the next date, said with the grade; after a
   right answer the last wrong answer beside the right one (after a wrong one the
-  choices show both); below the explanation `Ask the AI to explain` and `One more
-  from the same page`, each only where there is one. Its end lists every
+  choices show both); below the explanation `Ask the AI to explain` and one more
+  question on the same passage or from the same page, each only where there is
+  one. Its end lists every
   question with its next day or that it has left the mistakes, and leads back to
   them. An ordinary practice shows none of this.
 - Practice by keyboard: 1 to 9 choose, Enter submits and goes on, except in a

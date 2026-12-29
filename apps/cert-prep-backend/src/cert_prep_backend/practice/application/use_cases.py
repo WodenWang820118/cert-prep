@@ -26,6 +26,7 @@ from cert_prep_backend.practice.domain.exceptions import (
     PracticeSessionConflict,
 )
 from cert_prep_backend.practice.domain.same_passage import (
+    OneMoreQuestion,
     passages_together,
     same_passage_question,
 )
@@ -235,7 +236,7 @@ def regrade_question(store: PracticeStore, project_id: str, question_id: str) ->
 
 def find_same_passage_question(
     store: PracticeStore, project_id: str, session_id: str, question_id: str
-) -> PracticeQuestion | None:
+) -> OneMoreQuestion | None:
     """One more question from the passage of a question of this session; None is a normal answer."""
 
     with store.reading() as practice:
@@ -251,8 +252,9 @@ def add_same_passage_question(
     with store.writing() as practice:
         session = _session(practice, project_id, session_id)
         session.ensure_accepts_answers()
-        added = _same_passage_question(practice, session, question_id)
-        if added is not None:
+        found = _same_passage_question(practice, session, question_id)
+        if found is not None:
+            added = found.question
             # A session that was completed becomes active again, so no other one may be.
             _require_no_active_session(practice, project_id, except_for=session_id)
             practice.save_added_question(
@@ -352,7 +354,7 @@ def _with_passages_together(
 
 def _same_passage_question(
     practice: PracticeRepository, session: PracticeSession, question_id: str
-) -> PracticeQuestion | None:
+) -> OneMoreQuestion | None:
     question = next((item for item in session.questions if item.id == question_id), None)
     if question is None:
         raise NotFoundError("Question not found in this practice session.")

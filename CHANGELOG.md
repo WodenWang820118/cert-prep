@@ -51,8 +51,8 @@
   answer then does not count, and the page says so beforehand. The choice stays
   removed when the learner leaves and comes back. After the answer stand the last
   wrong answer beside the right one, whether the answer counted and why not, and
-  the next date. One more question from the same page, or the same part of a
-  recording, can follow, and the end lists the next day of every question, or
+  the next date. One more question on the same passage, from the same page or
+  from the same part of a recording can follow, and the end lists the next day of every question, or
   that it is due by then.
 
 - A source that is no longer there is named "Removed source" among the mistakes,

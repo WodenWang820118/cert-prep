@@ -326,7 +326,10 @@ def test_one_more_from_the_same_passage_is_asked_next_in_the_same_session(learne
     assert review["question_ids"] == [missed, other]
 
     found = learner.same_passage("GET", review, missed)
-    assert (found.status_code, found.json()) == (200, {"question_id": fresh})
+    assert (found.status_code, found.json()) == (
+        200,
+        {"question_id": fresh, "has_same_passage": False},
+    )
     added = learner.same_passage("POST", review, missed)
 
     assert added.status_code == 200
@@ -334,11 +337,17 @@ def test_one_more_from_the_same_passage_is_asked_next_in_the_same_session(learne
     assert [question["id"] for question in added.json()["questions"]] == [missed, fresh, other]
     learner.answer(added.json(), fresh, RIGHT, days=1)
     # The next one is the question answered longest ago, and then there is none.
-    assert learner.same_passage("GET", review, missed).json() == {"question_id": seen}
+    assert learner.same_passage("GET", review, missed).json() == {
+        "question_id": seen,
+        "has_same_passage": False,
+    }
     assert learner.same_passage("POST", review, missed).json()["question_ids"] == [
         missed, seen, fresh, other,
     ]
-    assert learner.same_passage("GET", review, missed).json() == {"question_id": None}
+    assert learner.same_passage("GET", review, missed).json() == {
+        "question_id": None,
+        "has_same_passage": False,
+    }
     unchanged = learner.same_passage("POST", review, missed)
     assert unchanged.status_code == 200
     assert unchanged.json()["question_ids"] == [missed, seen, fresh, other]
@@ -349,6 +358,24 @@ def test_one_more_from_the_same_passage_is_asked_next_in_the_same_session(learne
             (review["id"],),
         ).fetchall()
     assert [tuple(row) for row in stored] == [(missed, 0), (seen, 1), (fresh, 2), (other, 3)]
+
+
+def test_one_more_question_says_whether_it_is_about_the_same_passage(learner: Learner) -> None:
+    missed = learner.question("Missed?", passage="The text.")
+    session = learner.practise()
+    next_page = learner.question("On the next page?", citation_page=7, passage="The text.")
+    same_page = learner.question("Another text?", passage="Another text.")
+    learner.answer(session, missed, WRONG)
+
+    assert learner.same_passage("GET", session, missed).json() == {
+        "question_id": next_page,
+        "has_same_passage": True,
+    }
+    learner.same_passage("POST", session, missed)
+    assert learner.same_passage("GET", session, missed).json() == {
+        "question_id": same_page,
+        "has_same_passage": False,
+    }
 
 
 def test_one_more_question_opens_a_completed_session_again(learner: Learner) -> None:

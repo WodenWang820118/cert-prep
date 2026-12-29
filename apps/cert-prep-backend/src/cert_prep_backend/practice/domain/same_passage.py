@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
+from dataclasses import dataclass
 
 from cert_prep_backend.practice.domain.session import PracticeQuestion
 from cert_prep_backend.practice.domain.wrong_answer import AnsweredQuestion
@@ -20,7 +21,7 @@ def passages_together(
     place = {question_id: index for index, question_id in enumerate(source_order)}
     asked: dict[tuple[str | None, str], list[PracticeQuestion]] = {}
     for question in questions:
-        about = question.passage or question.id
+        about = (question.passage or "").strip() or question.id
         asked.setdefault((question.source_id, about), []).append(question)
     return tuple(
         question
@@ -31,13 +32,22 @@ def passages_together(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class OneMoreQuestion:
+    """One more question to try after a mistake: about the same passage, or only from the same page
+    or part of the recording."""
+
+    question: PracticeQuestion
+    has_same_passage: bool
+
+
 def same_passage_question(
     question: PracticeQuestion,
     candidates: Sequence[PracticeQuestion],
     history: Sequence[AnsweredQuestion],
     *,
     excluded_ids: Collection[str],
-) -> PracticeQuestion | None:
+) -> OneMoreQuestion | None:
     """Another playable question that cites the passage of this one, or None.
 
     One about the same text comes before one that is only on the same page. Then one never
@@ -56,11 +66,13 @@ def same_passage_question(
         and candidate.is_playable()
         and candidate.cites_same_passage(question)
     ]
-    return max(
+    if not others:
+        return None
+    found = max(
         others,
         key=lambda candidate: (
             candidate.has_same_passage(question),
             answers_since.get(candidate.id, len(history)),
         ),
-        default=None,
     )
+    return OneMoreQuestion(found, has_same_passage=found.has_same_passage(question))

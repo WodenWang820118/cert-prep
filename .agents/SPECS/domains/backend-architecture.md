@@ -130,6 +130,7 @@ and practice.
   names one more playable question of the same source about the same passage, else
   on the same page (of the same time range for a recording), that the session does
   not ask yet: one never answered, else the one answered longest ago. A null `question_id` is a normal answer.
+  `has_same_passage` says whether it is about the same passage or only from the same place.
   `POST` to the same path puts it right after the question and returns the
   session, unchanged when there is none; a completed session becomes active
   again, unless another one is active (409 `active_session_exists`).

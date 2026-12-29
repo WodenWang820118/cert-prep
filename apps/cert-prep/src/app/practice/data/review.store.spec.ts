@@ -63,7 +63,7 @@ describe('ReviewStore', () => {
     vi.resetAllMocks();
     localStorage.clear();
     api.listWrongAnswers.mockReturnValue(of({ items: mistakes }));
-    api.findSamePassageQuestion.mockReturnValue(of({ question_id: 'added' }));
+    api.findSamePassageQuestion.mockReturnValue(of({ question_id: 'added', has_same_passage: true }));
     startApp();
   });
 
@@ -256,16 +256,18 @@ describe('ReviewStore', () => {
         { signal: expect.any(AbortSignal) },
       );
       expect(store.hasSamePassageQuestion()).toBe(true);
+      expect(store.isAboutSamePassage()).toBe(true);
     });
 
     it.each([
-      ['there is none', of({ question_id: null })],
+      ['there is none', of({ question_id: null, has_same_passage: false })],
       ['the service refuses', throwError(() => new Error('refused'))],
     ])('is not offered when %s, without an error', (_why, found) => {
       api.findSamePassageQuestion.mockReturnValue(found);
       running.open(review());
       answer('A');
       expect(store.hasSamePassageQuestion()).toBe(false);
+      expect(store.isAboutSamePassage()).toBe(false);
       store.addSamePassageQuestion();
       expect(api.addSamePassageQuestion).not.toHaveBeenCalled();
       expect(TestBed.inject(OperationStore).error()).toBeNull();
@@ -344,7 +346,7 @@ describe('ReviewStore', () => {
       api.addSamePassageQuestion.mockReturnValue(of(review()));
       running.open(review());
       answer('A');
-      api.findSamePassageQuestion.mockReturnValue(of({ question_id: null }));
+      api.findSamePassageQuestion.mockReturnValue(of({ question_id: null, has_same_passage: false }));
       store.addSamePassageQuestion();
       settle();
       expect(running.shownQuestion()?.number).toBe(1);

@@ -84,7 +84,9 @@ class PracticeQuestion:
         return self.citation_page is not None or bool((self.source_excerpt or "").strip())
 
     def has_same_passage(self, other: PracticeQuestion) -> bool:
-        return self.passage is not None and self.passage == other.passage
+        """White space alone is no passage."""
+
+        return bool((self.passage or "").strip()) and self.passage == other.passage
 
     def cites_same_passage(self, other: PracticeQuestion) -> bool:
         """The same passage of the same source; or, for a question without one, the same page or

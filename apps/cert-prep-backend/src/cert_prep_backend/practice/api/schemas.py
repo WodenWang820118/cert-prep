@@ -101,6 +101,8 @@ class PracticeAttemptCreate(BaseModel):
 class SamePassageQuestionRead(BaseModel):
     # Null when the passage has no other question to ask.
     question_id: str | None
+    # False when it only stands on the same page or in the same part of a recording.
+    has_same_passage: bool
 
 
 class WrongAnswerRead(BaseModel):

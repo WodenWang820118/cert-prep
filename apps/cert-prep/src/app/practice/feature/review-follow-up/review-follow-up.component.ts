@@ -63,9 +63,10 @@ export class ReviewFollowUpComponent {
       : null;
   });
 
-  /** Named by the place that the question cites. */
+  /** Named by the passage, or by the place that the question cites. */
   protected readonly oneMore = computed(() => {
-    const { samePage, sameRecordingPart } = this.texts().review;
+    const { samePassage, samePage, sameRecordingPart } = this.texts().review;
+    if (this.review.isAboutSamePassage()) return samePassage;
     const question = this.running.shownQuestion()?.question;
     return question?.citation_start_ms != null && question.citation_end_ms != null
       ? sameRecordingPart

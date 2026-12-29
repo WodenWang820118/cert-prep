@@ -119,7 +119,7 @@ export interface Components {
     RuntimeRequirement: { "requirementId": string; "kind": string; "displayName": string; "status": Components['schemas']['RuntimeRequirementStatus']; "requiredFor": string[]; "installStrategy": string; "optional"?: boolean; "detail"?: string | null; "artifact"?: Components['schemas']['RuntimeArtifactDescriptor'] | null; "downloadBytes"?: number | null; "installKind"?: Components['schemas']['RuntimeInstallKind'] | null };
     RuntimeRequirementStatus: string;
     RuntimeRequirements: { "items": Components['schemas']['RuntimeRequirement'][] };
-    SamePassageQuestionRead: { "question_id": string | null };
+    SamePassageQuestionRead: { "question_id": string | null; "has_same_passage": boolean };
     SourceKind: "pdf" | "image" | "recording";
     SourceList: { "items": Components['schemas']['SourceRead'][] };
     SourceOperationPhase: "uploading" | "processing" | "awaiting_review" | "transcribing" | "translating" | "canceling" | "committing" | "canceled" | "completed" | "failed";

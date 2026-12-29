@@ -58,6 +58,7 @@ def _create_manual_question(
     citation_page: int | None | object = _USE_CHUNK_EVIDENCE,
     source_excerpt: str | None | object = _USE_CHUNK_EVIDENCE,
     source_order: int | None = None,
+    passage: str | None = None,
 ) -> dict:
     chunks_response = client.get(
         f"/projects/{project_id}/sources/{source_id}/chunks",
@@ -87,6 +88,7 @@ def _create_manual_question(
             ),
             "source_order": source_order,
             "item_kind": "vocabulary_single",
+            "passage": passage,
         },
     )
     assert created.status_code == 201

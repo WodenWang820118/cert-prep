@@ -922,7 +922,15 @@ export async function installMockCertPrepApi(
         await fulfillJson(
           route,
           200,
-          method === 'GET' ? { question_id: found?.id ?? null } : session,
+          method === 'GET'
+            ? {
+                question_id: found?.id ?? null,
+                has_same_passage: sharesPassage(
+                  found,
+                  projectState.questions.find(({ id }) => id === passageQuestionId),
+                ),
+              }
+            : session,
         );
         return;
       }
@@ -1698,21 +1706,36 @@ function reviewOf(
   };
 }
 
-/** Another question of the same source and page that the session does not ask. */
+function sharesPassage(
+  one: QuestionRead | null,
+  other: QuestionRead | undefined,
+): boolean {
+  return Boolean(one?.passage) && one?.passage === other?.passage;
+}
+
+/**
+ * Another question of the same source that the session does not ask: about the
+ * same passage, else on the same page.
+ */
 function samePassageQuestion(
   projectState: MockProjectState,
   session: PracticeSessionRead,
   questionId: string,
 ): CompleteQuestion | null {
   const question = projectState.questions.find(({ id }) => id === questionId);
+  const others = projectState.playableQuestions.filter(
+    (candidate) =>
+      !session.question_ids.includes(candidate.id) &&
+      candidate.source_id === question?.source_id,
+  );
   return (
-    projectState.playableQuestions.find(
+    others.find((candidate) => sharesPassage(candidate, question)) ??
+    others.find(
       (candidate) =>
-        !session.question_ids.includes(candidate.id) &&
-        candidate.source_id === question?.source_id &&
         candidate.citation_page !== null &&
-        candidate.citation_page === question.citation_page,
-    ) ?? null
+        candidate.citation_page === question?.citation_page,
+    ) ??
+    null
   );
 }
 

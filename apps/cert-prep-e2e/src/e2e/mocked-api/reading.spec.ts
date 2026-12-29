@@ -184,6 +184,17 @@ test('reads one passage for three questions with the keyboard alone, and again t
   await answerByKey(page, first);
   await expect(page.getByRole('status')).toContainText('1 of the 3 review days');
   await expect(box).toBeVisible();
+
+  // One more on this text comes next, and the learner keeps the text.
+  await tabTo(
+    page,
+    page.getByRole('button', { name: 'Another question on this passage' }),
+    'Shift+Tab',
+  );
+  await page.keyboard.press('Enter');
+  await expect(heading).toHaveText(second.question);
+  await expect(heading).toBeFocused();
+  await expect(box.locator('p')).toHaveText([...longPassage]);
 });
 
 test('scrolls the question by itself, also with the keyboard after the answer', async ({

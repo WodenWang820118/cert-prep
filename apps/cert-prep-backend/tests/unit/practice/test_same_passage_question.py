@@ -51,7 +51,7 @@ MISTAKE = _question("mistake")
 
 def _found(*candidates: PracticeQuestion, history=(), excluded=(), mistake=MISTAKE) -> str | None:
     found = same_passage_question(mistake, candidates, history, excluded_ids=excluded)
-    return None if found is None else found.id
+    return None if found is None else found.question.id
 
 
 def test_a_question_never_answered_comes_first_then_the_one_answered_longest_ago() -> None:
@@ -92,6 +92,12 @@ def test_a_question_about_the_same_text_comes_before_one_on_the_same_page() -> N
     # In another source the same words are another passage.
     elsewhere = _question("elsewhere", source_id="other", passage="The text.")
     assert _found(elsewhere, mistake=mistake) is None
+
+
+def test_white_space_alone_is_no_passage() -> None:
+    mistake = _question("mistake", passage=" \n")
+    assert not mistake.has_same_passage(_question("other", passage=" \n"))
+    assert _found(_question("next page", citation_page=4, passage=" \n"), mistake=mistake) is None
 
 
 def test_the_passage_of_a_recording_is_its_time_range() -> None:
