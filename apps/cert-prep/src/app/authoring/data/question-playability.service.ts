@@ -11,8 +11,7 @@ export class QuestionPlayabilityService {
       choices.length >= 2 &&
       answer.length > 0 &&
       choices.includes(answer) &&
-      this.hasEvidence(question) &&
-      this.hasSourceQuestionIdentity(question)
+      this.hasEvidence(question)
     );
   }
 
@@ -32,9 +31,5 @@ export class QuestionPlayabilityService {
 
   private hasEvidence(question: QuestionRead): boolean {
     return question.citation_page !== null || this.hasText(question.source_excerpt);
-  }
-
-  private hasSourceQuestionIdentity(question: QuestionRead): boolean {
-    return this.hasText(question.source_question_number);
   }
 }

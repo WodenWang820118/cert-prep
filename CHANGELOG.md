@@ -71,6 +71,10 @@
   answer follows when the text of the right choice is corrected; before, such a
   question could no longer be practised.
 
+- Questions without a number are shown and can be practised. Papers whose
+  questions the model found, such as certification and English ones, had none
+  that could (#235).
+
 - Each file among the uploads shows the state its source has now. A canceled one
   no longer stays at "Canceling", none can be canceled once its work is known to
   have ended, and canceling one source no longer stops the progress of the one on

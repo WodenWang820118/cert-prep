@@ -13,7 +13,7 @@ def test_every_placeholder_question_has_what_the_app_needs_to_show_it() -> None:
 
     questions = PlaceholderQuestionWriter().write_questions(chunks, limit=2)
 
-    assert [question.source_question_number for question in questions] == ["1", "2"]
+    assert [question.chunk_id for question in questions] == ["chunk-1", "chunk-2"]
     for question in questions:
         assert question.answer in question.choices
         assert question.rationale

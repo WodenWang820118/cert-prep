@@ -77,6 +77,10 @@ describe('QuestionsStore editable questions', () => {
       rationale: null,
       rationale_origin: null,
     });
+    const unnumbered = questionFixture({
+      id: 'unnumbered-question',
+      source_question_number: null,
+    });
     const incompleteCases: ReadonlyArray<{
       readonly overrides: Partial<QuestionRead>;
     }> = [
@@ -86,8 +90,6 @@ describe('QuestionsStore editable questions', () => {
       { overrides: { choices: ['A', 'B'], answer: 'C' } },
       { overrides: { citation_page: null, source_excerpt: null } },
       { overrides: { citation_page: null, source_excerpt: '   ' } },
-      { overrides: { source_question_number: null } },
-      { overrides: { source_question_number: '   ' } },
     ];
     const incompleteQuestions = incompleteCases.map((testCase, index) =>
       questionFixture({
@@ -96,9 +98,18 @@ describe('QuestionsStore editable questions', () => {
       }),
     );
 
-    store.questions.set([playable, unexplained, ...incompleteQuestions]);
+    store.questions.set([
+      playable,
+      unexplained,
+      unnumbered,
+      ...incompleteQuestions,
+    ]);
 
-    expect(store.playableQuestions()).toEqual([playable, unexplained]);
+    expect(store.playableQuestions()).toEqual([
+      playable,
+      unexplained,
+      unnumbered,
+    ]);
     for (const question of incompleteQuestions) {
       expect(store.isPlayableQuestion(question)).toBe(false);
     }
