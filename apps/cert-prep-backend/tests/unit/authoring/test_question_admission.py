@@ -151,3 +151,187 @@ def test_the_listening_rule_runs_before_cleanup() -> None:
 
 def test_the_grounding_threshold_is_a_majority_of_the_stem() -> None:
     assert 0.5 < MIN_STEM_GROUNDING < 1.0
+
+
+_STEM = "Where does the night ferry pause?"
+_DONE = "C. It skips Wednesday's job."
+_OTHER = "D. It leaves at dawn."
+
+
+def _cut(source: str, choices: tuple[str, ...], *, is_printed: bool = True):
+    if len(choices) == 2:
+        choices = ("A. It stays.", "B. It waits.", *choices)
+    return _admit(
+        _STEM, source=source, exam_page=False, is_printed=is_printed, choices=choices
+    )
+
+
+def test_a_choice_cut_inside_a_word_is_completed_from_the_page() -> None:
+    page = f"{_STEM}\nC. It skips Wednesday's job.\n{_OTHER}"
+
+    admission = _cut(page, ("C. It skips W", _OTHER))
+
+    assert admission.rejection is None
+    assert admission.choices[2:] == (_DONE, _OTHER)
+
+
+def test_a_cut_choice_that_runs_over_a_line_break_is_completed() -> None:
+    page = f"{_STEM}\nC. It skips\nWednesday's job.\n{_OTHER}"
+
+    admission = _cut(page, ("C. It skips W", _OTHER))
+
+    assert admission.rejection is None
+    assert admission.choices[2:] == (_DONE, _OTHER)
+
+
+def test_a_word_that_is_complete_elsewhere_on_the_page_is_kept() -> None:
+    page = f"{_STEM}\nC. The car is red.\nD. A carpet is blue."
+    choices = ("C. car", "D. A carpet is blue.")
+
+    admission = _cut(page, choices)
+
+    assert admission.rejection is None
+    assert admission.choices[2:] == choices
+
+
+def test_a_line_break_between_two_words_does_not_cut_the_first() -> None:
+    page = f"{_STEM}\nC. one\ntwo\nD. four"
+
+    kept = _cut(page, ("one", "four"))
+    absent = _cut(page, ("onet", "four"))
+
+    assert kept.rejection is None
+    assert kept.choices[2:] == ("one", "four")
+    assert absent.rejection is None
+    assert absent.choices[2:] == ("onet", "four")
+
+
+def test_a_japanese_or_chinese_prefix_is_not_a_cut_choice() -> None:
+    page = f"{_STEM}\n朝の光が庭に落ちる。清晨的光落在院子裡。"
+    choices = ("朝の", "清晨")
+
+    admission = _cut(page, choices)
+
+    assert admission.rejection is None
+    assert admission.choices[2:] == choices
+
+
+def test_a_number_that_is_a_prefix_is_not_a_cut_choice() -> None:
+    page = f"{_STEM}\nA. 10\nB. 25"
+    choices = ("A. 1", "B. 25")
+
+    admission = _cut(page, choices)
+
+    assert admission.rejection is None
+    assert admission.choices[2:] == choices
+
+
+def test_a_recording_segment_is_not_checked_for_a_cut_choice() -> None:
+    page = f"{_STEM}\nC. It skips Wednesday's job.\n{_OTHER}"
+    choices = ("C. It skips W", _OTHER)
+
+    admission = _cut(page, choices, is_printed=False)
+
+    assert admission.rejection is None
+    assert admission.choices[2:] == choices
+
+
+def test_an_ordinary_question_is_unchanged() -> None:
+    page = f"{_STEM}\nC. the east lane\nD. the west lane"
+    choices = ("C. the east lane", "D. the west lane")
+
+    admission = _cut(page, choices)
+
+    assert admission.rejection is None
+    assert admission.question == _STEM
+    assert admission.choices[2:] == choices
+
+
+def _four(third: str, last: str = "It turns back.") -> tuple[str, ...]:
+    return ("It stays.", "It waits.", third, last)
+
+
+_ABOVE = f"{_STEM}\nA. It stays.\nB. It waits.\n"
+
+
+@pytest.mark.parametrize(
+    ("printed", "cut", "whole"),
+    [
+        ("C. It meets a crew B at 5.2 km.\nD. It turns back.", "It meets a cr", "It meets a crew B at 5.2 km."),
+        ("C. It takes 4. Dover\nroads.\nD. It turns back.", "C. It ta", "C. It takes 4. Dover roads."),
+        ("(c) painted (d) It turns back.", "(c) pain", "(c) painted"),
+        ("3) quiet harbour 4) It turns back.", "quiet harb", "quiet harbour"),
+        ("C. A large dog\nD. It turns back.", "A large do", "A large dog"),
+        ("C. Élan vital\nD. It turns back.", "Élan vi", "Élan vital"),
+        ("C. It skips Wednesday.\nLater it skips Wednesday too.\nD. No.", "It skips W", None),
+        ("C. It skips Wednes-\nday's job.\nD. It turns back.", "It skips Wednes", None),
+        ("C. It skips Wednesday " + "and waits " * 20 + "\nD. No.", "It skips W", None),
+        ("C. It skips Wednesday\nand nothing more", "It skips W", None),
+        ("C. It skips Wednesday.\nD It turns back.\n\n2. Which fare?\nD. Two.", "It skips W", None),
+        ("C. It skips Wednesday.\nD It turns back.\n2. Which fare?\nD. Two.", "It skips W", None),
+        ("C. Ask Ms. D. Winterfield.\nD. It turns back.", "Ask Ms. D. Winter", "Ask Ms. D. Winterfield."),
+        ("C. Ask Winterfield, not D. Marsh.\nD. It turns back.", "Ask Winter", None),
+        ("C. under-\nstood\nD. It turns back.", "under", None),
+    ],
+)
+def test_a_cut_choice_ends_where_the_next_label_stands(
+    printed: str, cut: str, whole: str | None
+) -> None:
+    admission = _cut(_ABOVE + printed, _four(cut))
+
+    assert admission.choices == (_four(whole) if whole else ())
+    assert (admission.rejection is AdmissionRejection.CHOICE_CUT_SHORT) is (whole is None)
+
+
+@pytest.mark.parametrize(
+    ("after", "is_certain"),
+    [
+        ("", True),
+        ("\n12. What next?", True),
+        ("\n\nSection two", True),
+        ("\nAnswer: D", False),
+        ("\n14", False),
+        ("\nor a little later.", False),
+    ],
+)
+def test_the_last_choice_ends_with_its_line_or_there_is_no_question(
+    after: str, is_certain: bool
+) -> None:
+    page = f"{_ABOVE}C. It turns back.\nD. It leaves at dawn.{after}"
+
+    admission = _cut(page, ("It stays.", "It waits.", "It turns back.", "It leaves at da"))
+
+    assert admission.choices[3:] == (("It leaves at dawn.",) if is_certain else ())
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        # The words stand on the page, but not as this choice.
+        "HTTPS protects the page, and TLS is a part of it.",
+        "1. carpentry\n2. HTTPS\n3. masonry",
+        "A It is HTTPS\nB It is not",
+    ],
+)
+def test_a_choice_that_is_not_printed_as_one_is_left_alone(page: str) -> None:
+    choices = ("A. HTTP", "B. car", "C. TLS", "D. SSH")
+
+    admission = _cut(f"{_STEM}\n{page}", choices)
+
+    assert admission.choices == choices
+
+
+def test_a_choice_that_ends_with_a_hyphen_is_whole() -> None:
+    choices = ("A. anti", "B. sub", "C. post", "D. pre")
+
+    admission = _cut(f"{_STEM}\nA. anti-\nB. sub-\nC. post-\nD. pre-\nAnswer: D", choices)
+
+    assert admission.choices == choices
+
+
+def test_choices_that_would_become_equal_are_refused() -> None:
+    page = f"{_ABOVE}C. It skips Wednesday.\nD. It turns back."
+
+    admission = _cut(page, ("It stays.", "It skips Wednesday.", "It skips Wed", "It turns back."))
+
+    assert admission.rejection is AdmissionRejection.CHOICE_CUT_SHORT

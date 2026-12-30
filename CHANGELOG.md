@@ -75,6 +75,10 @@
   questions the model found, such as certification and English ones, had none
   that could (#235).
 
+- A choice that the model stops inside a word is completed from the page, or the
+  question is left out when the end is not certain. A question is no longer lost
+  because the model wrote its answer without the label and with a full stop (#242).
+
 - Each file among the uploads shows the state its source has now. A canceled one
   no longer stays at "Canceling", none can be canceled once its work is known to
   have ended, and canceling one source no longer stops the progress of the one on

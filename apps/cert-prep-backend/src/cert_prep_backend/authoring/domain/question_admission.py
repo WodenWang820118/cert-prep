@@ -10,7 +10,8 @@ docs/domain/authoring.md, "題目收錄規則"):
 * it repeats a choice as the stem when a page has only fragments;
 * it rewrites or translates the stem, so the question is no longer the exam's;
 * it builds items from printed listening pages, which only work with the audio;
-* it asks about a passage whose questions are on the next page, with choices of its own.
+* it asks about a passage whose questions are on the next page, with choices of its own;
+* it stops a choice inside a word, and that fragment is often the answer.
 
 The rules run in a fixed order and stop at the first rejection, so every rejected item
 has exactly one reason. Structural checks of the model's JSON (missing fields,
@@ -31,7 +32,11 @@ from enum import StrEnum
 import re
 import unicodedata
 
-from cert_prep_backend.authoring.domain.question_text import choice_texts, is_written_in
+from cert_prep_backend.authoring.domain.question_text import (
+    choice_texts,
+    choices_as_printed,
+    is_written_in,
+)
 
 
 class AdmissionRejection(StrEnum):
@@ -52,6 +57,7 @@ class AdmissionRejection(StrEnum):
     STEM_IS_A_CHOICE = "stem_is_a_choice"
     STEM_NOT_IN_SOURCE = "stem_not_in_source"
     CHOICES_NOT_IN_SOURCE = "choices_not_in_source"
+    CHOICE_CUT_SHORT = "choice_cut_short"
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,10 +75,11 @@ class ExtractedQuestion:
 
 @dataclass(frozen=True, slots=True)
 class QuestionAdmission:
-    """The decision on one extracted question: the cleaned stem, or the rejection reason."""
+    """The decision on one extracted question: the cleaned stem and its choices, or why not."""
 
     question: str | None = None
     rejection: AdmissionRejection | None = None
+    choices: tuple[str, ...] = ()
 
 
 # Share of the stem's characters that must appear in the page, counted in matching runs
@@ -106,7 +113,12 @@ def admit_extracted_question(candidate: ExtractedQuestion) -> QuestionAdmission:
         return QuestionAdmission(rejection=AdmissionRejection.STEM_NOT_IN_SOURCE)
     if candidate.exam_page and not _has_printed_choices(candidate):
         return QuestionAdmission(rejection=AdmissionRejection.CHOICES_NOT_IN_SOURCE)
-    return QuestionAdmission(question=stem)
+    if not candidate.is_printed:
+        return QuestionAdmission(question=stem, choices=candidate.choices)
+    choices = choices_as_printed(candidate.choices, candidate.source_text)
+    if choices is None:
+        return QuestionAdmission(rejection=AdmissionRejection.CHOICE_CUT_SHORT)
+    return QuestionAdmission(question=stem, choices=choices)
 
 
 def _question_without_glued_choices(question: str, choices: Sequence[str]) -> str:
