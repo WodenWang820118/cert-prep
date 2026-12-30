@@ -34,7 +34,6 @@ export class QuestionEditService {
       question: edit.question.trim(),
       choices,
       answer: answer.length > 0 ? answer : null,
-      answer_key_source: 'manual',
       rationale: this.emptyToNull(edit.rationale),
       citation_page: question.citation_page,
       source_excerpt: question.source_excerpt,

@@ -66,6 +66,14 @@
   written by AI" and opens on request; those of the reading dictionary and of the
   learner stay open.
 
+- An answer the model inferred keeps its mark when the learner corrects something
+  else of the question. Only another answer is the learner's own (#220).
+
+- Each file among the uploads shows the state its source has now. A canceled one
+  no longer stays at "Canceling", none can be canceled once its work is known to
+  have ended, and canceling one source no longer stops the progress of the one on
+  screen (#226).
+
 - A running practice can be abandoned at the head of its question, in two steps.
   The answers given so far stay.
 

@@ -14,6 +14,7 @@ import {
   PARALLEL_UPLOADS,
   SOURCE_LIBRARY_TEXTS,
   uploadOutcome,
+  withCurrentSource,
   type LanguageHint,
   type SourceUploadItem,
   type UploadPatch,
@@ -43,7 +44,11 @@ export class SourceUploadQueueStore {
   // so the first upload already carries the language needed by OCR/parsing;
   // users can still opt into auto-detection or another supported hint.
   readonly languageHint = signal<LanguageHint>('ja');
-  readonly items = signal<SourceUploadItem[]>([]);
+  private readonly chosen = signal<SourceUploadItem[]>([]);
+  readonly items = computed(() => {
+    const sources = this.library.sources();
+    return this.chosen().map((item) => withCurrentSource(item, sources));
+  });
   readonly isUploading = computed(() => this.items().some(isBeingUploaded));
   readonly canUpload = computed(
     () =>
@@ -61,9 +66,6 @@ export class SourceUploadQueueStore {
       accept: (source, operationId) => this.accept(source, operationId),
       form: (item) => this.form(item),
     });
-    this.library.activeSourceChanges.subscribe((source) =>
-      this.updateSourceOfItems(source),
-    );
   }
 
   setLanguageHint(value: LanguageHint): void {
@@ -90,11 +92,11 @@ export class SourceUploadQueueStore {
         error: null,
       }));
     if (append) {
-      this.items.update((before) => [...before, ...items]);
+      this.chosen.update((before) => [...before, ...items]);
       this.request(items);
     } else {
       this.voidUploads();
-      this.items.set(items);
+      this.chosen.set(items);
       this.library.showLatestSource();
     }
     this.operations.error.set(null);
@@ -155,7 +157,7 @@ export class SourceUploadQueueStore {
 
   reset(): void {
     this.voidUploads();
-    this.items.set([]);
+    this.chosen.set([]);
   }
 
   private voidUploads(): void {
@@ -247,34 +249,30 @@ export class SourceUploadQueueStore {
   private cancelProcessing(itemId: string, source: SourceRead): void {
     this.patch(itemId, { status: 'cancel_requested', error: null });
     this.processing.cancelWork(source).subscribe({
-      error: (error: unknown) =>
+      complete: () => this.patch(itemId, { status: 'uploaded' }),
+      error: (error: unknown) => {
+        // The file is there all the same, and its work may have ended before.
         this.patch(itemId, {
-          status: 'failed',
+          status: 'uploaded',
           error: this.requestErrors.message(
             error,
-            () => this.texts().messages.uploadIncomplete,
+            () => this.texts().messages.cancelStatusUnavailable,
           ),
-        }),
+        });
+        this.processing.readState(source).subscribe();
+      },
     });
   }
 
   private patch(itemId: string, patch: UploadPatch): boolean {
     const isListed = this.items().some(({ id }) => id === itemId);
-    this.items.update((items) =>
+    this.chosen.update((items) =>
       items.map((item) => (item.id === itemId ? { ...item, ...patch } : item)),
     );
     if (patch.status !== undefined && patch.status !== 'queued') {
       this.requestedItemIds.delete(itemId);
     }
     return isListed;
-  }
-
-  private updateSourceOfItems(source: SourceRead): void {
-    this.items.update((items) =>
-      items.map((item) =>
-        item.source?.id === source.id ? { ...item, source } : item,
-      ),
-    );
   }
 
   private isCurrentContext(projectId: string, contextEpoch: number): boolean {

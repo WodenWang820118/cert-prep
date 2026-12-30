@@ -268,7 +268,11 @@ describe('The import panel shows one source', () => {
           cancellable: false,
         }),
       );
-      expect(page.openStreams()).toEqual([eventsOfOne]);
+      // The second one lasts when the learner turns to another source.
+      expect(page.openStreams()).toEqual([
+        eventsOfOne,
+        `${OPERATIONS}/operation-1/events`,
+      ]);
 
       const canceled = source('one', { status: 'canceled', chunks_count: 0 });
       await page.send({

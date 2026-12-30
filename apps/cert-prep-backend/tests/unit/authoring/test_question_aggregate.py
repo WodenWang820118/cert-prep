@@ -109,6 +109,28 @@ def test_the_learners_own_explanation_stays_with_another_answer() -> None:
     assert (edited.rationale, edited.rationale_origin) == ("Only needed access.", "learner")
 
 
+@pytest.mark.parametrize("source", ["ai_inferred", "source"])
+def test_only_another_answer_makes_the_answer_the_learners(source: str) -> None:
+    question = replace(_question(), answer_key_source=source)
+
+    for same_answer in (
+        QuestionEdit(question="Which control limits the access?"),
+        # The editor sends the answer back as it was, trimmed.
+        QuestionEdit(question="Corrected?", answer=" Least privilege "),
+    ):
+        assert question.edited(same_answer, now=EDITED).answer_key_source == source
+    for other_answer in (QuestionEdit(answer="Open shares"), QuestionEdit(answer=None)):
+        assert question.edited(other_answer, now=EDITED).answer_key_source == "manual"
+
+
+def test_a_source_of_the_answer_that_is_named_is_taken() -> None:
+    question = replace(_question(), answer_key_source="ai_inferred")
+
+    edited = question.edited(QuestionEdit(answer_key_source="manual"), now=EDITED)
+
+    assert edited.answer_key_source == "manual"
+
+
 def test_an_edit_keeps_the_source_status_and_creation_time() -> None:
     authored_question = _question()
 

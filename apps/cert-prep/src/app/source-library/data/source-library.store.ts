@@ -6,7 +6,6 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { Subject } from 'rxjs';
 import { CertPrepHttpResourceClient } from '../../core/data';
 import type { ChunkRead, SourceRead } from '../../core/domain';
 import { ProjectStore } from '../../projects/data';
@@ -24,7 +23,6 @@ export class SourceLibraryStore {
   private readonly resources = inject(CertPrepHttpResourceClient);
   private readonly visibleChunkLimit = signal(INITIAL_CHUNK_PREVIEW_LIMIT);
   private readonly latestActivity = signal<SourceActivity | null>(null);
-  private readonly changes = new Subject<SourceRead>();
 
   readonly sources = signal<SourceRead[]>([]);
   readonly activeSourceId = signal<string | null>(null);
@@ -79,8 +77,6 @@ export class SourceLibraryStore {
       ? this.activeSourceResource.value()
       : null,
   );
-  /** The active source, each time work on it has brought it to a new state. */
-  readonly activeSourceChanges = this.changes.asObservable();
   /**
    * The selected project's latest source activity: an upload, a
    * source selection (re-selecting the same source included) or a
@@ -175,15 +171,11 @@ export class SourceLibraryStore {
   addSource(source: SourceRead): void {
     this.putIntoList(source);
     this.activate(source.id);
-    this.changes.next(source);
   }
 
   /** Takes the state of a source after work on it. */
   updateSource(source: SourceRead): void {
     this.putIntoList(source);
-    if (this.isActive(source.project_id, source.id)) {
-      this.changes.next(source);
-    }
   }
 
   setChunks(chunks: ChunkRead[]): void {

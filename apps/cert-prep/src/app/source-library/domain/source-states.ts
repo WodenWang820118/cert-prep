@@ -1,8 +1,34 @@
 import type { SourceRead } from '../../core/domain';
-import type { SourceUploadItem } from './source-import.contracts';
+import type {
+  SourceUploadItem,
+  SourceUploadStatus,
+} from './source-import.contracts';
 
 export function isBeingProcessed(source: SourceRead | null): boolean {
   return ['processing', 'cancel_requested'].includes(source?.status ?? '');
+}
+
+/** The file with its source as it is now; once the service has it, that says the state. */
+export function withCurrentSource(
+  item: SourceUploadItem,
+  sources: readonly SourceRead[],
+): SourceUploadItem {
+  if (item.source === null) {
+    return item;
+  }
+  const source = sources.find(({ id }) => id === item.source?.id) ?? item.source;
+  const isSettled = ['uploaded', 'canceled'].includes(item.status);
+  return {
+    ...item,
+    source,
+    status: isSettled ? statusOfAccepted(source) : item.status,
+  };
+}
+
+function statusOfAccepted({ status }: SourceRead): SourceUploadStatus {
+  return status === 'canceled' || status === 'cancel_requested'
+    ? status
+    : 'uploaded';
 }
 
 export function isBeingUploaded(item: SourceUploadItem): boolean {

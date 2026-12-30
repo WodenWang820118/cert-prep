@@ -1,10 +1,15 @@
 import { effect, inject, Injectable, untracked } from '@angular/core';
 import {
+  catchError,
+  EMPTY,
   forkJoin,
   from,
+  ignoreElements,
   map,
   type Observable,
   type Subscription,
+  switchMap,
+  takeWhile,
   tap,
 } from 'rxjs';
 import { CERT_PREP_API, OperationStore } from '../../core/data';
@@ -138,19 +143,32 @@ export class SourceProcessingStore {
     }
     this.operations
       .run('source-cancel', 'Parsing cancellation requested', (signal) =>
-        this.cancelWork(source, signal),
+        this.requestCancellation(source, signal),
       )
-      .subscribe();
+      .subscribe((operation) => {
+        if (operation !== null) {
+          this.awaitEnd(source, operation.id).subscribe();
+        }
+      });
   }
 
-  /** Asks the service to stop the work on a source, and follows it to its end. */
-  cancelWork(
-    source: SourceRead,
-    signal?: AbortSignal,
-  ): Observable<SourceOperationRead> {
-    return from(
-      this.api.cancelSourceProcessing(source.project_id, source.id, { signal }),
-    ).pipe(tap(({ id }) => this.follow(source.project_id, source.id, id)));
+  /**
+   * Stops the work on a source, whether it is the active one or not, and
+   * completes when the service has ended it.
+   */
+  cancelWork(source: SourceRead): Observable<never> {
+    return this.requestCancellation(source).pipe(
+      switchMap(({ id }) => this.awaitEnd(source, id)),
+    );
+  }
+
+  /** Brings the listed source to the state the service has. */
+  readState(source: SourceRead): Observable<never> {
+    return from(this.api.getSource(source.project_id, source.id)).pipe(
+      tap((current) => this.updateListed(current)),
+      ignoreElements(),
+      catchError(() => EMPTY),
+    );
   }
 
   retry(): void {
@@ -170,6 +188,49 @@ export class SourceProcessingStore {
           this.follow(source.project_id, source.id, operation.id);
         }
       });
+  }
+
+  private requestCancellation(
+    source: SourceRead,
+    signal?: AbortSignal,
+  ): Observable<SourceOperationRead> {
+    return from(
+      this.api.cancelSourceProcessing(source.project_id, source.id, { signal }),
+    ).pipe(
+      tap(({ id }) => {
+        if (this.library.isActive(source.project_id, source.id)) {
+          this.follow(source.project_id, source.id, id);
+        }
+      }),
+    );
+  }
+
+  /** On its own: the learner may turn to another source before the work ends. */
+  private awaitEnd(
+    source: SourceRead,
+    operationId: string,
+  ): Observable<never> {
+    return this.events.ofOperation(source.project_id, operationId).pipe(
+      takeWhile(
+        (event) =>
+          this.isInSelectedProject(source) &&
+          !isSourceOperationEventTerminal(event),
+        true,
+      ),
+      tap((event) => {
+        if (event.source !== null) this.updateListed(event.source);
+      }),
+      ignoreElements(),
+      catchError(() => this.readState(source)),
+    );
+  }
+
+  private updateListed(source: SourceRead): void {
+    if (this.isInSelectedProject(source)) this.library.updateSource(source);
+  }
+
+  private isInSelectedProject({ project_id }: SourceRead): boolean {
+    return this.projects.selectedProjectId() === project_id;
   }
 
   private followWhileProcessed(

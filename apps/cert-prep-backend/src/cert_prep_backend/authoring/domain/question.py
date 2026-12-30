@@ -154,12 +154,16 @@ class Question:
             for field in _EDITABLE_FIELDS
             if getattr(edit, field) is not _UNCHANGED
         }
-        # The editor sends every field, so an explanation that comes back as it was is the same.
+        # The editor sends every field, so a value that comes back as it was is the same.
+        is_other_answer = not _is_same_text(changes.get("answer", self.answer), self.answer)
+        if is_other_answer:
+            changes.setdefault("answer_key_source", AnswerKeySource.MANUAL)
         rationale = changes.get("rationale", self.rationale)
         if not _is_same_text(rationale, self.rationale):
             is_written = not _is_same_text(rationale, None)
             changes["rationale_origin"] = RationaleOrigin.LEARNER if is_written else None
-        elif self._explains_another_answer(changes.get("answer", self.answer)):
+        elif is_other_answer and self.rationale_origin != RationaleOrigin.LEARNER:
+            # It argues for the former answer; the learner's own words are the learner's to change.
             changes["rationale"] = changes["rationale_origin"] = None
         if "passage" in changes and _is_same_text(changes["passage"], None):
             changes["passage"] = None
@@ -181,14 +185,6 @@ class Question:
             and self.passage is not None
             and edited.passage is not None
             and edited.passage != self.passage
-        )
-
-    def _explains_another_answer(self, answer: str | None) -> bool:
-        """Whether the explanation argues for the former answer. The learner's own words stay:
-        they are the learner's to change."""
-
-        return self.rationale_origin != RationaleOrigin.LEARNER and not _is_same_text(
-            answer, self.answer
         )
 
 
