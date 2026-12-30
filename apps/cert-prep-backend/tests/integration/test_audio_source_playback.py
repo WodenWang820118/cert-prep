@@ -12,7 +12,8 @@ from cert_prep_backend.bootstrap.app import create_app
 from cert_prep_backend.platform.config import Settings
 from conftest import AUTH_TOKEN, minimal_audio
 from source_test_helpers import _create_project
-from test_capture_workbench_pipeline import DeterministicAudioCaptureRuntime, EchoCaptureProvider
+from source_test_llm_fakes import FakeQuestionWriter
+from test_capture_workbench_pipeline import DeterministicAudioCaptureRuntime
 
 HEADERS = {"Authorization": f"Bearer {AUTH_TOKEN}"}
 
@@ -21,7 +22,7 @@ HEADERS = {"Authorization": f"Bearer {AUTH_TOKEN}"}
 def client(tmp_path: Path) -> Iterator[TestClient]:
     app = create_app(
         settings=Settings(data_dir=tmp_path, api_token=AUTH_TOKEN, llm_provider="fake"),
-        llm_provider=EchoCaptureProvider(),
+        llm_provider=FakeQuestionWriter(),
         capture_runtime_client=DeterministicAudioCaptureRuntime(),
         source_processing_async_jobs=False,
         background_question_jobs=False,

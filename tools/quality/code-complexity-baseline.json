@@ -254,13 +254,6 @@
   {
     "tool": "ruff",
     "rule": "C901",
-    "file": "apps/cert-prep-backend/src/cert_prep_backend/capture_integration/infrastructure/structuring.py",
-    "symbol": "CertPrepCaptureStructuringAdapter.structure",
-    "value": 16
-  },
-  {
-    "tool": "ruff",
-    "rule": "C901",
     "file": "packages/cert-prep-ollama/src/cert_prep_ollama/device_policy.py",
     "symbol": "corrected_device_policy",
     "value": 16

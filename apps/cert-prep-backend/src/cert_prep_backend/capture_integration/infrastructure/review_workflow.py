@@ -141,7 +141,6 @@ def begin_review_capture(
         content=content,
         media_type=media_type,
         source_kind=source_kind,
-        target_language=None,
         should_cancel=should_cancel,
         on_started=persist_runtime_id,
     )

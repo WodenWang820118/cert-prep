@@ -645,7 +645,6 @@ def test_coordinator_reconciles_once_after_the_sdk_stream_ends() -> None:
             content=SOURCE,
             media_type="application/pdf",
             source_kind="pdf",
-            target_language=None,
             should_cancel=lambda: False,
             on_started=lambda value: started.append(value.capture_id),
         )
@@ -682,7 +681,6 @@ def test_coordinator_forwards_acceptance_pdf_page_scope(monkeypatch: pytest.Monk
             content=SOURCE,
             media_type="application/pdf",
             source_kind="pdf",
-            target_language=None,
             should_cancel=lambda: False,
         )
 
@@ -706,7 +704,6 @@ def test_coordinator_waits_for_the_snapshot_after_an_early_completed_event() -> 
         content=SOURCE,
         media_type="application/pdf",
         source_kind="pdf",
-        target_language=None,
         should_cancel=lambda: False,
     )
 
@@ -731,7 +728,6 @@ def test_coordinator_polls_durable_status_after_sse_utf8_framing_failure() -> No
         content=SOURCE,
         media_type="application/pdf",
         source_kind="pdf",
-        target_language=None,
         should_cancel=lambda: False,
     )
 
@@ -760,7 +756,6 @@ def test_coordinator_protocol_fallback_rechecks_deadline_before_sleeping() -> No
             content=SOURCE,
             media_type="application/pdf",
             source_kind="pdf",
-            target_language=None,
             should_cancel=lambda: False,
         )
 

@@ -192,7 +192,6 @@ def _begin(client: _RefreshingClient, kind: CaptureSourceKind) -> None:
         content=b"source bytes",
         media_type="application/pdf" if kind is not CaptureSourceKind.RECORDING else "audio/wav",
         source_kind=kind,
-        target_language=None,
         should_cancel=lambda: False,
     )
 

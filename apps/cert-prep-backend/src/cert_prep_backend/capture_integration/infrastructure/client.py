@@ -163,7 +163,6 @@ class CaptureRuntimeClient:
         *,
         source_kind: CaptureSourceKind | str,
         client_request_id: str,
-        target_language: str | None = None,
     ) -> CaptureOperation:
         content = _upload_bytes(upload.content)
         if not content:
@@ -183,7 +182,6 @@ class CaptureRuntimeClient:
             source_kind=kind,
             media_type=media_type,
             structuring_mode=StructuringMode.HOST,
-            target_language=target_language,
             spoken_language=upload.spoken_language,
             pdf_page_numbers=upload.pdf_page_numbers,
         )

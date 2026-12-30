@@ -149,7 +149,6 @@ class CoordinatorCaptureRuntime:
             return self._coordinator.structure_capture(
                 operation_id=operation_id,
                 capture_id=capture_id,
-                target_language=None,
                 review=review,
                 should_cancel=should_cancel,
             )

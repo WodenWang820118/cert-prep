@@ -176,7 +176,6 @@ class CertPrepCaptureCoordinator:
         content: bytes,
         media_type: str,
         source_kind: CaptureSourceKind | str,
-        target_language: str | None,
         should_cancel: Callable[[], bool],
         spoken_language: str | None = None,
     ) -> CaptureRunResult:
@@ -186,7 +185,6 @@ class CertPrepCaptureCoordinator:
             content=content,
             media_type=media_type,
             source_kind=source_kind,
-            target_language=target_language,
             should_cancel=should_cancel,
             spoken_language=spoken_language,
         )
@@ -195,7 +193,6 @@ class CertPrepCaptureCoordinator:
         return self.confirm_capture(
             operation_id=operation_id,
             capture_id=operation.capture_id,
-            target_language=target_language,
             review=None,
             should_cancel=should_cancel,
         )
@@ -208,7 +205,6 @@ class CertPrepCaptureCoordinator:
         content: bytes,
         media_type: str,
         source_kind: CaptureSourceKind | str,
-        target_language: str | None,
         should_cancel: Callable[[], bool],
         on_started: Callable[[CaptureOperation], None] | None = None,
         spoken_language: str | None = None,
@@ -249,7 +245,6 @@ class CertPrepCaptureCoordinator:
             ),
             source_kind=kind,
             client_request_id=operation_id,
-            target_language=target_language,
         )
         if on_started is not None:
             on_started(operation)
@@ -265,7 +260,6 @@ class CertPrepCaptureCoordinator:
         *,
         operation_id: str,
         capture_id: str,
-        target_language: str | None,
         review: CaptureReview | None,
         should_cancel: Callable[[], bool],
     ) -> CaptureDocument:
@@ -274,23 +268,14 @@ class CertPrepCaptureCoordinator:
         if review is not None:
             reviewed_text_overrides(raw, review)
         try:
-            structure_kwargs: dict[str, object] = {
-                "target_language": target_language,
-                "should_cancel": should_cancel,
-                "deadline": deadline,
-                "monotonic_clock": self._clock,
-            }
-            if isinstance(self._structurer, CertPrepCaptureStructuringAdapter):
-                structure_kwargs.update(
-                    {
-                        "capture_id": capture_id,
-                        "operation_id": operation_id,
-                        "review_overrides": (
-                            reviewed_text_overrides(raw, review) if review is not None else None
-                        ),
-                    }
-                )
-            candidate = self._structurer.structure(raw, **structure_kwargs)
+            candidate = self._structurer.structure(
+                raw,
+                capture_id=capture_id,
+                operation_id=operation_id,
+                should_cancel=should_cancel,
+                deadline=deadline,
+                monotonic_clock=self._clock,
+            )
             document = _capture_document(candidate)
             if review is None:
                 return document
@@ -391,7 +376,6 @@ class CertPrepCaptureCoordinator:
         *,
         operation_id: str,
         capture_id: str,
-        target_language: str | None,
         review: CaptureReview | None,
         should_cancel: Callable[[], bool],
     ) -> CaptureRunResult:
@@ -399,7 +383,6 @@ class CertPrepCaptureCoordinator:
             candidate = self.structure_capture(
                 operation_id=operation_id,
                 capture_id=capture_id,
-                target_language=target_language,
                 review=review,
                 should_cancel=should_cancel,
             )
@@ -451,7 +434,7 @@ class CertPrepCaptureCoordinator:
         *,
         operation_id: str,
         code: str = "host_provider_failed",
-        message: str = "Cert Prep's configured structuring provider failed.",
+        message: str = "Cert Prep could not structure the capture.",
     ) -> CaptureOperation:
         return self._report_structuring_failure(
             capture_id,
@@ -719,7 +702,7 @@ class CertPrepCaptureCoordinator:
         *,
         operation_id: str,
         code: str = "host_provider_failed",
-        message: str = "Cert Prep's configured structuring provider failed.",
+        message: str = "Cert Prep could not structure the capture.",
     ) -> CaptureOperation:
         try:
             operation = self._client.report_structuring_failure(

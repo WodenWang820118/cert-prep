@@ -522,32 +522,6 @@ def test_runtime_event_registry_wakes_listeners_without_retaining_capture_identi
     )
 
 
-class EchoCaptureProvider(FakeQuestionWriter):
-    provider = "existing-cert-provider"
-    model = "cert-model"
-
-    def generate_structured_json(
-        self,
-        *,
-        messages,
-        json_schema,
-        num_ctx,
-        num_predict,
-    ) -> str:
-        assert json_schema["title"] == "CaptureBlockBatch"
-        assert num_ctx > num_predict > 0
-        prompt = json.loads(messages[1]["content"])
-        blocks = [
-            {
-                "type": "transcript" if segment["locator"]["kind"] == "time" else "paragraph",
-                "sourceSegmentId": segment["segmentId"],
-                "targetText": "录音译文" if segment["locator"]["kind"] == "time" else segment["text"],
-            }
-            for segment in prompt["rawSegments"]
-        ]
-        return json.dumps({"blocks": blocks})
-
-
 class DeterministicCaptureRuntime(TypedPullSessionRuntimeMixin):
     expected_source_kind = CaptureSourceKind.PDF
 
@@ -572,10 +546,8 @@ class DeterministicCaptureRuntime(TypedPullSessionRuntimeMixin):
         *,
         source_kind: CaptureSourceKind,
         client_request_id: str,
-        target_language: str | None = None,
     ) -> CaptureOperation:
         assert source_kind is self.expected_source_kind
-        assert target_language is None
         assert isinstance(upload.content, bytes)
         self.created_request_ids.append(client_request_id)
         self.raw = RawCapture.model_validate(
@@ -713,7 +685,6 @@ class UnavailablePdfOcrRuntime(DeterministicCaptureRuntime):
         *,
         source_kind: CaptureSourceKind,
         client_request_id: str,
-        target_language: str | None = None,
     ) -> CaptureOperation:
         raise AssertionError("PDF capture must not dispatch without ready OCR")
 
@@ -730,13 +701,11 @@ class PendingTerminalRaceCaptureRuntime(DeterministicCaptureRuntime):
         *,
         source_kind: CaptureSourceKind,
         client_request_id: str,
-        target_language: str | None = None,
     ) -> CaptureOperation:
         admitted = super().start_capture(
             upload,
             source_kind=source_kind,
             client_request_id=client_request_id,
-            target_language=target_language,
         )
         return CaptureOperation.model_validate(
             {
@@ -836,10 +805,8 @@ class DeterministicAudioCaptureRuntime(DeterministicCaptureRuntime):
         *,
         source_kind: CaptureSourceKind,
         client_request_id: str,
-        target_language: str | None = None,
     ) -> CaptureOperation:
         assert source_kind is CaptureSourceKind.RECORDING
-        assert target_language is None
         self.started_source_kinds.append(source_kind)
         self.started_media_types.append(upload.media_type)
         assert isinstance(upload.content, bytes)
@@ -1097,7 +1064,7 @@ def test_upload_delegates_to_capture_runtime_and_atomically_maps_existing_chunks
     with TestClient(
         create_app(
             settings=settings,
-            llm_provider=EchoCaptureProvider(),
+            llm_provider=FakeQuestionWriter(),
             capture_runtime_client=runtime,
             source_processing_async_jobs=False,
             background_question_jobs=False,
@@ -1140,7 +1107,7 @@ def test_image_upload_uses_the_same_capture_runtime_host_path(tmp_path: Path) ->
     with TestClient(
         create_app(
             settings=settings,
-            llm_provider=EchoCaptureProvider(),
+            llm_provider=FakeQuestionWriter(),
             capture_runtime_client=runtime,
             source_processing_async_jobs=False,
             background_question_jobs=False,
@@ -1176,7 +1143,7 @@ def test_review_image_preserves_canonical_jpeg_source_identity(tmp_path: Path) -
     with TestClient(
         create_app(
             settings=settings,
-            llm_provider=EchoCaptureProvider(),
+            llm_provider=FakeQuestionWriter(),
             capture_runtime_client=runtime,
             source_processing_async_jobs=False,
             background_question_jobs=False,
@@ -1227,7 +1194,7 @@ def test_audio_upload_uses_capture_time_provenance_without_cert_whisper(
     with TestClient(
         create_app(
             settings=settings,
-            llm_provider=EchoCaptureProvider(),
+            llm_provider=FakeQuestionWriter(),
             capture_runtime_client=runtime,
             source_processing_async_jobs=False,
             background_question_jobs=False,
@@ -1281,7 +1248,7 @@ def test_review_result_fails_closed_when_runtime_replay_violates_contract(
     with TestClient(
         create_app(
             settings=settings,
-            llm_provider=EchoCaptureProvider(),
+            llm_provider=FakeQuestionWriter(),
             capture_runtime_client=runtime,
             source_processing_async_jobs=False,
             background_question_jobs=False,
@@ -1385,7 +1352,7 @@ def test_core_only_ocr_and_audio_sources_fail_before_sidecar_dispatch(
     with TestClient(
         create_app(
             settings=settings,
-            llm_provider=EchoCaptureProvider(),
+            llm_provider=FakeQuestionWriter(),
             capture_runtime_client=runtime,
             source_processing_async_jobs=False,
             background_question_jobs=False,
@@ -1453,12 +1420,11 @@ class FailingCaptureRuntime(DeterministicCaptureRuntime):
         self.code = code
         self.retryable = retryable
 
-    def start_capture(self, upload, *, source_kind, client_request_id, target_language=None):
+    def start_capture(self, upload, *, source_kind, client_request_id):
         super().start_capture(
             upload,
             source_kind=source_kind,
             client_request_id=client_request_id,
-            target_language=target_language,
         )
         return self.get_capture("capture-pipeline-1")
 
@@ -1514,7 +1480,7 @@ def test_a_failed_capture_stores_and_shows_cert_text_and_logs_the_runtime_text(
     with TestClient(
         create_app(
             settings=settings,
-            llm_provider=EchoCaptureProvider(),
+            llm_provider=FakeQuestionWriter(),
             capture_runtime_client=runtime,
             background_question_jobs=False,
         )
@@ -1630,7 +1596,7 @@ def test_review_completes_when_every_ocr_page_is_empty(tmp_path: Path) -> None:
     runtime = EmptyOcrCaptureRuntime()
     app = create_app(
         settings=Settings(data_dir=tmp_path, api_token=AUTH_TOKEN, llm_provider="fake"),
-        llm_provider=EchoCaptureProvider(),
+        llm_provider=FakeQuestionWriter(),
         capture_runtime_client=runtime,
         background_question_jobs=False,
     )
@@ -1712,7 +1678,7 @@ def test_a_failed_review_start_stores_cert_text_and_logs_the_runtime_text_once(
     caplog.set_level("WARNING")
     app = create_app(
         settings=Settings(data_dir=tmp_path, api_token=AUTH_TOKEN, llm_provider="fake"),
-        llm_provider=EchoCaptureProvider(),
+        llm_provider=FakeQuestionWriter(),
         capture_runtime_client=FailingCaptureRuntime(code, retryable=retryable),
         source_processing_async_jobs=False,
         background_question_jobs=False,
@@ -1734,7 +1700,7 @@ def test_a_synchronous_recording_without_text_completes(tmp_path: Path) -> None:
     with TestClient(
         create_app(
             settings=settings,
-            llm_provider=EchoCaptureProvider(),
+            llm_provider=FakeQuestionWriter(),
             capture_runtime_client=EmptyRecordingCaptureRuntime(),
             source_processing_async_jobs=False,
             background_question_jobs=False,
@@ -1769,7 +1735,7 @@ def test_pending_host_snapshot_does_not_expose_runtime_terminal_state(
     with TestClient(
         create_app(
             settings=settings,
-            llm_provider=EchoCaptureProvider(),
+            llm_provider=FakeQuestionWriter(),
             capture_runtime_client=runtime,
             source_processing_async_jobs=False,
             background_question_jobs=False,
@@ -1841,7 +1807,7 @@ def test_review_capture_pauses_before_persistence_and_applies_confirmed_overlay(
     with TestClient(
         create_app(
             settings=settings,
-            llm_provider=EchoCaptureProvider(),
+            llm_provider=FakeQuestionWriter(),
             capture_runtime_client=runtime,
             source_processing_async_jobs=False,
             background_question_jobs=False,
@@ -2011,7 +1977,7 @@ def test_host_events_wait_for_durable_commit_before_emitting_terminal(
     with TestClient(
         create_app(
             settings=settings,
-            llm_provider=EchoCaptureProvider(),
+            llm_provider=FakeQuestionWriter(),
             capture_runtime_client=runtime,
             source_processing_async_jobs=False,
             background_question_jobs=False,
@@ -2173,7 +2139,7 @@ def test_capture_awaits_structuring_only_once_its_review_can_be_confirmed(
     with TestClient(
         create_app(
             settings=settings,
-            llm_provider=EchoCaptureProvider(),
+            llm_provider=FakeQuestionWriter(),
             capture_runtime_client=runtime,
             source_processing_async_jobs=False,
             background_question_jobs=False,
@@ -2250,7 +2216,7 @@ def test_review_capture_events_proxy_replays_with_host_identity_without_cancel(
     with TestClient(
         create_app(
             settings=settings,
-            llm_provider=EchoCaptureProvider(),
+            llm_provider=FakeQuestionWriter(),
             capture_runtime_client=runtime,
             source_processing_async_jobs=False,
             background_question_jobs=False,
@@ -2296,7 +2262,7 @@ def test_review_capture_events_reject_invalid_cursor_before_streaming(
     with TestClient(
         create_app(
             settings=settings,
-            llm_provider=EchoCaptureProvider(),
+            llm_provider=FakeQuestionWriter(),
             capture_runtime_client=runtime,
             source_processing_async_jobs=False,
             background_question_jobs=False,
@@ -2330,7 +2296,7 @@ def test_review_capture_events_treat_empty_cursor_as_initial_subscription(
     with TestClient(
         create_app(
             settings=settings,
-            llm_provider=EchoCaptureProvider(),
+            llm_provider=FakeQuestionWriter(),
             capture_runtime_client=runtime,
             source_processing_async_jobs=False,
             background_question_jobs=False,
@@ -2364,7 +2330,7 @@ def test_terminal_event_replays_monotonically_after_result_deletes_runtime(
     with TestClient(
         create_app(
             settings=settings,
-            llm_provider=EchoCaptureProvider(),
+            llm_provider=FakeQuestionWriter(),
             capture_runtime_client=runtime,
             source_processing_async_jobs=False,
             background_question_jobs=False,
@@ -2468,7 +2434,7 @@ def test_pdf_capture_requirement_unavailable_reports_ocr_required_failure(
     settings = Settings(data_dir=tmp_path, api_token=AUTH_TOKEN, llm_provider="fake")
     app = create_app(
         settings=settings,
-        llm_provider=EchoCaptureProvider(),
+        llm_provider=FakeQuestionWriter(),
         capture_runtime_client=runtime,
         source_processing_async_jobs=False,
         background_question_jobs=False,
@@ -2520,7 +2486,7 @@ def test_expired_review_is_canceled_and_terminal_cancel_is_idempotent(tmp_path: 
     settings = Settings(data_dir=tmp_path, api_token=AUTH_TOKEN, llm_provider="fake")
     app = create_app(
         settings=settings,
-        llm_provider=EchoCaptureProvider(),
+        llm_provider=FakeQuestionWriter(),
         capture_runtime_client=runtime,
         source_processing_async_jobs=False,
         background_question_jobs=False,
@@ -2571,7 +2537,7 @@ def test_confirmation_request_is_atomic_idempotent_and_rejects_divergent_replay(
     settings = Settings(data_dir=tmp_path, api_token=AUTH_TOKEN, llm_provider="fake")
     app = create_app(
         settings=settings,
-        llm_provider=EchoCaptureProvider(),
+        llm_provider=FakeQuestionWriter(),
         capture_runtime_client=runtime,
         source_processing_async_jobs=True,
         background_question_jobs=False,
@@ -2655,7 +2621,7 @@ def test_failed_capture_upload_finishes_claimed_operation(tmp_path: Path) -> Non
     )
     app = create_app(
         settings=settings,
-        llm_provider=EchoCaptureProvider(),
+        llm_provider=FakeQuestionWriter(),
         capture_runtime_client=runtime,
         source_processing_async_jobs=False,
         background_question_jobs=False,
@@ -2688,7 +2654,7 @@ def test_same_operation_id_cannot_start_two_capture_uploads(tmp_path: Path) -> N
     settings = Settings(data_dir=tmp_path, api_token=AUTH_TOKEN, llm_provider="fake")
     app = create_app(
         settings=settings,
-        llm_provider=EchoCaptureProvider(),
+        llm_provider=FakeQuestionWriter(),
         capture_runtime_client=runtime,
         source_processing_async_jobs=False,
         background_question_jobs=False,
@@ -2754,7 +2720,7 @@ def test_a_source_imported_while_the_runtime_rechecks_its_engine_can_be_retried(
     with TestClient(
         create_app(
             settings=settings,
-            llm_provider=EchoCaptureProvider(),
+            llm_provider=FakeQuestionWriter(),
             capture_runtime_client=runtime,
             source_processing_async_jobs=False,
             background_question_jobs=False,
