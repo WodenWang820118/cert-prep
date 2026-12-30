@@ -8,7 +8,7 @@ const MARK_FIRST =
   /^(?:[(（]\s*注[^)）]{0,2}[)）]|注\s*\d{1,2}|[※＊*]\s*\d{1,2})/u;
 /** Printed small above its word, a mark is read as a line of its own. */
 const MARKS_ALONE = /^(?:[(（]\s*注[^)）]{0,2}[)）]|[※＊*]\s*\d{1,2})+$/u;
-/** A note such as "（注1）仙人：…", and not a line that opens with a mark. */
+/** A note such as "（注1）庭師：…", and not a line that opens with a mark. */
 const NOTE_WITH_COLON = /^[(（]\s*注[^)）]{0,2}[)）][^:：]{1,30}[:：]/u;
 const SENTENCE_END = /[。.!！?？」』)）]$/u;
 const HYPHEN_AT_END = /[\p{L}\d][-\u00ad\u2010\u2011]$/u;

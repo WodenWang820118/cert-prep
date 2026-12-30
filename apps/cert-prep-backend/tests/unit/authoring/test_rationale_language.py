@@ -16,13 +16,13 @@ from cert_prep_backend.authoring.infrastructure.response_parsing import (
 def _candidate() -> QuestionSuggestion:
     return QuestionSuggestion(
         chunk_id="chunk-1",
-        question="余暇の楽しみ方は？",
-        choices=["ようか", "よか"],
-        answer="よか",
+        question="窓辺の鉢植えは？",
+        choices=["そうへん", "まどべ"],
+        answer="まどべ",
         answer_key_source="ai_inferred",
         rationale="",
         citation_page=1,
-        source_excerpt="余暇",
+        source_excerpt="窓辺",
     )
 
 
