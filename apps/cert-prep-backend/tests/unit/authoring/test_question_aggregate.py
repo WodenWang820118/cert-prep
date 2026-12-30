@@ -109,6 +109,68 @@ def test_the_learners_own_explanation_stays_with_another_answer() -> None:
     assert (edited.rationale, edited.rationale_origin) == ("Only needed access.", "learner")
 
 
+@pytest.mark.parametrize("source", ["ai_inferred", "source"])
+def test_only_another_answer_makes_the_answer_the_learners(source: str) -> None:
+    question = replace(_question(), answer_key_source=source)
+
+    for same_answer in (
+        QuestionEdit(question="Which control limits the access?"),
+        # The editor sends the answer back as it was, trimmed.
+        QuestionEdit(question="Corrected?", answer=" Least privilege "),
+    ):
+        assert question.edited(same_answer, now=EDITED).answer_key_source == source
+    for other_answer in (QuestionEdit(answer="Open shares"), QuestionEdit(answer=None)):
+        assert question.edited(other_answer, now=EDITED).answer_key_source == "manual"
+
+
+def test_a_corrected_spelling_of_the_right_choice_is_no_other_answer() -> None:
+    question = replace(_question(), answer_key_source="ai_inferred", rationale_origin="model")
+    spelled = "Least privileges"
+
+    edited = question.edited(QuestionEdit(choices=[spelled, "Open shares"], answer=spelled), now=EDITED)
+
+    assert (edited.answer, edited.answer_key_source) == (spelled, "ai_inferred")
+    assert (edited.rationale, edited.rationale_origin) == ("Only needed access.", "model")
+
+
+@pytest.mark.parametrize(
+    ("choices", "answer"),
+    [
+        (["Open shares", "Least privilege"], "Open shares"),
+        (["Least privileges", "Open shares"], "Open shares"),
+        (["Least privilege", "Open share"], "Open share"),
+        (["Encryption", "Least privilege"], "Encryption"),
+        (["Encryption", "Open shares", "Firewalls"], "Encryption"),
+    ],
+)
+def test_the_answer_is_another_when_it_is_not_the_same_choice(choices: list[str], answer: str) -> None:
+    question = replace(_question(), answer_key_source="ai_inferred")
+
+    edited = question.edited(QuestionEdit(choices=choices, answer=answer), now=EDITED)
+
+    assert edited.answer_key_source == "manual"
+
+
+def test_an_answer_that_is_given_or_taken_away_is_another_one() -> None:
+    question = replace(_question(), answer_key_source="ai_inferred")
+    open_question = replace(question, choices=("Least privilege", ""), answer=None)
+
+    given = open_question.edited(
+        QuestionEdit(choices=["Least privilege", "Open shares"], answer="Open shares"), now=EDITED
+    )
+    taken = question.edited(QuestionEdit(choices=["", "Open shares"], answer=None), now=EDITED)
+
+    assert (given.answer_key_source, taken.answer_key_source) == ("manual", "manual")
+
+
+def test_a_source_of_the_answer_that_is_named_is_taken() -> None:
+    question = replace(_question(), answer_key_source="ai_inferred")
+
+    edited = question.edited(QuestionEdit(answer_key_source="manual"), now=EDITED)
+
+    assert edited.answer_key_source == "manual"
+
+
 def test_an_edit_keeps_the_source_status_and_creation_time() -> None:
     authored_question = _question()
 

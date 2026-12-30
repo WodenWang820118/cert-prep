@@ -1,5 +1,7 @@
 import type { TestRequest } from '@angular/common/http/testing';
-import { secondAppProject } from '../../../core/testing';
+import { TestBed } from '@angular/core/testing';
+import { appProject, secondAppProject } from '../../../core/testing';
+import { SourceProcessingStore } from '../../data';
 import {
   endedOperation,
   operation,
@@ -405,30 +407,186 @@ describe('The import panel uploads files', () => {
       expect(page.files()).toEqual(['one.pdf | Canceled']);
     });
 
-    it('stops the work on a source that was accepted', async () => {
-      await page.open();
-      await page.chooseAndUpload('one.pdf');
-      const processing = source('one', { status: 'processing' });
-      await page.reply(page.uploads()[0], processing);
-      await page.answerSource(processing);
+    describe('the work on sources that were accepted', () => {
+      const processing = (id: string) => source(id, { status: 'processing' });
+      const canceled = (id: string) => source(id, { status: 'canceled' });
 
-      await page.press('Cancel', page.row('one.pdf'));
+      async function cancel(name: string, operationOf: string): Promise<void> {
+        await page.press('Cancel', page.row(name));
+        await page.answer(
+          'DELETE',
+          `${SOURCES}/${name.replace('.pdf', '')}/processing`,
+          operation({
+            id: operationOf,
+            status: 'cancel_requested',
+            phase: 'canceling',
+            cancellable: false,
+          }),
+        );
+      }
 
-      expect(page.files()).toEqual(['one.pdf | Canceling']);
-      expect(page.waiting('DELETE', `${SOURCES}/one/processing`)).toHaveLength(
-        1,
-      );
-      await page.refuse(
-        page.request('DELETE', `${SOURCES}/one/processing`),
-        409,
-        {
-          message: 'The work has ended.',
-        },
-      );
-      expect(page.files()).toEqual([
-        'one.pdf | The work has ended. | Upload failed',
-      ]);
+      beforeEach(async () => {
+        await page.open();
+        await page.chooseAndUpload('one.pdf', 'two.pdf');
+        const [one, two] = page.uploads();
+        await page.reply(one, processing('one'));
+        await page.reply(two, processing('two'));
+        await page.answerSource(processing('two'));
+        expect(page.activeSource()).toBe('two');
+      });
+
+      it('says that the active one is canceled when its work has ended', async () => {
+        await cancel('two.pdf', 'work-two');
+        expect(page.files()[1]).toBe('two.pdf | Canceling');
+
+        await page.send({
+          operation: endedOperation('canceled', { id: 'work-two' }),
+          source: canceled('two'),
+        });
+
+        expect(page.files()[1]).toBe('two.pdf | Canceled');
+        expect(page.sourceStatus()).toBe('Source preparation canceled');
+      });
+
+      it('goes on showing the active one while it cancels another', async () => {
+        const [following] = page.streams.filter(({ open }) => open);
+
+        await cancel('one.pdf', 'work-one');
+        expect(page.files()[0]).toBe('one.pdf | Canceling');
+        expect(following.open).toBe(true);
+        await page.send({
+          operation: endedOperation('canceled', { id: 'work-one' }),
+          source: canceled('one'),
+        });
+        expect(page.files()).toEqual([
+          'one.pdf | Canceled',
+          'two.pdf | Uploaded',
+        ]);
+
+        await page.send(
+          { operation: endedOperation('succeeded'), source: source('two') },
+          following,
+        );
+        await page.answerSource(source('two'));
+        expect(page.button('Cancel', page.row('two.pdf'))).toBeUndefined();
+      });
+
+      it('knows the end of a cancellation after the learner turned to another', async () => {
+        await cancel('two.pdf', 'work-two');
+        const ending = page.streams[page.streams.length - 1];
+        await page.selectSource('one');
+        await page.answerSource(processing('one'));
+
+        await page.send(
+          {
+            operation: endedOperation('canceled', { id: 'work-two' }),
+            source: canceled('two'),
+          },
+          ending,
+        );
+
+        expect(page.files()[1]).toBe('two.pdf | Canceled');
+      });
+
+      it('asks for the state when the events of a cancellation break off', async () => {
+        await cancel('one.pdf', 'work-one');
+        page.streams[page.streams.length - 1].events.error(new Error('lost'));
+        await page.answer('GET', `${SOURCES}/one`, canceled('one'));
+
+        expect(page.files()[0]).toBe('one.pdf | Canceled');
+      });
+
+      it('can be asked again when the end of a cancellation is not known', async () => {
+        const unknown =
+          'one.pdf | Cancellation status is unavailable. Retry status check. | Needs retry';
+        await cancel('one.pdf', 'work-one');
+        page.streams[page.streams.length - 1].events.error(new Error('lost'));
+        await page.answer(
+          'GET',
+          `${SOURCES}/one`,
+          source('one', { status: 'cancel_requested' }),
+        );
+        expect(page.files()[0]).toBe(unknown);
+
+        await page.press('Retry', page.row('one.pdf'));
+        await page.refuse(
+          page.request('DELETE', `${SOURCES}/one/processing`),
+        );
+        await page.refuse(page.request('GET', `${SOURCES}/one`));
+        expect(page.files()[0]).toContain('Needs retry');
+
+        await page.press('Retry', page.row('one.pdf'));
+        await page.answer(
+          'DELETE',
+          `${SOURCES}/one/processing`,
+          endedOperation('canceled', { id: 'work-one' }),
+        );
+        await page.send({
+          operation: endedOperation('canceled', { id: 'work-one' }),
+          source: canceled('one'),
+        });
+        expect(page.files()[0]).toBe('one.pdf | Canceled');
+      });
+
+      it('no longer asks to try again once the end is known', async () => {
+        await cancel('one.pdf', 'work-one');
+        page.streams[page.streams.length - 1].events.error(new Error('lost'));
+        await page.refuse(page.request('GET', `${SOURCES}/one`));
+        expect(page.files()[0]).toContain('Needs retry');
+
+        await page.selectSource('one');
+        await page.answerSource(canceled('one'));
+
+        expect(page.files()[0]).toBe('one.pdf | Canceled');
+      });
+
+      it('sends other files while a cancellation goes on', async () => {
+        await cancel('one.pdf', 'work-one');
+
+        await page.choose(file('three.pdf'));
+
+        expect(page.button('Upload files')?.disabled).toBe(false);
+      });
+
+      it('offers no cancellation once the work is known to have ended', async () => {
+        expect(page.button('Cancel', page.row('one.pdf'))).toBeDefined();
+
+        await page.selectSource('one');
+        await page.answerSource(source('one'));
+
+        expect(page.files()[0]).toBe('one.pdf | Uploaded');
+        expect(page.button('Cancel', page.row('one.pdf'))).toBeUndefined();
+      });
+
+      it('keeps the file when its work had ended before the cancellation', async () => {
+        await page.press('Cancel', page.row('one.pdf'));
+        await page.refuse(
+          page.request('DELETE', `${SOURCES}/one/processing`),
+          409,
+          { message: 'The work has ended.' },
+        );
+        await page.answer('GET', `${SOURCES}/one`, source('one'));
+
+        expect(page.files()[0]).toBe('one.pdf | Uploaded');
+        expect(page.button('Cancel', page.row('one.pdf'))).toBeUndefined();
+      });
     });
+  });
+
+  it('keeps a source out of the project that is chosen before it was read', async () => {
+    await page.open(source('one'));
+    TestBed.inject(SourceProcessingStore).refreshSource(appProject.id, 'one');
+    const [read] = page.waiting('GET', `${SOURCES}/one`).slice(-1);
+    const [chunks] = page.waiting('GET', `${SOURCES}/one/chunks`).slice(-1);
+    await page.selectProject(secondAppProject.id);
+    await page.answer('GET', `/projects/${secondAppProject.id}/sources`, {
+      items: [],
+    });
+
+    await page.reply(read, source('one'));
+    await page.reply(chunks, { items: [] });
+
+    expect(page.sources()).toEqual([]);
   });
 
   describe('when the project changes during an upload', () => {

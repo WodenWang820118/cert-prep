@@ -182,7 +182,6 @@ describe('QuestionsStore editable questions', () => {
       expect.objectContaining({
         question: 'Updated question',
         answer: 'B',
-        answer_key_source: 'manual',
         rationale: 'Manual rationale',
       }),
       { signal: expect.any(AbortSignal) },

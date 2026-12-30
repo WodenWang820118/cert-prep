@@ -5,7 +5,6 @@ import {
   map,
   type Observable,
   type Subscription,
-  tap,
 } from 'rxjs';
 import { CERT_PREP_API, OperationStore } from '../../core/data';
 import {
@@ -14,7 +13,6 @@ import {
   messageSignal,
   type ChunkRead,
   type SourceOperationEvent,
-  type SourceOperationRead,
   type SourceRead,
 } from '../../core/domain';
 import { ProjectStore } from '../../projects/data';
@@ -23,6 +21,7 @@ import {
   isBeingProcessed,
   SOURCE_LIBRARY_TEXTS,
 } from '../domain';
+import { SourceCancellationService } from './source-cancellation.service';
 import { SourceLibraryStore } from './source-library.store';
 import { SourceOperationEventsService } from './source-operation-events.service';
 
@@ -40,6 +39,7 @@ interface FollowedSource {
 @Injectable({ providedIn: 'root' })
 export class SourceProcessingStore {
   private readonly api = inject(CERT_PREP_API);
+  private readonly cancellation = inject(SourceCancellationService);
   private readonly events = inject(SourceOperationEventsService);
   private readonly library = inject(SourceLibraryStore);
   private readonly operations = inject(OperationStore);
@@ -138,19 +138,17 @@ export class SourceProcessingStore {
     }
     this.operations
       .run('source-cancel', 'Parsing cancellation requested', (signal) =>
-        this.cancelWork(source, signal),
+        this.cancellation.request(source, signal),
       )
-      .subscribe();
-  }
-
-  /** Asks the service to stop the work on a source, and follows it to its end. */
-  cancelWork(
-    source: SourceRead,
-    signal?: AbortSignal,
-  ): Observable<SourceOperationRead> {
-    return from(
-      this.api.cancelSourceProcessing(source.project_id, source.id, { signal }),
-    ).pipe(tap(({ id }) => this.follow(source.project_id, source.id, id)));
+      .subscribe((operation) => {
+        if (operation !== null) {
+          this.follow(source.project_id, source.id, operation.id);
+          // On its own: the learner may turn to another source before the end.
+          this.cancellation
+            .awaitEnd(source, operation.id)
+            .subscribe({ error: () => undefined });
+        }
+      });
   }
 
   retry(): void {

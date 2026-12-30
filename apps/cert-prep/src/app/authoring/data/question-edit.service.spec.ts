@@ -7,7 +7,7 @@ describe('QuestionEditService', () => {
     TestBed.configureTestingModule({});
   });
 
-  it('sends the edited answer as a manual answer key', () => {
+  it('sends the edited answer and leaves its source to the service', () => {
     const service = TestBed.inject(QuestionEditService);
     const question = questionFixture({
       choices: ['1. First', '2. Second'],
@@ -21,7 +21,7 @@ describe('QuestionEditService', () => {
     });
 
     expect(payload.answer).toBe('2. Second');
-    expect(payload.answer_key_source).toBe('manual');
+    expect(payload).not.toHaveProperty('answer_key_source');
   });
 
   it('sends null for an answer and an explanation that were cleared', () => {

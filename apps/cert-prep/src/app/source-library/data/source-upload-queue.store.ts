@@ -14,11 +14,13 @@ import {
   PARALLEL_UPLOADS,
   SOURCE_LIBRARY_TEXTS,
   uploadOutcome,
+  withCurrentSource,
   type LanguageHint,
   type SourceUploadItem,
   type UploadPatch,
   type UploadTransportRun,
 } from '../domain';
+import { SourceCancellationService } from './source-cancellation.service';
 import { SourceLibraryStore } from './source-library.store';
 import { SourceProcessingStore } from './source-processing.store';
 import { SourceUploadLifecycle } from './source-upload-lifecycle';
@@ -26,6 +28,7 @@ import { SourceUploadLifecycle } from './source-upload-lifecycle';
 /** The files the learner chose, and what the learner has done with them. */
 @Injectable({ providedIn: 'root' })
 export class SourceUploadQueueStore {
+  private readonly cancellation = inject(SourceCancellationService);
   private readonly library = inject(SourceLibraryStore);
   private readonly lifecycle = inject(SourceUploadLifecycle);
   private readonly operations = inject(OperationStore);
@@ -43,7 +46,11 @@ export class SourceUploadQueueStore {
   // so the first upload already carries the language needed by OCR/parsing;
   // users can still opt into auto-detection or another supported hint.
   readonly languageHint = signal<LanguageHint>('ja');
-  readonly items = signal<SourceUploadItem[]>([]);
+  private readonly chosen = signal<SourceUploadItem[]>([]);
+  readonly items = computed(() => {
+    const sources = this.library.sources();
+    return this.chosen().map((item) => withCurrentSource(item, sources));
+  });
   readonly isUploading = computed(() => this.items().some(isBeingUploaded));
   readonly canUpload = computed(
     () =>
@@ -61,9 +68,6 @@ export class SourceUploadQueueStore {
       accept: (source, operationId) => this.accept(source, operationId),
       form: (item) => this.form(item),
     });
-    this.library.activeSourceChanges.subscribe((source) =>
-      this.updateSourceOfItems(source),
-    );
   }
 
   setLanguageHint(value: LanguageHint): void {
@@ -90,11 +94,11 @@ export class SourceUploadQueueStore {
         error: null,
       }));
     if (append) {
-      this.items.update((before) => [...before, ...items]);
+      this.chosen.update((before) => [...before, ...items]);
       this.request(items);
     } else {
       this.voidUploads();
-      this.items.set(items);
+      this.chosen.set(items);
       this.library.showLatestSource();
     }
     this.operations.error.set(null);
@@ -147,6 +151,10 @@ export class SourceUploadQueueStore {
       this.request([item]);
       return;
     }
+    if (item.source !== null && !this.lifecycle.isTracking(item.id)) {
+      this.cancelProcessing(item.id, item.source);
+      return;
+    }
     const resumed = this.lifecycle.resume(item.id);
     if (resumed?.kind === 'new-run') {
       this.finish(projectId, resumed.run);
@@ -155,7 +163,7 @@ export class SourceUploadQueueStore {
 
   reset(): void {
     this.voidUploads();
-    this.items.set([]);
+    this.chosen.set([]);
   }
 
   private voidUploads(): void {
@@ -246,35 +254,27 @@ export class SourceUploadQueueStore {
 
   private cancelProcessing(itemId: string, source: SourceRead): void {
     this.patch(itemId, { status: 'cancel_requested', error: null });
-    this.processing.cancelWork(source).subscribe({
+    this.cancellation.cancel(source).subscribe({
+      complete: () => this.patch(itemId, { status: 'uploaded' }),
       error: (error: unknown) =>
         this.patch(itemId, {
-          status: 'failed',
+          status: 'status_unavailable',
           error: this.requestErrors.message(
             error,
-            () => this.texts().messages.uploadIncomplete,
+            () => this.texts().messages.cancelStatusUnavailable,
           ),
         }),
     });
   }
 
   private patch(itemId: string, patch: UploadPatch): boolean {
-    const isListed = this.items().some(({ id }) => id === itemId);
-    this.items.update((items) =>
+    this.chosen.update((items) =>
       items.map((item) => (item.id === itemId ? { ...item, ...patch } : item)),
     );
     if (patch.status !== undefined && patch.status !== 'queued') {
       this.requestedItemIds.delete(itemId);
     }
-    return isListed;
-  }
-
-  private updateSourceOfItems(source: SourceRead): void {
-    this.items.update((items) =>
-      items.map((item) =>
-        item.source?.id === source.id ? { ...item, source } : item,
-      ),
-    );
+    return this.items().some(({ id }) => id === itemId);
   }
 
   private isCurrentContext(projectId: string, contextEpoch: number): boolean {

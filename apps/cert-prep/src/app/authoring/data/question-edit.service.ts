@@ -16,10 +16,12 @@ export class QuestionEditService {
   }
 
   editFromQuestion(question: QuestionRead): QuestionEdit {
+    const answer = question.answer ?? '';
     return {
       question: question.question,
       choices: question.choices.length > 0 ? [...question.choices] : ['', ''],
-      answer: question.answer ?? '',
+      answer,
+      answerIndex: answer === '' ? -1 : question.choices.indexOf(answer),
       rationale: question.rationale ?? '',
     };
   }
@@ -34,7 +36,6 @@ export class QuestionEditService {
       question: edit.question.trim(),
       choices,
       answer: answer.length > 0 ? answer : null,
-      answer_key_source: 'manual',
       rationale: this.emptyToNull(edit.rationale),
       citation_page: question.citation_page,
       source_excerpt: question.source_excerpt,

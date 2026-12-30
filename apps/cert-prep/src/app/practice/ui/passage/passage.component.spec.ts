@@ -21,7 +21,8 @@ describe('PassageComponent', () => {
     const titleId = region()?.getAttribute('aria-labelledby') ?? '';
     const title = element.querySelector(`#${titleId}`);
     expect(title?.textContent?.trim()).toBe('Passage');
-    expect(title?.closest('[lang]')).toBeNull();
+    // Another spec may have set the language of the document itself.
+    expect(element.contains(title?.closest('[lang]') ?? null)).toBe(false);
     expect(region()?.querySelector('[lang]')?.getAttribute('lang')).toBe('ja');
 
     TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');

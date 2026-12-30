@@ -55,7 +55,8 @@ export class QuestionEditSessionStore {
     this.patchQuestionEdit(questionId, questions, (edit) => {
       const choices = [...edit.choices];
       choices[index] = choice;
-      return { ...edit, choices };
+      const answer = index === edit.answerIndex ? choice : edit.answer;
+      return { ...edit, choices, answer };
     });
   }
 
@@ -75,8 +76,16 @@ export class QuestionEditSessionStore {
       const choices = edit.choices.filter(
         (_, choiceIndex) => choiceIndex !== index,
       );
-      const answer = choices.includes(edit.answer) ? edit.answer : '';
-      return { ...edit, choices, answer };
+      const { answer, answerIndex } = edit;
+      if (index === answerIndex) {
+        return { ...edit, choices, answer: '', answerIndex: -1 };
+      }
+      return {
+        ...edit,
+        choices,
+        answer,
+        answerIndex: index < answerIndex ? answerIndex - 1 : answerIndex,
+      };
     });
   }
 
@@ -85,7 +94,11 @@ export class QuestionEditSessionStore {
     questions: readonly QuestionRead[],
     answer: string,
   ): void {
-    this.patchQuestionEdit(questionId, questions, (edit) => ({ ...edit, answer }));
+    this.patchQuestionEdit(questionId, questions, (edit) => ({
+      ...edit,
+      answer,
+      answerIndex: answer === '' ? -1 : edit.choices.indexOf(answer),
+    }));
   }
 
   setEditRationale(
