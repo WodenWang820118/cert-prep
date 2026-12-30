@@ -116,7 +116,11 @@ def admit_reasoning_item(
     if admission.rejection is not None or admission.question is None:
         return admission.rejection or AdmissionRejection.INCOMPLETE_ITEM
     question = admission.question
-
+    answer = normalize_answer(answer, choices)
+    if answer in choices:
+        answer = admission.choices[choices.index(answer)]
+    choices = list(admission.choices)
+    # The model can have written the answer in full and the choice not.
     answer = normalize_answer(answer, choices)
     if answer not in choices:
         return AdmissionRejection.ANSWER_NOT_IN_CHOICES

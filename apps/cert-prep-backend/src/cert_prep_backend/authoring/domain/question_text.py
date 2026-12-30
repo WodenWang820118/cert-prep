@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from os.path import commonprefix
 import re
 import unicodedata
@@ -62,3 +63,106 @@ def number_in(text: str | None) -> int | None:
 
     numbers = re.findall(r"\d{1,3}", text or "")
     return int(numbers[0]) if len(numbers) == 1 else None
+
+
+_LONGEST_COMPLETION = 200
+_LINE_END_HYPHEN = r"[-\u00ad\u2010\u2011][ \t]*\n"
+_LABEL_AND_SPACES = 20
+# Where the choices end for certain: a blank line, or the number of the next question.
+_AFTER_THE_CHOICES = r"\n[ \t]*\n|\n[ \t]*\d{1,3}[.):]\s"
+
+
+def choices_as_printed(choices: Sequence[str], page: str) -> tuple[str, ...] | None:
+    """The choices, with those that end inside a word completed from the page. None when one of
+    them cannot be completed with certainty: a damaged choice is worse than no question."""
+
+    page = unicodedata.normalize("NFKC", page).replace("\r\n", "\n")
+    is_last = len(choices) - 1
+    completed: list[str] = []
+    for index, choice in enumerate(choices):
+        whole = _choice_as_printed(choice, page, index=index, is_last=index == is_last)
+        if whole is None:
+            return None
+        completed.append(whole)
+    texts = {" ".join(choice_texts(choice)[1].casefold().split()) for choice in completed}
+    return None if completed != list(choices) and len(texts) < len(completed) else tuple(completed)
+
+
+def _choice_as_printed(choice: str, page: str, *, index: int, is_last: bool) -> str | None:
+    """Only a choice that stands behind its own label on the page is printed there as one."""
+
+    written, text = choice_texts(choice)
+    # What looks like a label can be the word "A".
+    for label, words in (("", written), (written[: len(written) - len(text)], text)):
+        places = _places(words, page)
+        labels = [found for start, _ in places if (found := _label(page, start, index))]
+        if not labels:
+            continue
+        if not all(_goes_on(page, end) for _, end in places):
+            return choice
+        if len(places) > 1:
+            return None
+        whole = _whole_choice(page, places[0], labels[0], is_last=is_last)
+        return None if whole is None else label + whole
+    return choice
+
+
+def _places(text: str, page: str) -> list[tuple[int, int]]:
+    words = text.split()
+    if not words or not _parts_words_by_spaces(words[-1][-1]):
+        return []
+    pattern = r"\s+".join(re.escape(word) for word in words)
+    found = re.finditer(rf"(?<!\w)(?=({pattern}))", page, re.IGNORECASE)
+    return [found_text.span(1) for found_text in found]
+
+
+def _label(page: str, start: int, index: int) -> tuple[str, str, str] | None:
+    """The label of this choice directly before the place: "(", "c", ")"."""
+
+    if index >= 4:
+        return None
+    signs = "1234"[index] + "ABCD"[index] + "abcd"[index]
+    before = page[max(0, start - _LABEL_AND_SPACES) : start]
+    if start <= _LABEL_AND_SPACES:
+        before = "\n" + before
+    label = re.search(rf"\s(\(?)([{signs}])([).:])\s*\Z", before)
+    return None if label is None else (label[1], label[2], label[3])
+
+
+def _goes_on(page: str, end: int) -> bool:
+    """Whether the word does. Behind a hyphen at the end of a line, a capital letter or a label
+    is no part of it."""
+
+    over_the_line = re.compile(rf"{_LINE_END_HYPHEN}(?![a-d][).:])(.)").match(page, end)
+    if over_the_line is not None:
+        return over_the_line[1].islower()
+    return end < len(page) and _parts_words_by_spaces(page[end])
+
+
+def _whole_choice(
+    page: str, place: tuple[int, int], label: tuple[str, str, str], *, is_last: bool
+) -> str | None:
+    start, cut = place
+    after = re.compile(_AFTER_THE_CHOICES).search(page, cut)
+    end = len(page) if after is None else after.start()
+    if not is_last:
+        opening, sign, closing = label
+        next_label = re.escape(opening + chr(ord(sign) + 1) + closing)
+        labels = [*re.finditer(rf"\s{next_label}(?=\s|[^\W\d])", page[cut:end])]
+        # The initial of a name in the choice looks like a label, too.
+        if len(labels) != 1:
+            return None
+        end = cut + labels[0].start()
+    whole = page[start:end].strip()
+    # What stands on a further line below the last choice can be something else.
+    is_uncertain = is_last and "\n" in whole
+    if is_uncertain or re.search(_LINE_END_HYPHEN, whole) or len(whole) > _LONGEST_COMPLETION:
+        return None
+    return " ".join(whole.split())
+
+
+def _parts_words_by_spaces(character: str) -> bool:
+    """A letter, but not of Japanese, Chinese or Korean."""
+
+    scripts = ("CJK", "HIRAGANA", "KATAKANA", "HANGUL")
+    return character.isalpha() and not unicodedata.name(character, "").startswith(scripts)

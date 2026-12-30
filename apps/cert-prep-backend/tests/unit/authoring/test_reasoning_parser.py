@@ -409,3 +409,40 @@ def test_a_segment_of_a_recording_is_no_exam_page() -> None:
     item = _invented_item(0, said) | {"question": "女の人はこれから何をしますか。"}
 
     assert isinstance(admit_reasoning_item(item, {}, {"page-0": segment}), QuestionSuggestion)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "C",
+        "It skips W",
+        "C. It skips W",
+        "It skips Wednesday's job.",
+        "C. It skips Wednesday's job",
+        "Ｃ．It skips Wednesday's job.",
+    ],
+)
+def test_the_answer_goes_with_a_choice_that_was_completed(answer: str) -> None:
+    page = (
+        "Where does the night ferry pause?\nA. It stays.\nB. It waits.\n"
+        "C. It skips Wednesday's job.\nD. It turns back."
+    )
+    chunk = SourceChunk(id="ferry", page_number=4, text=page, source_excerpt=page)
+
+    found = admit_reasoning_item(
+        {
+            "question": "Where does the night ferry pause?",
+            "choices": ["A. It stays.", "B. It waits.", "C. It skips W", "D. It turns back."],
+            "answer": answer,
+            "confidence": 0.8,
+            "chunk_id": "ferry",
+            "citation_page": 4,
+            "source_excerpt": "Where does the night ferry pause?",
+            "rationale": "The page says so.",
+        },
+        {4: chunk},
+        {"ferry": chunk},
+    )
+
+    assert isinstance(found, QuestionSuggestion), found
+    assert found.choices[2] == found.answer == "C. It skips Wednesday's job."

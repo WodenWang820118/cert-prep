@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Sequence
 
 from cert_prep_backend.authoring.domain.models import QuestionSuggestion
@@ -26,19 +27,24 @@ def normalize_answer(answer: str, choices: Sequence[str]) -> str:
         if stripped.startswith(f"{normalized}.") or stripped.startswith(f"{normalized} "):
             return choice
 
-    answer_text = normalized
+    answer_text = _as_compared(normalized)
+    # An answer with a label belongs to the choice with this label only.
     matching_choices = [
         choice
         for choice in choices
-        if _choice_text_without_marker(choice).casefold() == answer_text.casefold()
+        if answer_text in (_as_compared(choice), _as_compared(_without_marker(choice)))
     ]
     if answer_text and len(matching_choices) == 1:
         return matching_choices[0]
     return answer
 
 
-def _choice_text_without_marker(value: str) -> str:
-    return _CHOICE_MARKER_PREFIX.sub("", value, count=1).strip()
+def _without_marker(value: str) -> str:
+    return _CHOICE_MARKER_PREFIX.sub("", unicodedata.normalize("NFKC", value), count=1)
+
+
+def _as_compared(text: str) -> str:
+    return "".join(unicodedata.normalize("NFKC", text).split()).rstrip(".:").casefold()
 
 
 def as_editable_question(suggestion: QuestionSuggestion) -> QuestionSuggestion:
