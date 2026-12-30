@@ -61,7 +61,8 @@ export interface Components {
     MachineInventoryRead: { "platform": string; "platform_version": string; "architecture": string; "cpu": Components['schemas']['MachineCpuRead']; "ram": Components['schemas']['MachineRamRead']; "storage": Components['schemas']['MachineStorageRead']; "accelerators"?: Components['schemas']['MachineAcceleratorRead'][]; "warnings"?: string[]; "schema_version"?: number };
     MachineRamRead: { "total_bytes"?: number | null; "available_bytes"?: number | null };
     MachineStorageRead: { "path": string; "free_bytes"?: number | null; "total_bytes"?: number | null };
-    ManualQuestionGenerationRead: { "id": string; "project_id": string; "source_id": string; "limit": number; "strategy": Components['schemas']['QuestionGenerationStrategy']; "status": Components['schemas']['ManualQuestionGenerationStatus']; "phase": string; "cancellable": boolean; "provider": string; "model": string; "effective_provider"?: string | null; "effective_model"?: string | null; "fallback_reason"?: string | null; "generated_count": number; "unavailable_blocks"?: Components['schemas']['UnavailableQuestionBlockRead'][]; "error"?: string | null; "created_at": string; "updated_at": string; "commit_started_at"?: string | null };
+    ManualQuestionGenerationList: { "items": Components['schemas']['ManualQuestionGenerationRead'][] };
+    ManualQuestionGenerationRead: { "id": string; "project_id": string; "source_id": string; "limit": number; "strategy": Components['schemas']['QuestionGenerationStrategy']; "status": Components['schemas']['ManualQuestionGenerationStatus']; "phase": string; "cancellable": boolean; "provider": string; "model": string; "effective_provider"?: string | null; "effective_model"?: string | null; "fallback_reason"?: string | null; "generated_count": number; "pages_done": number; "pages_total": number; "unavailable_blocks"?: Components['schemas']['UnavailableQuestionBlockRead'][]; "error"?: string | null; "created_at": string; "updated_at": string; "commit_started_at"?: string | null };
     ManualQuestionGenerationStatus: "queued" | "running" | "cancel_requested" | "canceled" | "succeeded" | "failed";
     ObservedDeviceRead: { "backend"?: Components['schemas']['DeviceBackend'] | null; "adapter_name"?: string | null; "offloaded_layers"?: number | null; "total_layers"?: number | null };
     OcrAdapterClass: string;
@@ -195,6 +196,7 @@ export type MachineCpuRead = Components['schemas']['MachineCpuRead'];
 export type MachineInventoryRead = Components['schemas']['MachineInventoryRead'];
 export type MachineRamRead = Components['schemas']['MachineRamRead'];
 export type MachineStorageRead = Components['schemas']['MachineStorageRead'];
+export type ManualQuestionGenerationList = Components['schemas']['ManualQuestionGenerationList'];
 export type ManualQuestionGenerationRead = Components['schemas']['ManualQuestionGenerationRead'];
 export type ManualQuestionGenerationStatus = Components['schemas']['ManualQuestionGenerationStatus'];
 export type ObservedDeviceRead = Components['schemas']['ObservedDeviceRead'];
@@ -317,6 +319,7 @@ export interface CertPrepGeneratedClient {
   retrySourceQuestionJobs(projectId: string, sourceId: string, options?: CertPrepRequestOptions): Observable<Components['schemas']['QuestionGenerationJobList']>;
   cancelSourceQuestionJob(projectId: string, sourceId: string, jobId: string, options?: CertPrepRequestOptions): Observable<Components['schemas']['QuestionGenerationJobRead']>;
   startManualQuestionGeneration(projectId: string, sourceId: string, body: Components['schemas']['QuestionGenerateRequest'], options?: CertPrepRequestOptions): Observable<Components['schemas']['ManualQuestionGenerationRead']>;
+  listUnfinishedManualQuestionGenerations(projectId: string, sourceId: string, options?: CertPrepRequestOptions): Observable<Components['schemas']['ManualQuestionGenerationList']>;
   getManualQuestionGeneration(projectId: string, sourceId: string, operationId: string, options?: CertPrepRequestOptions): Observable<Components['schemas']['ManualQuestionGenerationRead']>;
   cancelManualQuestionGeneration(projectId: string, sourceId: string, operationId: string, options?: CertPrepRequestOptions): Observable<Components['schemas']['ManualQuestionGenerationRead']>;
   createQuestion(projectId: string, body: Components['schemas']['QuestionCreate'], options?: CertPrepRequestOptions): Observable<Components['schemas']['QuestionRead']>;
@@ -394,6 +397,7 @@ export interface CertPrepRequestFactory {
   retrySourceQuestionJobs(projectId: string, sourceId: string, options?: CertPrepRequestOptions): CertPrepHttpRequest;
   cancelSourceQuestionJob(projectId: string, sourceId: string, jobId: string, options?: CertPrepRequestOptions): CertPrepHttpRequest;
   startManualQuestionGeneration(projectId: string, sourceId: string, body: Components['schemas']['QuestionGenerateRequest'], options?: CertPrepRequestOptions): CertPrepHttpRequest;
+  listUnfinishedManualQuestionGenerations(projectId: string, sourceId: string, options?: CertPrepRequestOptions): CertPrepHttpRequest;
   getManualQuestionGeneration(projectId: string, sourceId: string, operationId: string, options?: CertPrepRequestOptions): CertPrepHttpRequest;
   cancelManualQuestionGeneration(projectId: string, sourceId: string, operationId: string, options?: CertPrepRequestOptions): CertPrepHttpRequest;
   createQuestion(projectId: string, body: Components['schemas']['QuestionCreate'], options?: CertPrepRequestOptions): CertPrepHttpRequest;
@@ -519,6 +523,9 @@ export function createCertPrepRequestFactory(): CertPrepRequestFactory {
     },
     startManualQuestionGeneration: (projectId: string, sourceId: string, body: Components['schemas']['QuestionGenerateRequest'], options?: CertPrepRequestOptions) => {
       return { method: 'POST' as const, path: `/projects/${encodeURIComponent(projectId)}/sources/${encodeURIComponent(sourceId)}/question-generations`, body, ...(options?.headers === undefined ? {} : { headers: options.headers }), ...(options?.signal === undefined ? {} : { signal: options.signal }) };
+    },
+    listUnfinishedManualQuestionGenerations: (projectId: string, sourceId: string, options?: CertPrepRequestOptions) => {
+      return { method: 'GET' as const, path: `/projects/${encodeURIComponent(projectId)}/sources/${encodeURIComponent(sourceId)}/question-generations`, ...(options?.headers === undefined ? {} : { headers: options.headers }), ...(options?.signal === undefined ? {} : { signal: options.signal }) };
     },
     getManualQuestionGeneration: (projectId: string, sourceId: string, operationId: string, options?: CertPrepRequestOptions) => {
       return { method: 'GET' as const, path: `/projects/${encodeURIComponent(projectId)}/sources/${encodeURIComponent(sourceId)}/question-generations/${encodeURIComponent(operationId)}`, ...(options?.headers === undefined ? {} : { headers: options.headers }), ...(options?.signal === undefined ? {} : { signal: options.signal }) };
@@ -726,6 +733,8 @@ export function createCertPrepGeneratedClient(
       transport.request<Components['schemas']['QuestionGenerationJobRead']>(requests.cancelSourceQuestionJob(projectId, sourceId, jobId, options)),
     startManualQuestionGeneration: (projectId: string, sourceId: string, body: Components['schemas']['QuestionGenerateRequest'], options?: CertPrepRequestOptions) =>
       transport.request<Components['schemas']['ManualQuestionGenerationRead']>(requests.startManualQuestionGeneration(projectId, sourceId, body, options)),
+    listUnfinishedManualQuestionGenerations: (projectId: string, sourceId: string, options?: CertPrepRequestOptions) =>
+      transport.request<Components['schemas']['ManualQuestionGenerationList']>(requests.listUnfinishedManualQuestionGenerations(projectId, sourceId, options)),
     getManualQuestionGeneration: (projectId: string, sourceId: string, operationId: string, options?: CertPrepRequestOptions) =>
       transport.request<Components['schemas']['ManualQuestionGenerationRead']>(requests.getManualQuestionGeneration(projectId, sourceId, operationId, options)),
     cancelManualQuestionGeneration: (projectId: string, sourceId: string, operationId: string, options?: CertPrepRequestOptions) =>

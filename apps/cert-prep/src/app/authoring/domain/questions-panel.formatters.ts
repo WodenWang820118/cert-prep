@@ -12,14 +12,22 @@ export function formatQuestionGenerationMessage(
   texts: AuthoringTexts['generation'],
   input: QuestionGenerationMessageInput,
 ): QuestionGenerationMessage {
+  const preparing =
+    input.pages.total > 0
+      ? texts.preparingPages(input.pages.done, input.pages.total)
+      : texts.preparing;
   const states: readonly (readonly [boolean, string, QuestionGenerationTone])[] = [
     [!input.sourceReady, texts.needsSource, 'neutral'],
+    [input.isCanceling, texts.canceling, 'info'],
+    // A request that runs is newer than an error of the work before it.
+    [input.isRequestRunning, preparing, 'info'],
     [input.hasGenerationError && input.hasQuestions, texts.partlyFailed, 'warning'],
     [input.hasGenerationError, texts.failed, 'danger'],
     [input.isPreparing, texts.preparing, 'info'],
     [input.wasCanceled, texts.canceled, 'info'],
-    [input.zeroQuestionsGenerated, texts.noneFound, 'info'],
+    [input.zeroQuestionsGenerated && !input.hasQuestions, texts.noneFound, 'info'],
     [input.hasQuestions && input.hasReviewEvidence, texts.readyWithEvidence, 'warning'],
+    [input.zeroQuestionsGenerated, texts.noMoreFound, 'info'],
     [input.hasQuestions, texts.ready, 'success'],
     [input.sourceProcessing, texts.preparingSource, 'info'],
   ];

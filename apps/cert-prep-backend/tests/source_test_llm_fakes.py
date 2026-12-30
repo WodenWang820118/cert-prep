@@ -1,4 +1,8 @@
-from cert_prep_backend.authoring.domain.models import QuestionSuggestion, SourceChunk
+from cert_prep_backend.authoring.domain.models import (
+    FoundQuestions,
+    QuestionSuggestion,
+    SourceChunk,
+)
 from cert_prep_backend.ai_providers.domain.provider import ProviderHealth
 from cert_prep_backend.platform.errors import LanguageModelUnavailable
 from cert_prep_contracts.llm import GenerationAttribution
@@ -111,7 +115,7 @@ class FastFirstCompletionQuestionWriter(FakeQuestionWriter):
         *,
         num_ctx: int,
         num_predict: int,
-    ) -> list[QuestionSuggestion]:
+    ) -> FoundQuestions:
         self.reasoning_calls.append(
             {
                 "page_numbers": [chunk.page_number for chunk in chunks],
@@ -146,7 +150,7 @@ class InvalidJsonReasoningQuestionWriter(FakeQuestionWriter):
         *,
         num_ctx: int,
         num_predict: int,
-    ) -> list[QuestionSuggestion]:
+    ) -> FoundQuestions:
         raise LanguageModelUnavailable("Ollama returned invalid JSON.")
 
     def write_questions(
@@ -163,7 +167,7 @@ class TimeoutReasoningQuestionWriter(InvalidJsonReasoningQuestionWriter):
         *,
         num_ctx: int,
         num_predict: int,
-    ) -> list[QuestionSuggestion]:
+    ) -> FoundQuestions:
         raise LanguageModelUnavailable("Provider transient generation error: timed out")
 
 
@@ -233,23 +237,22 @@ class ReleaseKeepAliveRecordingOllamaProvider(FakeQuestionWriter):
         num_ctx: int,
         num_predict: int,
         keep_alive: str | float | int | None = None,
-    ) -> list[QuestionSuggestion]:
+    ) -> FoundQuestions:
         self.reasoning_keep_alive_values.append(keep_alive)
         if not chunks or limit <= 0:
-            return []
+            return FoundQuestions([], is_complete=False)
         chunk = chunks[0]
-        return [
-            QuestionSuggestion(
-                chunk_id=chunk.id,
-                question=f"JLPT question {chunk.page_number}: choose the correct word.",
-                choices=["A correct", "B wrong"],
-                answer="A correct",
-                answer_key_source="ai_inferred",
-                rationale="OCR text identifies A as the correct option.",
-                citation_page=chunk.page_number,
-                source_excerpt=f"JLPT question {chunk.page_number}: choose the correct word.",
-            )
-        ]
+        suggestion = QuestionSuggestion(
+            chunk_id=chunk.id,
+            question=f"JLPT question {chunk.page_number}: choose the correct word.",
+            choices=["A correct", "B wrong"],
+            answer="A correct",
+            answer_key_source="ai_inferred",
+            rationale="OCR text identifies A as the correct option.",
+            citation_page=chunk.page_number,
+            source_excerpt=f"JLPT question {chunk.page_number}: choose the correct word.",
+        )
+        return FoundQuestions([suggestion], is_complete=False)
 
     def write_questions(
         self, chunks: list[SourceChunk] | tuple[SourceChunk, ...], limit: int

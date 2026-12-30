@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { NEVER, of } from 'rxjs';
 import { CERT_PREP_API } from '../../../core/data';
+import { CURRENT_LANGUAGE } from '../../../core/domain';
 import type {
   SourceRead,
   QuestionGenerationJobRead,
@@ -17,6 +19,8 @@ import { QuestionsPanelComponent } from './questions-panel.component';
 describe('QuestionsPanelComponent', () => {
   const apiClient = {
     generateSourceQuestions: vi.fn(),
+    cancelManualQuestionGeneration: vi.fn(() => NEVER),
+    listUnfinishedManualQuestionGenerations: vi.fn(),
     listSourceQuestionJobs: vi.fn(),
     listQuestions: vi.fn(),
     retrySourceQuestionJobs: vi.fn(),
@@ -25,6 +29,7 @@ describe('QuestionsPanelComponent', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    apiClient.listUnfinishedManualQuestionGenerations.mockReturnValue(of({ items: [] }));
     TestBed.configureTestingModule({
       imports: [QuestionsPanelComponent],
       providers: [
@@ -117,6 +122,114 @@ describe('QuestionsPanelComponent', () => {
 
     const status = fixture.nativeElement.querySelector('[data-testid="question-generation-status"]') as HTMLElement;
     expect((status.textContent ?? '').includes('Canceled. No questions were added.')).toBe(isShown);
+  });
+
+  function statusWith(
+    operation: Parameters<typeof manualQuestionGeneration>[0],
+    others: {
+      readonly hasQuestion?: boolean;
+      readonly jobs?: QuestionGenerationJobRead[];
+      readonly before?: () => void;
+    } = {},
+  ): string {
+    const projects = TestBed.inject(ProjectStore);
+    projects.projects.set([projectRead()]);
+    projects.select('project-1');
+    activateSource(TestBed.inject(SourceLibraryStore), sourceRead());
+    const store = TestBed.inject(QuestionsStore);
+    store.manualQuestionGeneration.set(manualQuestionGeneration(operation));
+    if (others.hasQuestion) store.questions.set([questionFixture()]);
+    store.questionJobs.set(others.jobs ?? []);
+    others.before?.();
+    const fixture = TestBed.createComponent(QuestionsPanelComponent);
+    fixture.detectChanges();
+    const status = fixture.nativeElement.querySelector(
+      '[data-testid="question-generation-status"]',
+    ) as HTMLElement;
+    return (status.textContent ?? '').replace(/\s+/g, ' ');
+  }
+
+  it.each([
+    [{ pages_done: 0, pages_total: 0 }, 'Preparing questions...'],
+    [{ pages_done: 0, pages_total: 1 }, 'Preparing questions: 0 of 1 page done'],
+    [{ pages_done: 3, pages_total: 12 }, 'Preparing questions: 3 of 12 pages done'],
+  ])('shows how many pages are done of a request with %o', (pages, message) => {
+    expect(statusWith({ status: 'running', ...pages })).toContain(message);
+  });
+
+  it('shows the pages of a request that runs after a job had failed', () => {
+    const status = statusWith(
+      { status: 'running', pages_done: 3, pages_total: 12 },
+      { hasQuestion: true, jobs: [questionJob({ status: 'failed' })] },
+    );
+    expect(status).toContain('3 of 12 pages done');
+  });
+
+  it('shows the pages in Traditional Chinese', () => {
+    TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
+    const status = statusWith({ status: 'running', pages_done: 3, pages_total: 12 });
+    expect(status).toContain('正在產生題目：已完成 3 頁，共 12 頁');
+  });
+
+  it('says that a request is being canceled until the model has answered', () => {
+    const running = { status: 'running', pages_done: 3, pages_total: 12 } as const;
+    const message = 'Canceling... The language model finishes its current answer first.';
+    const clicked = statusWith(running, {
+      before: () => TestBed.inject(QuestionsStore).cancelManualQuestionGeneration(),
+    });
+    expect(clicked).toContain(message);
+    expect(clicked).not.toContain('Preparing questions');
+    const answered = statusWith({ ...running, status: 'cancel_requested', cancellable: false });
+    expect(answered).toContain(message);
+    expect(answered).not.toContain('Cancel ');
+  });
+
+  it('says that the work after an import is being canceled', () => {
+    const status = statusWith(
+      { status: 'succeeded', generated_count: 1 },
+      { jobs: [questionJob({ status: 'cancel_requested', cancellable: false })] },
+    );
+    expect(status).toContain('Canceling...');
+  });
+
+  it('says that a source with questions has no more, not that it has none', () => {
+    const ended = { status: 'succeeded', generated_count: 0 } as const;
+    const status = statusWith(ended, { hasQuestion: true });
+    expect(status).toContain('No more questions were found in this source.');
+    expect(status).not.toContain('No questions were generated');
+    expect(status).not.toContain('Retry');
+  });
+
+  it.each([
+    [true, 'Questions are ready to edit. Retry to prepare any missing questions.'],
+    [false, 'Could not prepare questions. Retry.'],
+  ])('offers to ask again for pages without an answer (has questions: %s)', (hasQuestion, message) => {
+    const ended = { status: 'succeeded', generated_count: 0, pages_done: 4, pages_total: 5 } as const;
+    expect(statusWith(ended, { hasQuestion })).toContain(message);
+  });
+
+  it('reports no pages without an answer when the request had enough questions', () => {
+    const ended = { status: 'succeeded', generated_count: 3, pages_done: 1, pages_total: 5 } as const;
+    expect(statusWith(ended, { hasQuestion: true })).toContain('Questions are ready to edit.');
+    expect(statusWith(ended, { hasQuestion: true })).not.toContain('Retry');
+  });
+
+  it('shows a request that was being canceled when the page was loaded', () => {
+    apiClient.listUnfinishedManualQuestionGenerations.mockReturnValue(
+      of({ items: [manualQuestionGeneration({ status: 'cancel_requested', cancellable: false })] }),
+    );
+    const projects = TestBed.inject(ProjectStore);
+    projects.projects.set([projectRead()]);
+    projects.select('project-1');
+    activateSource(TestBed.inject(SourceLibraryStore), sourceRead());
+    const fixture = TestBed.createComponent(QuestionsPanelComponent);
+    fixture.detectChanges();
+    fixture.detectChanges();
+    expect(apiClient.listUnfinishedManualQuestionGenerations).toHaveBeenCalledExactlyOnceWith(
+      'project-1',
+      'source-1',
+    );
+    expect(fixture.nativeElement.textContent).toContain('Canceling...');
   });
 
   it('shows human-only preparation status without generation telemetry', () => {

@@ -30,7 +30,20 @@ export class QuestionJobsStore {
 
   readonly questionJobs = signal<QuestionGenerationJobRead[]>([]);
   readonly streamError = messageSignal();
-  readonly cancelingQuestionJobs = signal(false);
+  /** The source whose jobs are asked to stop; another one can be chosen before the answer. */
+  private readonly cancelingSourceKey = signal<string | null>(null);
+  readonly cancelingQuestionJobs = computed(
+    () =>
+      this.cancelingSourceKey() !== null &&
+      this.cancelingSourceKey() ===
+        `${this.projects.selectedProjectId()}:${this.sourceLibrary.activeSource()?.id}`,
+  );
+  /** From the click on until the language model has finished its answer. */
+  readonly isCanceling = computed(
+    () =>
+      this.cancelingQuestionJobs() ||
+      this.questionJobs().some((job) => job.status === 'cancel_requested'),
+  );
   readonly questionJobSummary = computed(() =>
     this.summarizeQuestionJobs(this.questionJobs()),
   );
@@ -100,7 +113,7 @@ export class QuestionJobsStore {
     ) {
       return;
     }
-    this.stopJobStream();
+    this.stopJobStream({ clearJobs: this.questionJobsSourceKey !== nextKey });
     this.streamSourceKey = nextKey;
     this.settledKey = null;
     this.streamTerminalSeen = false;
@@ -119,7 +132,8 @@ export class QuestionJobsStore {
     this.settledKey = null;
     this.streamTerminalSeen = false;
     if (options.clearJobs) {
-      this.questionJobs.set([]);
+      // The effect that starts the stream reads the jobs: another empty list would start it again.
+      this.questionJobs.update((jobs) => (jobs.length === 0 ? jobs : []));
       this.questionJobsSourceKey = null;
       this.resetStreamError();
     }
@@ -163,13 +177,17 @@ export class QuestionJobsStore {
     );
     if (jobs.length === 0) return;
 
-    this.cancelingQuestionJobs.set(true);
+    const sourceKey = `${projectId}:${sourceId}`;
+    const hasAnswer = (): void =>
+      this.cancelingSourceKey.update((key) => (key === sourceKey ? null : key));
+    this.cancelingSourceKey.set(sourceKey);
     forkJoin(
       jobs.map((job) =>
         from(this.api.cancelSourceQuestionJob(projectId, sourceId, job.id)),
       ),
     ).subscribe({
       next: (canceled) => {
+        hasAnswer();
         if (!this.isCurrentProjectSource(projectId, sourceId)) return;
         const replacements = new Map(canceled.map((job) => [job.id, job]));
         this.questionJobs.update((current) =>
@@ -178,13 +196,12 @@ export class QuestionJobsStore {
         if (this.hasActiveQuestionJobs(this.questionJobs())) {
           this.retryJobStream(projectId, sourceId, () => undefined);
         }
-        this.cancelingQuestionJobs.set(false);
       },
       error: (error: unknown) => {
         this.operations.fail(
           thrownErrorMessage(error, () => this.texts().messages.cancelFailed),
         );
-        this.cancelingQuestionJobs.set(false);
+        hasAnswer();
       },
     });
   }

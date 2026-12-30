@@ -55,6 +55,13 @@
   from the same part of a recording can follow, and the end lists the next day of
   every question, or that it is due by then.
 
+- While questions are generated, the page shows how many pages are done and how
+  many there are. After "Cancel" it says that it is canceling until the language
+  model has finished its current answer. Both are shown again after the page is
+  loaded again. An exam page that the language model has answered in full is not
+  sent to it again, so asking a finished source once more ends at once and says
+  that no more questions were found.
+
 - A source that is no longer there is named "Removed source" among the mistakes,
   not by its internal id. Several faults of the page of the mistakes are gone:
   corrections of two questions no longer mix, a failed one is said once, loading again after a failure keeps

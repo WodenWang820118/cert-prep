@@ -8,7 +8,11 @@ from conftest import minimal_pdf
 from cert_prep_backend.authoring.infrastructure import question_generation_jobs
 from cert_prep_backend.authoring.infrastructure import manual_operations
 from cert_prep_backend.authoring.infrastructure import repository as questions_repository
-from cert_prep_backend.authoring.domain.models import QuestionSuggestion, UnavailableQuestionBlock
+from cert_prep_backend.authoring.domain.models import (
+    QuestionGenerationResult,
+    QuestionSuggestion,
+    UnavailableQuestionBlock,
+)
 from cert_prep_backend.bootstrap.authoring_links import bind_source_question_count
 from cert_prep_backend.bootstrap.study_projects import authoring_projects
 from cert_prep_backend.bootstrap.authoring_links import authoring_sources
@@ -132,11 +136,7 @@ def test_manual_operation_persists_unavailable_parsed_blocks_without_playable_ro
         operation_id=operation.id,
         project_id=project_id,
         source_id=source_id,
-        suggestions=[],
-        effective_provider=None,
-        effective_model=None,
-        fallback_reason=None,
-        unavailable_blocks=[
+        generation=QuestionGenerationResult(suggestions=[], unavailable_blocks=[
             UnavailableQuestionBlock(
                 chunk_id=chunk["id"],
                 citation_page=chunk["page_number"],
@@ -145,7 +145,10 @@ def test_manual_operation_persists_unavailable_parsed_blocks_without_playable_ro
                 source_question_number="1",
                 reason="Capture Runtime question completion returned no playable answer.",
             )
-        ],
+        ]),
+        effective_provider=None,
+        effective_model=None,
+        fallback_reason=None,
         projects=authoring_projects(client.app.state.database),
     )
 

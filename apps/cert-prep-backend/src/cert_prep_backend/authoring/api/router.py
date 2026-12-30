@@ -12,6 +12,7 @@ from cert_prep_backend.authoring.api.schemas import (
     QuestionGenerateRequest,
     QuestionGenerationJobList,
     QuestionGenerationJobRead,
+    ManualQuestionGenerationList,
     ManualQuestionGenerationRead,
     QuestionCreate,
     QuestionList,
@@ -144,6 +145,18 @@ def start_manual_question_generation(
             limit=payload.limit,
             strategy=payload.strategy,
         )
+    except NotFoundError as exc:
+        raise not_found_error(str(exc)) from exc
+
+
+@manual_operations_router.get("", response_model=ManualQuestionGenerationList)
+def list_unfinished_manual_question_generations(
+    project_id: str,
+    source_id: str,
+    work: QuestionGenerationWork = Depends(get_question_generation_work),
+) -> dict:
+    try:
+        return {"items": authoring.list_unfinished_manual_generations(work, project_id, source_id)}
     except NotFoundError as exc:
         raise not_found_error(str(exc)) from exc
 

@@ -162,6 +162,12 @@ class QuestionGenerationWork(Protocol):
         self, project_id: str, source_id: str, operation_id: str
     ) -> ManualQuestionGeneration: ...
 
+    def unfinished_manual_operations(
+        self, project_id: str, source_id: str
+    ) -> list[ManualQuestionGeneration]:
+        """The source's operation that has not ended, if there is one."""
+        ...
+
     def cancel_manual_operation(
         self, project_id: str, source_id: str, operation_id: str
     ) -> ManualQuestionGeneration: ...

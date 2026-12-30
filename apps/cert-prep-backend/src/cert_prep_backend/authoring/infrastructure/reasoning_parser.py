@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 import re
 from typing import Any
 
@@ -14,6 +15,7 @@ from cert_prep_backend.authoring.domain.question_admission import (
     AdmissionRejection,
     ExtractedQuestion,
     admit_extracted_question,
+    has_printed_choices,
 )
 from cert_prep_backend.authoring.domain.normalization import normalize_answer
 from cert_prep_backend.authoring.domain.question_passages import is_already_read, with_passage
@@ -91,9 +93,7 @@ def admit_reasoning_item(
     if not isinstance(raw_item, dict):
         return AdmissionRejection.INCOMPLETE_ITEM
 
-    question = _text(
-        raw_item.get("question", raw_item.get("question_stem", raw_item.get("stem")))
-    )
+    question = _stem(raw_item)
     choices = _unique_texts(raw_item.get("choices"))
     answer = _text(raw_item.get("answer"))
     rationale = user_facing_rationale(raw_item.get("rationale"))
@@ -165,6 +165,40 @@ def admit_reasoning_item(
         return AdmissionRejection.ALREADY_READ
     # The passage is what the source prints, whatever the model saw or wrote.
     return with_passage(suggestion, chunk, can_hold_page_print=True)
+
+
+def refused_question(
+    raw_item: Any, rejection: AdmissionRejection, chunks: Sequence[SourceChunk]
+) -> QuestionSuggestion | None:
+    """The question that a refused item is about, when one of these chunks prints its choices. On
+    pages with nothing but a text a model makes questions up; it writes choices of its own, or puts
+    sentences of the text below the instruction of the section. Those are none."""
+
+    if rejection in (
+        AdmissionRejection.ALREADY_READ,
+        AdmissionRejection.SECTION_INSTRUCTION,
+        AdmissionRejection.NOT_A_QUESTION_ITEM,
+    ):
+        return None
+    choices = _unique_texts(raw_item.get("choices")) if isinstance(raw_item, dict) else []
+    chunk = next((c for c in chunks if has_printed_choices(choices, c.raw_or_text())), None)
+    if chunk is None:
+        return None
+    return QuestionSuggestion(
+        chunk_id=chunk.id,
+        question=_stem(raw_item),
+        choices=choices,
+        answer=_text(raw_item.get("answer")),
+        answer_key_source="ai_inferred",
+        rationale="",
+        citation_page=chunk.page_number,
+        source_excerpt=_text(raw_item.get("source_excerpt")),
+        source_question_number=_text(raw_item.get("source_question_number")) or None,
+    )
+
+
+def _stem(raw_item: dict[str, Any]) -> str:
+    return _text(raw_item.get("question", raw_item.get("question_stem", raw_item.get("stem"))))
 
 
 def _chunk_for_item(

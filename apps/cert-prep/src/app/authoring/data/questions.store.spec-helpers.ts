@@ -107,6 +107,8 @@ export function manualQuestionGeneration(
     effective_model: null,
     fallback_reason: null,
     generated_count: 0,
+    pages_done: 0,
+    pages_total: 0,
     unavailable_blocks: [],
     error: null,
     created_at: '2026-07-11T00:00:00Z',

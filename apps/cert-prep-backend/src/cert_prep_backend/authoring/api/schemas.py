@@ -145,8 +145,16 @@ class ManualQuestionGenerationRead(BaseModel):
     effective_model: str | None = None
     fallback_reason: str | None = None
     generated_count: int
+    # Of the pages that the request works on. Both are 0 before it is planned, and when there is
+    # nothing to do or only a recording, which has no pages.
+    pages_done: int
+    pages_total: int
     unavailable_blocks: list[UnavailableQuestionBlockRead] = Field(default_factory=list)
     error: str | None = None
     created_at: str
     updated_at: str
     commit_started_at: str | None = None
+
+
+class ManualQuestionGenerationList(BaseModel):
+    items: list[ManualQuestionGenerationRead]

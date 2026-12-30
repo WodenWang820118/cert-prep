@@ -350,7 +350,7 @@ def test_ollama_reasoning_requests_exact_distinct_count_when_source_supports_it(
         client=fake_client,
     )
 
-    suggestions = OllamaQuestionWriter(provider).write_reasoning_questions(chunks, limit=2)
+    suggestions = OllamaQuestionWriter(provider).write_reasoning_questions(chunks, limit=2).suggestions
 
     assert [suggestion.source_question_number for suggestion in suggestions] == ["1", "2"]
     assert len(fake_client.chat_calls) == 1
@@ -377,7 +377,7 @@ def test_ollama_reasoning_retries_invalid_json_once_without_switching_provider()
         client=fake_client,
     )
 
-    suggestions = OllamaQuestionWriter(provider).write_reasoning_questions(chunks, limit=1)
+    suggestions = OllamaQuestionWriter(provider).write_reasoning_questions(chunks, limit=1).suggestions
 
     assert len(suggestions) == 1
     assert [call["model"] for call in fake_client.chat_calls] == ["qwen3.5:4b", "qwen3.5:4b"]
@@ -421,7 +421,7 @@ def test_ollama_reasoning_uses_one_supplemental_pass_for_a_short_grounded_result
         client=fake_client,
     )
 
-    suggestions = OllamaQuestionWriter(provider).write_reasoning_questions(chunks, limit=2)
+    suggestions = OllamaQuestionWriter(provider).write_reasoning_questions(chunks, limit=2).suggestions
 
     assert [suggestion.source_question_number for suggestion in suggestions] == ["1", "2"]
     assert len(fake_client.chat_calls) == 2
@@ -469,7 +469,7 @@ def test_ollama_reasoning_supplements_a_malformed_initial_item_once() -> None:
         client=fake_client,
     )
 
-    suggestions = OllamaQuestionWriter(provider).write_reasoning_questions(chunks, limit=2)
+    suggestions = OllamaQuestionWriter(provider).write_reasoning_questions(chunks, limit=2).suggestions
 
     assert [suggestion.source_question_number for suggestion in suggestions] == ["3", "1"]
     assert len(fake_client.chat_calls) == 2
@@ -497,7 +497,7 @@ def test_ollama_reasoning_stops_after_one_empty_supplemental_pass() -> None:
         client=fake_client,
     )
 
-    suggestions = OllamaQuestionWriter(provider).write_reasoning_questions(chunks, limit=2)
+    suggestions = OllamaQuestionWriter(provider).write_reasoning_questions(chunks, limit=2).suggestions
 
     assert [suggestion.source_question_number for suggestion in suggestions] == ["1"]
     assert len(fake_client.chat_calls) == 2
@@ -521,7 +521,7 @@ def test_ollama_reasoning_discards_a_supplemental_duplicate_before_filling() -> 
         client=fake_client,
     )
 
-    suggestions = OllamaQuestionWriter(provider).write_reasoning_questions(chunks, limit=2)
+    suggestions = OllamaQuestionWriter(provider).write_reasoning_questions(chunks, limit=2).suggestions
 
     assert [suggestion.source_question_number for suggestion in suggestions] == ["1", "2"]
     assert len(fake_client.chat_calls) == 2
@@ -545,7 +545,7 @@ def test_ollama_reasoning_does_not_supplement_a_single_item_background_request()
         client=fake_client,
     )
 
-    assert OllamaQuestionWriter(provider).write_reasoning_questions(chunks, limit=1) == []
+    assert OllamaQuestionWriter(provider).write_reasoning_questions(chunks, limit=1).suggestions == []
     assert len(fake_client.chat_calls) == 1
 
 
@@ -567,7 +567,7 @@ def test_ollama_reasoning_does_not_supplement_notice_only_source() -> None:
         client=fake_client,
     )
 
-    assert OllamaQuestionWriter(provider).write_reasoning_questions([notice], limit=2) == []
+    assert OllamaQuestionWriter(provider).write_reasoning_questions([notice], limit=2).suggestions == []
     assert len(fake_client.chat_calls) == 1
 
 
@@ -624,7 +624,7 @@ def test_ollama_reasoning_supplements_a_valid_source_classifier_false_negative()
         client=fake_client,
     )
 
-    suggestions = OllamaQuestionWriter(provider).write_reasoning_questions(chunks, limit=2)
+    suggestions = OllamaQuestionWriter(provider).write_reasoning_questions(chunks, limit=2).suggestions
 
     assert [suggestion.source_question_number for suggestion in suggestions] == ["1", "2"]
     assert len(fake_client.chat_calls) == 2
