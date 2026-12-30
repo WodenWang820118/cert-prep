@@ -79,6 +79,11 @@ readiness after a validated CaptureDocument has been persisted.
   `group_key` joins the questions about one passage. Where the start or the end of
   a passage is not certain the question has none; it stays a `grouped_question`,
   and the reasons are counted in the log. A passage has at most 6,000 characters.
+- A question with no numbered instruction above it has no passage, but the page
+  can show that it is about a text (`source_library/domain/exam_unread_texts.py`):
+  sentences above it, an instruction to read one, or a table that a model left out
+  of the question. Its `item_kind` is then `about_a_text`, which a model's reply
+  cannot claim. In doubt it says nothing.
 - The prompt that infers one answer has the passage above the question, up to
   2,400 characters; a longer one is left out, never cut.
 

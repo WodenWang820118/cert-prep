@@ -20,6 +20,7 @@ from cert_prep_backend.source_library.domain.exam_questions import (
     ExamQuestions,
     read_exam_questions,
 )
+from cert_prep_backend.source_library.domain.exam_unread_texts import questions_without_instruction
 
 # An instruction, never a word of the text: "環境問題" and "you can choose" tell nothing.
 _EXAM_INSTRUCTION = re.compile(
@@ -35,12 +36,14 @@ def chunks_with_exam_content(chunks: Sequence[SourceChunk]) -> list[SourceChunk]
 
     pages = [exam_page(chunk) for chunk in chunks if chunk.page_number is not None]
     passages = read_exam_passages(pages)
+    without_instruction = questions_without_instruction(pages)
     chunks = chunks_with_questions(chunks)
     exam_pages = {chunk.page_number for chunk in chunks if is_exam_source_chunk(chunk)}
     return [
         replace(
             chunk,
             passages=passages,
+            without_instruction=without_instruction,
             is_beside_an_exam_page=chunk.page_number is not None
             and not exam_pages.isdisjoint((chunk.page_number - 1, chunk.page_number + 1)),
         )

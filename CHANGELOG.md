@@ -104,6 +104,11 @@
   its blank instead of showing a bare number, and a question whose passage could
   not be read says so with its source and page.
 
+- A question below a text says that the text was not read also when the paper has
+  no instruction such as "問題10 …": a page imported as a photo, a short paper, an
+  English one. So does one whose table the model left out. Words, grammar and
+  single questions do not say it. Questions stored before are unchanged (#237).
+
 - A reading or cloze question keeps the whole passage it is about, also when that
   is printed on an earlier page, with its notes and line breaks and apart from the
   instruction of its group. Its last choice no longer runs on into the next

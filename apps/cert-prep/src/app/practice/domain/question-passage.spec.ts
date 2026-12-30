@@ -18,6 +18,15 @@ describe('questionPassage', () => {
     ).toEqual({ text: null });
   });
 
+  it('is missing for a question that the page shows a text for', () => {
+    const stored = { item_kind: 'about_a_text', group_prompt: null };
+
+    expect(questionPassage({ passage: null }, stored)).toEqual({ text: null });
+    expect(questionPassage({ passage: '猫は眠る。' }, stored)).toEqual({
+      text: '猫は眠る。',
+    });
+  });
+
   it.each([
     // Sentences of their own, printed under one instruction.
     ['grouped_question', '問題5 次の文の（ ）に入れるのに最もよいものを選びなさい。'],

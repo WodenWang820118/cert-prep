@@ -22,9 +22,14 @@ from cert_prep_backend.authoring.domain.question_text import (
 )
 from cert_prep_backend.source_library.domain.exam_content import QuestionItemKind
 from cert_prep_backend.source_library.domain.exam_labels import leading_number, matching_text
+from cert_prep_backend.source_library.domain.exam_line_ends import ends_a_sentence
 from cert_prep_backend.source_library.domain.exam_pages import ExamLine
-from cert_prep_backend.source_library.domain.exam_passages import PassageQuestion
+from cert_prep_backend.source_library.domain.exam_passages import (
+    MIN_PASSAGE_CHARS,
+    PassageQuestion,
+)
 from cert_prep_backend.source_library.domain.exam_questions import ExamQuestion
+from cert_prep_backend.source_library.domain.exam_unread_texts import QuestionWithoutInstruction
 
 # As many characters of a passage tell where it starts in the text of a choice.
 _OPENING_CHARS = 12
@@ -35,7 +40,8 @@ def with_passage(
 ) -> QuestionSuggestion:
     """The question with its passage and the instruction of its group, and without the text of
     the next passage in its last choice, or what the page has below its text when a model wrote
-    the question from the whole page. A question of no passage group stays as it is."""
+    the question from the whole page. A question of no passage group stays as it is, but for the
+    kind of one that is about a text which was not read."""
 
     question = _question_in_source(suggestion, chunk)
     if question is not None:
@@ -46,10 +52,53 @@ def with_passage(
             group_prompt=question.instruction,
             passage=question.passage.text if question.passage is not None else None,
         )
+    elif _is_about_an_unread_text(suggestion, chunk):
+        suggestion = replace(suggestion, item_kind=QuestionItemKind.ABOUT_A_TEXT)
     openings = _text_after(chunk)
     if can_hold_page_print:
         openings += _page_print_after(question, chunk)
     return _ending_before(suggestion, openings)
+
+
+def _is_about_an_unread_text(suggestion: QuestionSuggestion, chunk: SourceChunk) -> bool:
+    """Whether the page shows a text for this question that it does not have: one above it, or a
+    table between the question and its choices that a model left out."""
+
+    questions = _without_instruction(suggestion, chunk)
+    return bool(questions) and all(
+        question.is_about_a_text or _has_a_part_left_out(suggestion.question, question.stem)
+        for question in questions
+    )
+
+
+def _without_instruction(
+    suggestion: QuestionSuggestion, chunk: SourceChunk
+) -> list[QuestionWithoutInstruction]:
+    """The question on the page; several where the page asks the same more than once."""
+
+    on_page = [q for q in chunk.without_instruction if q.page_number == chunk.page_number]
+    number = number_in(suggestion.source_question_number)
+    if not re.search(r"[^\W\d]", suggestion.question):
+        # A cloze question has only its number for a stem.
+        return [q for q in on_page if q.number == number]
+    shares = [grounded_share(suggestion.question, question.text) for question in on_page]
+    best = max(shares, default=0.0)
+    if best < MIN_STEM_GROUNDING:
+        return []
+    found = [q for q, share in zip(on_page, shares, strict=True) if share == best]
+    return found if number is None else [q for q in found if q.number == number]
+
+
+def _has_a_part_left_out(question: str, stem: str) -> bool:
+    """Whether more is printed between the end of the question and its choices. A question that
+    ends within a sentence is damaged itself."""
+
+    if not ends_a_sentence(question):
+        return False
+    start = _find(stem, "".join(question.split())[-_OPENING_CHARS:])
+    if start is None:
+        return False
+    return len("".join(stem[start:].split())) >= _OPENING_CHARS + MIN_PASSAGE_CHARS
 
 
 def is_already_read(suggestion: QuestionSuggestion, chunk: SourceChunk) -> bool:
