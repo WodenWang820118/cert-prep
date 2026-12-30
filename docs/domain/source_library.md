@@ -22,7 +22,8 @@
 | 轉錄結果         | `Transcript`                | 一份錄音轉錄出的各段文字，以及模型與裝置               |
 | 擷取方式         | `ExtractionMethod`       | `text_recognition`、`transcription`、`none`，或歷史資料的 `text_layer`                    |
 | 內容類型         | `ContentProfile`            | 教材的題型慣例，例如 `jlpt_vocabulary`、`jlpt_grouped` |
-| 題目形式         | `QuestionItemKind`          | 一題是單獨的字彙題，還是題組裡的一題                   |
+| 題目形式         | `QuestionItemKind`          | 一題是單獨的字彙題，還是題組裡的一題，或沒有大題指示、但依據一段文字的一題 |
+| 沒有大題指示的題目 | `QuestionWithoutInstruction` | 一題，以及頁面上是否有它依據的文字          |
 | 考卷頁面         | `ExamPage`、`ExamLine`      | 判讀題目與文章時讀的一頁文字與其中一行                 |
 | 文章             | `Passage`                   | 閱讀題與克漏字題所依據的完整文字，取自教材原文         |
 | 文章題           | `PassageQuestion`、`ExamPassages` | 一份教材中依文章作答的題目，與各自的文章         |

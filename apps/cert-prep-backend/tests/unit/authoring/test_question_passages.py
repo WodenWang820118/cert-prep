@@ -35,7 +35,9 @@ MUSEUM = (
     "それでも通ううちに、絵の見方が少しずつ変わってくるという。"
 )
 VOCABULARY = "問題6 次の言葉に近いものを、1・2・3・4から一つ選びなさい。"
-INSTRUCTION = "問題8 次の(1)から(2)の文章を読んで、答えとして最もよいものを、1・2・3・4から一つ選びなさい。"
+INSTRUCTION = (
+    "問題8 次の(1)から(2)の文章を読んで、答えとして最もよいものを、1・2・3・4から一つ選びなさい。"
+)
 CHOICES = "1 仕事帰りに寄れる\n2 本が増える\n3 駅が近い\n4 無料である"
 PAGE = (
     f"{INSTRUCTION}\n(1)\n{LIBRARY}\n46 図書館が夜も開くのはなぜか。\n{CHOICES}\n"
@@ -143,7 +145,9 @@ def test_a_last_choice_with_the_digits_of_the_page_number_is_whole() -> None:
     assert with_passage(rooms, chunk).choices == rooms.choices
 
 
-def test_a_vocabulary_question_ends_before_the_instruction_of_a_passage_and_stays_as_it_was() -> None:
+def test_a_vocabulary_question_ends_before_the_instruction_of_a_passage_and_stays_as_it_was() -> (
+    None
+):
     page = f"問題6 次の言葉に近いものを選びなさい。\n40 図書館\n{CHOICES}\n{PAGE}"
     alone = extract_jlpt_question_blocks(
         [SourceChunk(id="page-1", page_number=1, text=page.removesuffix(PAGE))], 10
@@ -202,13 +206,23 @@ def test_a_question_read_from_the_page_does_not_come_again_from_a_model() -> Non
         question.question for question in extract_jlpt_question_blocks([chunk], 10)
     ]
 
-    for written in ("美術館の教室について正しいのはどれか。", "美術館の教室について 正しいのはどれか"):
+    for written in (
+        "美術館の教室について正しいのはどれか。",
+        "美術館の教室について 正しいのはどれか",
+    ):
         item = _item(question=written, source_question_number="47")
         assert admit_reasoning_item(item, {1: chunk}, {"page-1": chunk}) == "already_read"
 
 
 @pytest.mark.parametrize(
-    "labels", ["１ ,２ ,３ ,４ ", "１．,２．,３．,４．", "1．,2．,3．,4．", "（１）,（２）,（３）,（４）", "Ａ：,Ｂ：,Ｃ：,Ｄ："]
+    "labels",
+    [
+        "１ ,２ ,３ ,４ ",
+        "１．,２．,３．,４．",
+        "1．,2．,3．,4．",
+        "（１）,（２）,（３）,（４）",
+        "Ａ：,Ｂ：,Ｃ：,Ｄ：",
+    ],
 )
 def test_the_labels_that_a_model_wrote_can_have_full_width(labels: str) -> None:
     printed = [choice.split(" ")[1] for choice in CHOICES.split("\n")]
@@ -225,7 +239,9 @@ def test_a_question_that_goes_on_over_a_page_does_not_come_again_from_the_second
     stem = "図書館が夜も開くのはなぜか。"
     _, second = _chunks(f"{VOCABULARY}\n46", f"{stem}\n{CHOICES}")
     assert second.questions is not None and [q.number for q in second.questions.questions] == [46]
-    item = _item(chunk_id="page-2", question=stem, source_excerpt=stem, source_question_number=number)
+    item = _item(
+        chunk_id="page-2", question=stem, source_excerpt=stem, source_question_number=number
+    )
 
     assert admit_reasoning_item(item, {2: second}, {"page-2": second}) == "already_read"
 
@@ -239,13 +255,20 @@ def test_another_question_with_the_same_stem_is_kept(number: str | None) -> None
     (chunk,) = _chunks(f"{VOCABULARY}\n46 {stem}\n{CHOICES}\n47 {stem}\n{damaged}")
     assert chunk.questions is not None and [q.number for q in chunk.questions.questions] == [46]
     item = _item(
-        question=stem, choices=others, answer=others[1], source_excerpt=stem, source_question_number=number
+        question=stem,
+        choices=others,
+        answer=others[1],
+        source_excerpt=stem,
+        source_question_number=number,
     )
 
     assert isinstance(admit_reasoning_item(item, {1: chunk}, {"page-1": chunk}), QuestionSuggestion)
-    read = item | {"choices": CHOICES.split("\n"), "answer": "4 無料である", "source_question_number": "46"}
+    read = item | {
+        "choices": CHOICES.split("\n"),
+        "answer": "4 無料である",
+        "source_question_number": "46",
+    }
     assert admit_reasoning_item(read, {1: chunk}, {"page-1": chunk}) == "already_read"
-
 
 
 def test_a_blank_that_was_not_read_is_kept() -> None:
@@ -286,7 +309,10 @@ def test_a_blank_of_a_cloze_text_does_not_come_again_from_the_page_of_the_text(
 def test_a_wrong_number_does_not_lead_to_a_wrong_passage() -> None:
     chunk = _chunks(PAGE)[0]
 
-    assert with_passage(_written("美術館の教室について正しいのはどれか。", "46"), chunk).passage == MUSEUM
+    assert (
+        with_passage(_written("美術館の教室について正しいのはどれか。", "46"), chunk).passage
+        == MUSEUM
+    )
     unknown = _written("この町の人口はどれくらいか。", "46")
     assert with_passage(unknown, chunk) == unknown
 
@@ -334,7 +360,10 @@ def test_a_cloze_question_is_found_by_its_number_or_by_its_sentence() -> None:
     )
 
     assert with_passage(_written("41", "41"), choices).passage == passage
-    assert with_passage(_written("はじめは眠くて仕方がなかったが、(　)、今では休むと"), page).passage == passage
+    assert (
+        with_passage(_written("はじめは眠くて仕方がなかったが、(　)、今では休むと"), page).passage
+        == passage
+    )
 
 
 def test_a_question_whose_passage_is_not_certain_says_which_group_it_is_in() -> None:
@@ -346,6 +375,129 @@ def test_a_question_whose_passage_is_not_certain_says_which_group_it_is_in() -> 
     assert second.group_prompt == INSTRUCTION
 
 
+GARDEN = (
+    "The roof garden opens every Wednesday, and people who live here may bring a can for water.\n"
+    "It stays closed when it rains; the next day is then written on the board beside the lift."
+)
+DAYS = "(A) Monday\n(B) Tuesday\n(C) Wednesday\n(D) Friday"
+DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Friday"]
+
+
+def _garden_item(question: str, **fields) -> dict[str, object]:
+    return _item(
+        question=question,
+        choices=DAY_NAMES,
+        answer="Wednesday",
+        source_excerpt="(C) Wednesday",
+        **fields,
+    )
+
+
+def _admitted(page: str, question: str, **fields) -> QuestionSuggestion:
+    (chunk,) = _chunks(page)
+    admitted = admit_reasoning_item(_garden_item(question, **fields), {1: chunk}, {"page-1": chunk})
+    assert isinstance(admitted, QuestionSuggestion)
+    return admitted
+
+
+def test_a_read_question_below_a_text_without_an_instruction_is_about_a_text() -> None:
+    text = "屋頂菜園每週三開放，住戶可以帶水壺上去澆水，但是不能摘別人種的番茄。\n下雨時不開放，管理員會在白板上寫明下一次的日期。番茄成熟以後，大家一起採收，平分給每一戶。"
+    choices = "(1) 星期一\n(2) 星期二\n(3) 星期三\n(4) 星期五"
+    page = f"{text}\n1.菜園哪一天開放？\n{choices}\n2.番茄什麼時候可以摘？\n{choices}"
+
+    below = extract_jlpt_question_blocks(_chunks(page), 10)
+    alone = extract_jlpt_question_blocks(_chunks(page.removeprefix(text)), 10)
+
+    assert [question.item_kind for question in below] == [QuestionItemKind.ABOUT_A_TEXT] * 2
+    assert [question.passage for question in below] == [None] * 2
+    assert [question.item_kind for question in alone] == [QuestionItemKind.VOCABULARY_SINGLE] * 2
+
+
+def test_a_question_of_a_model_is_found_below_the_text_by_its_stem() -> None:
+    page = f"3. The market is on\n{DAYS}\n4. The hall is\nclosed\nopen\n" + (
+        f"Part 2 Reading\n{GARDEN}\n5. When does the garden open?\n{DAYS}"
+    )
+
+    about_a_text = _admitted(page, "When does the garden open?")
+    word = _admitted(page, "The market is on ____.")
+
+    assert about_a_text.item_kind is QuestionItemKind.ABOUT_A_TEXT
+    assert word.item_kind is QuestionItemKind.UNKNOWN
+
+
+def test_a_stem_asked_with_and_without_a_text_says_nothing_without_its_number() -> None:
+    stem = "Which day is it?"
+    page = f"1. {stem}\n{DAYS}\nPart 2 Reading\n{GARDEN}\n2. {stem}\n{DAYS}"
+
+    kinds = [
+        _admitted(page, stem, source_question_number=number).item_kind
+        for number in ("1", "2", None)
+    ]
+
+    assert kinds == [
+        QuestionItemKind.UNKNOWN,
+        QuestionItemKind.ABOUT_A_TEXT,
+        QuestionItemKind.UNKNOWN,
+    ]
+
+
+@pytest.mark.parametrize("number", ["2", None])
+def test_a_word_below_the_questions_about_a_text_is_not_taken_for_one_of_them(
+    number: str | None,
+) -> None:
+    # Its choices have no labels, so only the model reads it.
+    word = "2. The market is on ____.\nMonday\nTuesday\nWednesday\nFriday"
+    page = f"{GARDEN}\n1. When does the garden open?\n{DAYS}\nPart 2 Vocabulary\n{word}"
+
+    admitted = _admitted(page, "The market is on ____.", source_question_number=number)
+
+    assert admitted.item_kind is QuestionItemKind.UNKNOWN
+
+
+def test_a_number_that_disagrees_says_nothing() -> None:
+    page = f"{GARDEN}\n1. When does the garden open?\n{DAYS}"
+
+    admitted = _admitted(page, "When does the garden open?", source_question_number="9")
+
+    assert admitted.item_kind is QuestionItemKind.UNKNOWN
+
+
+@pytest.mark.parametrize(
+    ("question", "kind"),
+    [
+        (
+            "The clerk reads the table. On which day is the hall free?",
+            QuestionItemKind.ABOUT_A_TEXT,
+        ),
+        # With the table nothing is missing.
+        (
+            "The clerk reads the table. On which day is the hall free?\nDay | Hall | Kitchen\n"
+            "Monday | in use | free\nTuesday | in use | in use\nWednesday | free | in use",
+            QuestionItemKind.UNKNOWN,
+        ),
+        # The question itself is damaged.
+        ("The clerk reads the table. On which day is", QuestionItemKind.UNKNOWN),
+    ],
+)
+def test_a_table_that_a_model_left_out_of_a_question_is_such_a_text(
+    question: str, kind: QuestionItemKind
+) -> None:
+    page = (
+        "7. The clerk reads the table. On which day is the hall free?\nDay | Hall | Kitchen\n"
+        f"Monday | in use | free\nTuesday | in use | in use\nWednesday | free | in use\n{DAYS}"
+    )
+
+    assert _admitted(page, question).item_kind is kind
+
+
+def test_a_model_cannot_claim_that_a_question_is_about_a_text() -> None:
+    page = f"1. The market is on\n{DAYS}"
+
+    admitted = _admitted(page, "The market is on ____.", item_kind="about_a_text")
+
+    assert admitted.item_kind is QuestionItemKind.UNKNOWN
+
+
 def test_a_recording_has_no_passages() -> None:
     chunk = SourceChunk(
         id="part", page_number=None, text=PAGE, locator_kind="time", start_ms=0, end_ms=9
@@ -353,7 +505,9 @@ def test_a_recording_has_no_passages() -> None:
     (annotated,) = chunks_with_exam_content([chunk])
 
     assert annotated.passages.questions == ()
-    assert {question.passage for question in extract_jlpt_question_blocks([annotated], 10)} == {None}
+    assert {question.passage for question in extract_jlpt_question_blocks([annotated], 10)} == {
+        None
+    }
 
 
 class _AnsweringModel:

@@ -15,6 +15,7 @@ from cert_prep_backend.source_library.domain.exam_content import (
 )
 from cert_prep_backend.source_library.domain.exam_passages import ExamPassages
 from cert_prep_backend.source_library.domain.exam_questions import ExamQuestions
+from cert_prep_backend.source_library.domain.exam_unread_texts import QuestionWithoutInstruction
 
 
 class QuestionGenerationStrategy(StrEnum):
@@ -57,6 +58,10 @@ class SourceChunk:
     passages: ExamPassages = field(default=ExamPassages(), repr=False, compare=False)
     # The questions of the whole source. None until its pages have been read together.
     questions: ExamQuestions | None = field(default=None, repr=False, compare=False)
+    # The questions of the whole source that no numbered instruction puts in a group.
+    without_instruction: tuple[QuestionWithoutInstruction, ...] = field(
+        default=(), repr=False, compare=False
+    )
     # Whether the page before or after this one prints exam content.
     is_beside_an_exam_page: bool = field(default=False, repr=False, compare=False)
 

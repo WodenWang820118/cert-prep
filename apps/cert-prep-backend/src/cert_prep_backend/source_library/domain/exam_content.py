@@ -29,6 +29,8 @@ class QuestionItemKind(StrEnum):
     UNKNOWN = "unknown"
     VOCABULARY_SINGLE = "vocabulary_single"
     GROUPED_QUESTION = "grouped_question"
+    # No numbered instruction puts it in a group; only the page tells that it is about a text.
+    ABOUT_A_TEXT = "about_a_text"
 
 
 ContentProfileValue: TypeAlias = ContentProfile | str

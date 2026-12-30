@@ -10,16 +10,18 @@ const ABOUT_A_TEXT = /文章|を読ん|ページ|passage/iu;
 
 /**
  * The passage a question was asked with. Without one, the question as it is
- * stored now tells whether one is missing: it belongs to a group whose
- * instruction speaks of a text. Single sentences are grouped, too, and have none.
+ * stored now tells whether one is missing: the page shows a text for it, or it
+ * belongs to a group whose instruction speaks of one. Single sentences are
+ * grouped, too, and have none.
  */
 export function questionPassage(
   asked: Pick<QuestionRead, 'passage'>,
   stored: Pick<QuestionRead, 'item_kind' | 'group_prompt'> | undefined,
 ): QuestionPassage | null {
   if (asked.passage?.trim()) return { text: asked.passage };
-  return stored?.item_kind === 'grouped_question' &&
-    ABOUT_A_TEXT.test(stored.group_prompt ?? '')
-    ? { text: null }
-    : null;
+  const isMissing =
+    stored?.item_kind === 'about_a_text' ||
+    (stored?.item_kind === 'grouped_question' &&
+      ABOUT_A_TEXT.test(stored.group_prompt ?? ''));
+  return isMissing ? { text: null } : null;
 }

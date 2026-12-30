@@ -4,7 +4,10 @@ import json
 import re
 from typing import Any
 
-from cert_prep_backend.source_library.domain.exam_content import question_item_kind_from_value
+from cert_prep_backend.source_library.domain.exam_content import (
+    QuestionItemKind,
+    question_item_kind_from_value,
+)
 from cert_prep_backend.authoring.domain.exam_chunks import is_of_an_exam
 from cert_prep_backend.authoring.domain.models import QuestionSuggestion, SourceChunk
 from cert_prep_backend.authoring.domain.question_admission import (
@@ -136,6 +139,9 @@ def admit_reasoning_item(
         answer_key_source = "ai_inferred"
     source_question_number = _text(raw_item.get("source_question_number")) or None
     item_kind = question_item_kind_from_value(_text(raw_item.get("item_kind")))
+    if item_kind is QuestionItemKind.ABOUT_A_TEXT:
+        # The learner is sent to the source for it, so the page has to show it.
+        item_kind = QuestionItemKind.UNKNOWN
     group_key = _text(raw_item.get("group_key")) or None
     group_prompt = _text(raw_item.get("group_prompt")) or None
 

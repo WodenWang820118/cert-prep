@@ -51,7 +51,8 @@
 | 題幹與選項 | `ReadChoices` | 從一題的各行讀出的題幹與四個選項 |
 | 分欄克漏字題 | `ColumnQuestion` | 選項印成兩欄、辨識時先讀完左欄再讀右欄的克漏字題 |
 | 沒有文章的原因 | `PassageMissing` | 文字缺漏（`text_missing`）、分界遺失（`boundary_lost`）或過長（`too_long`）；只計數，不進 API |
-| 題目形式         | `QuestionItemKind`                            | 一題是單獨的字彙題，還是題組裡的一題                           |
+| 題目形式         | `QuestionItemKind`                            | 一題是單獨的字彙題，還是題組裡的一題，或上方沒有大題指示、但依據一段文字的一題（`about_a_text`） |
+| 沒有大題指示的題目 | `QuestionWithoutInstruction` | 上方沒有「問題10」這類大題指示的一題，以及頁面上是否有它依據的文字；只用來說明文章沒有讀到，不給出文章 |
 | Markdown 匯出    | `MarkdownProjection`                          | 可匯出的 PDF 與用來產生 Markdown 的段落                        |
 | 教材無法提供     | `SourceUnavailable`                   | 教材不能以要求的形式提供，例如圖片沒有 Markdown                |
 | 匯入作業         | `SourceOperation`                           | 一次匯入、擷取、檢閱或重試，以及它還能不能取消                 |
@@ -138,7 +139,7 @@
 | 選題         | `QuestionSelection`       | 新練習問哪些題、題數，以及隨機抽題的種子                           |
 | 同一篇的題目接續 | `passages_together`   | 一次練習選到同一篇文章的多題時，依教材順序接連出現；選到哪些題不變 |
 | 空格         | Blank（`askedBlank`）     | 克漏字題沒有自己的題幹，只存題號；畫面以「空格 41」稱呼它          |
-| 文章沒有讀到 | `QuestionPassage`（`text` 是空值） | 題目沒有文章，但題組指示要求看文章作答；畫面請學習者對照原始檔。單句的文法題也是題組題目，但本來就沒有文章，不算 |
+| 文章沒有讀到 | `QuestionPassage`（`text` 是空值） | 題目沒有文章，但題組指示要求看文章作答，或教材頁面顯示它依據一段文字（`about_a_text`）；畫面請學習者對照原始檔。單句的文法題也是題組題目，但本來就沒有文章，不算 |
 | 作答         | `PracticeAttempt`         | 對一題的一次作答與對錯，以及作答前是否刪去過選項、當天是否先看過答案 |
 | 刪去選項     | `choice_removed`          | 作答前刪去一個錯誤選項；刪去過選項的答對不計入複習。間隔複習之前的作答沒有這項紀錄，是空值 |
 | 作答前的幫助 | `HelpBeforeAnswer`        | 作答前刪去過選項，或當天先看過答案；有其中一項時答對不計入複習，寫進那次作答 |

@@ -313,9 +313,9 @@ Page requirements:
   The box scrolls by plain overflow: `hlm-scroll-area` needs one more library and
   adds nothing for the keyboard or a screen reader.
 - A question whose passage was not read says so, with its source and page. The
-  practice keeps no reason, so the question as it is stored now decides: a
-  `grouped_question` without a passage whose group instruction speaks of a text.
-  The kind alone is not enough, because the single sentences of a grammar section
+  practice keeps no reason, so the question as it is stored now decides: one
+  `about_a_text` without a passage, or a `grouped_question` without one whose group
+  instruction speaks of a text. The kind of the latter alone is not enough, because the single sentences of a grammar section
   are grouped, too, and have no passage.
 - A cloze question is stored with its number alone. It is called "Blank 41"
   wherever its question would stand, and on the answer sheet.

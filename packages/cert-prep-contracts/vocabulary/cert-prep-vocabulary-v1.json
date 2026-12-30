@@ -319,6 +319,13 @@
       "retired": false
     },
     {
+      "id": "source-library.question-item-kind.about-a-text",
+      "label": "依文章作答的單題",
+      "codeName": "QuestionItemKind.ABOUT_A_TEXT",
+      "enum": { "enumId": "QuestionItemKind", "value": "about_a_text" },
+      "retired": false
+    },
+    {
       "id": "source-library.operation-status.queued",
       "label": "排隊中",
       "codeName": "DocumentOperationStatus.QUEUED",
