@@ -34,6 +34,9 @@ export class SourceUploadLifecycle {
 
   hasActiveRun(): boolean { return this.activeRun !== null; }
 
+  /** Whether it is still open what has become of the upload of the file. */
+  isTracking(itemId: string): boolean { return this.attempts.has(itemId); }
+
   resume(itemId: string): UploadResumeResult | null {
     const attempt = this.attempts.get(itemId);
     if (attempt === undefined || attempt.slotHeld || !this.owns(attempt) || this.hooks.item(itemId)?.status !== 'status_unavailable' || attempt.run.queuedReconciliationItemIds.includes(itemId)) return null;

@@ -13,6 +13,8 @@ export interface QuestionEdit {
   question: string;
   choices: string[];
   answer: string;
+  /** Which choice is the answer, or -1: two can have the same text while one is typed. */
+  answerIndex: number;
   rationale: string;
 }
 

@@ -20,6 +20,7 @@ import {
   type UploadPatch,
   type UploadTransportRun,
 } from '../domain';
+import { SourceCancellationService } from './source-cancellation.service';
 import { SourceLibraryStore } from './source-library.store';
 import { SourceProcessingStore } from './source-processing.store';
 import { SourceUploadLifecycle } from './source-upload-lifecycle';
@@ -27,6 +28,7 @@ import { SourceUploadLifecycle } from './source-upload-lifecycle';
 /** The files the learner chose, and what the learner has done with them. */
 @Injectable({ providedIn: 'root' })
 export class SourceUploadQueueStore {
+  private readonly cancellation = inject(SourceCancellationService);
   private readonly library = inject(SourceLibraryStore);
   private readonly lifecycle = inject(SourceUploadLifecycle);
   private readonly operations = inject(OperationStore);
@@ -149,6 +151,10 @@ export class SourceUploadQueueStore {
       this.request([item]);
       return;
     }
+    if (item.source !== null && !this.lifecycle.isTracking(item.id)) {
+      this.cancelProcessing(item.id, item.source);
+      return;
+    }
     const resumed = this.lifecycle.resume(item.id);
     if (resumed?.kind === 'new-run') {
       this.finish(projectId, resumed.run);
@@ -248,31 +254,27 @@ export class SourceUploadQueueStore {
 
   private cancelProcessing(itemId: string, source: SourceRead): void {
     this.patch(itemId, { status: 'cancel_requested', error: null });
-    this.processing.cancelWork(source).subscribe({
+    this.cancellation.cancel(source).subscribe({
       complete: () => this.patch(itemId, { status: 'uploaded' }),
-      error: (error: unknown) => {
-        // The file is there all the same, and its work may have ended before.
+      error: (error: unknown) =>
         this.patch(itemId, {
-          status: 'uploaded',
+          status: 'status_unavailable',
           error: this.requestErrors.message(
             error,
             () => this.texts().messages.cancelStatusUnavailable,
           ),
-        });
-        this.processing.readState(source).subscribe();
-      },
+        }),
     });
   }
 
   private patch(itemId: string, patch: UploadPatch): boolean {
-    const isListed = this.items().some(({ id }) => id === itemId);
     this.chosen.update((items) =>
       items.map((item) => (item.id === itemId ? { ...item, ...patch } : item)),
     );
     if (patch.status !== undefined && patch.status !== 'queued') {
       this.requestedItemIds.delete(itemId);
     }
-    return isListed;
+    return this.items().some(({ id }) => id === itemId);
   }
 
   private isCurrentContext(projectId: string, contextEpoch: number): boolean {

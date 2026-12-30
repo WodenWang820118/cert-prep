@@ -16,10 +16,12 @@ export class QuestionEditService {
   }
 
   editFromQuestion(question: QuestionRead): QuestionEdit {
+    const answer = question.answer ?? '';
     return {
       question: question.question,
       choices: question.choices.length > 0 ? [...question.choices] : ['', ''],
-      answer: question.answer ?? '',
+      answer,
+      answerIndex: question.choices.indexOf(answer),
       rationale: question.rationale ?? '',
     };
   }

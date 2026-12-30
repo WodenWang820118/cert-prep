@@ -155,7 +155,9 @@ class Question:
             if getattr(edit, field) is not _UNCHANGED
         }
         # The editor sends every field, so a value that comes back as it was is the same.
-        is_other_answer = not _is_same_text(changes.get("answer", self.answer), self.answer)
+        is_other_answer = self._is_other_answer(
+            changes.get("choices", self.choices), changes.get("answer", self.answer)
+        )
         if is_other_answer:
             changes.setdefault("answer_key_source", AnswerKeySource.MANUAL)
         rationale = changes.get("rationale", self.rationale)
@@ -172,6 +174,24 @@ class Question:
             if changes.get("group_key", self.group_key) == self.group_key:
                 changes["group_key"] = None
         return replace(self, **changes, updated_at=now)
+
+    def _is_other_answer(self, choices: Sequence[str], answer: str | None) -> bool:
+        """Whether the learner chose another answer. The same choice in a corrected spelling is
+        none: it stands at the same place, and neither text is that of another choice."""
+
+        if _is_same_text(answer, self.answer):
+            return False
+        before = [choice.strip() for choice in self.choices]
+        after = [choice.strip() for choice in choices]
+        old, new = (self.answer or "").strip(), (answer or "").strip()
+        is_corrected_spelling = (
+            len(before) == len(after)
+            and before.count(old) == after.count(new) == 1
+            and before.index(old) == after.index(new)
+            and new not in before
+            and old not in after
+        )
+        return not is_corrected_spelling
 
     def shares_corrected_passage(self, edited: Question) -> bool:
         """Whether the learner's correction of the passage is one for its whole group: the group

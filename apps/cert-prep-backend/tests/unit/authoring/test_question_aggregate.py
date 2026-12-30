@@ -123,6 +123,34 @@ def test_only_another_answer_makes_the_answer_the_learners(source: str) -> None:
         assert question.edited(other_answer, now=EDITED).answer_key_source == "manual"
 
 
+def test_a_corrected_spelling_of_the_right_choice_is_no_other_answer() -> None:
+    question = replace(_question(), answer_key_source="ai_inferred", rationale_origin="model")
+    spelled = "Least privileges"
+
+    edited = question.edited(QuestionEdit(choices=[spelled, "Open shares"], answer=spelled), now=EDITED)
+
+    assert (edited.answer, edited.answer_key_source) == (spelled, "ai_inferred")
+    assert (edited.rationale, edited.rationale_origin) == ("Only needed access.", "model")
+
+
+@pytest.mark.parametrize(
+    ("choices", "answer"),
+    [
+        (["Open shares", "Least privilege"], "Open shares"),
+        (["Least privileges", "Open shares"], "Open shares"),
+        (["Least privilege", "Open share"], "Open share"),
+        (["Encryption", "Least privilege"], "Encryption"),
+        (["Encryption", "Open shares", "Firewalls"], "Encryption"),
+    ],
+)
+def test_the_answer_is_another_when_it_is_not_the_same_choice(choices: list[str], answer: str) -> None:
+    question = replace(_question(), answer_key_source="ai_inferred")
+
+    edited = question.edited(QuestionEdit(choices=choices, answer=answer), now=EDITED)
+
+    assert edited.answer_key_source == "manual"
+
+
 def test_a_source_of_the_answer_that_is_named_is_taken() -> None:
     question = replace(_question(), answer_key_source="ai_inferred")
 

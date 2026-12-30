@@ -494,6 +494,46 @@ describe('The import panel uploads files', () => {
         expect(page.files()[0]).toBe('one.pdf | Canceled');
       });
 
+      it('can be asked again when the end of a cancellation is not known', async () => {
+        const unknown =
+          'one.pdf | Cancellation status is unavailable. Retry status check. | Needs retry';
+        await cancel('one.pdf', 'work-one');
+        page.streams[page.streams.length - 1].events.error(new Error('lost'));
+        await page.answer(
+          'GET',
+          `${SOURCES}/one`,
+          source('one', { status: 'cancel_requested' }),
+        );
+        expect(page.files()[0]).toBe(unknown);
+
+        await page.press('Retry', page.row('one.pdf'));
+        await page.refuse(
+          page.request('DELETE', `${SOURCES}/one/processing`),
+        );
+        await page.refuse(page.request('GET', `${SOURCES}/one`));
+        expect(page.files()[0]).toContain('Needs retry');
+
+        await page.press('Retry', page.row('one.pdf'));
+        await page.answer(
+          'DELETE',
+          `${SOURCES}/one/processing`,
+          endedOperation('canceled', { id: 'work-one' }),
+        );
+        await page.send({
+          operation: endedOperation('canceled', { id: 'work-one' }),
+          source: canceled('one'),
+        });
+        expect(page.files()[0]).toBe('one.pdf | Canceled');
+      });
+
+      it('sends other files while a cancellation goes on', async () => {
+        await cancel('one.pdf', 'work-one');
+
+        await page.choose(file('three.pdf'));
+
+        expect(page.button('Upload files')?.disabled).toBe(false);
+      });
+
       it('offers no cancellation once the work is known to have ended', async () => {
         expect(page.button('Cancel', page.row('one.pdf'))).toBeDefined();
 
@@ -513,9 +553,7 @@ describe('The import panel uploads files', () => {
         );
         await page.answer('GET', `${SOURCES}/one`, source('one'));
 
-        expect(page.files()[0]).toBe(
-          'one.pdf | The work has ended. | Uploaded',
-        );
+        expect(page.files()[0]).toBe('one.pdf | Uploaded');
         expect(page.button('Cancel', page.row('one.pdf'))).toBeUndefined();
       });
     });

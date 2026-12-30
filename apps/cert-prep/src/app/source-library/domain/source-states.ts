@@ -31,8 +31,12 @@ function statusOfAccepted({ status }: SourceRead): SourceUploadStatus {
     : 'uploaded';
 }
 
+/** Once the service has the file, a cancellation is about its processing. */
 export function isBeingUploaded(item: SourceUploadItem): boolean {
-  return ['uploading', 'cancel_requested'].includes(item.status);
+  return (
+    item.status === 'uploading' ||
+    (item.status === 'cancel_requested' && item.source === null)
+  );
 }
 
 /** It waits, or the service did not take it: the button for all sends it. */
