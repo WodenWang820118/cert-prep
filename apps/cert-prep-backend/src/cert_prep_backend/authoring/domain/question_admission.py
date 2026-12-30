@@ -8,7 +8,7 @@ docs/domain/authoring.md, "題目收錄規則"):
 * the model copies the choices onto the end of the stem;
 * it uses a section instruction ("次の文章を読んで…選びなさい") as the stem;
 * it repeats a choice as the stem when a page has only fragments;
-* it rewrites or translates the stem, so the question is no longer the exam's;
+* it rewrites, translates or shortens the stem, so the question is no longer the exam's;
 * it builds items from printed listening pages, which only work with the audio;
 * it asks about a passage whose questions are on the next page, with choices of its own;
 * it stops a choice inside a word, and that fragment is often the answer.
@@ -93,6 +93,7 @@ _CHOICE_LABEL = re.compile(r"^\s*(?:[0-9０-９]|[A-DＡ-Ｄa-d])\s*[.．、)）
 _TRAILING_CHOICE_LABEL = re.compile(r"\s*(?:[0-9０-９]|[A-DＡ-Ｄ])\s*[.．、)）]?\s*$")
 # "1・2・3・4" appears only in section instructions ("1・2・3・4から一つ選びなさい").
 _CHOICE_ENUMERATION = re.compile(r"[1１][・･][2２][・･][3３][・･][4４]")
+_ELLIPSIS = re.compile(r"\.{3}|…")
 _LISTENING_NUMBER = re.compile(r"(?m)^[ \t]*(?:\d{1,2}[ \t]*)?番[ \t]*$")
 
 
@@ -109,7 +110,10 @@ def admit_extracted_question(candidate: ExtractedQuestion) -> QuestionAdmission:
     if _stem_is_a_choice(stem, candidate.choices):
         return QuestionAdmission(rejection=AdmissionRejection.STEM_IS_A_CHOICE)
     # Only exam pages are held to quoting: other study material has no printed stems.
-    if candidate.exam_page and grounded_share(stem, candidate.source_text) < MIN_STEM_GROUNDING:
+    if candidate.exam_page and (
+        _is_shortened(stem, candidate.source_text)
+        or grounded_share(stem, candidate.source_text) < MIN_STEM_GROUNDING
+    ):
         return QuestionAdmission(rejection=AdmissionRejection.STEM_NOT_IN_SOURCE)
     if candidate.exam_page and not has_printed_choices(
         candidate.choices, candidate.source_text
@@ -135,6 +139,13 @@ def _question_without_glued_choices(question: str, choices: Sequence[str]) -> st
         if sum(1 for text in bare if text in tail) >= 2:
             return _TRAILING_CHOICE_LABEL.sub("", question[:start]).strip()
     return question.strip()
+
+
+def _is_shortened(stem: str, source_text: str) -> bool:
+    """Whether the model left out a part of a long stem: "The lamp is red... Where is it?" What is
+    missing can be what the answer depends on."""
+
+    return _ELLIPSIS.search(stem) is not None and _ELLIPSIS.search(source_text) is None
 
 
 def _is_section_instruction(stem: str) -> bool:

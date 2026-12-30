@@ -16,9 +16,11 @@ from cert_prep_backend.authoring.domain.models import (
     QuestionSuggestion,
     SourceChunk,
 )
+from cert_prep_backend.authoring.domain.page_parts import start_for_one_prompt
 from cert_prep_backend.authoring.domain.question_passages import with_passage
 
 
+# Of several chunks in one prompt. One that is longer is asked for alone, a page in parts.
 MAX_PROMPT_SOURCE_CHARS = 3_000
 MAX_PROMPT_CHUNKS = 6
 
@@ -38,18 +40,12 @@ def source_text_and_chunks_for_prompt(
     for chunk in candidates:
         if len(sections) >= MAX_PROMPT_CHUNKS:
             break
-        text = chunk.raw_or_text().strip()
+        text = chunk.text_in_prompt()
         if not text:
             continue
-        section = f"[[chunk_id:{chunk.id} {chunk.locator_label()}]]\n{text}"
-        remaining = MAX_PROMPT_SOURCE_CHARS - used_chars
-        if remaining <= 0:
+        section = f"[[chunk_id:{chunk.id} {chunk.locator_label()}]]\n{start_for_one_prompt(text)}"
+        if sections and used_chars + len(section) > MAX_PROMPT_SOURCE_CHARS:
             break
-        if len(section) > remaining:
-            if not sections:
-                section = section[:remaining]
-            else:
-                break
         sections.append(section)
         selected_chunks.append(chunk)
         used_chars += len(section)
@@ -57,11 +53,11 @@ def source_text_and_chunks_for_prompt(
 
 
 def fit_one_prompt(chunks: Sequence[SourceChunk]) -> bool:
-    """Whether a prompt shows the whole text of these chunks. That of a long page is cut."""
+    """Whether a prompt shows the whole text of these chunks, or of their parts."""
 
     source, shown = source_text_and_chunks_for_prompt(chunks)
     return len(shown) == len(chunks) and all(
-        chunk.raw_or_text().strip() in source for chunk in chunks
+        chunk.text_in_prompt() in source for chunk in chunks
     )
 
 

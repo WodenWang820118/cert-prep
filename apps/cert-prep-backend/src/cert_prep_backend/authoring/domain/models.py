@@ -38,6 +38,19 @@ DEFAULT_GENERATED_ANSWER_KEY_SOURCE = AnswerKeySource.AI_INFERRED
 
 
 @dataclass(frozen=True, slots=True)
+class PagePart:
+    """A part of a page's text that one prompt asks about."""
+
+    index: int
+    start: int
+    end: int
+    # A question belongs to the part in which it begins between these places. The neighbours show
+    # it, too, but perhaps not all of it.
+    questions_from: int
+    questions_to: int
+
+
+@dataclass(frozen=True, slots=True)
 class SourceChunk:
     id: str
     # A page chunk's page; None for a time chunk (a recording's), which start_ms and end_ms
@@ -65,12 +78,18 @@ class SourceChunk:
     )
     # Whether the page before or after this one prints exam content.
     is_beside_an_exam_page: bool = field(default=False, repr=False, compare=False)
+    # What a prompt shows of the page. None for all of it.
+    part: PagePart | None = None
 
     def excerpt_or_text_prefix(self, max_chars: int = 500) -> str:
         return self.source_excerpt or self.text[:max_chars]
 
     def raw_or_text(self) -> str:
         return self.raw_text or self.text
+
+    def text_in_prompt(self) -> str:
+        text = self.raw_or_text()
+        return (text if self.part is None else text[self.part.start : self.part.end]).strip()
 
     def locator_label(self) -> str:
         """Where the chunk is in its source, as a prompt shows it: its page, or the time span

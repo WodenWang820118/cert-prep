@@ -12,6 +12,7 @@ import pytest
 
 from cert_prep_backend.authoring.domain import (
     deterministic_parser,
+    page_parts,
     question_admission,
     question_passages,
     question_text,
@@ -26,7 +27,7 @@ from cert_prep_backend.authoring.infrastructure.ollama_question_writer import (
 from cert_prep_backend.platform.errors import LanguageModelUnavailable
 
 # The way of asking that each version stands for.
-_WAY_OF_ASKING = {1: "4ecadaafafe9607c"}
+_WAY_OF_ASKING = {1: "4ecadaafafe9607c", 2: "d0e63bcda836e1d0"}
 
 
 def _code(module: object) -> str:
@@ -48,7 +49,7 @@ def test_a_changed_way_of_asking_has_a_new_version() -> None:
 
     modules = (
         ollama_question_writer, reasoning_parser, deterministic_parser, question_admission,
-        question_passages, question_text,
+        question_passages, question_text, page_parts,
     )
     code = "\n".join(map(_code, modules)).replace(
         f"EXAM_PAGE_SEARCH_VERSION = {EXAM_PAGE_SEARCH_VERSION}", ""
@@ -94,9 +95,7 @@ class Replies:
 
 @pytest.mark.parametrize(("too_long_by", "is_complete"), [(0, True), (1, False)])
 def test_a_page_that_the_prompt_cuts_is_not_answered_in_full(too_long_by, is_complete) -> None:
-    head = f"[[chunk_id:{PAGE.id} {PAGE.locator_label()}]]\n"
-    length = deterministic_parser.MAX_PROMPT_SOURCE_CHARS - len(head) + too_long_by
-    page = replace(PAGE, text=PAGE.text.ljust(length, "."))
+    page = replace(PAGE, text=PAGE.text.ljust(4_000 + too_long_by, "."))
     for replies in ([[]], [[_item(1)], []]):
         model = Replies([{"items": items} for items in replies])
         result = OllamaQuestionWriter(model).write_reasoning_questions([page], len(replies) * 2 - 1)

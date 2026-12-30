@@ -78,6 +78,10 @@
   answer follows when the text of the right choice is corrected; before, such a
   question could no longer be practised.
 
+- The whole text of a page is given to the language model. Of a page with more
+  than 3,000 characters the rest was left out without a word, and with it the
+  questions at the foot of the page (#247).
+
 - Questions without a number are shown and can be practised. Papers whose
   questions the model found, such as certification and English ones, had none
   that could (#235).

@@ -43,7 +43,8 @@ readiness after a validated CaptureDocument has been persisted.
   number, page, excerpt, and reason. A partial completion must not be replaced
   by a broad prompt or another provider.
 - Pages without a parsed question go to the model, also when the whole source has
-  none: a page of an exam alone, pages of other material as many as one prompt
+  none: a page of an exam alone and with its whole text, in parts when it is
+  too long for one reply, pages of other material as many as one prompt
   holds, the segments of a recording together. A call that fails is left out. An
   operation fails when it brought nothing and every call failed, also when earlier ones
   stored questions: that does not say that the source has no more.

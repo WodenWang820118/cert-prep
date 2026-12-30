@@ -225,7 +225,8 @@ def test_pages_of_study_material_go_to_the_model_as_many_as_one_prompt_holds():
     provider = RecordingHybridProvider()
     result = _generate(provider, pages, limit=50)
     assert [pages_together for pages_together, _ in provider.reasoning_calls] == [
-        ["page-1", "page-2", "page-4"], ["page-5"], ["page-6"], ["page-7"], ["page-8", "page-9"]
+        ["page-1", "page-2", "page-4"], ["page-5"], ["page-6"], ["page-6"], ["page-6"], ["page-7"],
+        ["page-8", "page-9"],
     ]
     orders = [item.source_order for item in result.suggestions]
     assert orders == sorted(orders)

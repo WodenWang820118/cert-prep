@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import replace
 
@@ -29,6 +30,7 @@ from cert_prep_backend.authoring.domain.models import (
     UnavailableQuestionBlock,
 )
 from cert_prep_backend.authoring.domain.normalization import as_editable_question
+from cert_prep_backend.authoring.domain.page_parts import page_parts
 from cert_prep_backend.authoring.domain.ports import (
     QuestionWriter,
     FastFirstQuestionWriter,
@@ -52,6 +54,9 @@ __all__ = [
     "question_writer_for",
 ]
 
+
+# The questions of a chunk have room for 1 000 numbers in the order of their source.
+_ORDER_OF_A_PART = 100
 
 QuestionWritingCapability = QuestionWriter | FastFirstQuestionWriter | ReasoningQuestionWriter
 
@@ -129,8 +134,9 @@ class _PageSearch:
         self._known = known
         self._progress = progress
         self.suggestions: list[QuestionSuggestion] = []
-        # The prompts whose questions are all among the suggestions or known.
-        self.answered_in_full: list[Sequence[SourceChunk]] = []
+        # The prompts whose answer had all questions, with those that were refused or left to
+        # another part of the page.
+        self._complete: list[tuple[Sequence[SourceChunk], Sequence[QuestionSuggestion]]] = []
         # When not one prompt was answered, that is no source without questions, but a failure.
         self.failure: LanguageModelUnavailable | None = None
 
@@ -158,11 +164,24 @@ class _PageSearch:
             suggestions = _with_source_order(found.suggestions, chunks)
             new = self._known.take_new(map(as_editable_question, suggestions))
             self.suggestions += new[:remaining]
-            missed = any(not self._known.knows(question) for question in found.refused)
-            if found.is_complete and len(new) <= remaining and not missed:
-                self.answered_in_full.append(chunks)
+            if found.is_complete and len(new) <= remaining:
+                self._complete.append((chunks, found.refused))
         if was_answered:
             self.failure = None
+
+    def answered_in_full(self, prompts: Sequence[Sequence[SourceChunk]]) -> list[SourceChunk]:
+        """The chunks of these prompts whose questions are all among the suggestions or known. A
+        page in parts is one when each of them is."""
+
+        still_open = Counter(chunk.id for prompt in prompts for chunk in prompt)
+        still_open.subtract(
+            chunk.id
+            for prompt, refused in self._complete
+            if all(self._known.knows(question) for question in refused)
+            for chunk in prompt
+        )
+        chunks = {chunk.id: chunk for prompt in prompts for chunk in prompt}
+        return [chunk for chunk in chunks.values() if not still_open[chunk.id]]
 
 
 def _ids(chunks: Sequence[SourceChunk]) -> set[str]:
@@ -171,7 +190,8 @@ def _ids(chunks: Sequence[SourceChunk]) -> set[str]:
 
 def _asked_together(chunks: Sequence[SourceChunk]) -> list[list[SourceChunk]]:
     """Each page of an exam alone, since it holds several questions, and as many pages of other
-    material as one prompt has room for: a model finds more to ask about a longer text. The
+    material as one prompt has room for: a model finds more to ask about a longer text. A page
+    that is too long for one prompt is asked for in parts. The
     segments of a recording go together: one holds a sentence. No question of a printed listening
     page is admitted, so it is not asked for."""
 
@@ -186,13 +206,14 @@ def _asked_together(chunks: Sequence[SourceChunk]) -> list[list[SourceChunk]]:
             continue
         elif (
             asked
+            and asked[-1][-1].part is None
             and not is_of_an_exam(chunk)
             and not is_of_an_exam(asked[-1][-1])
             and fit_one_prompt([*asked[-1], chunk])
         ):
             asked[-1].append(chunk)
         else:
-            asked.append([chunk])
+            asked.extend([part] for part in page_parts(chunk))
     return [*asked, segments] if segments else asked
 
 
@@ -200,7 +221,11 @@ def _with_source_order(
     suggestions: Sequence[QuestionSuggestion], chunks: Sequence[SourceChunk]
 ) -> list[QuestionSuggestion]:
     # Match the deterministic parser's page/chunk order without overriding model metadata.
-    bases = {chunk.id: chunk_order_base(chunk.page_number, chunk.chunk_index) for chunk in chunks}
+    bases = {
+        chunk.id: chunk_order_base(chunk.page_number, chunk.chunk_index)
+        + (_ORDER_OF_A_PART * chunk.part.index if chunk.part is not None else 0)
+        for chunk in chunks
+    }
     return [
         replace(suggestion, source_order=bases[suggestion.chunk_id] + index)
         if suggestion.source_order is None
@@ -326,9 +351,9 @@ class ProviderQuestionWriting:
                 raise search.failure
             result.suggestions.extend(search.suggestions)
             result.searched_pages.extend(
-                self._searched_page(model, chunks[0])
-                for chunks in search.answered_in_full
-                if is_of_an_exam(chunks[0])
+                self._searched_page(model, chunk)
+                for chunk in search.answered_in_full(to_search)
+                if is_of_an_exam(chunk)
             )
         elif not read:
             written = writer.write_questions(chunks, limit + known.count_in(_ids(chunks)))

@@ -20,6 +20,22 @@ def characters(text: str) -> str:
     return re.sub(r"\W", "", compact) or compact
 
 
+def places_of(text: str, page: str) -> list[tuple[int, int]]:
+    """Where the page has the letters and digits of the text, whatever stands between them."""
+
+    # "_" is a blank, which recognition can lose.
+    def compared(part: str) -> str:
+        return re.sub(r"[\W_]", "", unicodedata.normalize("NFKC", part)).casefold()
+
+    printed = [(char, index) for index, sign in enumerate(page) for char in compared(sign)]
+    wanted, on_page = compared(text), "".join(char for char, _ in printed)
+    starts = re.finditer(f"(?={re.escape(wanted)})", on_page) if wanted else ()
+    return [
+        (printed[start][1], printed[start + len(wanted) - 1][1] + 1)
+        for start in (found.start() for found in starts)
+    ]
+
+
 def choice_texts(choice: str) -> tuple[str, str]:
     """The choice as it is written, and without the label that can stand before it."""
 

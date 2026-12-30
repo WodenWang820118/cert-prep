@@ -71,6 +71,18 @@ def test_each_rule_names_its_rejection(question, source, reason) -> None:
     assert admission.question is None
 
 
+def test_a_stem_that_the_model_shortened_is_refused() -> None:
+    page = (
+        "3. The lamp on shelf two is red, the one on shelf four is blue. Which one is blue?\n"
+        "1 競争して 2 応援して 3 無視して 4 尊重して"
+    )
+    for sign in ("...", "…"):
+        stem = f"The lamp on shelf two is red{sign} Which one is blue?"
+        assert _admit(stem, source=page).rejection is AdmissionRejection.STEM_NOT_IN_SOURCE
+        # The page prints such signs itself.
+        assert _admit(stem, source=f"{page}\n4. Well… who knows?").question == stem
+
+
 def test_a_quoted_request_is_not_a_section_instruction() -> None:
     source = "問題7\n15 「正しい答えを選んでください」と誰が言ったか。\n1 先生 2 生徒 3 親 4 友人"
 
