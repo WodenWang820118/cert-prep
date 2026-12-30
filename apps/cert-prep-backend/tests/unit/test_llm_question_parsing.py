@@ -89,7 +89,7 @@ def test_question_parser_accepts_exact_choice_text_without_its_visible_marker() 
     chunk = SourceChunk(
         id="chunk-2",
         page_number=3,
-        text="Question 1 Choose the reading. 1 surudoi 2 nibui 3 arai 4 ayaui",
+        text="Question 1 Choose the reading. 1 kitsui 2 yurui 3 fukai 4 semai",
         source_excerpt="Question 1 Choose the reading.",
     )
 
@@ -98,10 +98,10 @@ def test_question_parser_accepts_exact_choice_text_without_its_visible_marker() 
             "chunk_id": "chunk-2",
             "citation_page": 3,
             "question": "Question 1 Choose the reading.",
-            "choices": ["1 surudoi", "2 nibui", "3 arai", "4 ayaui"],
-            "answer": "nibui",
+            "choices": ["1 kitsui", "2 yurui", "3 fukai", "4 semai"],
+            "answer": "yurui",
             "answer_key_source": "ai_inferred",
-            "rationale": "The visible choices contain nibui.",
+            "rationale": "The visible choices contain yurui.",
             "source_excerpt": "Question 1 Choose the reading.",
             "confidence": 0.82,
         },
@@ -110,7 +110,7 @@ def test_question_parser_accepts_exact_choice_text_without_its_visible_marker() 
     )
 
     assert suggestion is not None
-    assert suggestion.answer == "2 nibui"
+    assert suggestion.answer == "2 yurui"
 
 
 def test_question_parser_rejects_ambiguous_unmarked_choice_text() -> None:
