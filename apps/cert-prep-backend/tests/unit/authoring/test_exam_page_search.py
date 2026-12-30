@@ -11,11 +11,13 @@ import json
 import pytest
 
 from cert_prep_backend.authoring.domain import (
+    copied_choices,
     deterministic_parser,
     page_parts,
     question_admission,
     question_passages,
     question_text,
+    stem_blanks,
 )
 from cert_prep_backend.authoring.domain.exam_chunks import chunks_with_exam_content
 from cert_prep_backend.authoring.domain.models import SourceChunk
@@ -27,7 +29,7 @@ from cert_prep_backend.authoring.infrastructure.ollama_question_writer import (
 from cert_prep_backend.platform.errors import LanguageModelUnavailable
 
 # The way of asking that each version stands for.
-_WAY_OF_ASKING = {1: "4ecadaafafe9607c", 2: "d0e63bcda836e1d0"}
+_WAY_OF_ASKING = {1: "4ecadaafafe9607c", 2: "d0e63bcda836e1d0", 3: "c156550f674aa11b"}
 
 
 def _code(module: object) -> str:
@@ -49,7 +51,7 @@ def test_a_changed_way_of_asking_has_a_new_version() -> None:
 
     modules = (
         ollama_question_writer, reasoning_parser, deterministic_parser, question_admission,
-        question_passages, question_text, page_parts,
+        question_passages, question_text, page_parts, stem_blanks, copied_choices,
     )
     code = "\n".join(map(_code, modules)).replace(
         f"EXAM_PAGE_SEARCH_VERSION = {EXAM_PAGE_SEARCH_VERSION}", ""
@@ -70,7 +72,7 @@ PAGE = SourceChunk(
 
 def _item(number: int, **changes: object) -> dict[str, object]:
     return {
-        "chunk_id": "page-1",
+        "chunk_id": "chunk-1",
         "question": f"Which lamp is on shelf {number}?",
         "choices": [f"red{number}", f"blue{number}"],
         "answer": f"red{number}",
@@ -88,9 +90,44 @@ class Replies:
 
     def __init__(self, replies: list[object]) -> None:
         self.left = [json.dumps(reply) for reply in replies]
+        self.asked: list[object] = []
 
     def json_chat_session(self, operation):
-        return operation(lambda *_args, **_kwargs: self.left.pop(0))
+        return operation(self._chat)
+
+    def _chat(self, messages, **_options) -> str:
+        self.asked.append(messages)
+        return self.left.pop(0)
+
+
+def test_the_same_pages_are_asked_for_in_the_same_words_after_another_import() -> None:
+    """A model answers another prompt with other questions, so no id of the database is in it."""
+
+    asked = []
+    for ids in (["4a7e", "91c0"], ["d2b8", "07f3"]):
+        chunks = [replace(PAGE, id=ids[0]), replace(PAGE, id=ids[1], page_number=2)]
+        model = Replies([{"items": [_item(1), _item(2, chunk_id="chunk-2")]}, {"items": [_item(3)]}])
+        found = OllamaQuestionWriter(model).write_reasoning_questions(chunks, 50)
+        assert [item.chunk_id for item in found.suggestions] == [ids[0], ids[1], ids[0]]
+        asked.append(model.asked)
+        assert not any(id_ in json.dumps(model.asked) for id_ in ids)
+    assert asked[0] == asked[1]
+
+
+@pytest.mark.parametrize(
+    ("named", "is_admitted"),
+    [
+        ({"chunk_id": None, "citation_page": 1}, True),
+        ({"chunk_id": None, "citation_page": 2}, False),
+        ({"chunk_id": None}, False),
+        ({"chunk_id": "chunk-2"}, False),
+        ({"chunk_id": "page-1"}, False),
+    ],
+)
+def test_an_item_that_names_no_known_chunk_needs_its_page(named, is_admitted) -> None:
+    model = Replies([{"items": [_item(1, **named)]}])
+    found = OllamaQuestionWriter(model).write_reasoning_questions([PAGE], 1)
+    assert [item.chunk_id for item in found.suggestions] == ["page-1"] * is_admitted
 
 
 @pytest.mark.parametrize(("too_long_by", "is_complete"), [(0, True), (1, False)])

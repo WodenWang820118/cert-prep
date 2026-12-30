@@ -8,13 +8,13 @@ whole in the next part, where the first one can have lost its last choices.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import replace
 from itertools import accumulate, takewhile
 import unicodedata
 
 from cert_prep_backend.authoring.domain.models import PagePart, QuestionSuggestion, SourceChunk
-from cert_prep_backend.authoring.domain.question_text import places_of
+from cert_prep_backend.authoring.domain.question_text import characters, choice_texts, places_of
 
 # What limits a prompt is the reply: it repeats every question with its choices, twice in part, and
 # explains it. That took up to 2.8 tokens for one of the page. A reply has room for 4 096 tokens,
@@ -71,15 +71,28 @@ def _line_start(text: str, at_most: int, *, after: int) -> int:
 
 def is_of_another_part(question: QuestionSuggestion, chunk: SourceChunk) -> bool:
     """Whether the question begins where another part has it whole, and this one perhaps not. Of a
-    stem that the page has more than once every place counts."""
+    stem that the page has more than once the place counts behind which its choices stand. When
+    that does not tell, every place does."""
 
     part = chunk.part
     if part is None:
         return False
     text = chunk.raw_or_text()
     places = places_of(question.question, text) or places_of(question.source_excerpt, text)
+    if len(places) > 1:
+        ends = [start for start, _ in places[1:]] + [len(text)]
+        places = [
+            place
+            for place, end in zip(places, ends, strict=True)
+            if _has_choices(text[place[1] : end], question.choices)
+        ] or places
     return any(
         not part.questions_from <= start < part.questions_to
         for start, _ in places
         if part.start <= start < part.end
     )
+
+
+def _has_choices(text: str, choices: Sequence[str]) -> bool:
+    text = characters(text).casefold()
+    return all(characters(choice_texts(choice)[1]).casefold() in text for choice in choices)

@@ -79,8 +79,62 @@ def test_a_stem_that_the_model_shortened_is_refused() -> None:
     for sign in ("...", "…"):
         stem = f"The lamp on shelf two is red{sign} Which one is blue?"
         assert _admit(stem, source=page).rejection is AdmissionRejection.STEM_NOT_IN_SOURCE
-        # The page prints such signs itself.
-        assert _admit(stem, source=f"{page}\n4. Well… who knows?").question == stem
+        # Also when the page has such signs at another place, or in another question.
+        assert _admit(stem, source=f"{page}\n4. Well... who knows?").rejection is (
+            AdmissionRejection.STEM_NOT_IN_SOURCE
+        )
+
+
+@pytest.mark.parametrize("printed", ("...", "…", "・・・", "。。", ". . ."))
+def test_a_stem_with_the_dots_of_the_page_is_whole(printed) -> None:
+    page = f"3. The keeper said{printed} nothing at all. Why?\n1 競争して 2 応援して 3 無視して 4 尊重して"
+    stem = "The keeper said… nothing at all. Why?"
+    assert _admit(stem, source=page).question == stem
+
+
+def test_a_stem_keeps_the_words_that_are_choices_by_chance() -> None:
+    choices = ("(A) in", "(B) to", "(C) on", "(D) at")
+    for stem in (
+        "Mira went into the shed ____ noon to fetch the lantern.",
+        "Mira went on to fetch the lantern ____ noon.",
+    ):
+        assert _admit(stem, source=f"{stem}\n{' '.join(choices)}", choices=choices).question == stem
+        # Copied to the end they still go, with labels and without.
+        for copied in (" ".join(choices), "in to on at"):
+            admission = _admit(f"{stem} {copied}", source=f"{stem}\n{copied}", choices=choices)
+            assert admission.question == stem
+
+
+@pytest.mark.parametrize(
+    ("stem", "choices"),
+    [
+        ("Compare TCP/UDP in the diagram below.", ("TCP", "UDP", "ICMP", "ARP")),
+        ("Compare a red lamp, a blue lamp.", ("a red lamp", "a blue lamp", "an old lamp", "an odd lamp")),
+        ("It burned for 2 hours, 3 days.", ("2 hours", "3 days", "2 weeks", "5 years")),
+        ("Compare (A) red, (B) blue. A lamp then goes out.", ("red", "blue", "green", "grey")),
+        ("Which of red, blue, green and grey is on top?", ("A. red", "B. blue", "C. green", "D. grey")),
+        ("本文では、電車・バスについて何と言っているか。", ("1 電車", "2 バス", "3 自転車", "4 徒歩")),
+        ("「話す」「聞く」の力を伸ばすために大切なことは何か。", ("1 話す", "2 聞く", "3 読む", "4 書く")),
+    ],
+)
+def test_a_stem_that_lists_its_choices_is_whole(stem, choices) -> None:
+    source = f"{stem}\n{' '.join(choices)}"
+    assert _admit(stem, source=source, choices=choices).question == stem
+    # With a copy of them at its end, too.
+    assert _admit(f"{stem} {' '.join(choices)}", source=source, choices=choices).question == stem
+
+
+@pytest.mark.parametrize("stem", ("What is the price of item 20", "What is the price of item 2", "Where is the USA"))
+def test_only_the_label_of_a_choice_goes_with_it(stem) -> None:
+    texts = ("red", "blue", "green", "grey")
+    labels = ("(A)", "(B)", "(C)", "(D)")
+    with_labels = tuple(map(" ".join, zip(labels, texts, strict=True)))
+    copied = f"{stem} {' '.join(with_labels)}"
+    for choices in (with_labels, texts):
+        assert _admit(copied, source=copied, choices=choices).question == stem
+    without_the_first = copied.replace(" (A)", "")
+    if stem != "Where is the USA":
+        assert _admit(without_the_first, source=copied, choices=texts).question == stem
 
 
 def test_a_quoted_request_is_not_a_section_instruction() -> None:

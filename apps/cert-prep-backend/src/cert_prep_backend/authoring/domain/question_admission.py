@@ -5,7 +5,7 @@ that look like questions but are often unusable. Each rule below exists because 
 failure measured on OCR'd JLPT N1 booklets with qwen3.5:9b (see
 docs/domain/authoring.md, "題目收錄規則"):
 
-* the model copies the choices onto the end of the stem;
+* the model copies the choices onto the end of the stem, or into its blank;
 * it uses a section instruction ("次の文章を読んで…選びなさい") as the stem;
 * it repeats a choice as the stem when a page has only fragments;
 * it rewrites, translates or shortens the stem, so the question is no longer the exam's;
@@ -32,10 +32,20 @@ from enum import StrEnum
 import re
 import unicodedata
 
+from cert_prep_backend.authoring.domain.copied_choices import (
+    has_choices_inside,
+    without_copied_choices,
+)
 from cert_prep_backend.authoring.domain.question_text import (
+    characters,
     choice_texts,
     choices_as_printed,
     is_written_in,
+    places_of,
+)
+from cert_prep_backend.authoring.domain.stem_blanks import (
+    printed_around_the_blank,
+    stem_with_blank,
 )
 
 
@@ -80,6 +90,8 @@ class QuestionAdmission:
     question: str | None = None
     rejection: AdmissionRejection | None = None
     choices: tuple[str, ...] = ()
+    # The stem as the page prints it, when it has a blank. A model can write the excerpt otherwise.
+    printed_stem: str = ""
 
 
 # Share of the stem's characters that must appear in the page, counted in matching runs
@@ -89,11 +101,13 @@ MIN_STEM_GROUNDING = 0.6
 
 # A leading choice label: "1", "１", "A", "Ａ", optionally followed by "." "．" "、" ")" ":".
 _CHOICE_LABEL = re.compile(r"^\s*(?:[0-9０-９]|[A-DＡ-Ｄa-d])\s*[.．、)）:：]?\s*")
-# The label left behind when glued choices are cut, as in "…張り合っている。 1".
-_TRAILING_CHOICE_LABEL = re.compile(r"\s*(?:[0-9０-９]|[A-DＡ-Ｄ])\s*[.．、)）]?\s*$")
+# As many characters tell whether the words beside such a sign follow each other on the page.
+_CHARS_BESIDE_A_GAP = 6
 # "1・2・3・4" appears only in section instructions ("1・2・3・4から一つ選びなさい").
 _CHOICE_ENUMERATION = re.compile(r"[1１][・･][2２][・･][3３][・･][4４]")
 _ELLIPSIS = re.compile(r"\.{3}|…")
+# Text recognition reads the dots of a page in several ways.
+_PRINTED_ELLIPSIS = re.compile(r"\.{2}|[…‥⋯]|[・。．]{2}")
 _LISTENING_NUMBER = re.compile(r"(?m)^[ \t]*(?:\d{1,2}[ \t]*)?番[ \t]*$")
 
 
@@ -102,7 +116,10 @@ def admit_extracted_question(candidate: ExtractedQuestion) -> QuestionAdmission:
 
     if candidate.is_printed and is_printed_listening_page(candidate.source_text):
         return QuestionAdmission(rejection=AdmissionRejection.LISTENING_PAGE)
-    stem = _question_without_glued_choices(candidate.question, candidate.choices)
+    stem = stem_with_blank(
+        candidate.question, candidate.choices, candidate.source_text
+    ) or without_copied_choices(candidate.question, candidate.choices)
+    printed_stem = printed_around_the_blank(stem, candidate.source_text)
     if not stem:
         return QuestionAdmission(rejection=AdmissionRejection.CHOICES_ONLY)
     if _is_section_instruction(stem):
@@ -112,6 +129,7 @@ def admit_extracted_question(candidate: ExtractedQuestion) -> QuestionAdmission:
     # Only exam pages are held to quoting: other study material has no printed stems.
     if candidate.exam_page and (
         _is_shortened(stem, candidate.source_text)
+        or _is_mixed_with_choices(stem, candidate)
         or grounded_share(stem, candidate.source_text) < MIN_STEM_GROUNDING
     ):
         return QuestionAdmission(rejection=AdmissionRejection.STEM_NOT_IN_SOURCE)
@@ -120,32 +138,35 @@ def admit_extracted_question(candidate: ExtractedQuestion) -> QuestionAdmission:
     ):
         return QuestionAdmission(rejection=AdmissionRejection.CHOICES_NOT_IN_SOURCE)
     if not candidate.is_printed:
-        return QuestionAdmission(question=stem, choices=candidate.choices)
+        return QuestionAdmission(stem, choices=candidate.choices, printed_stem=printed_stem)
     choices = choices_as_printed(candidate.choices, candidate.source_text)
     if choices is None:
         return QuestionAdmission(rejection=AdmissionRejection.CHOICE_CUT_SHORT)
-    return QuestionAdmission(question=stem, choices=choices)
-
-
-def _question_without_glued_choices(question: str, choices: Sequence[str]) -> str:
-    """Cut the choices a model copied onto the end of the stem.
-
-    Only a tail that holds at least two of the item's own choices is removed, so a stem
-    that merely mentions one choice word ("「競争して」に最も近い…") stays intact.
-    """
-    bare = [text for text in (_CHOICE_LABEL.sub("", choice) for choice in choices) if len(text) >= 2]
-    for start in sorted(index for text in bare if (index := question.find(text)) > 0):
-        tail = question[start:]
-        if sum(1 for text in bare if text in tail) >= 2:
-            return _TRAILING_CHOICE_LABEL.sub("", question[:start]).strip()
-    return question.strip()
+    return QuestionAdmission(stem, choices=choices, printed_stem=printed_stem)
 
 
 def _is_shortened(stem: str, source_text: str) -> bool:
     """Whether the model left out a part of a long stem: "The lamp is red... Where is it?" What is
     missing can be what the answer depends on."""
 
-    return _ELLIPSIS.search(stem) is not None and _ELLIPSIS.search(source_text) is None
+    page = characters(source_text).casefold()
+    has_such_signs = _PRINTED_ELLIPSIS.search(source_text) is not None
+    for sign in _ELLIPSIS.finditer(stem):
+        before = re.sub(r"\W", "", stem[: sign.start()]).casefold()[-_CHARS_BESIDE_A_GAP:]
+        behind = re.sub(r"\W", "", stem[sign.end() :]).casefold()[:_CHARS_BESIDE_A_GAP]
+        if before and behind and before + behind in page:
+            continue
+        if not has_such_signs or (before and behind and before in page and behind in page):
+            return True
+    return False
+
+
+def _is_mixed_with_choices(stem: str, candidate: ExtractedQuestion) -> bool:
+    """Whether the model wrote choices into the sentence, and the page does not print it so."""
+
+    return has_choices_inside(stem, candidate.choices) and not places_of(
+        stem, candidate.source_text
+    )
 
 
 def _is_section_instruction(stem: str) -> bool:

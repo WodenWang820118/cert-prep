@@ -167,3 +167,28 @@ def test_a_question_that_a_part_opens_in_the_middle_of_is_left_out() -> None:
     assert _numbers(result) == [n for n in range(1, 21) if n != int(number)]
     # Asked again, the model can bring it.
     assert result.searched_pages == []
+
+
+class SameWords(Reader):
+    """Its page asks every question with the same words; only their choices differ."""
+
+    @staticmethod
+    def _items(text: str):
+        for item in Reader._items(text):
+            number = ord(item["choices"][0][-1]) - ord("a") + 1
+            yield {
+                **item, "question": item["question"].split(". ")[-1],
+                "source_question_number": str(number),
+            }
+
+
+def test_a_question_that_the_page_asks_again_is_taken_with_its_own_choices() -> None:
+    page = _page(20)
+    text = re.sub(r"on shelf \d+\?", "on that shelf?", page.text)
+    text = re.sub(r"lamp (\d+)$", lambda found: f"lamp {chr(96 + int(found[1]))}", text, flags=re.MULTILINE)
+    result = _ask(SameWords(), replace(page, text=text))
+    assert [question.choices[0][-1] for question in result.suggestions] == list("abcdefghijklmnopqrst")
+    assert {question.question for question in result.suggestions} == {
+        "Which lamp does the keeper find on that shelf?"
+    }
+    assert [found.chunk_id for found in result.searched_pages] == ["page-1"]
