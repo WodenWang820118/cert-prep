@@ -117,6 +117,11 @@
   practice when it starts. A correction of a passage applies to every question of
   its group. Questions stored before have none.
 
+- The model infers more right answers: for a cloze question it is shown the sentence
+  with each choice in the blank instead of the number alone, and for a question
+  without a passage the instruction above it, for example to choose the word with
+  the closest meaning (#238).
+
 - Most questions of a printed paper are found without a language model, reading
   and cloze questions included: the pages of a source are read together, so a
   question can go on over a page; numbers are known in the forms "45", "45.",

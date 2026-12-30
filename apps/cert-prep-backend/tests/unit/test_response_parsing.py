@@ -113,6 +113,41 @@ def test_a_cloze_question_with_kana_choices_is_not_asked_for_a_reading() -> None
     assert "keys target, reading" not in fast_first_prompt(replace(candidate, passage="朝の散歩。"))
 
 
+@pytest.mark.parametrize("prompt_for", [fast_first_prompt, fast_first_retry_prompt])
+def test_a_cloze_question_names_its_blank_and_shows_each_choice_in_it(prompt_for) -> None:
+    candidate = replace(
+        _candidate(question="41", choices=["1 それでも", "2 それなら"], source_excerpt="41"),
+        source_question_number="41",
+        passage="雨が降った。【41】散歩に行く。",
+    )
+
+    assert (
+        "Question: Blank 41 of the passage. Which choice belongs in this blank?\n"
+        "The sentence with each choice in the blank:\n"
+        "1 雨が降った。それでも散歩に行く。\n"
+        "2 雨が降った。それなら散歩に行く。\n"
+        "Choices:\n"
+    ) in prompt_for(candidate)
+    # Without a certain place, or without the passage, the question stays as it was read.
+    for passage in ("雨が降った。散歩に行く。", "【41】" + "文" * MAX_PROMPT_PASSAGE_CHARS):
+        assert "Question: 41\nChoices:\n" in prompt_for(replace(candidate, passage=passage))
+
+
+@pytest.mark.parametrize("prompt_for", [fast_first_prompt, fast_first_retry_prompt])
+def test_the_instruction_of_a_question_without_a_passage_stands_above_it(prompt_for) -> None:
+    candidate = _candidate(question="手軽", choices=["1 手軽な朝食。", "2 手軽が降る。"])
+    instruction = "問題4 次の言葉の使い方として\n最もよいものを選びなさい。"
+    prompt = prompt_for(replace(candidate, section_instruction=instruction))
+
+    task = "Task: 問題4 次の言葉の使い方として 最もよいものを選びなさい。\n"
+    assert prompt == prompt_for(candidate).replace("Question:", f"{task}Question:", 1)
+    # The instruction of a passage speaks of several questions.
+    with_passage = replace(candidate, passage="朝の散歩。")
+    assert prompt_for(replace(with_passage, section_instruction=instruction)) == prompt_for(
+        with_passage
+    )
+
+
 def test_fast_first_prompt_non_reading_candidate_shape_and_ending() -> None:
     candidate = _candidate(
         question="この計画には無理がある。",

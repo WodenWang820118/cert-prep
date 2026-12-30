@@ -5,6 +5,7 @@ import json
 import re
 from typing import Any
 
+from cert_prep_backend.authoring.domain.cloze_sentence import sentence_with_choices
 from cert_prep_backend.authoring.domain.models import QuestionSuggestion
 from cert_prep_backend.platform.errors import LanguageModelUnavailable
 
@@ -40,6 +41,34 @@ def _passage_lines(candidate: QuestionSuggestion) -> str:
     return f"Passage:\n{passage}\n" if 0 < len(passage) <= MAX_PROMPT_PASSAGE_CHARS else ""
 
 
+def _instruction_line(candidate: QuestionSuggestion) -> str:
+    """What a question without a passage asks for: the stem does not say that a word is to be
+    replaced, or that the choices use it."""
+
+    instruction = " ".join((candidate.section_instruction or "").split())
+    return f"Task: {instruction}\n" if instruction and candidate.passage is None else ""
+
+
+def _cloze_question(candidate: QuestionSuggestion) -> str:
+    """What a cloze question asks. As it is read it is only the number of its blank, so the
+    sentence is shown with each choice. Nothing for another question, or when the place of the
+    blank is not certain."""
+
+    number = candidate.question.strip()
+    if number != candidate.source_question_number or not _passage_lines(candidate):
+        return ""
+    sentences = sentence_with_choices(candidate.passage or "", number, candidate.choices)
+    if not sentences:
+        return ""
+    return "\n".join(
+        [
+            f"Blank {number} of the passage. Which choice belongs in this blank?",
+            "The sentence with each choice in the blank:",
+            *sentences,
+        ]
+    )
+
+
 def _asks_for_a_reading(candidate: QuestionSuggestion) -> bool:
     # The choices of a cloze question can be kana words too, but it has a passage.
     return candidate.passage is None and is_reading_question(candidate.choices)
@@ -65,7 +94,8 @@ def fast_first_prompt(candidate: QuestionSuggestion) -> str:
         "Answer must be one of the visible choices, exactly as shown, or its leading number. "
         "Rationale must be concise and user-facing; do not include hidden reasoning.\n"
         f"{_passage_lines(candidate)}"
-        f"Question: {candidate.question}\n"
+        f"{_instruction_line(candidate)}"
+        f"Question: {_cloze_question(candidate) or candidate.question}\n"
         f"Choices:\n{choices}\n"
         f"Source excerpt:\n{candidate.source_excerpt}\n"
         "Pick the best answer from the choices.\n"
@@ -93,7 +123,8 @@ def fast_first_retry_prompt(candidate: QuestionSuggestion) -> str:
         "Do not write Markdown, analysis, or prose. "
         "Answer must be one of the four visible choices.\n"
         f"{_passage_lines(candidate)}"
-        f"Question: {candidate.question[:800]}\n"
+        f"{_instruction_line(candidate)}"
+        f"Question: {_cloze_question(candidate) or candidate.question[:800]}\n"
         f"Choices:\n{choices}\n"
         "Choose the best visible answer.\n"
         f"{RATIONALE_LANGUAGE_INSTRUCTION}"
