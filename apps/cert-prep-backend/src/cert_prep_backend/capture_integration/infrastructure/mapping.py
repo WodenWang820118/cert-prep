@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from cert_prep_contracts.transcription import TranscriptSegment
 
 from capture_runtime_client import (
@@ -19,13 +17,8 @@ from cert_prep_backend.source_library.domain.exam_content import classify_exam_t
 from cert_prep_backend.source_library.domain.source import (
     ExtractedPage,
     PageExtraction,
+    Transcript,
 )
-
-
-@dataclass(frozen=True, slots=True)
-class CaptureAudioSegment:
-    transcript: TranscriptSegment
-    target_text: str
 
 
 def capture_document_to_page_extraction(
@@ -128,24 +121,27 @@ def capture_document_to_page_extraction(
     )
 
 
-def capture_document_to_audio_segments(
-    document: CaptureDocument,
-) -> tuple[CaptureAudioSegment, ...]:
-    segments: list[CaptureAudioSegment] = []
+def capture_document_to_transcript(
+    document: CaptureDocument, *, extraction_provenance: str
+) -> Transcript:
+    segments: list[TranscriptSegment] = []
     for block in document.blocks:
         if block.locator.kind != "time":
             raise ValueError("Audio capture contains a non-time locator")
         segments.append(
-            CaptureAudioSegment(
-                transcript=TranscriptSegment(
-                    start_ms=block.locator.start_ms,
-                    end_ms=block.locator.end_ms,
-                    text=block.source_text,
-                ),
-                target_text=block.target_text,
+            TranscriptSegment(
+                start_ms=block.locator.start_ms,
+                end_ms=block.locator.end_ms,
+                text=block.source_text,
             )
         )
-    return tuple(segments)
+    return Transcript(
+        segments=tuple(segments),
+        model=document.extraction_engine.model,
+        device=document.extraction_engine.device,
+        warning="; ".join(document.warnings) or None,
+        extraction_provenance=extraction_provenance,
+    )
 
 
 def _ocr_only_extraction_method(document: CaptureDocument) -> str:
@@ -157,7 +153,6 @@ def _ocr_only_extraction_method(document: CaptureDocument) -> str:
 
 
 __all__ = [
-    "CaptureAudioSegment",
-    "capture_document_to_audio_segments",
     "capture_document_to_page_extraction",
+    "capture_document_to_transcript",
 ]

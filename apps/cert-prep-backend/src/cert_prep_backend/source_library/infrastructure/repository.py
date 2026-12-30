@@ -222,6 +222,13 @@ class SqliteSourceOperationRepository:
             self._db, project_id=project_id, source_id=source_id
         )
 
+    def finish_translation(
+        self, project_id: str, source_id: str, operation_id: str
+    ) -> Source:
+        return operations.finish_translation(
+            self._db, project_id=project_id, operation_id=operation_id, source_id=source_id
+        )
+
     def recover_interrupted(self) -> int:
         return operations.recover_operations(self._db, question_jobs=self._question_jobs)
 

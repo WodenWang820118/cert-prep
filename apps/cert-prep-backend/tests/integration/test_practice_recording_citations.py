@@ -13,7 +13,8 @@ from cert_prep_backend.platform.config import Settings
 from cert_prep_backend.platform.database import Database
 from conftest import AUTH_TOKEN, minimal_audio
 from practice_test_support import _create_manual_question, _create_project, _upload_source
-from test_capture_workbench_pipeline import DeterministicAudioCaptureRuntime, EchoCaptureProvider
+from source_test_llm_fakes import FakeQuestionWriter
+from test_capture_workbench_pipeline import DeterministicAudioCaptureRuntime
 
 HEADERS = {"Authorization": f"Bearer {AUTH_TOKEN}"}
 WRONG = "Allow unrestricted access"
@@ -23,7 +24,7 @@ WRONG = "Allow unrestricted access"
 def recording_client(tmp_path: Path) -> Iterator[TestClient]:
     app = create_app(
         settings=Settings(data_dir=tmp_path, api_token=AUTH_TOKEN, llm_provider="fake"),
-        llm_provider=EchoCaptureProvider(),
+        llm_provider=FakeQuestionWriter(),
         capture_runtime_client=DeterministicAudioCaptureRuntime(),
         source_processing_async_jobs=False,
         background_question_jobs=False,

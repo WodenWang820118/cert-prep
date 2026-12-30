@@ -8,6 +8,7 @@ from pathlib import PurePath
 from typing import Final
 
 from cert_prep_contracts.sources import SourceKind as SourceKind
+from cert_prep_contracts.transcription import TranscriptSegment
 
 from cert_prep_backend.source_library.domain.exam_content import ContentProfileValue
 from cert_prep_backend.source_library.domain.exceptions import SourceUnavailable
@@ -77,6 +78,17 @@ class PageExtraction:
 
 
 @dataclass(frozen=True, slots=True)
+class Transcript:
+    """What a recording was transcribed to, and with what."""
+
+    segments: tuple[TranscriptSegment, ...]
+    model: str
+    device: str | None
+    warning: str | None
+    extraction_provenance: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Source:
     id: str
     project_id: str
@@ -137,6 +149,12 @@ class Source:
         if self.status == "processing":
             return "processing"
         return "ready" if self.has_text and self.chunks_count > 0 else "no_text_detected"
+
+    @property
+    def is_transcribed(self) -> bool:
+        """A recording whose transcript is finished, translated or not."""
+
+        return self.source_kind == "recording" and self.transcription_status == "succeeded"
 
     def ensure_playable(self) -> None:
         """Only a recording has a source that can be played."""

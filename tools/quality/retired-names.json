@@ -7072,5 +7072,23 @@
     "match": "substring",
     "replacement": "WrongAnswer",
     "allowed": []
+  },
+  {
+    "name": "publish_audio_success",
+    "match": "word",
+    "replacement": "publish_transcript",
+    "allowed": []
+  },
+  {
+    "name": "publish_capture_audio_success",
+    "match": "word",
+    "replacement": "publish_transcript",
+    "allowed": []
+  },
+  {
+    "name": "capture_document_to_audio_segments",
+    "match": "word",
+    "replacement": "capture_document_to_transcript",
+    "allowed": []
   }
 ]

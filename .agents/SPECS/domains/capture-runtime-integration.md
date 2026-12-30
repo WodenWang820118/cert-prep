@@ -31,9 +31,9 @@ mixed-result arbitration or provider fallback.
   pull sessions. Cert adapters may add product upload validation but must not
   recreate the wire protocol.
 - Host structuring uses the SDK's typed pull session. The runtime owns batch
-  planning, prompt/schema projection, semantic validation and provenance
-  reconstruction; Cert passes the runtime-returned prompt/schema to its
-  configured provider and submits typed semantic blocks.
+  planning, semantic validation and provenance reconstruction; Cert asks for no
+  target language and hands every recognized segment back as one typed semantic
+  block, without a language model.
 
 ## OCR-only source admission and durable mapping
 
@@ -54,7 +54,8 @@ mixed-result arbitration or provider fallback.
   runtime/model/device/profile fields, never tokens, local paths or raw
   diagnostics. Host structuring state never becomes OCR provenance.
 - A recording requires the `speech-recognition` requirement and persists
-  time-located transcript segments. The speech pack runs `tea-asr-1.1-mini`.
+  time-located transcript segments, which Cert translates afterwards (see
+  `audio-transcription-translation.md`). The speech pack runs `tea-asr-1.1-mini`.
   Cert Prep does not offer or install the optional
   `speech-recognition-high-accuracy` unit (TEA-ASR 1.1), nor
   `speaker-diarization` or `vertical-japanese-reader`. These units never gate

@@ -8,6 +8,7 @@ import {
 import {
   canRetrySourceProcessing,
   isBeingProcessed,
+  isBeingTranslated,
   SOURCE_LIBRARY_TEXTS,
 } from '../../domain';
 import type {
@@ -58,7 +59,9 @@ export class SourceStatusComponent {
     }
     switch (source.status) {
       case 'processing':
-        return this.texts().status.processing;
+        return isBeingTranslated(source)
+          ? this.texts().status.translating
+          : this.texts().status.processing;
       case 'cancel_requested':
         return this.texts().status.stopping;
       case 'canceled':

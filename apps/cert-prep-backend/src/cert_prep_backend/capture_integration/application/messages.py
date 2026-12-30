@@ -63,8 +63,6 @@ def requirement_not_ready_message(source_kind: SourceKind, *, reuse_check: bool)
 
 def extraction_failure_message(source_kind: SourceKind, code: str | None, stage: str | None) -> str:
     if stage == "structuring":
-        if source_kind == "recording":
-            return "This recording was transcribed, but the language model could not structure it."
         return "Text was extracted, but Capture Runtime could not structure it."
     if code == REQUIREMENT_UNAVAILABLE_CODE:
         return requirement_unavailable_message(source_kind)

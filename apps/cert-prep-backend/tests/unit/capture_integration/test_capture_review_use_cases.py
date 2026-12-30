@@ -1077,7 +1077,7 @@ def test_a_pdf_requirement_job_keeps_the_pdf_message_and_the_sequence() -> None:
         (
             "recording",
             "structuring",
-            "This recording was transcribed, but the language model could not structure it.",
+            "Text was extracted, but Capture Runtime could not structure it.",
         ),
     ],
 )

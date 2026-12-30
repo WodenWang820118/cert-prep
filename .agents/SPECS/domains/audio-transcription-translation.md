@@ -13,7 +13,11 @@ session; it is imported through the sources upload.
 The source text remains canonical. Each persisted audio chunk keeps its
 time locator and raw source-language transcript in `source_chunks.raw_text`; the
 reviewed or translated value is stored in `source_chunks.text` and the
-translation fields. For import and retranslation, Cert converts the whole
+translation fields. The transcript is stored in one transaction before the first
+translation; then the local model translates it part by part, and each translation
+is stored as it comes. An answer that is empty, unchanged or still Japanese is no
+translation. The text of a Chinese recording in Traditional characters is its own
+translation. For import and retranslation, Cert converts the whole
 translation to Traditional Chinese when the model wrote it in Simplified;
 otherwise it corrects single Simplified characters. In a
 Simplified translation the parts with kana stay as they are, because they quote
@@ -26,9 +30,11 @@ Japanese; a Traditional translation with kana is not changed at all.
   Cert Prep does not download models or retry through a local speech provider.
 - Cancel, retry, timeout and runtime failure remain explicit and preserve the
   canonical source when it is safe to retry.
-- A structuring failure says that the recording was transcribed and that the
-  language model could not structure it.
-- A later translation failure does not discard a saved transcript.
+- The import succeeds without a language model, and one part that is not translated
+  does not stop the next. Nothing that happens while it translates (failure,
+  cancellation, restart) discards the transcript or the translations made so far.
+- Trying again after a cancellation goes on with the translation of a finished
+  transcript.
 - Audio stays in the shared source/chunk and practice pipeline with its time
   locator and source/translation revision semantics.
 

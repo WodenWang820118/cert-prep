@@ -171,27 +171,21 @@ def translation_is_complete(
     project_id: str,
     source_id: str,
 ) -> bool:
-    row = connection.execute(
+    untranslated = connection.execute(
         """
-        SELECT COUNT(*) AS total_count,
-            SUM(
-                CASE
-                    WHEN translated_text IS NULL OR TRIM(translated_text) = ''
-                        OR translation_source_revision IS NULL
-                        OR translation_source_revision != source_revision
-                    THEN 1 ELSE 0
-                END
-            ) AS incomplete_count
+        SELECT 1
         FROM source_chunks
         WHERE project_id = ? AND source_id = ? AND locator_kind = 'time'
+            AND (
+                translated_text IS NULL OR TRIM(translated_text) = ''
+                OR translation_source_revision IS NULL
+                OR translation_source_revision != source_revision
+            )
+        LIMIT 1
         """,
         (project_id, source_id),
     ).fetchone()
-    return bool(
-        row is not None
-        and row["total_count"] > 0
-        and row["incomplete_count"] == 0
-    )
+    return untranslated is None
 
 
 def reconcile_source_translation_status(

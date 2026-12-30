@@ -27,9 +27,9 @@ from cert_prep_backend.platform.config import Settings
 from cert_prep_backend.source_library.infrastructure import operations
 from conftest import AUTH_TOKEN, minimal_audio, minimal_pdf
 from source_test_helpers import _create_project
+from source_test_llm_fakes import FakeQuestionWriter
 from test_capture_workbench_pipeline import (
     DeterministicCaptureRuntime,
-    EchoCaptureProvider,
     _public_capture_document,
     _wait_for_capture_status,
 )
@@ -209,7 +209,7 @@ def _app(tmp_path: Path, runtime: object | None, **settings: object) -> FastAPI:
     token = settings.pop("api_token", AUTH_TOKEN)
     return create_app(
         settings=Settings(data_dir=tmp_path, api_token=token, llm_provider="fake", **settings),
-        llm_provider=EchoCaptureProvider(),
+        llm_provider=FakeQuestionWriter(),
         capture_runtime_client=runtime,
         source_processing_async_jobs=False,
         background_question_jobs=False,

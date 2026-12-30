@@ -277,9 +277,8 @@ class TestCaptureRuntimeClient(TypedPullSessionRuntimeMixin):
         *,
         source_kind: CaptureSourceKind,
         client_request_id: str,
-        target_language: str | None = None,
     ) -> CaptureOperation:
-        del client_request_id, target_language
+        del client_request_id
         is_audio = source_kind is CaptureSourceKind.RECORDING
         source_pages = _fake_source_pages(upload.content, source_kind)
         source_text = "\n".join(source_pages)

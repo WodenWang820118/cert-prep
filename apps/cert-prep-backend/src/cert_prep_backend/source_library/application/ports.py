@@ -4,6 +4,7 @@ source worker pool, and the downstream contexts that extract text and write ques
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
@@ -88,7 +89,8 @@ class SourceOperationRepository(Protocol):
     def start_retry(
         self, project_id: str, source_id: str, operation_id: str
     ) -> SourceOperation:
-        """Reset a retryable source and start its processing under a new operation id."""
+        """Start processing a retryable source under a new operation id: from the beginning, or
+        with the translation when its transcript is finished."""
         ...
 
     def fail(
@@ -110,6 +112,12 @@ class SourceOperationRepository(Protocol):
 
     def cancel_processing_of(self, project_id: str, source_id: str) -> SourceOperation:
         """Cancel the operation processing a source."""
+        ...
+
+    def finish_translation(
+        self, project_id: str, source_id: str, operation_id: str
+    ) -> Source:
+        """End the import of a recording, whatever part of it has a translation."""
         ...
 
     def recover_interrupted(self) -> int:
@@ -195,7 +203,18 @@ class SourceUpload(Protocol):
 class TraditionalChineseTranslator(Protocol):
     """Translate transcript text into Traditional Chinese used in Taiwan."""
 
-    def translate(self, source_text: str, *, source_language: str) -> str: ...
+    def translate(self, source_text: str, *, source_language: str) -> str:
+        """The model's answer; LanguageModelUnavailable when there is no model to ask, any other
+        error when it did not answer this text."""
+        ...
+
+    def in_traditional_characters(self, chinese_text: str) -> str:
+        """The same words, without a model."""
+        ...
+
+    def release_resources(self) -> None:
+        """Called once after the last text; never raises."""
+        ...
 
 
 class ChunkTranslator(Protocol):
@@ -204,7 +223,20 @@ class ChunkTranslator(Protocol):
     ) -> SourceChunk: ...
 
     def translate_stale_chunks(self, project_id: str, source_id: str) -> list[SourceChunk]:
-        """Translate every transcript chunk edited since its translation was made."""
+        """Translate every transcript chunk without a current translation. One the model does not
+        translate stays without; LanguageModelUnavailable when there is no model to ask."""
+        ...
+
+    def translate_transcript(
+        self,
+        project_id: str,
+        source_id: str,
+        *,
+        operation_id: str,
+        should_cancel: Callable[[], bool],
+    ) -> None:
+        """The translation step of an import: like `translate_stale_chunks`, but without a model
+        the chunks only stay untranslated, and SourceProcessingCanceledError stops it."""
         ...
 
 
@@ -232,7 +264,8 @@ class SourceWork(QueuedSourceWork, Protocol):
 
 class SourceExtraction(Protocol):
     """Extracts a source's text and stores it as its chunks (Capture Integration's
-    Capture Runtime, without a review).
+    Capture Runtime, without a review). The operation of a recording is translating then, the
+    one of any other source has succeeded.
 
     Errors: SourceProcessingCanceledError when should_cancel stopped it,
     CaptureRequirementUnavailable for a missing requirement, CaptureRuntimeUnavailable
@@ -259,3 +292,12 @@ class ImportedQuestionGeneration(Protocol):
     Authoring)."""
 
     def start_question_generation(self, project_id: str, source_id: str) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class ProcessingSteps:
+    """What processing does with a stored source, one after the other."""
+
+    extraction: SourceExtraction
+    translation: ChunkTranslator
+    question_generation: ImportedQuestionGeneration

@@ -10,8 +10,8 @@ from cert_prep_contracts.sources import SourceKind
 from cert_prep_backend.capture_integration.application.ports import CapturePublication
 from cert_prep_backend.capture_integration.infrastructure.host_models import CaptureReview
 from cert_prep_backend.capture_integration.infrastructure.mapping import (
-    capture_document_to_audio_segments,
     capture_document_to_page_extraction,
+    capture_document_to_transcript,
 )
 from cert_prep_backend.source_library.domain.source import Source
 
@@ -40,19 +40,13 @@ def publish_capture_document(
     )
 
     if source_kind == "recording":
-        mapped = capture_document_to_audio_segments(document)
-        warning = "; ".join(document.warnings) or None
-        return publication.publish_audio_success(
+        return publication.publish_transcript(
             project_id=project_id,
             operation_id=operation_id,
             source_id=source_id,
-            segments=tuple(
-                (segment.transcript, segment.target_text) for segment in mapped
+            transcript=capture_document_to_transcript(
+                document, extraction_provenance=extraction_provenance
             ),
-            model=document.extraction_engine.model,
-            device=document.extraction_engine.device,
-            warning=warning,
-            extraction_provenance=extraction_provenance,
         )
 
     if ocr_projection is None:

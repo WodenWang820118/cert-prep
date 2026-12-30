@@ -13,7 +13,7 @@ import httpx
 from pydantic import ValidationError
 import pytest
 
-from cert_prep_backend.platform.errors import LanguageModelUnavailable
+from cert_prep_contracts.transcription import TranscriptSegment
 from cert_prep_backend.capture_integration.infrastructure.client import (
     CaptureRuntimeClient,
     CaptureRuntimeCompatibilityError,
@@ -53,8 +53,8 @@ from cert_prep_backend.capture_integration.infrastructure.coordinator import (
     CertPrepCaptureCoordinator,
 )
 from cert_prep_backend.capture_integration.infrastructure.mapping import (
-    capture_document_to_audio_segments,
     capture_document_to_page_extraction,
+    capture_document_to_transcript,
 )
 from conftest import _test_ocr_projection
 from cert_prep_backend.capture_integration.infrastructure.structuring import (
@@ -62,9 +62,7 @@ from cert_prep_backend.capture_integration.infrastructure.structuring import (
     CaptureStructuringTimeoutError,
     CertPrepCaptureStructuringAdapter,
 )
-from cert_prep_backend.ai_providers.infrastructure.ollama_transport import OllamaProvider
-from cert_prep_backend.ai_providers.infrastructure.provider import LazyLLMProvider
-from llm_test_fakes import RecordingOllamaClient
+from cert_prep_backend.source_library.domain.source import Transcript
 
 
 TOKEN = "capture-sidecar-process-token-that-stays-in-backend"
@@ -256,25 +254,6 @@ def _document_payload() -> dict[str, object]:
     }
 
 
-class RecordingStructuredProvider:
-    provider = "test-provider"
-    model = "test-model"
-    profile_selection = SimpleNamespace(modelfile_sha256="d" * 64)
-
-    def __init__(
-        self,
-        candidate: str | Callable[[dict[str, object]], str],
-    ) -> None:
-        self.candidate = candidate
-        self.calls: list[dict[str, object]] = []
-
-    def generate_structured_json(self, **kwargs) -> str:
-        self.calls.append(kwargs)
-        if callable(self.candidate):
-            return self.candidate(kwargs)
-        return self.candidate
-
-
 class PullSessionRuntime:
     """Typed pull-session stand-in used by adapter regression tests.
 
@@ -461,382 +440,86 @@ class PullSessionRuntime:
         )
 
 
-def _valid_batch_candidate(call: dict[str, object]) -> str:
-    messages = call["messages"]
-    assert isinstance(messages, list)
-    if len(messages) == 1:  # The Ollama model load before device verification.
-        return "{}"
-    prompt = json.loads(messages[1]["content"])
-    blocks = []
-    for segment in prompt["rawSegments"]:
-        blocks.append(
-            {
-                "type": "transcript" if segment["locator"]["kind"] == "time" else "paragraph",
-                "sourceSegmentId": segment["segmentId"],
-                "targetText": f"Target: {segment['text']}",
-            }
-        )
-    return json.dumps({"blocks": blocks}, ensure_ascii=False)
-
-
-def test_structuring_preserves_the_readers_translation() -> None:
-    raw = RawCapture.model_validate(_raw_payload())
-    adapter = CertPrepCaptureStructuringAdapter(
-        RecordingStructuredProvider(_valid_batch_candidate),
-        PullSessionRuntime(raw),
-        clock=lambda: NOW,
-    )
-    corrected = "这是我改过的译文。"
-    candidate = adapter.structure(
-        raw,
-        capture_id="capture-1",
-        operation_id="operation-1",
-        target_language="zh-Hant",
-        review_overrides={raw.segments[0].segment_id: corrected},
-    )
-    assert candidate.blocks[0].target_text == corrected
-    assert candidate.target_text == corrected
-
-
-def test_capture_adapter_strictly_validates_batches_and_assembles_full_document() -> None:
-    provider = RecordingStructuredProvider(_valid_batch_candidate)
+def test_the_adapter_hands_back_what_was_recognized() -> None:
     raw = RawCapture.model_validate(_raw_payload())
     runtime = PullSessionRuntime(raw)
-    adapter = CertPrepCaptureStructuringAdapter(provider, runtime, clock=lambda: NOW)
 
     candidate = CaptureDocument.model_validate(
-        adapter.structure(
-            raw,
-            capture_id="capture-1",
-            operation_id="operation-1",
-            target_language="zh-TW",
+        CertPrepCaptureStructuringAdapter(runtime).structure(
+            raw, capture_id="capture-1", operation_id="operation-1"
         )
     )
 
     assert candidate.raw_segments == raw.segments
-    assert candidate.source_text == raw.source_text
-    assert candidate.blocks[0].target_text == "Target: Visible source text"
-    assert candidate.target_text == "Target: Visible source text"
-    assert len(provider.calls) == 1
-    call = provider.calls[0]
-    schema = call["json_schema"]
-    assert isinstance(schema, dict)
-    assert schema["title"] == "CaptureBlockBatch"
-    assert set(schema["properties"]) == {"blocks"}
-    messages = call["messages"]
-    assert isinstance(messages, list)
-    prompt = json.loads(messages[1]["content"])
-    assert prompt["targetLanguage"] == "zh-TW"
-    assert prompt["rawSegments"] == [
-        segment.model_dump(mode="json", by_alias=True) for segment in raw.segments
-    ]
-    assert call["num_ctx"] <= 8_192
-    assert call["num_predict"] <= 4_096
-    assert runtime.pull_calls == [0]
-    assert len(runtime.submit_calls) == 1
-
-
-def test_capture_adapter_projects_ocr_without_llm_when_no_target_language_is_requested() -> None:
-    provider = RecordingStructuredProvider(_valid_batch_candidate)
-    raw = RawCapture.model_validate(_raw_payload())
-    adapter = CertPrepCaptureStructuringAdapter(
-        provider,
-        PullSessionRuntime(raw),
-        clock=lambda: NOW,
-    )
-
-    candidate = CaptureDocument.model_validate(
-        adapter.structure(raw, capture_id="capture-1", operation_id="operation-1")
-    )
-
-    assert provider.calls == []
-    assert candidate.target_text == raw.source_text
+    assert candidate.source_text == candidate.target_text == raw.source_text
     assert candidate.blocks[0].type == "paragraph"
     assert candidate.blocks[0].target_text == candidate.blocks[0].source_text
     assert candidate.structuring_engine.model == "capture-document-pass-through-v1"
-    request = adapter._runtime_client.open_calls[0]["request"]
+    request = runtime.open_calls[0]["request"]
     assert request.profile_id == "qwen3.5-4b-structure-v1"
+    assert request.target_language is None
     assert set(request.model_dump(by_alias=True)) == {
         "protocolVersion", "targetLanguage", "profileId", "providerCapability", "schemaDialect"
     }
     assert set(request.provider_capability.model_dump(by_alias=True)) == {"provider", "schemaDialect"}
 
 
-def test_capture_adapter_does_not_repair_invalid_provider_json() -> None:
-    provider = RecordingStructuredProvider('```json\n{"blocks": []}\n```')
-    raw = RawCapture.model_validate(_raw_payload())
-    adapter = CertPrepCaptureStructuringAdapter(
-        provider, PullSessionRuntime(raw), clock=lambda: NOW
-    )
-
-    with pytest.raises(ValueError, match="not valid JSON|valid JSON object"):
-        adapter.structure(
-            raw,
-            capture_id="capture-1",
-            operation_id="operation-1",
-            target_language="zh-TW",
-        )
-
-
-def test_capture_adapter_batches_by_token_budget_and_preserves_global_order() -> None:
-    provider = RecordingStructuredProvider(_valid_batch_candidate)
+def test_the_adapter_submits_every_batch_the_runtime_planned_in_order() -> None:
     raw = _raw_with_segments(count=5)
     runtime = PullSessionRuntime(raw)
-    adapter = CertPrepCaptureStructuringAdapter(
-        provider,
-        runtime,
-        clock=lambda: NOW,
-        num_ctx=4_096,
-        num_predict=1_024,
-    )
 
     document = CaptureDocument.model_validate(
-        adapter.structure(
-            raw,
-            capture_id="capture-1",
-            operation_id="operation-1",
-            target_language="zh-TW",
+        CertPrepCaptureStructuringAdapter(runtime).structure(
+            raw, capture_id="capture-1", operation_id="operation-1"
         )
     )
 
-    assert len(provider.calls) >= 2
-    supplied_ids = []
-    for call in provider.calls:
-        messages = call["messages"]
-        assert isinstance(messages, list)
-        prompt = json.loads(messages[1]["content"])
-        supplied_ids.extend(segment["segmentId"] for segment in prompt["rawSegments"])
-        assert call["num_ctx"] == 4_096
-        assert call["num_predict"] <= 1_024
-    assert supplied_ids == [segment.segment_id for segment in raw.segments]
     assert [block.order for block in document.blocks] == list(range(5))
-    assert [block.source_segment_id for block in document.blocks] == supplied_ids
+    assert [block.source_segment_id for block in document.blocks] == [
+        segment.segment_id for segment in raw.segments
+    ]
     assert runtime.pull_calls == list(range(5))
 
 
-@pytest.mark.parametrize("mutation", ["count", "sourceSegmentId", "forbidden"])
-def test_capture_adapter_rejects_mutated_batch_provenance(mutation: str) -> None:
-    def invalid_candidate(call: dict[str, object]) -> str:
-        payload = json.loads(_valid_batch_candidate(call))
-        blocks = payload["blocks"]
-        if mutation == "count":
-            blocks.pop()
-        elif mutation == "sourceSegmentId":
-            blocks[0]["sourceSegmentId"] = "forged-segment"
-        else:
-            blocks[0]["sourceText"] = "forbidden echo"
-        return json.dumps(payload)
-
-    provider = RecordingStructuredProvider(invalid_candidate)
-    raw = RawCapture.model_validate(_raw_payload())
-    adapter = CertPrepCaptureStructuringAdapter(
-        provider, PullSessionRuntime(raw), clock=lambda: NOW
-    )
-
-    with pytest.raises(ValueError):
-        adapter.structure(
-            raw,
-            capture_id="capture-1",
-            operation_id="operation-1",
-            target_language="zh-TW",
-        )
-
-
-def test_capture_adapter_uses_runtime_batch_budget_without_replanning() -> None:
-    provider = RecordingStructuredProvider(_valid_batch_candidate)
-    raw = _raw_with_segments(count=1, text_chars=20_000)
-    runtime = PullSessionRuntime(raw)
-    adapter = CertPrepCaptureStructuringAdapter(
-        provider,
-        runtime,
-        clock=lambda: NOW,
-        num_ctx=1_024,
-        num_predict=512,
-    )
-
-    adapter.structure(
-        raw,
-        capture_id="capture-1",
-        operation_id="operation-1",
-        target_language="zh-TW",
-    )
-
-    assert provider.calls[0]["num_ctx"] == 1_024
-    assert provider.calls[0]["num_predict"] == 512
-
-
-def test_capture_adapter_observes_cancellation_between_provider_batches() -> None:
-    cancelled = False
-
-    def candidate_then_cancel(call: dict[str, object]) -> str:
-        nonlocal cancelled
-        candidate = _valid_batch_candidate(call)
-        cancelled = True
-        return candidate
-
-    provider = RecordingStructuredProvider(candidate_then_cancel)
+def test_capture_adapter_observes_cancellation_between_batches() -> None:
     raw = _raw_with_segments(count=5)
-    adapter = CertPrepCaptureStructuringAdapter(
-        provider,
-        PullSessionRuntime(raw),
-        clock=lambda: NOW,
-        num_ctx=4_096,
-        num_predict=1_024,
-    )
+    runtime = PullSessionRuntime(raw)
 
     with pytest.raises(CaptureStructuringCanceledError):
-        adapter.structure(
+        CertPrepCaptureStructuringAdapter(runtime).structure(
             raw,
             capture_id="capture-1",
             operation_id="operation-1",
-            target_language="zh-TW",
-            should_cancel=lambda: cancelled,
+            should_cancel=lambda: len(runtime.submit_calls) == 1,
         )
 
-    assert len(provider.calls) == 1
+    assert runtime.pull_calls == [0]
 
 
-def test_capture_adapter_observes_deadline_after_an_in_flight_batch_returns() -> None:
-    provider = RecordingStructuredProvider(_valid_batch_candidate)
-    raw = RawCapture.model_validate(_raw_payload())
-    ticks = iter([0.0, 0.0, 0.0, 2.0])
-    adapter = CertPrepCaptureStructuringAdapter(
-        provider, PullSessionRuntime(raw), clock=lambda: NOW
-    )
+def test_capture_adapter_observes_its_deadline_between_batches() -> None:
+    raw = _raw_with_segments(count=5)
+    runtime = PullSessionRuntime(raw)
 
     with pytest.raises(CaptureStructuringTimeoutError):
-        adapter.structure(
+        CertPrepCaptureStructuringAdapter(runtime).structure(
             raw,
             capture_id="capture-1",
             operation_id="operation-1",
-            target_language="zh-TW",
             deadline=1.0,
-            monotonic_clock=lambda: next(ticks),
+            monotonic_clock=lambda: 2.0 if runtime.submit_calls else 0.0,
         )
 
-    assert len(provider.calls) == 1
-
-
-def test_capture_adapter_reuses_existing_ollama_client_and_model() -> None:
-    raw = RawCapture.model_validate(_raw_payload())
-    segment = raw.segments[0].model_dump(mode="json", by_alias=True)
-    candidate = json.dumps(
-        {
-            "blocks": [
-                {
-                    "sourceSegmentId": segment["segmentId"],
-                    "type": "paragraph",
-                    "targetText": "Visible target text",
-                }
-            ]
-        }
-    )
-    ollama_client = RecordingOllamaClient(
-        models=["cert-prep-qwen"],
-        chat_content=candidate,
-    )
-    provider = OllamaProvider(
-        host="http://127.0.0.1:11434",
-        model="cert-prep-qwen",
-        timeout_seconds=1,
-        client=ollama_client,
-    )
-    factory_calls = 0
-
-    def provider_factory() -> OllamaProvider:
-        nonlocal factory_calls
-        factory_calls += 1
-        return provider
-
-    lazy_provider = LazyLLMProvider(
-        provider_factory,
-        provider="ollama",
-        model="cert-prep-qwen",
-    )
-    adapter = CertPrepCaptureStructuringAdapter(
-        lazy_provider, PullSessionRuntime(raw), clock=lambda: NOW
-    )
-
-    result = CaptureDocument.model_validate(
-        adapter.structure(
-            raw,
-            capture_id="capture-1",
-            operation_id="operation-1",
-            target_language="zh-TW",
-        )
-    )
-
-    assert factory_calls == 1
-    assert result.blocks[0].target_text == "Visible target text"
-    assert result.raw_segments == raw.segments
-    # The first call loads the model before the device is verified.
-    assert len(ollama_client.chat_calls) == 2
-    assert ollama_client.chat_calls[0]["options"]["num_predict"] == 1
-    call = ollama_client.chat_calls[1]
-    assert call["model"] == "cert-prep-qwen"
-    assert call["think"] is False
-    assert call["format"]["title"] == "CaptureBlockBatch"
-
-
-def test_capture_adapter_has_no_hidden_provider_fallback() -> None:
-    class QuestionOnlyProvider:
-        provider = "fake"
-        model = "fake-model"
-
-    raw = RawCapture.model_validate(_raw_payload())
-    adapter = CertPrepCaptureStructuringAdapter(
-        QuestionOnlyProvider(), PullSessionRuntime(raw), clock=lambda: NOW
-    )
-
-    with pytest.raises(LanguageModelUnavailable, match="cannot produce structured JSON"):
-        adapter.structure(
-            raw,
-            capture_id="capture-1",
-            operation_id="operation-1",
-            target_language="zh-TW",
-        )
-
-
-@pytest.mark.parametrize(
-    ("runtime", "capture_id", "operation_id", "message"),
-    [
-        (None, "capture-1", "operation-1", "runtime client"),
-        ("typed", None, "operation-1", "capture and operation IDs"),
-        ("typed", "capture-1", None, "capture and operation IDs"),
-    ],
-)
-def test_capture_adapter_fails_closed_without_typed_pull_session_identity(
-    runtime: str | None,
-    capture_id: str | None,
-    operation_id: str | None,
-    message: str,
-) -> None:
-    raw = RawCapture.model_validate(_raw_payload())
-    runtime_client = PullSessionRuntime(raw) if runtime == "typed" else None
-    adapter = CertPrepCaptureStructuringAdapter(
-        RecordingStructuredProvider(_valid_batch_candidate),
-        runtime_client,
-        clock=lambda: NOW,
-    )
-
-    with pytest.raises(CaptureRuntimeProtocolError, match=message):
-        adapter.structure(
-            raw,
-            capture_id=capture_id,
-            operation_id=operation_id,
-        )
+    assert runtime.pull_calls == [0]
 
 
 def test_coordinator_accepts_only_review_overlay_after_pull_session_completion() -> None:
     raw = RawCapture.model_validate(_raw_payload())
-    provider = RecordingStructuredProvider(_valid_batch_candidate)
     runtime = PullSessionRuntime(raw)
-    adapter = CertPrepCaptureStructuringAdapter(provider, runtime, clock=lambda: NOW)
+    adapter = CertPrepCaptureStructuringAdapter(runtime)
     base_document = adapter.structure(
         raw,
         capture_id="capture-1",
         operation_id="operation-1",
-        target_language="zh-TW",
     )
     candidate_payload = base_document.model_dump(mode="json", by_alias=True)
     candidate_payload["blocks"][0]["targetText"] = "Reviewed target text"
@@ -1023,10 +706,9 @@ class RecordingCaptureRuntime:
         *,
         source_kind: CaptureSourceKind,
         client_request_id: str,
-        target_language: str | None = None,
     ) -> CaptureOperation:
         self.creates += 1
-        self.create_args = (source_kind, client_request_id, target_language)
+        self.create_args = (source_kind, client_request_id)
         return self.initial_operation
 
     def get_capture(self, _capture_id: str) -> CaptureOperation:
@@ -1187,16 +869,8 @@ class ReconciliationCaptureRuntime(RecordingCaptureRuntime):
 class StaticStructurer:
     def __init__(self, candidate: object) -> None:
         self.candidate = candidate
-        self.calls: list[tuple[RawCapture, str | None]] = []
 
-    def structure(
-        self,
-        raw: RawCapture,
-        *,
-        target_language: str | None = None,
-        **_control,
-    ):
-        self.calls.append((raw, target_language))
+    def structure(self, _raw: RawCapture, **_control: object) -> object:
         if isinstance(self.candidate, Exception):
             raise self.candidate
         return self.candidate
@@ -1214,7 +888,6 @@ def _run_capture(
         content=b"PDF bytes",
         media_type="application/pdf",
         source_kind=CaptureSourceKind.PDF,
-        target_language=None,
         should_cancel=should_cancel,
     )
 
@@ -1234,7 +907,6 @@ def test_capture_coordinator_uses_host_provider_then_fetches_validated_result() 
         content=b"PDF bytes",
         media_type="application/pdf",
         source_kind=CaptureSourceKind.PDF,
-        target_language=None,
         should_cancel=lambda: False,
     )
 
@@ -1289,7 +961,6 @@ def test_capture_coordinator_rejects_nonready_source_requirement_before_dispatch
             content=b"source bytes",
             media_type=media_type,
             source_kind=source_kind,
-            target_language="zh-Hant" if source_kind is CaptureSourceKind.RECORDING else None,
             should_cancel=lambda: False,
         )
 
@@ -1336,7 +1007,6 @@ def test_capture_coordinator_admits_a_recording_while_its_optional_unit_is_not_i
         content=b"source bytes",
         media_type="audio/wav",
         source_kind=CaptureSourceKind.RECORDING,
-        target_language="zh-Hant",
         should_cancel=lambda: False,
     )
 
@@ -1370,7 +1040,6 @@ def test_capture_coordinator_names_a_requirement_the_runtime_is_rechecking() -> 
             content=b"source bytes",
             media_type="image/png",
             source_kind=CaptureSourceKind.IMAGE,
-            target_language=None,
             should_cancel=lambda: False,
         )
 
@@ -1416,7 +1085,6 @@ def test_capture_coordinator_names_only_a_reuse_check_as_rechecking(
             content=b"source bytes",
             media_type="image/png",
             source_kind=CaptureSourceKind.IMAGE,
-            target_language=None,
             should_cancel=lambda: False,
         )
 
@@ -1441,7 +1109,6 @@ def test_capture_coordinator_rejects_unsupported_source_kind_before_requirement_
             content=b"source bytes",
             media_type="image/png",
             source_kind=CaptureSourceKind.IMAGE,
-            target_language=None,
             should_cancel=lambda: False,
         )
 
@@ -1495,7 +1162,6 @@ def test_capture_coordinator_accepts_only_the_runtime_ocr_compute_decision(
         content=b"source bytes",
         media_type="application/pdf",
         source_kind=CaptureSourceKind.PDF,
-        target_language=None,
         should_cancel=lambda: False,
     )
 
@@ -1533,7 +1199,6 @@ def test_capture_coordinator_fails_closed_before_pdf_upload_without_valid_prefli
             content=b"source bytes",
             media_type="application/pdf",
             source_kind=CaptureSourceKind.PDF,
-            target_language=None,
             should_cancel=lambda: False,
         )
 
@@ -1565,7 +1230,6 @@ def test_future_runtime_generic_pdf_extraction_failure_is_not_reclassified() -> 
             content=b"PDF bytes",
             media_type="application/pdf",
             source_kind=CaptureSourceKind.PDF,
-            target_language=None,
             should_cancel=lambda: False,
         )
 
@@ -1586,7 +1250,6 @@ def test_capture_coordinator_reports_host_failure_without_deleting_raw() -> None
             content=b"PDF bytes",
             media_type="application/pdf",
             source_kind=CaptureSourceKind.PDF,
-            target_language=None,
             should_cancel=lambda: False,
         )
 
@@ -1677,7 +1340,6 @@ def test_capture_coordinator_propagates_host_cancellation_to_sidecar() -> None:
             content=b"PDF bytes",
             media_type="application/pdf",
             source_kind=CaptureSourceKind.PDF,
-            target_language=None,
             should_cancel=lambda: next(checks),
         )
 
@@ -1708,7 +1370,6 @@ def test_capture_coordinator_maps_structuring_control_to_sidecar_cancel(
             content=b"PDF bytes",
             media_type="application/pdf",
             source_kind=CaptureSourceKind.PDF,
-            target_language=None,
             should_cancel=lambda: False,
         )
 
@@ -1735,11 +1396,18 @@ def test_capture_document_maps_page_and_time_provenance_without_restructuring() 
         "endMs": 950,
     }
     audio["blocks"][0]["locator"] = audio["rawSegments"][0]["locator"]
-    segments = capture_document_to_audio_segments(CaptureDocument.model_validate(audio))
+    audio["warnings"] = ["One warning.", "Another one."]
+    transcript = capture_document_to_transcript(
+        CaptureDocument.model_validate(audio), extraction_provenance="{}"
+    )
 
-    assert segments[0].transcript.start_ms == 125
-    assert segments[0].transcript.end_ms == 950
-    assert segments[0].target_text == "Visible target text"
+    assert transcript == Transcript(
+        segments=(TranscriptSegment(start_ms=125, end_ms=950, text="Visible source text"),),
+        model=str(audio["extractionEngine"]["model"]),
+        device=audio["extractionEngine"].get("device"),
+        warning="One warning.; Another one.",
+        extraction_provenance="{}",
+    )
 
 
 @pytest.mark.parametrize("engine", ["embedded-text", "mixed", "ollama"])
@@ -1818,14 +1486,12 @@ def test_capture_document_mapping_uses_runtime_ocr_projection_text_and_device() 
 def test_coordinator_rejects_incomplete_runtime_ocr_projection() -> None:
     raw = RawCapture.model_validate(_raw_payload())
     runtime = PullSessionRuntime(raw)
-    provider = RecordingStructuredProvider(_valid_batch_candidate)
-    adapter = CertPrepCaptureStructuringAdapter(provider, runtime, clock=lambda: NOW)
+    adapter = CertPrepCaptureStructuringAdapter(runtime)
     candidate = CaptureDocument.model_validate(
         adapter.structure(
             raw,
             capture_id="capture-1",
             operation_id="operation-1",
-            target_language="zh-TW",
         )
     )
     projection = _test_ocr_projection(raw, "capture-1")
@@ -1853,14 +1519,12 @@ def test_coordinator_accepts_sdk_ocr_string_status_values() -> None:
 
     raw = RawCapture.model_validate(_raw_payload())
     runtime = PullSessionRuntime(raw)
-    provider = RecordingStructuredProvider(_valid_batch_candidate)
-    adapter = CertPrepCaptureStructuringAdapter(provider, runtime, clock=lambda: NOW)
+    adapter = CertPrepCaptureStructuringAdapter(runtime)
     candidate = CaptureDocument.model_validate(
         adapter.structure(
             raw,
             capture_id="capture-1",
             operation_id="operation-1",
-            target_language="zh-TW",
         )
     )
     projection = _test_ocr_projection(raw, "capture-1")
@@ -1886,85 +1550,6 @@ def test_coordinator_accepts_sdk_ocr_string_status_values() -> None:
     assert result.ocr_projection is projection
 
 
-@pytest.mark.parametrize("host_cap", [4096, 16384])
-def test_ollama_identity_is_verified_before_open_and_context_stays_fixed(host_cap: int) -> None:
-    class VerifiedProvider(RecordingStructuredProvider):
-        provider = "ollama"
-        model = "qwen3.5:4b"
-
-        def health(self):
-            assert self.calls  # A model load precedes device verification.
-            return SimpleNamespace(device=SimpleNamespace(
-                server=SimpleNamespace(value="owned"),
-                verification=SimpleNamespace(value="verified"),
-                observed=SimpleNamespace(
-                    backend=SimpleNamespace(value="cuda"), adapter_name="RTX 4060"
-                ),
-            ))
-
-    provider = VerifiedProvider(_valid_batch_candidate)
-    raw = _raw_with_segments(count=3)
-    runtime = PullSessionRuntime(raw)
-    adapter = CertPrepCaptureStructuringAdapter(provider, runtime, num_ctx=host_cap)
-    document = adapter.structure(
-        raw, capture_id="capture-1", operation_id="operation-1", target_language="zh-TW"
-    )
-    opened = runtime.open_calls[0]
-    assert opened["capture_id"] == "capture-1"
-    assert opened["idempotency_key"] == "operation-1"
-    request = opened["request"]
-    assert request.profile_id == "qwen3.5-4b-structure-v1"
-    assert request.provider_capability.provider.device == "cuda"
-    assert request.provider_capability.provider.device_name == "RTX 4060"
-    assert document.structuring_engine.model_dump() == (
-        request.provider_capability.provider.model_dump()
-    )
-    assert {call["num_ctx"] for call in provider.calls} == {min(host_cap, 8192)}
-    assert [call["num_predict"] for call in provider.calls[1:]] == [512, 768, 1024]
-
-
-class _SessionContextRuntime(PullSessionRuntime):
-    """Plans each batch with the context length the test chooses."""
-
-    def __init__(self, raw: RawCapture, num_ctx_by_batch: Callable[[int], int]) -> None:
-        super().__init__(raw)
-        self._num_ctx_by_batch = num_ctx_by_batch
-
-    def get_structuring_batch(self, capture_id: str, batch_index: int) -> StructuringBatch:
-        batch = super().get_structuring_batch(capture_id, batch_index)
-        return batch.model_copy(update={"num_ctx": self._num_ctx_by_batch(batch_index)})
-
-
-@pytest.mark.parametrize("host_cap", [2048, 16384])
-def test_structuring_accepts_any_constant_session_context(host_cap: int) -> None:
-    provider = RecordingStructuredProvider(_valid_batch_candidate)
-    raw = _raw_with_segments(count=3)
-    runtime = _SessionContextRuntime(raw, lambda _batch_index: 4096)
-    adapter = CertPrepCaptureStructuringAdapter(provider, runtime, num_ctx=host_cap)
-
-    adapter.structure(
-        raw, capture_id="capture-1", operation_id="operation-1", target_language="zh-TW"
-    )
-
-    assert runtime.pull_calls == [0, 1, 2]
-    assert [call["num_ctx"] for call in provider.calls] == [min(host_cap, 4096)] * 3
-
-
-def test_structuring_rejects_a_session_context_change_mid_session() -> None:
-    provider = RecordingStructuredProvider(_valid_batch_candidate)
-    raw = _raw_with_segments(count=3)
-    runtime = _SessionContextRuntime(
-        raw, lambda batch_index: 8192 if batch_index == 0 else 4096
-    )
-    adapter = CertPrepCaptureStructuringAdapter(provider, runtime)
-
-    with pytest.raises(ValueError, match="Capture Runtime changed the session context budget"):
-        adapter.structure(
-            raw, capture_id="capture-1", operation_id="operation-1", target_language="zh-TW"
-        )
-    assert len(provider.calls) == 1
-
-
 def test_structuring_replay_resumes_without_regenerating_accepted_batches() -> None:
     class ResumedRuntime(PullSessionRuntime):
         def open_structuring_session(self, capture_id, request, *, idempotency_key):
@@ -1984,10 +1569,8 @@ def test_structuring_replay_resumes_without_regenerating_accepted_batches() -> N
 
     raw = _raw_with_segments(count=3)
     runtime = ResumedRuntime(raw)
-    provider = RecordingStructuredProvider(_valid_batch_candidate)
-    document = CertPrepCaptureStructuringAdapter(provider, runtime).structure(
-        raw, capture_id="capture-1", operation_id="operation-1", target_language="zh-TW"
+    document = CertPrepCaptureStructuringAdapter(runtime).structure(
+        raw, capture_id="capture-1", operation_id="operation-1"
     )
-    assert len(provider.calls) == 2
     assert document.blocks[0].target_text == "Already accepted"
     assert runtime.pull_calls == [0, 1, 2]

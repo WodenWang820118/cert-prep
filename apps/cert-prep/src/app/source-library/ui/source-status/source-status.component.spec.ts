@@ -66,10 +66,8 @@ describe('SourceStatusComponent', () => {
     expect(failedFixture.nativeElement.textContent).toContain('Text recognition is unavailable.');
   });
 
-  it.each([
-    'Speech recognition could not transcribe this recording.',
-    'This recording was transcribed, but the language model could not structure it.',
-  ])('shows the recording failure under a shared heading for %s', (message) => {
+  it('shows the failure of a recording under its own heading', () => {
+    const message = 'Speech recognition could not transcribe this recording.';
     const fixture = createFixture({
       source: sourceRead({
         source_kind: 'recording',
@@ -125,6 +123,11 @@ describe('SourceStatusComponent', () => {
   it.each([
     [{ status: 'ready' }, 'Ready to review', 'plain'],
     [{ status: 'processing' }, 'Preparing source evidence', 'active'],
+    [
+      { status: 'processing', transcription_status: 'succeeded' },
+      'Translating the transcript',
+      'active',
+    ],
     [{ status: 'cancel_requested' }, 'Stopping source preparation', 'plain'],
     [{ status: 'canceled' }, 'Source preparation canceled', 'plain'],
     [{ status: 'no_text_detected' }, 'No text was recognized.', 'plain'],

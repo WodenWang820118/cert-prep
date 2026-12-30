@@ -10,13 +10,12 @@ check that the project exists before they call these functions.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 from sqlite3 import Connection, Row
 from uuid import uuid4
 
 from cert_prep_contracts.sources import SourceKind
-from cert_prep_contracts.transcription import TranscriptSegment
 
 from cert_prep_backend.platform.database import Database, utc_now
 from cert_prep_backend.platform.errors import (
@@ -25,7 +24,7 @@ from cert_prep_backend.platform.errors import (
     NotFoundError,
 )
 from cert_prep_backend.source_library.application.ports import SourceQuestionJobs
-from cert_prep_backend.source_library.domain.source import PageExtraction, Source
+from cert_prep_backend.source_library.domain.source import PageExtraction, Source, Transcript
 from cert_prep_backend.source_library.domain.operation import (
     SourceOperation,
     ensure_retry_allowed,
@@ -316,41 +315,28 @@ def publish_success(
     return source
 
 
-def publish_capture_audio_success(
+def publish_transcript(
     db: Database,
     *,
     project_id: str,
     operation_id: str,
     source_id: str,
-    segments: Sequence[tuple[TranscriptSegment, str]],
-    model: str,
-    device: str | None,
-    warning: str | None,
-    extraction_provenance: str | None = None,
+    transcript: Transcript,
 ) -> Source:
-    """Atomically publish validated Capture Runtime transcript and translations."""
+    """Atomically store the finished transcript of a recording and go on to its translation."""
 
     now = utc_now()
     with db.connect() as connection:
         connection.execute("BEGIN IMMEDIATE")
         operation = _required_operation(_operation_query_by_id(connection, operation_id))
         operation.ensure_belongs_to(project_id)
-        if operation.already_published(source_id, results="capture results"):
-            return _source(connection, project_id, source_id)
-        committing = _begin_commit(
-            connection,
-            project_id=project_id,
-            operation_id=operation_id,
-            source_id=source_id,
-            now=now,
-        )
-
+        translating = operation.begin_translation(source_id, now)
         chunks.delete_audio_segments(
             connection,
             project_id=project_id,
             source_id=source_id,
         )
-        for index, (segment, target_text) in enumerate(segments):
+        for index, segment in enumerate(transcript.segments):
             chunks.insert_audio_segment(
                 connection,
                 project_id=project_id,
@@ -359,28 +345,13 @@ def publish_capture_audio_success(
                 segment=segment,
                 now=now,
             )
-            translated = connection.execute(
-                """
-                UPDATE source_chunks
-                SET translated_text = ?, translation_source_revision = source_revision
-                WHERE project_id = ? AND source_id = ?
-                    AND locator_kind = 'time' AND chunk_index = ?
-                """,
-                (target_text, project_id, source_id, index),
-            )
-            if translated.rowcount != 1:
-                raise SourceOperationStateError(
-                    "Capture audio translation could not be persisted."
-                )
-
-        duration_ms = max((segment.end_ms for segment, _target in segments), default=None)
         updated = connection.execute(
             """
             UPDATE sources
-            SET duration_ms = COALESCE(?, duration_ms), has_text = ?, status = ?,
+            SET duration_ms = COALESCE(?, duration_ms), has_text = ?,
                 extraction_method = 'transcription', processed_page_count = NULL,
                 failure_message = NULL,
-                transcription_status = 'succeeded', translation_status = 'succeeded',
+                transcription_status = 'succeeded', translation_status = 'pending',
                 configured_transcription_model = ?, effective_transcription_model = ?,
                 transcription_device = ?, transcription_warning = ?,
                 extraction_provenance = ?,
@@ -389,15 +360,14 @@ def publish_capture_audio_success(
             WHERE project_id = ? AND id = ? AND status = 'processing'
             """,
             (
-                duration_ms,
-                bool(segments),
-                "ready" if segments else "no_text_detected",
-                model,
-                model,
-                device,
-                warning,
-                extraction_provenance,
-                "study_material" if segments else "unknown",
+                max((segment.end_ms for segment in transcript.segments), default=None),
+                bool(transcript.segments),
+                transcript.model,
+                transcript.model,
+                transcript.device,
+                transcript.warning,
+                transcript.extraction_provenance,
+                "study_material" if transcript.segments else "unknown",
                 now,
                 project_id,
                 source_id,
@@ -409,9 +379,59 @@ def publish_capture_audio_success(
             )
         _apply(
             connection,
+            operation,
+            translating,
+            "Document operation could not begin its translation.",
+        )
+        return _source(connection, project_id, source_id)
+
+
+def ensure_translating_in_connection(
+    connection: Connection, *, project_id: str, operation_id: str, source_id: str
+) -> None:
+    """Refuse a translation whose run was stopped, inside the transaction that stores it."""
+
+    operation = _required_operation(_operation_query_by_id(connection, operation_id))
+    operation.ensure_belongs_to(project_id)
+    operation.ensure_translating(source_id)
+
+
+def finish_translation(
+    db: Database, *, project_id: str, operation_id: str, source_id: str
+) -> Source:
+    """Atomically end the import of a recording, whatever part of it has a translation."""
+
+    now = utc_now()
+    with db.connect() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        committing = _begin_commit(
+            connection,
+            project_id=project_id,
+            operation_id=operation_id,
+            source_id=source_id,
+            now=now,
+        )
+        is_translated = chunks.translation_is_complete(
+            connection, project_id=project_id, source_id=source_id
+        )
+        updated = connection.execute(
+            """
+            UPDATE sources
+            SET status = CASE WHEN has_text THEN 'ready' ELSE 'no_text_detected' END,
+                translation_status = ?, updated_at = ?
+            WHERE project_id = ? AND id = ? AND status = 'processing'
+            """,
+            ("succeeded" if is_translated else "failed", now, project_id, source_id),
+        )
+        if updated.rowcount != 1:
+            raise SourceProcessingCanceledError(
+                "Document processing was canceled before its translation ended."
+            )
+        _apply(
+            connection,
             committing,
             committing.succeed(now),
-            "Capture audio operation success could not be committed.",
+            "Recording operation success could not be committed.",
         )
         return _source(connection, project_id, source_id)
 
@@ -478,7 +498,8 @@ def start_retry_operation(
     question_jobs: BindQuestionJobs,
     operation_id: str | None = None,
 ) -> SourceOperation:
-    """Reset retryable parsing state and create its linked running operation atomically."""
+    """Create the running operation of a stopped source atomically. A finished transcript, with
+    the learner's corrections, stays; anything less is reset and extracted again."""
 
     next_operation_id = operation_id or str(uuid4())
     now = utc_now()
@@ -505,34 +526,47 @@ def start_retry_operation(
             source_status=source["status"],
             retryable=source_from_row(source).failure_retryable,
         )
-        _reset_source_derived_state(
-            connection,
-            question_jobs=question_jobs(connection),
-            project_id=project_id,
-            source_id=source_id,
-            status="processing",
-            extraction_method="none",
-            failure_message=None,
-            # A recording has no pages to count.
-            processed_page_count=None if source["source_kind"] == "recording" else 0,
-            now=now,
-        )
-        connection.execute(
-            """
-            UPDATE sources
-            SET duration_ms = NULL, transcription_status = 'pending',
-                translation_status = 'pending', configured_transcription_model = NULL,
-                effective_transcription_model = NULL, transcription_device = NULL,
-                transcription_warning = NULL
-            WHERE project_id = ? AND id = ? AND source_kind = 'recording'
-            """,
-            (project_id, source_id),
-        )
+        is_transcribed = source_from_row(source).is_transcribed
+        if is_transcribed:
+            question_jobs(connection).discard_unfinished(project_id, source_id)
+            connection.execute(
+                """
+                UPDATE sources
+                SET status = 'processing', translation_status = 'pending', updated_at = ?
+                WHERE project_id = ? AND id = ?
+                """,
+                (now, project_id, source_id),
+            )
+        else:
+            _reset_source_derived_state(
+                connection,
+                question_jobs=question_jobs(connection),
+                project_id=project_id,
+                source_id=source_id,
+                status="processing",
+                extraction_method="none",
+                failure_message=None,
+                # A recording has no pages to count.
+                processed_page_count=None if source["source_kind"] == "recording" else 0,
+                now=now,
+            )
+            connection.execute(
+                """
+                UPDATE sources
+                SET duration_ms = NULL, transcription_status = 'pending',
+                    translation_status = 'pending', configured_transcription_model = NULL,
+                    effective_transcription_model = NULL, transcription_device = NULL,
+                    transcription_warning = NULL
+                WHERE project_id = ? AND id = ? AND source_kind = 'recording'
+                """,
+                (project_id, source_id),
+            )
         retry = SourceOperation.start_retry(
             operation_id=next_operation_id,
             project_id=project_id,
             source_id=source_id,
             now=now,
+            is_transcribed=is_transcribed,
         )
         connection.execute(
             """
@@ -897,8 +931,9 @@ def _preserve_failed_audio_state(
         """
         UPDATE sources
         SET status = CASE
-                WHEN transcription_status = 'succeeded' THEN 'ready'
-                ELSE 'transcription_failed'
+                WHEN transcription_status != 'succeeded' THEN 'transcription_failed'
+                WHEN ? > 0 THEN 'ready'
+                ELSE 'no_text_detected'
             END,
             has_text = ?, extraction_method = ?,
             ocr_device = NULL, extraction_warnings = NULL,
@@ -916,6 +951,7 @@ def _preserve_failed_audio_state(
         WHERE project_id = ? AND id = ? AND source_kind = 'recording'
         """,
         (
+            chunks_count,
             int(chunks_count > 0),
             "transcription" if chunks_count > 0 else "none",
             chunks_count,
@@ -964,9 +1000,12 @@ __all__ = [
     "cancel_operation",
     "claim_operation",
     "create_and_attach_source",
+    "ensure_translating_in_connection",
     "finish_failed",
+    "finish_translation",
     "get_operation",
     "publish_success",
+    "publish_transcript",
     "recover_operations",
     "start_retry_operation",
 ]

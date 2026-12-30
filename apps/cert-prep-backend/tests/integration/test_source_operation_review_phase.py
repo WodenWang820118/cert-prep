@@ -10,9 +10,9 @@ from cert_prep_backend.bootstrap.app import create_app
 from cert_prep_backend.platform.config import Settings
 from conftest import AUTH_TOKEN, minimal_pdf
 from source_test_helpers import _create_project
+from source_test_llm_fakes import FakeQuestionWriter
 from test_capture_workbench_pipeline import (
     DeterministicCaptureRuntime,
-    EchoCaptureProvider,
     _wait_for_capture_status,
 )
 
@@ -23,7 +23,7 @@ def test_operation_of_a_capture_in_review_reads_as_awaiting_review(tmp_path: Pat
     with TestClient(
         create_app(
             settings=settings,
-            llm_provider=EchoCaptureProvider(),
+            llm_provider=FakeQuestionWriter(),
             capture_runtime_client=DeterministicCaptureRuntime(),
             source_processing_async_jobs=False,
             background_question_jobs=False,

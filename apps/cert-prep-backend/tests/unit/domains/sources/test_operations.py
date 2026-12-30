@@ -21,6 +21,7 @@ from cert_prep_backend.platform.errors import (
 from cert_prep_backend.source_library.domain.source import (
     ExtractedPage,
     PageExtraction,
+    Transcript,
 )
 from cert_prep_backend.authoring.infrastructure import question_generation_jobs
 from cert_prep_backend.source_library.infrastructure import operations
@@ -661,19 +662,7 @@ def test_a_recording_counts_no_pages_when_published_and_when_retried(tmp_path: P
             None, None,
         )
 
-    operations.publish_capture_audio_success(
-        db,
-        project_id="project",
-        operation_id="audio-upload",
-        source_id="audio-document",
-        segments=[
-            (TranscriptSegment(start_ms=0, end_ms=1000, text="一つ目"), "first"),
-            (TranscriptSegment(start_ms=1000, end_ms=2500, text="二つ目"), "second"),
-        ],
-        model="fixture-model",
-        device="cpu",
-        warning=None,
-    )
+    _publish_transcript(db, "一つ目", "二つ目")
     with db.connect() as connection:
         # Two time chunks: no page, but their time spans.
         assert [
@@ -682,24 +671,66 @@ def test_a_recording_counts_no_pages_when_published_and_when_retried(tmp_path: P
                 """SELECT locator_kind, page_number, start_ms, end_ms FROM source_chunks
                    WHERE source_id = 'audio-document' ORDER BY chunk_index"""
             )
-        ] == [("time", None, 0, 1000), ("time", None, 1000, 2500)]
+        ] == [("time", None, 0, 1000), ("time", None, 1000, 2000)]
         assert tuple(connection.execute(page_columns, ("audio-document",)).fetchone()) == (
             None, None,
         )
         connection.execute(
-            "UPDATE sources SET status = 'transcription_failed' WHERE id = 'audio-document'"
+            "UPDATE sources SET status = 'transcription_failed', transcription_status = 'failed'"
+            " WHERE id = 'audio-document'"
         )
+        connection.execute("UPDATE source_operations SET status = 'failed'")
 
-    operations.start_retry_operation(
+    retry = operations.start_retry_operation(
         db,
         question_jobs=bind_source_question_jobs(db),
         project_id="project",
         source_id="audio-document",
     )
+    assert retry.phase == "processing"
     with db.connect() as connection:
         assert tuple(connection.execute(page_columns, ("audio-document",)).fetchone()) == (
             None, None,
         )
+
+
+def test_a_transcript_is_not_stored_twice_and_a_late_translation_is_refused(
+    tmp_path: Path,
+) -> None:
+    db = _database(tmp_path)
+    _insert_project(db, "project")
+    _attach_audio(db, operation_id="audio-upload", source_id="audio-document")
+    _publish_transcript(db, "一つ目")
+
+    with pytest.raises(SourceOperationStateError):
+        _publish_transcript(db, "二つ目")
+    run = {
+        "project_id": "project",
+        "operation_id": "audio-upload",
+        "source_id": "audio-document",
+    }
+    with db.connect() as connection:
+        operations.ensure_translating_in_connection(connection, **run)
+    operations.cancel_operation(db, project_id="project", operation_id="audio-upload")
+    with db.connect() as connection, pytest.raises(SourceProcessingCanceledError):
+        operations.ensure_translating_in_connection(connection, **run)
+    with pytest.raises(SourceProcessingCanceledError):
+        operations.finish_translation(db, **run)
+
+    with db.connect() as connection:
+        rows = connection.execute("SELECT text, translated_text FROM source_chunks").fetchall()
+    assert [tuple(row) for row in rows] == [("一つ目", None)]
+
+
+def test_a_silent_recording_interrupted_before_its_end_has_no_text(tmp_path: Path) -> None:
+    db = _database(tmp_path)
+    _insert_project(db, "project")
+    _attach_audio(db, operation_id="audio-upload", source_id="audio-document")
+    _publish_transcript(db)
+
+    operations.recover_operations(db, question_jobs=bind_source_question_jobs(db))
+
+    assert _source_row(db, "audio-document")["status"] == "no_text_detected"
 
 
 def test_cancel_names_an_unexpected_running_phase(tmp_path: Path) -> None:
@@ -775,6 +806,24 @@ def _attach_audio(db: Database, *, operation_id: str, source_id: str) -> None:
         page_count=None,
         source_kind="recording",
         duration_ms=1000,
+    )
+
+
+def _publish_transcript(db: Database, *parts: str) -> None:
+    operations.publish_transcript(
+        db,
+        project_id="project",
+        operation_id="audio-upload",
+        source_id="audio-document",
+        transcript=Transcript(
+            segments=tuple(
+                TranscriptSegment(start_ms=index * 1000, end_ms=(index + 1) * 1000, text=text)
+                for index, text in enumerate(parts)
+            ),
+            model="fixture-model",
+            device="cpu",
+            warning=None,
+        ),
     )
 
 

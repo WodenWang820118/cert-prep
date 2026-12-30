@@ -18,9 +18,9 @@ from cert_prep_backend.capture_integration.domain.review_session import CaptureR
 from cert_prep_backend.platform.config import Settings
 from conftest import AUTH_TOKEN, minimal_pdf
 from source_test_helpers import _create_project
+from source_test_llm_fakes import FakeQuestionWriter
 from test_capture_workbench_pipeline import (
     DurableTerminalReplayCaptureRuntime,
-    EchoCaptureProvider,
     ReplayableEventCaptureRuntime,
 )
 
@@ -211,7 +211,7 @@ def _client(tmp_path: Path, runtime) -> TestClient:
     return TestClient(
         create_app(
             settings=settings,
-            llm_provider=EchoCaptureProvider(),
+            llm_provider=FakeQuestionWriter(),
             capture_runtime_client=runtime,
             source_processing_async_jobs=False,
             background_question_jobs=False,

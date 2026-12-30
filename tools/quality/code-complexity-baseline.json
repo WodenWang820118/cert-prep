@@ -254,13 +254,6 @@
   {
     "tool": "ruff",
     "rule": "C901",
-    "file": "apps/cert-prep-backend/src/cert_prep_backend/capture_integration/infrastructure/structuring.py",
-    "symbol": "CertPrepCaptureStructuringAdapter.structure",
-    "value": 16
-  },
-  {
-    "tool": "ruff",
-    "rule": "C901",
     "file": "packages/cert-prep-ollama/src/cert_prep_ollama/device_policy.py",
     "symbol": "corrected_device_policy",
     "value": 16
@@ -394,23 +387,9 @@
   {
     "tool": "ruff",
     "rule": "PLR0913",
-    "file": "apps/cert-prep-backend/src/cert_prep_backend/bootstrap/capture_links.py",
-    "symbol": "SourceLibraryCapturePublication.publish_audio_success",
-    "value": 8
-  },
-  {
-    "tool": "ruff",
-    "rule": "PLR0913",
     "file": "apps/cert-prep-backend/src/cert_prep_backend/capture_integration/api/capture_event_stream.py",
     "symbol": "host_event_stream",
     "value": 10
-  },
-  {
-    "tool": "ruff",
-    "rule": "PLR0913",
-    "file": "apps/cert-prep-backend/src/cert_prep_backend/capture_integration/application/ports.py",
-    "symbol": "CapturePublication.publish_audio_success",
-    "value": 8
   },
   {
     "tool": "ruff",
@@ -696,13 +675,6 @@
     "tool": "ruff",
     "rule": "PLR0913",
     "file": "apps/cert-prep-backend/src/cert_prep_backend/source_library/application/use_cases.py",
-    "symbol": "_extract_and_generate_questions",
-    "value": 10
-  },
-  {
-    "tool": "ruff",
-    "rule": "PLR0913",
-    "file": "apps/cert-prep-backend/src/cert_prep_backend/source_library/application/use_cases.py",
     "symbol": "_process_source",
     "value": 10
   },
@@ -726,20 +698,6 @@
     "file": "apps/cert-prep-backend/src/cert_prep_backend/source_library/application/use_cases.py",
     "symbol": "retry_source_processing",
     "value": 11
-  },
-  {
-    "tool": "ruff",
-    "rule": "PLR0913",
-    "file": "apps/cert-prep-backend/src/cert_prep_backend/source_library/infrastructure/audio.py",
-    "symbol": "translate_chunk",
-    "value": 8
-  },
-  {
-    "tool": "ruff",
-    "rule": "PLR0913",
-    "file": "apps/cert-prep-backend/src/cert_prep_backend/source_library/infrastructure/audio.py",
-    "symbol": "translate_stale_chunks",
-    "value": 7
   },
   {
     "tool": "ruff",
@@ -796,13 +754,6 @@
     "file": "apps/cert-prep-backend/src/cert_prep_backend/source_library/infrastructure/operations.py",
     "symbol": "finish_failed",
     "value": 6
-  },
-  {
-    "tool": "ruff",
-    "rule": "PLR0913",
-    "file": "apps/cert-prep-backend/src/cert_prep_backend/source_library/infrastructure/operations.py",
-    "symbol": "publish_capture_audio_success",
-    "value": 9
   },
   {
     "tool": "ruff",

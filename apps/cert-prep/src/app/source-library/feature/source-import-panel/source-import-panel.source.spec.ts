@@ -335,7 +335,11 @@ describe('The import panel shows one source', () => {
       expect(page.button('Translate')?.disabled).toBe(true);
       await page.reply(
         request,
-        transcript('a', { text: 'Corrected', translation_stale: true }),
+        transcript('a', {
+          text: 'Corrected',
+          translated_text: '譯文 a',
+          translation_stale: true,
+        }),
       );
       await page.answer('GET', `${SOURCES}/talk`, {
         ...spoken,
