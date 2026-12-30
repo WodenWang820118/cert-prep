@@ -103,7 +103,7 @@
                   {{ texts().evidence.noTranslation }}
                 }
               </p>
-              @if (chunk.translation_stale) {
+              @if (chunk.translated_text && chunk.translation_stale) {
                 <p class="text-sm text-attention">{{ texts().evidence.staleTranslation }}</p>
               }
             } @else {

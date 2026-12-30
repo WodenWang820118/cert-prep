@@ -2,12 +2,15 @@ from pathlib import Path
 from types import SimpleNamespace
 import threading
 import time
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
+import httpx
+from ollama import ResponseError
 import pytest
 
 from cert_prep_backend.ai_providers.infrastructure import translation
 from cert_prep_backend.platform.config import Settings
+from cert_prep_backend.platform.errors import LanguageModelUnavailable
 from cert_prep_contracts.hardware import (
     MachineAcceleratorSnapshot,
     MachineCpuSnapshot,
@@ -98,6 +101,76 @@ def test_translation_propagates_model_errors(monkeypatch):
     with pytest.raises(RuntimeError) as raised:
         translator.translate('原文', source_language='ja')
     assert raised.value is failure
+
+
+@pytest.mark.parametrize(
+    'failure',
+    [
+        ConnectionError('Failed to connect to Ollama.'),
+        httpx.RemoteProtocolError('Server disconnected.'),
+        ResponseError('model "qwen3.5:4b" not found', 404),
+    ],
+    ids=['no server', 'server stopped', 'no such model'],
+)
+def test_a_missing_model_is_named_so(monkeypatch, failure):
+    client = Mock()
+    client.chat.side_effect = failure
+    monkeypatch.setattr(translation, 'Client', Mock(return_value=client))
+
+    with pytest.raises(LanguageModelUnavailable):
+        translation.OllamaTraditionalChineseTranslator(Settings()).translate(
+            '原文', source_language='ja'
+        )
+
+
+@pytest.mark.parametrize(
+    'failure', [httpx.ReadTimeout('timed out'), ResponseError('token repeat limit', 500)]
+)
+def test_a_text_the_model_did_not_answer_is_no_missing_model(monkeypatch, failure):
+    client = Mock()
+    client.chat.side_effect = failure
+    monkeypatch.setattr(translation, 'Client', Mock(return_value=client))
+
+    with pytest.raises(type(failure)) as raised:
+        translation.OllamaTraditionalChineseTranslator(Settings()).translate(
+            '原文', source_language='ja'
+        )
+    assert raised.value is failure
+
+
+def test_only_a_model_that_was_asked_is_unloaded_and_a_failure_to_do_so_is_no_error(monkeypatch):
+    client = Mock()
+    client.chat.side_effect = client.generate.side_effect = ConnectionError('gone')
+    monkeypatch.setattr(translation, 'Client', Mock(return_value=client))
+    translator = translation.OllamaTraditionalChineseTranslator(Settings(), keep_alive='5m')
+
+    assert translator.in_traditional_characters('学校') == '學校'
+    translator.release_resources()
+    client.generate.assert_not_called()
+
+    with pytest.raises(LanguageModelUnavailable):
+        translator.translate('原文', source_language='ja')
+    translator.release_resources()
+    client.generate.assert_called_once()
+
+
+def test_the_server_checks_the_device_once_the_translation_loaded_the_model(monkeypatch):
+    seen = []
+    client = Mock()
+    client.chat.side_effect = lambda **_: (
+        seen.append('chat') or SimpleNamespace(message=SimpleNamespace(content='譯文'))
+    )
+    monkeypatch.setattr(translation, 'Client', Mock(return_value=client))
+    server = MagicMock()
+    server.cpu_request_override.return_value = None
+    server.admission.return_value.__exit__.side_effect = lambda *_: seen.append('released')
+    server.after_model_load.side_effect = lambda: seen.append('checked')
+
+    translation.OllamaTraditionalChineseTranslator(Settings(), server=server).translate(
+        '原文', source_language='ja'
+    )
+
+    assert seen == ['chat', 'released', 'checked']
 
 
 def _windows_inventory(*, gpu: bool) -> MachineInventorySnapshot:

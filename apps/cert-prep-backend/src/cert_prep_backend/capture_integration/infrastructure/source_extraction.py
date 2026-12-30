@@ -93,7 +93,7 @@ class CaptureSourceExtraction:
                 content=content,
                 media_type=_MEDIA_TYPES.get(canonical_suffix.lower(), "application/octet-stream"),
                 source_kind=to_capture_source_kind(source_kind),
-                target_language="zh-Hant" if is_recording else None,
+                target_language=None,
                 should_cancel=should_cancel,
                 spoken_language=capture_spoken_language(language_hint) if is_recording else None,
             )

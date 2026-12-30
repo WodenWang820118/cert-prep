@@ -21,6 +21,7 @@ from cert_prep_backend.source_library.application.errors import (
     SourceExtractionFailed,
     SourceTooLarge,
 )
+from cert_prep_backend.source_library.application.ports import ProcessingSteps
 from cert_prep_backend.source_library.domain.source import (
     Source,
     language_hint_or_auto,
@@ -171,6 +172,13 @@ class FakeExtraction:
         return self._sources.stored
 
 
+class UnaskedTranslation:
+    """A page source has no transcript; recordings are in test_recording_import.py."""
+
+    def translate_transcript(self, *_args: object, **_kwargs: object) -> None:
+        raise AssertionError("a page source is not translated")
+
+
 class FakeImportedQuestionGeneration:
     def __init__(self) -> None:
         self.sources: list[str] = []
@@ -204,8 +212,11 @@ def _import(
             operations,
             FakeFiles(),
             FakeWork(),
-            extraction,
-            question_generation,
+            ProcessingSteps(
+                extraction=extraction,
+                translation=UnaskedTranslation(),
+                question_generation=question_generation,
+            ),
             project_id=project_id,
             operation_id="operation",
             upload=FakeUpload(content),

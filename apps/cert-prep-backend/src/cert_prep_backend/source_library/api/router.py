@@ -35,13 +35,16 @@ from cert_prep_backend.platform.errors import (
 from cert_prep_backend.platform.config import Settings
 from cert_prep_backend.projects.application.ports import ProjectRepository
 from cert_prep_backend.source_library.application import use_cases as source_library
-from cert_prep_backend.source_library.application.errors import SourceTooLarge
+from cert_prep_backend.source_library.application.errors import (
+    SourceTooLarge,
+    TranslationUnusable,
+)
 from cert_prep_backend.source_library.application.ports import (
     ChunkTranslator,
     SourceOperationRepository,
     SourceRepository,
     SourceWork,
-    ImportedQuestionGeneration,
+    ProcessingSteps,
     SourceExtraction,
     SourceFileStore,
 )
@@ -108,7 +111,7 @@ def get_source_work(request: Request) -> SourceWork:
     return request.app.state.source_work
 
 
-def get_source_extraction(request: Request) -> SourceExtraction:
+def get_processing_steps(request: Request) -> ProcessingSteps:
     extraction: SourceExtraction | None = request.app.state.source_extraction
     if extraction is None:
         raise api_error(
@@ -116,11 +119,11 @@ def get_source_extraction(request: Request) -> SourceExtraction:
             code="capture_runtime_unavailable",
             message="Capture Runtime is not configured for this process.",
         )
-    return extraction
-
-
-def get_imported_question_generation(request: Request) -> ImportedQuestionGeneration:
-    return request.app.state.imported_question_generation
+    return ProcessingSteps(
+        extraction=extraction,
+        translation=request.app.state.chunk_translator,
+        question_generation=request.app.state.imported_question_generation,
+    )
 
 
 def _processes_in_background(request: Request) -> bool:
@@ -194,8 +197,7 @@ async def upload_source(
     operations: SourceOperationRepository = Depends(get_source_operation_repository),
     files: SourceFileStore = Depends(get_source_file_store),
     work: SourceWork = Depends(get_source_work),
-    extraction: SourceExtraction = Depends(get_source_extraction),
-    question_generation: ImportedQuestionGeneration = Depends(get_imported_question_generation),
+    steps: ProcessingSteps = Depends(get_processing_steps),
 ) -> dict:
     try:
         return await source_library.import_source(
@@ -204,8 +206,7 @@ async def upload_source(
             operations,
             files,
             work,
-            extraction,
-            question_generation,
+            steps,
             project_id=project_id,
             operation_id=operation_id_header or str(uuid4()),
             upload=file,
@@ -290,20 +291,18 @@ async def retry_source_processing(
     operations: SourceOperationRepository = Depends(get_source_operation_repository),
     files: SourceFileStore = Depends(get_source_file_store),
     work: SourceWork = Depends(get_source_work),
-    question_generation: ImportedQuestionGeneration = Depends(get_imported_question_generation),
 ) -> dict:
     operation_id = operation_id_header or str(uuid4())
     try:
         # Without Capture Runtime a retry is refused before the source is looked up.
-        extraction = get_source_extraction(request)
+        steps = get_processing_steps(request)
         return _operation_read(
             await source_library.retry_source_processing(
                 sources,
                 operations,
                 files,
                 work,
-                extraction,
-                question_generation,
+                steps,
                 project_id=project_id,
                 source_id=source_id,
                 operation_id=operation_id,
@@ -355,6 +354,8 @@ def translate_source_chunk(project_id: str, source_id: str, chunk_id: str, trans
         return ChunkRead.from_chunk(source_library.translate_chunk(translator, project_id, source_id, chunk_id))
     except NotFoundError as exc:
         raise not_found_error(str(exc)) from exc
+    except TranslationUnusable as exc:
+        raise api_error(502, "translation_unusable", str(exc)) from exc
     except Exception as exc:
         raise api_error(503, "translation_provider_unavailable", str(exc)) from exc
 

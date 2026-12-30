@@ -19,6 +19,7 @@
 | 教材狀態         | `SourceStatus`      | 處理中、取消中、已取消、可用，或處理失敗的原因         |
 | 擷取結果         | `PageExtraction`             | 一次擷取得到的頁面、狀態                   |
 | 擷取頁面         | `ExtractedPage`             | 擷取出的一頁文字與擷取方式                             |
+| 轉錄結果         | `Transcript`                | 一份錄音轉錄出的各段文字，以及模型與裝置               |
 | 擷取方式         | `ExtractionMethod`       | `text_recognition`、`transcription`、`none`，或歷史資料的 `text_layer`                    |
 | 內容類型         | `ContentProfile`            | 教材的題型慣例，例如 `jlpt_vocabulary`、`jlpt_grouped` |
 | 題目形式         | `QuestionItemKind`          | 一題是單獨的字彙題，還是題組裡的一題                   |
@@ -59,6 +60,7 @@ classDiagram
     content_profile: ContentProfile
     chunks_count
     ensure_markdown_exportable()
+    is_transcribed
     ensure_playable()
   }
   class SourceChunk {
@@ -85,6 +87,8 @@ classDiagram
     attach_source(source_id, now)
     enter_review(source_id, now)
     begin_review_confirmation(source_id, now)
+    begin_translation(source_id, now)
+    ensure_translating(source_id)
     begin_commit(source_id, now)
     succeed(now)
     cancel(now)
@@ -100,7 +104,9 @@ classDiagram
 
 - 只有處理完成的 PDF 能匯出 Markdown，而且至少要有一個段落（`ensure_markdown_exportable`、`MarkdownProjection`）。
 - 只有錄音能播放；播放前確認原始檔仍在專案的上傳資料夾、大小在上限內、SHA-256 與匯入時相同；原始檔不見或被改過時是 `SourceUnavailable`（`ensure_playable`、`open_audio_source`）。
-- 修正轉錄段落時去掉前後空白，不能是空字串；修正後段落的版本加一，它的翻譯變成過期（`edited_transcript_text`、`SourceChunk.translation_stale`）。
+- 修正轉錄段落時去掉前後空白，不能是空字串；修正後段落的版本加一，它的翻譯變成過期（`edited_transcript_text`、`SourceChunk.translation_stale`）。匯入時沒有翻譯的段落也算過期，可用「翻譯過期段落」補上。
+- 模型的回答是空白、和原文相同，或仍是日文時，不是翻譯（`domain/transcript_translation.py` 的 `is_translation`），段落維持沒有翻譯。匯入與「翻譯過期段落」略過它、繼續下一段；翻譯單一段落時回 `translation_unusable`（`TranslationUnusable`），讓學習者知道沒有成功。譯文裡用假名寫的名字或引用不算日文：假名不到漢字的一半。
+- 整份錄音的文字是中文時（`is_chinese`，以整份逐字稿判斷），不問模型：轉成繁體字的原文就是翻譯。
 - 只有 PDF 與圖片有頁。錄音的頁數（`page_count`）與已處理頁數（`processed_page_count`）是空值；時間段落沒有頁碼（`page_number` 是空值），以時間區間（`start_ms`、`end_ms`）定位；頁面段落的頁碼從 1 起算。資料庫以 CHECK 約束保證這些規則，錄音的出題工作也沒有頁碼。
 - 至少有一個段落的教材才能產生題目：匯入完成時有段落才開始產生，沒有段落的教材手動產生題目是驗證錯誤；匯入產生題目後的教材狀態由 `Source.status_after_import_questions` 決定。
 
@@ -111,8 +117,10 @@ classDiagram
 - 排隊中的作業取消時直接變成已取消。在可以取消的階段（處理、等待檢閱、轉錄、翻譯）取消時，先記為要求取消，工作停下後再確認為已取消。
 - 開始寫入結果之後不能取消；取消與寫入同時發生時只有一個成功。
 - 等待使用者檢閱時仍可取消；確認後回到處理，同一次檢閱只能確認一次。
-- 已要求取消的作業失敗時記為已取消，不記錯誤。失敗或取消的頁面教材回到可以重試的狀態（`failure_state`）；錄音保留已經轉錄的段落。
-- 重試要用新的作業 id。教材必須已取消或擷取失敗，且沒有進行中的作業。Capture 回報失敗時，重試資格依 `error.retryable` 決定（`ensure_retry_allowed`）。
+- 已要求取消的作業失敗時記為已取消，不記錯誤。失敗或取消的頁面教材回到可以重試的狀態（`failure_state`）；錄音保留已經轉錄的段落與已經完成的翻譯。
+- 錄音的匯入分兩步：先在一個交易裡存下完整的轉錄結果（`publish_transcript`），作業從處理進入翻譯（`begin_translation`），教材仍是處理中；再一段一段翻譯，每段完成就存下。存每一段之前，在同一個交易裡確認作業仍在翻譯（`ensure_translating`）。最後由 `finish_translation` 讓作業成功、教材可用；每一段都有翻譯時翻譯狀態才是成功，否則是失敗。
+- 逐字稿不依賴翻譯。翻譯時取消，教材是已取消，仍可閱讀、播放、補翻與產生題目；翻譯時 app 意外結束，重新開機後作業是失敗，教材是可用、翻譯狀態是失敗，學習者看到逐字稿，用「翻譯尚未完成的段落」補上其餘翻譯，題目由學習者自行產生。
+- 重試要用新的作業 id。教材必須已取消或擷取失敗，且沒有進行中的作業。Capture 回報失敗時，重試資格依 `error.retryable` 決定（`ensure_retry_allowed`）。逐字稿已經完成的錄音（`Source.is_transcribed`）從翻譯開始，段落、學習者的修正與已有的翻譯都保留；其他教材從頭擷取。
 - 每一次轉換由 `SourceOperation` 決定；存回時以「仍是決定時的狀態」為條件，狀態已被別的請求改變就失敗，不會覆蓋。
 
 ```mermaid
@@ -120,22 +128,28 @@ stateDiagram-v2
   state "排隊／上傳" as uploading
   state "執行中／處理" as processing
   state "執行中／等待檢閱" as review
+  state "執行中／翻譯" as translating
   state "執行中／寫入結果" as committing
   state "要求取消" as cancel_requested
   [*] --> uploading : claim_upload
   [*] --> canceled : 開始前就取消
   [*] --> processing : start_retry
+  [*] --> translating : start_retry（逐字稿已完成）
   uploading --> processing : attach_source
   uploading --> canceled : cancel
   processing --> review : enter_review
   review --> processing : begin_review_confirmation
+  processing --> translating : begin_translation
   processing --> committing : begin_commit
+  translating --> committing : begin_commit
   committing --> succeeded : succeed
   processing --> cancel_requested : cancel
+  translating --> cancel_requested : cancel
   review --> cancel_requested : cancel
   cancel_requested --> canceled : acknowledge_cancellation、fail
   uploading --> failed : fail
   processing --> failed : fail
+  translating --> failed : fail
   review --> failed : fail
   committing --> failed : fail
 ```
@@ -155,11 +169,11 @@ stateDiagram-v2
 | 查看段落           | `view_chunk`                | 給題目編寫：題目引用的一個段落；教材沒有這個段落時回「Document chunk not found.」        |
 | 修正段落           | `edit_chunk`                | 修正一段轉錄文字；它的翻譯變成過期                                                       |
 | 翻譯段落           | `translate_chunk`           | 把一段轉錄翻譯成繁體中文                                                                 |
-| 翻譯過期段落       | `translate_stale_chunks`    | 翻譯所有修正後還沒重新翻譯的段落                                                         |
+| 翻譯過期段落       | `translate_stale_chunks`    | 翻譯所有還沒有翻譯，或修正後還沒重新翻譯的段落；模型沒有翻譯出來的段落略過               |
 | 重新開機復原       | `recover_interrupted_work`  | 確認已要求的取消、讓中斷的作業失敗、整理仍標成處理中的教材                               |
 | 接收上傳           | `receive_upload`            | 讀入上傳的檔案，超過大小上限時立即拒絕（`SourceTooLarge`）；擷取檢閱的上傳也用它         |
 | 匯入教材           | `import_source`           | 不經檢閱的匯入：認領作業 id、驗證並保存原始檔、附上教材，再擷取文字並開始產生題目        |
-| 重試處理           | `retry_source_processing` | 以新的作業 id 從保存的原始檔重新處理教材；原始檔不見或被改過時無法重試                   |
+| 重試處理           | `retry_source_processing` | 以新的作業 id 從保存的原始檔重新處理教材，逐字稿已完成的錄音只做翻譯；原始檔不見或被改過時無法重試 |
 | 查看作業進度       | `view_operation_progress`   | 作業與它處理的教材，作業事件串流的快照                                                   |
 | 查看進行中作業     | `view_active_operation`     | 教材仍在排隊、執行或取消中的作業；沒有時是 `NotFoundError`                               |
 | 記錄題目數         | `record_question_count`            | 給題目編寫：在儲存學習者要求的題目的同一個交易裡記錄教材題目數；處理中的教材維持處理中，其他變成可用 |
@@ -172,8 +186,10 @@ stateDiagram-v2
 - 錄音（上傳前依檔名的副檔名判斷）的大小上限是 `max_recording_upload_bytes`（`CERT_PREP_MAX_RECORDING_UPLOAD_BYTES`）；頁面教材使用 `max_page_source_upload_bytes`（`CERT_PREP_MAX_PAGE_SOURCE_UPLOAD_BYTES`）。語言提示不是已知的值時記為 `auto`（`language_hint_or_auto`）。
 - 驗證與保存之後各確認一次作業仍在等待上傳（`SourceOperation.ensure_awaiting_upload`）；這時被取消的上傳停止，不附上教材。
 - 認領之後，檔案太大、格式不符、擷取無法使用或其他失敗都讓作業失敗；取消、衝突、專案或教材不存在不改變作業。
-- 處理在背景（`SourceWork`，即 source worker pool）或在請求內執行。排隊中被取消的工作直接確認取消；開始處理後，作業不再是「處理這份教材、可以取消」（`SourceOperation.is_processing`）或 app 正在關閉時，擷取停止並確認取消。
+- 處理在背景（`SourceWork`，即 source worker pool）或在請求內執行。排隊中被取消的工作直接確認取消；開始處理後，作業不再是「處理這份教材、可以取消」（`SourceOperation.is_processing`）或 app 正在關閉時，擷取或翻譯停止並確認取消。
 - 擷取經 port `SourceExtraction`（擷取整合的 `CaptureSourceExtraction`）寫入段落。擷取完成但沒有文字時，作業成功，教材記為 `no_text_detected` 且沒有段落。畫面顯示「沒有辨識到文字。」，不產生題目或提供重試。之後記錄題目數時不寫入失敗訊息。擷取失敗則記下 Cert 的訊息及 Capture 回報的重試資格（`SourceExtractionFailed`）。
+- 三個步驟由 `ProcessingSteps` 帶入：擷取、翻譯（只有錄音）、產生題目。
+- 錄音擷取完成後，經 port `ChunkTranslator` 的 `translate_transcript` 逐段翻譯（`infrastructure/audio.py`）。沒有伺服器或沒有模型（`LanguageModelUnavailable`）時立刻停止，不逐段等待逾時；連續三段沒有得到回答（逾時或錯誤）也停止。兩種情形匯入都成功，剩下的段落沒有翻譯。單獨一段沒有得到回答時繼續下一段。翻譯中的教材狀態顯示「正在翻譯逐字稿」。
 - 有段落時經 port `ImportedQuestionGeneration`（題目編寫的 `generate_imported_questions`）開始產生題目。
 
 ## 主要流程

@@ -26,6 +26,7 @@
 | 教材狀態         | `SourceStatus`                        | 處理中、取消中、已取消、可用，或處理失敗的原因                 |
 | 擷取結果         | `PageExtraction` | 一次擷取得到的頁面、狀態                           |
 | 擷取頁面         | `ExtractedPage`                               | 擷取出的一頁文字與擷取方式                                     |
+| 轉錄結果         | `Transcript`                                  | 一份錄音轉錄出的各段文字、使用的模型、裝置與警告；完成後就存下，不等翻譯 |
 | 擷取方式         | `ExtractionMethod`                         | `text_recognition`、`transcription`、`none`，或歷史資料的 `text_layer`                            |
 | 擷取警告         | `extraction_warnings`                        | 擷取完成後需要試讀或檢查的提示                         |
 | 失敗訊息         | `failure_message`                             | 擷取或錄音處理失敗的原因：Cert 自己的說明，不含 Capture Runtime 的原文。記錄沒有文字的教材時不寫入失敗訊息 |

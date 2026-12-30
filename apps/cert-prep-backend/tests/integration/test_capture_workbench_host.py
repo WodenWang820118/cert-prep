@@ -13,6 +13,7 @@ import httpx
 from pydantic import ValidationError
 import pytest
 
+from cert_prep_contracts.transcription import TranscriptSegment
 from cert_prep_backend.platform.errors import LanguageModelUnavailable
 from cert_prep_backend.capture_integration.infrastructure.client import (
     CaptureRuntimeClient,
@@ -53,8 +54,8 @@ from cert_prep_backend.capture_integration.infrastructure.coordinator import (
     CertPrepCaptureCoordinator,
 )
 from cert_prep_backend.capture_integration.infrastructure.mapping import (
-    capture_document_to_audio_segments,
     capture_document_to_page_extraction,
+    capture_document_to_transcript,
 )
 from conftest import _test_ocr_projection
 from cert_prep_backend.capture_integration.infrastructure.structuring import (
@@ -64,6 +65,7 @@ from cert_prep_backend.capture_integration.infrastructure.structuring import (
 )
 from cert_prep_backend.ai_providers.infrastructure.ollama_transport import OllamaProvider
 from cert_prep_backend.ai_providers.infrastructure.provider import LazyLLMProvider
+from cert_prep_backend.source_library.domain.source import Transcript
 from llm_test_fakes import RecordingOllamaClient
 
 
@@ -1735,11 +1737,18 @@ def test_capture_document_maps_page_and_time_provenance_without_restructuring() 
         "endMs": 950,
     }
     audio["blocks"][0]["locator"] = audio["rawSegments"][0]["locator"]
-    segments = capture_document_to_audio_segments(CaptureDocument.model_validate(audio))
+    audio["warnings"] = ["One warning.", "Another one."]
+    transcript = capture_document_to_transcript(
+        CaptureDocument.model_validate(audio), extraction_provenance="{}"
+    )
 
-    assert segments[0].transcript.start_ms == 125
-    assert segments[0].transcript.end_ms == 950
-    assert segments[0].target_text == "Visible target text"
+    assert transcript == Transcript(
+        segments=(TranscriptSegment(start_ms=125, end_ms=950, text="Visible source text"),),
+        model=str(audio["extractionEngine"]["model"]),
+        device=audio["extractionEngine"].get("device"),
+        warning="One warning.; Another one.",
+        extraction_provenance="{}",
+    )
 
 
 @pytest.mark.parametrize("engine", ["embedded-text", "mixed", "ollama"])

@@ -17,4 +17,8 @@ class SourceExtractionFailed(BackendError):
         self.retryable = retryable
 
 
-__all__ = ["SourceExtractionFailed", "SourceTooLarge"]
+class TranslationUnusable(BackendError):
+    """The model answered, but not with a translation."""
+
+
+__all__ = ["SourceExtractionFailed", "SourceTooLarge", "TranslationUnusable"]

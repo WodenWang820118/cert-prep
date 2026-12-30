@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator
 from sqlite3 import Connection
 from typing import Protocol
 from uuid import UUID
 
 from cert_prep_contracts.sources import SourceKind
-from cert_prep_contracts.transcription import TranscriptSegment
 
 from cert_prep_backend.capture_integration.application.results import (
     RuntimeCancellation,
@@ -23,6 +22,7 @@ from cert_prep_backend.source_library.domain.source import (
     PageExtraction,
     Source,
     SourceFile,
+    Transcript,
 )
 from cert_prep_backend.source_library.domain.operation import SourceOperation
 
@@ -110,18 +110,11 @@ BindCaptureReviewCommit = Callable[[Connection], CaptureReviewCommit]
 class CapturePublication(Protocol):
     """Atomically publishes Capture Runtime results to Source Library."""
 
-    def publish_audio_success(
-        self,
-        *,
-        project_id: str,
-        operation_id: str,
-        source_id: str,
-        segments: Sequence[tuple[TranscriptSegment, str]],
-        model: str,
-        device: str | None,
-        warning: str | None,
-        extraction_provenance: str,
-    ) -> Source: ...
+    def publish_transcript(
+        self, *, project_id: str, operation_id: str, source_id: str, transcript: Transcript
+    ) -> Source:
+        """Store the transcript of a recording; its import goes on with the translation."""
+        ...
 
     def publish_success(
         self,

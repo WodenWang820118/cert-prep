@@ -38,6 +38,7 @@ const CHINESE_REQUEST_ERRORS: RequestErrorTexts = {
   source_retry_conflict: '這份教材已經有一項進行中的作業。',
   source_retry_not_allowed: '這份教材目前的狀態不能重試。',
   translation_provider_unavailable: '翻譯需要的模型目前無法使用。',
+  translation_unusable: '模型沒有翻譯出這一段。',
   unauthorized: '本機服務拒絕了這個要求，請重新開啟 Cert Prep。',
 };
 

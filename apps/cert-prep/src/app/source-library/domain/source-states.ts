@@ -8,6 +8,14 @@ export function isBeingProcessed(source: SourceRead | null): boolean {
   return ['processing', 'cancel_requested'].includes(source?.status ?? '');
 }
 
+/** The transcript of a recording is there; its translations are being made. */
+export function isBeingTranslated(source: SourceRead): boolean {
+  return (
+    source.status === 'processing' &&
+    source.transcription_status === 'succeeded'
+  );
+}
+
 /** The file with its source as it is now; once the service has it, that says the state. */
 export function withCurrentSource(
   item: SourceUploadItem,

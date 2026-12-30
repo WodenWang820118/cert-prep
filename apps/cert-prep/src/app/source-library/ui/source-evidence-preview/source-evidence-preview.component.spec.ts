@@ -83,6 +83,28 @@ describe('SourceEvidencePreviewComponent', () => {
     ]);
   });
 
+  it.each([
+    ['Translated excerpt', 'Translation needs updating.', 'Translation is not available yet.'],
+    [null, 'Translation is not available yet.', 'Translation needs updating.'],
+  ])('says of the translation "%s" what holds for it', (translated_text, said, unsaid) => {
+    const fixture = createFixture({
+      source: recording,
+      chunks: [
+        chunkRead({
+          locator_kind: 'time',
+          page_number: null,
+          start_ms: 0,
+          end_ms: 1_000,
+          translated_text,
+          translation_stale: true,
+        }),
+      ],
+    });
+
+    expect(fixture.nativeElement.textContent).toContain(said);
+    expect(fixture.nativeElement.textContent).not.toContain(unsaid);
+  });
+
   it('offers an audio retry when the authenticated preview fails', () => {
     const fixture = createFixture({
       source: recording,

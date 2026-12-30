@@ -7,10 +7,7 @@ in so writes share that transaction.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from sqlite3 import Connection
-
-from cert_prep_contracts.transcription import TranscriptSegment
 
 from cert_prep_backend.capture_integration.application.ports import (
     BindCaptureReviewCommit,
@@ -20,7 +17,7 @@ from cert_prep_backend.capture_integration.application.ports import (
 )
 from cert_prep_backend.platform.database import Database
 from cert_prep_backend.source_library.application.ports import SourceOperationRepository
-from cert_prep_backend.source_library.domain.source import PageExtraction, Source
+from cert_prep_backend.source_library.domain.source import PageExtraction, Source, Transcript
 from cert_prep_backend.source_library.domain.operation import SourceOperation
 from cert_prep_backend.source_library.infrastructure import operations
 
@@ -55,28 +52,15 @@ class SourceLibraryCapturePublication:
     def __init__(self, db: Database) -> None:
         self._db = db
 
-    def publish_audio_success(
-        self,
-        *,
-        project_id: str,
-        operation_id: str,
-        source_id: str,
-        segments: Sequence[tuple[TranscriptSegment, str]],
-        model: str,
-        device: str | None,
-        warning: str | None,
-        extraction_provenance: str,
+    def publish_transcript(
+        self, *, project_id: str, operation_id: str, source_id: str, transcript: Transcript
     ) -> Source:
-        return operations.publish_capture_audio_success(
+        return operations.publish_transcript(
             self._db,
             project_id=project_id,
             operation_id=operation_id,
             source_id=source_id,
-            segments=segments,
-            model=model,
-            device=device,
-            warning=warning,
-            extraction_provenance=extraction_provenance,
+            transcript=transcript,
         )
 
     def publish_success(

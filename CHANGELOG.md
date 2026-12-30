@@ -148,6 +148,15 @@
   memory. Close other programs and start this recording again." Cert Prep does
   not offer the optional high-accuracy speech recognition unit.
 
+- The transcript of a recording is stored as soon as it is finished, and then
+  translated one part after the other. It no longer depends on the language model:
+  without a model, after a failure, a cancellation or a restart the transcript and
+  the translations made so far stay, and "Translate unfinished segments" adds the
+  rest. Before, the import could fail and lose the finished transcript, and most
+  parts of a long recording came back in Japanese instead of Chinese. An answer
+  that is still Japanese is no longer shown as a translation, and trying again after
+  a cancellation goes on with the translation (#234).
+
 - Without a connection to the local service the English interface says so instead
   of showing the browser's own words.
 

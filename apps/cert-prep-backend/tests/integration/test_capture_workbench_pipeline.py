@@ -839,7 +839,7 @@ class DeterministicAudioCaptureRuntime(DeterministicCaptureRuntime):
         target_language: str | None = None,
     ) -> CaptureOperation:
         assert source_kind is CaptureSourceKind.RECORDING
-        assert target_language == "zh-Hant"
+        assert target_language is None
         self.started_source_kinds.append(source_kind)
         self.started_media_types.append(upload.media_type)
         assert isinstance(upload.content, bytes)
@@ -1249,7 +1249,6 @@ def test_audio_upload_uses_capture_time_provenance_without_cert_whisper(
         assert source["status"] == "ready"
         assert source["source_kind"] == "recording"
         assert source["transcription_status"] == "succeeded"
-        assert source["translation_status"] == "succeeded"
         assert source["effective_transcription_model"] == "tea-asr-1.1-mini"
         assert source["duration_ms"] == 900
         chunks = client.get(
@@ -1260,7 +1259,6 @@ def test_audio_upload_uses_capture_time_provenance_without_cert_whisper(
         assert chunks[0]["start_ms"] == 50
         assert chunks[0]["end_ms"] == 900
         assert chunks[0]["text"] == "Audio source text"
-        assert chunks[0]["translated_text"] == "錄音譯文"
         # Cert stores the source as "recording" and Capture receives and answers a
         # "recording" capture: the kind maps one to one at the boundary.
         assert runtime.started_source_kinds == [CaptureSourceKind.RECORDING]
@@ -1758,7 +1756,7 @@ def test_a_synchronous_recording_without_text_completes(tmp_path: Path) -> None:
     assert source["status"] == "no_text_detected"
     assert source["failure_message"] is None
     assert source["chunks_count"] == source["question_count"] == 0
-    assert source["transcription_status"] == "succeeded"
+    assert source["transcription_status"] == source["translation_status"] == "succeeded"
     assert operation["status"] == "succeeded"
     assert operation["source_id"] == source["id"]
 

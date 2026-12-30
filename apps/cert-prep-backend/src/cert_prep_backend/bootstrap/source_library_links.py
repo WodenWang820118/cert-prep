@@ -12,6 +12,7 @@ from __future__ import annotations
 from sqlite3 import Connection
 
 from cert_prep_backend.ai_providers.infrastructure.translation import (
+    NoTraditionalChineseTranslator,
     OllamaTraditionalChineseTranslator,
 )
 from cert_prep_backend.authoring.application import use_cases as authoring
@@ -80,6 +81,12 @@ def chunk_translator(
     keep the previous client.
     """
 
+    if settings.llm_provider == "fake":
+        return SourceChunkTranslator(
+            db,
+            translator=NoTraditionalChineseTranslator,
+            batch_translator=NoTraditionalChineseTranslator,
+        )
     return SourceChunkTranslator(
         db,
         translator=lambda: OllamaTraditionalChineseTranslator(settings, server=server),

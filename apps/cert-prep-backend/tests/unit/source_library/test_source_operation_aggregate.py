@@ -133,6 +133,34 @@ def test_committing_wins_the_race_against_cancellation() -> None:
     assert _state(committing.succeed(LATER)) == (Status.SUCCEEDED, Phase.COMPLETED, False)
 
 
+def test_a_transcript_goes_on_to_its_translation_which_can_still_be_canceled() -> None:
+    translating = _processing().begin_translation("document", LATER)
+
+    assert _state(translating) == (Status.RUNNING, Phase.TRANSLATING, True)
+    assert translating.is_processing("document")
+    translating.ensure_translating("document")
+    assert _state(translating.begin_commit("document", LATER)) == (
+        Status.RUNNING,
+        Phase.COMMITTING,
+        False,
+    )
+    with pytest.raises(SourceProcessingCanceledError):
+        translating.cancel(LATER).ensure_translating("document")
+    with pytest.raises(SourceProcessingCanceledError):
+        translating.cancel(LATER).begin_commit("document", LATER)
+
+
+def test_only_processing_work_goes_on_to_a_translation() -> None:
+    with pytest.raises(SourceOperationStateError, match="does not own"):
+        _processing().begin_translation("other", NOW)
+    with pytest.raises(SourceProcessingCanceledError):
+        _processing().cancel(NOW).begin_translation("document", NOW)
+    with pytest.raises(SourceOperationStateError, match="could not begin"):
+        _processing().begin_translation("document", NOW).begin_translation("document", NOW)
+    with pytest.raises(SourceOperationStateError, match="no longer active"):
+        _processing().ensure_translating("document")
+
+
 def test_a_commit_needs_its_own_source_and_cancellable_processing() -> None:
     with pytest.raises(SourceOperationStateError, match="does not own"):
         _processing().begin_commit("other", NOW)
@@ -214,6 +242,18 @@ def test_a_retry_starts_processing_at_once() -> None:
 
     assert _state(retry) == (Status.RUNNING, Phase.PROCESSING, True)
     assert retry.source_id == "document"
+
+
+def test_a_retry_of_a_transcribed_recording_starts_with_the_translation() -> None:
+    retry = SourceOperation.start_retry(
+        operation_id="retry",
+        project_id="project",
+        source_id="document",
+        now=NOW,
+        is_transcribed=True,
+    )
+
+    assert _state(retry) == (Status.RUNNING, Phase.TRANSLATING, True)
 
 
 def test_a_failed_page_source_keeps_its_reason_and_a_canceled_one_resets() -> None:

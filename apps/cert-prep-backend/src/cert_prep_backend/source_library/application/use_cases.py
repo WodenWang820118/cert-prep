@@ -37,7 +37,7 @@ from cert_prep_backend.source_library.application.ports import (
     SourceOperationRepository,
     SourceRepository,
     SourceWork,
-    ImportedQuestionGeneration,
+    ProcessingSteps,
     QueuedSourceWork,
     SourceExtraction,
     SourceFileStore,
@@ -325,14 +325,22 @@ class _SourceToExtract:
     content: bytes | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class _ProcessingRun:
+    project_id: str
+    source_id: str
+    operation_id: str
+    source: _SourceToExtract
+    shutdown_requested: Callable[[], bool]
+
+
 async def import_source(
     projects: ProjectRepository,
     sources: SourceRepository,
     operations: SourceOperationRepository,
     files: SourceFileStore,
     work: SourceWork,
-    extraction: SourceExtraction,
-    question_generation: ImportedQuestionGeneration,
+    steps: ProcessingSteps,
     *,
     project_id: str,
     operation_id: str,
@@ -400,8 +408,7 @@ async def import_source(
             operations,
             sources,
             files,
-            extraction,
-            question_generation,
+            steps,
             project_id=project_id,
             source_id=source.id,
             operation_id=operation_id,
@@ -463,8 +470,7 @@ async def retry_source_processing(
     operations: SourceOperationRepository,
     files: SourceFileStore,
     work: SourceWork,
-    extraction: SourceExtraction,
-    question_generation: ImportedQuestionGeneration,
+    steps: ProcessingSteps,
     *,
     project_id: str,
     source_id: str,
@@ -513,8 +519,7 @@ async def retry_source_processing(
         operations,
         sources,
         files,
-        extraction,
-        question_generation,
+        steps,
         project_id=project_id,
         source_id=source_id,
         operation_id=operation_id,
@@ -602,8 +607,7 @@ def _process_source(
     operations: SourceOperationRepository,
     sources: SourceRepository,
     files: SourceFileStore,
-    extraction: SourceExtraction,
-    question_generation: ImportedQuestionGeneration,
+    steps: ProcessingSteps,
     *,
     project_id: str,
     source_id: str,
@@ -611,23 +615,19 @@ def _process_source(
     source: _SourceToExtract,
     shutdown_requested: Callable[[], bool] = lambda: False,
 ) -> Source:
-    """Extract a source's text and start its questions; settle the operation when it stops.
+    """Extract a source's text, translate a transcript and start its questions; settle the
+    operation when it stops.
 
     A canceled run is acknowledged. Empty extraction succeeds with no questions.
     Extraction failures fail the operation and propagate."""
 
     try:
-        return _extract_and_generate_questions(
+        return _run_processing_steps(
             operations,
             sources,
             files,
-            extraction,
-            question_generation,
-            project_id=project_id,
-            source_id=source_id,
-            operation_id=operation_id,
-            source=source,
-            shutdown_requested=shutdown_requested,
+            steps,
+            _ProcessingRun(project_id, source_id, operation_id, source, shutdown_requested),
         )
     except SourceProcessingCanceledError:
         try:
@@ -662,52 +662,58 @@ def _process_source(
         raise
 
 
-def _extract_and_generate_questions(
+def _run_processing_steps(
     operations: SourceOperationRepository,
     sources: SourceRepository,
     files: SourceFileStore,
-    extraction: SourceExtraction,
-    question_generation: ImportedQuestionGeneration,
-    *,
-    project_id: str,
-    source_id: str,
-    operation_id: str,
-    source: _SourceToExtract,
-    shutdown_requested: Callable[[], bool],
+    steps: ProcessingSteps,
+    run: _ProcessingRun,
 ) -> Source:
+    project_id, source_id, operation_id = run.project_id, run.source_id, run.operation_id
     imported_source = sources.source(project_id, source_id)
+
+    def should_cancel() -> bool:
+        if run.shutdown_requested():
+            return True
+        return not operations.operation(project_id, operation_id).is_processing(source_id)
+
+    if not imported_source.is_transcribed:
+        imported_source = _extract(files, steps.extraction, imported_source, run, should_cancel)
+    if imported_source.is_transcribed:
+        steps.translation.translate_transcript(
+            project_id, source_id, operation_id=operation_id, should_cancel=should_cancel
+        )
+        imported_source = operations.finish_translation(project_id, source_id, operation_id)
+    if imported_source.chunks_count > 0:
+        steps.question_generation.start_question_generation(project_id, source_id)
+        imported_source = sources.source(project_id, source_id)
+    return imported_source
+
+
+def _extract(
+    files: SourceFileStore,
+    extraction: SourceExtraction,
+    imported_source: Source,
+    run: _ProcessingRun,
+    should_cancel: Callable[[], bool],
+) -> Source:
+    source = run.source
     if source.content is None:
         assert source.storage_path is not None
-        content = files.verified_content(project_id, source.storage_path, source.sha256)
+        content = files.verified_content(run.project_id, source.storage_path, source.sha256)
         sha256 = source.sha256
     else:
         content = source.content
         sha256 = hashlib.sha256(content).hexdigest()
-    file_name = (
-        source.file_name if source.file_name is not None else imported_source.filename
+    return extraction.extract(
+        project_id=run.project_id,
+        source_id=run.source_id,
+        operation_id=run.operation_id,
+        file_name=source.file_name if source.file_name is not None else imported_source.filename,
+        content=content,
+        canonical_suffix=source.canonical_suffix,
+        source_kind=source.kind,
+        sha256=sha256,
+        language_hint=imported_source.language_hint,
+        should_cancel=should_cancel,
     )
-
-    def should_cancel() -> bool:
-        if shutdown_requested():
-            return True
-        return not operations.operation(project_id, operation_id).is_processing(source_id)
-
-    try:
-        imported_source = extraction.extract(
-            project_id=project_id,
-            source_id=source_id,
-            operation_id=operation_id,
-            file_name=str(file_name),
-            content=content,
-            canonical_suffix=source.canonical_suffix,
-            source_kind=source.kind,
-            sha256=sha256,
-            language_hint=imported_source.language_hint,
-            should_cancel=should_cancel,
-        )
-    finally:
-        del content
-    if imported_source.chunks_count > 0:
-        question_generation.start_question_generation(project_id, source_id)
-        imported_source = sources.source(project_id, source_id)
-    return imported_source

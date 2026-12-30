@@ -1,7 +1,7 @@
 """The SourceOperation aggregate: one cancellable import or processing run of a source.
 
 An operation is queued while its file uploads, runs while the source is extracted,
-transcribed or reviewed, and ends succeeded, failed or canceled. Cancellation is requested
+translated or reviewed, and ends succeeded, failed or canceled. Cancellation is requested
 while work is still cancellable and acknowledged when the work stops; once the result is
 being committed it can no longer be canceled. Each transition returns the next state or
 raises the error the API reports; storage applies it only if the operation has not moved.
@@ -30,6 +30,7 @@ TERMINAL_STATUSES: Final = frozenset({Status.CANCELED, Status.SUCCEEDED, Status.
 CANCELLABLE_PROCESSING_PHASES: Final = frozenset(
     {Phase.PROCESSING, Phase.AWAITING_REVIEW, Phase.TRANSCRIBING, Phase.TRANSLATING}
 )
+_WORKING_PHASES: Final = frozenset({Phase.PROCESSING, Phase.TRANSLATING})
 RETRYABLE_SOURCE_STATUSES: Final = frozenset(
     {"canceled", "extraction_failed", "transcription_failed"}
 )
@@ -82,14 +83,18 @@ class SourceOperation:
 
     @classmethod
     def start_retry(
-        cls, *, operation_id: str, project_id: str, source_id: str, now: str
+        cls, *, operation_id: str, project_id: str, source_id: str, now: str,
+        is_transcribed: bool = False,
     ) -> SourceOperation:
+        """A new run of a stopped source; one with a finished transcript only lacks
+        translations."""
+
         return cls(
             operation_id,
             project_id,
             source_id,
             Status.RUNNING,
-            Phase.PROCESSING,
+            Phase.TRANSLATING if is_transcribed else Phase.PROCESSING,
             True,
             None,
             now,
@@ -119,12 +124,13 @@ class SourceOperation:
             raise SourceOperationStateError("Document upload operation is no longer available.")
 
     def is_processing(self, source_id: str) -> bool:
-        """Still processing this source and still cancellable; extraction stops otherwise."""
+        """Still extracting or translating this source and still cancellable; the work stops
+        otherwise."""
 
         return (
             self.source_id == source_id
             and self.status == Status.RUNNING
-            and self.phase == Phase.PROCESSING
+            and self.phase in _WORKING_PHASES
             and self.cancellable
         )
 
@@ -216,13 +222,33 @@ class SourceOperation:
             )
         return False
 
+    def begin_translation(self, source_id: str, now: str) -> SourceOperation:
+        """The transcript is stored; its parts are translated, still cancellable."""
+
+        self._ensure_owns(source_id)
+        if self.is_canceling_or_canceled:
+            raise SourceProcessingCanceledError("Document processing was canceled.")
+        if not self._is(source_id, Status.RUNNING, Phase.PROCESSING, cancellable=True):
+            raise SourceOperationStateError("Document operation could not begin its translation.")
+        return self._move(
+            Status.RUNNING, Phase.TRANSLATING, cancellable=True, error=self.error, now=now
+        )
+
+    def ensure_translating(self, source_id: str) -> None:
+        """A translation is stored only while its run goes on."""
+
+        if self.is_canceling_or_canceled:
+            raise SourceProcessingCanceledError("Document translation was canceled.")
+        if not self._is(source_id, Status.RUNNING, Phase.TRANSLATING, cancellable=True):
+            raise SourceOperationStateError("Document translation operation is no longer active.")
+
     def begin_commit(self, source_id: str, now: str) -> SourceOperation:
         """Win the race against cancellation: from here the result is committed."""
 
         self._ensure_owns(source_id)
         if self.is_canceling_or_canceled:
             raise SourceProcessingCanceledError("Document processing was canceled.")
-        if not self._is(source_id, Status.RUNNING, Phase.PROCESSING, cancellable=True):
+        if not self.is_processing(source_id):
             raise SourceOperationStateError(
                 "Document operation was not in its cancellable processing phase."
             )
