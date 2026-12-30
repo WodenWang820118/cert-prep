@@ -83,6 +83,8 @@ export interface QuestionEditorViewModel {
   readonly edit: QuestionEditViewModel | null;
   readonly saveBusy: boolean;
   readonly answerKeySource: string | null;
+  /** Only the source shows which of its blanks the question asks for. */
+  readonly blanksNotRead: boolean;
 }
 
 export type QuestionEditorAction =

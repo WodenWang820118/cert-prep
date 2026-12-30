@@ -63,6 +63,34 @@ describe('QuestionEditorCardComponent', () => {
     ).not.toBeNull();
   });
 
+  it('sends the learner to the source for blanks that were not read, and to the answer', () => {
+    const fixture = TestBed.createComponent(QuestionEditorCardComponent);
+    const note = () =>
+      [
+        ...fixture.nativeElement.querySelectorAll('[data-testid="question-blanks-not-read"] p'),
+      ].map((line) => (line as HTMLElement).textContent);
+    const sentence =
+      'The blanks of this question could not be read, so it does not show which of them is asked for; please look at the original file.';
+    const show = (changes: Partial<QuestionEditorViewModel>) => {
+      fixture.componentRef.setInput('model', { ...questionModel(), ...changes });
+      fixture.detectChanges();
+    };
+
+    show({});
+    expect(note()).toEqual([]);
+
+    show({ blanksNotRead: true, answer: '' });
+    expect(note()).toEqual([
+      sentence,
+      'Then choose the answer under “Edit”, and you can practice the question.',
+    ]);
+    expect(fixture.nativeElement.textContent).toContain('No answer selected.');
+    expect(fixture.nativeElement.textContent).toContain('Page 3');
+
+    show({ blanksNotRead: true });
+    expect(note()).toEqual([sentence]);
+  });
+
   it('strips source ordinals in the choice list and answer while retaining letter labels', () => {
     const fixture = TestBed.createComponent(QuestionEditorCardComponent);
     fixture.componentRef.setInput('model', {
@@ -158,6 +186,7 @@ function questionModel(): QuestionEditorViewModel {
     edit: null,
     saveBusy: false,
     answerKeySource: null,
+    blanksNotRead: false,
   };
 }
 

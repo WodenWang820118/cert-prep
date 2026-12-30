@@ -15,6 +15,7 @@ from cert_prep_backend.authoring.domain.models import (
     AnswerKeySource,
     AnswerKeySourceValue,
 )
+from cert_prep_backend.authoring.domain.order_questions import has_unread_blanks
 from cert_prep_backend.platform.errors import ValidationError
 from cert_prep_backend.source_library.domain.exam_content import (
     QuestionItemKind,
@@ -145,6 +146,12 @@ class Question:
     passage: str | None
     created_at: str
     updated_at: str
+
+    @property
+    def blanks_not_read(self) -> bool:
+        """Whether only the source shows which of its blanks the question asks for."""
+
+        return has_unread_blanks(self)
 
     def edited(self, edit: QuestionEdit, *, now: str) -> Question:
         """The question after the learner's correction; its source stays the same."""

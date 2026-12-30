@@ -13,6 +13,7 @@ import pytest
 from cert_prep_backend.authoring.domain import (
     copied_choices,
     deterministic_parser,
+    order_questions,
     page_parts,
     question_admission,
     question_passages,
@@ -29,7 +30,9 @@ from cert_prep_backend.authoring.infrastructure.ollama_question_writer import (
 from cert_prep_backend.platform.errors import LanguageModelUnavailable
 
 # The way of asking that each version stands for.
-_WAY_OF_ASKING = {1: "4ecadaafafe9607c", 2: "d0e63bcda836e1d0", 3: "cdd2f772239465f5"}
+_WAY_OF_ASKING = {
+    1: "4ecadaafafe9607c", 2: "d0e63bcda836e1d0", 3: "cdd2f772239465f5", 4: "dc3d1f8c526c24ca",
+}
 
 
 def _code(module: object) -> str:
@@ -51,7 +54,7 @@ def test_a_changed_way_of_asking_has_a_new_version() -> None:
 
     modules = (
         ollama_question_writer, reasoning_parser, deterministic_parser, question_admission,
-        question_passages, question_text, page_parts, stem_blanks, copied_choices,
+        question_passages, question_text, page_parts, stem_blanks, copied_choices, order_questions,
     )
     code = "\n".join(map(_code, modules)).replace(
         f"EXAM_PAGE_SEARCH_VERSION = {EXAM_PAGE_SEARCH_VERSION}", ""

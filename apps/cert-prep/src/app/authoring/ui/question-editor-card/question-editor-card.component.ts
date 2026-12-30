@@ -15,13 +15,14 @@ import {
   AppIconComponent,
   ButtonComponent,
 } from '../../../core/ui';
+import { HlmAlert } from '@spartan-ng/helm/alert';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmNativeSelect } from '@spartan-ng/helm/native-select';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 
 @Component({
   selector: 'app-question-editor-card',
-  imports: [AiInferredAnswerBadgeComponent, AppIconComponent, ButtonComponent, HlmInput, HlmNativeSelect, HlmTextarea],
+  imports: [AiInferredAnswerBadgeComponent, AppIconComponent, ButtonComponent, HlmAlert, HlmInput, HlmNativeSelect, HlmTextarea],
   templateUrl: './question-editor-card.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
 })

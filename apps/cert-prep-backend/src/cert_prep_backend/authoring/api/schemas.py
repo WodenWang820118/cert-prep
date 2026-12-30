@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import asdict
+
 from pydantic import BaseModel, Field
 
 from cert_prep_backend.source_library.domain.exam_content import QuestionItemKind, QuestionItemKindValue
@@ -13,6 +15,7 @@ from cert_prep_backend.authoring.domain.generation import (
     ManualQuestionGenerationFailure,
     ManualQuestionGenerationStatus,
 )
+from cert_prep_backend.authoring.domain.question import Question
 from cert_prep_contracts.questions import RationaleOrigin
 
 
@@ -85,8 +88,14 @@ class QuestionRead(BaseModel):
     # The text a reading question is about. A correction changes it for every question of the
     # source with the same group key.
     passage: str | None
+    # It asks for the choice at the star, and only the source shows which of its blanks that is.
+    blanks_not_read: bool
     created_at: str
     updated_at: str
+
+    @classmethod
+    def from_question(cls, question: Question) -> QuestionRead:
+        return cls(**asdict(question), blanks_not_read=question.blanks_not_read)
 
 
 class QuestionList(BaseModel):

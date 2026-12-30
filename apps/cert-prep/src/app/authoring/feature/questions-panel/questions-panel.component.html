@@ -43,6 +43,12 @@
       </span>
     </div>
 
+    @if (shown.withoutAnswer().length; as count) {
+      <p hlmAlert variant="attention" data-testid="questions-without-answer">
+        {{ texts().withoutAnswer(count) }}
+      </p>
+    }
+
     <div class="workbench-question-list">
       @for (card of questionCards(); track card.id) {
         <app-question-editor-card

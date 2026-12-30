@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from hashlib import sha256
@@ -75,6 +75,10 @@ class SourceChunk:
     # The questions of the whole source that no numbered instruction puts in a group.
     without_instruction: tuple[QuestionWithoutInstruction, ...] = field(
         default=(), repr=False, compare=False
+    )
+    # What the source prints below an instruction that asks for the word at the star, by page.
+    order_question_texts: Mapping[int, str] = field(
+        default_factory=dict, repr=False, compare=False
     )
     # Whether the page before or after this one prints exam content.
     is_beside_an_exam_page: bool = field(default=False, repr=False, compare=False)

@@ -85,6 +85,13 @@ readiness after a validated CaptureDocument has been persisted.
   sentences above it, an instruction to read one, or a table that a model left out
   of the question. Its `item_kind` is then `about_a_text`, which a model's reply
   cannot claim. In doubt it says nothing.
+- A `word_order` question asks for the choice at the star in a row of blanks
+  (`authoring/domain/order_questions.py`). Only the instruction above it tells the kind
+  (`source_library/domain/exam_order_questions.py`): a star alone can be a mark or a
+  rating, and a model's reply cannot claim it. Without a row that has the star and
+  a place for each choice, no model is asked for the answer and an inferred one is
+  not taken: the question is stored without an answer, and `blanks_not_read` says so.
+  That is worked out from the stored question, never stored.
 - The prompt that infers one answer has the passage above the question, up to
   2,400 characters; a longer one is left out, never cut.
 

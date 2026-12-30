@@ -5,6 +5,9 @@
   [attr.lang]="words().contentLanguage"
 >{{ words().text }}</h2>
 
+@if (hasUnreadBlanks()) {
+  <app-blanks-not-read [citation]="citation()" />
+}
 @if (passage(); as passage) {
   @if (passage.text === null) {
     <app-passage [text]="null" [citation]="citation()" />

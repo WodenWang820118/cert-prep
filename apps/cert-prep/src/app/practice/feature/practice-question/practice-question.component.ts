@@ -16,6 +16,7 @@ import {
 import {
   AnswerComparisonComponent,
   AnswerExplanationComponent,
+  BlanksNotReadComponent,
   ChoiceListComponent,
   RationaleComponent,
   SourceQuoteComponent,
@@ -28,7 +29,7 @@ import {
  */
 @Component({
   selector: 'app-practice-question',
-  imports: [AnswerComparisonComponent, AnswerExplanationComponent, ChoiceListComponent, RationaleComponent, SourceQuoteComponent],
+  imports: [AnswerComparisonComponent, AnswerExplanationComponent, BlanksNotReadComponent, ChoiceListComponent, RationaleComponent, SourceQuoteComponent],
   templateUrl: './practice-question.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -37,6 +38,7 @@ export class PracticeQuestionComponent {
   readonly selectedAnswer = input.required<string>();
   /** On the page before the question; its heading says that it is there. */
   readonly passage = input<QuestionPassage | null>(null);
+  readonly hasUnreadBlanks = input(false);
   /** The `lang` of the source's own text. */
   readonly contentLanguage = input<string | null>(null);
   /** The source and the place in it, as far as they are known. */
@@ -57,14 +59,17 @@ export class PracticeQuestionComponent {
   });
   /**
    * What a screen reader adds to the heading. That there is a passage is said
-   * there alone; that it was not read is the sentence everybody sees.
+   * there alone; that it was not read is the sentence everybody sees, and so is
+   * that about the blanks.
    */
   protected readonly describedBy = computed(() => {
+    const ids = ['practice-position'];
     const passage = this.passage();
-    if (passage === null) return 'practice-position';
-    return passage.text === null
-      ? 'practice-position passage-not-read'
-      : 'practice-position practice-passage';
+    if (passage !== null) {
+      ids.push(passage.text === null ? 'passage-not-read' : 'practice-passage');
+    }
+    if (this.hasUnreadBlanks()) ids.push('blanks-not-read');
+    return ids.join(' ');
   });
   protected readonly grade = computed(() => {
     const attempt = this.shown().attempt;

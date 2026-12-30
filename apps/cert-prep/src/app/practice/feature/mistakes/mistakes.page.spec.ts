@@ -455,6 +455,20 @@ describe('MistakesPage', () => {
       expect(hidden()).toEqual([]);
     });
 
+    it('says that the blanks were not read, with the source and page', () => {
+      open(mistake('1', { citation_page: 4 }));
+      expect(page.querySelector('app-blanks-not-read')).toBeNull();
+
+      TestBed.inject(QuestionsStore).questions.update((questions) =>
+        questions.map((question) => ({ ...question, blanks_not_read: true })),
+      );
+      TestBed.tick();
+
+      expect(page.querySelector('app-blanks-not-read')?.textContent).toContain(
+        'N1.pdf, Page 4',
+      );
+    });
+
     describe('about a passage', () => {
       const region = () => page.querySelector('[role="region"]');
       const visible = () => region()?.closest('[data-state="closed"]') === null;

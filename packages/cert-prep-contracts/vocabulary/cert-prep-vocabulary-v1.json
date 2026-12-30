@@ -326,6 +326,13 @@
       "retired": false
     },
     {
+      "id": "source-library.question-item-kind.word-order",
+      "label": "句子重組題",
+      "codeName": "QuestionItemKind.WORD_ORDER",
+      "enum": { "enumId": "QuestionItemKind", "value": "word_order" },
+      "retired": false
+    },
+    {
       "id": "source-library.operation-status.queued",
       "label": "排隊中",
       "codeName": "DocumentOperationStatus.QUEUED",

@@ -86,12 +86,7 @@ def test_inference_paths_and_saved_attribution(tmp_path, path, enabled, text, ca
                 provider, [SourceChunk(id=chunk["id"], page_number=1, text=text)],
                 1, QuestionGenerationStrategy.HYBRID_REASONING,
             )
-            attribution = _generation_attribution(
-                provider, generated=bool(suggestions),
-                dictionary_only=all(
-                    item.rationale_origin is RationaleOrigin.DICTIONARY for item in suggestions
-                ),
-            )
+            attribution = _generation_attribution(provider, suggestions)
             assert "section_instruction" not in suggestions[0].to_serialized()
         else:
             if path == "background":
@@ -170,14 +165,12 @@ def test_mixed_generation_keeps_actual_model_attribution(dictionary_first) -> No
     origins = [suggestion.rationale_origin for suggestion in suggestions]
     assert sorted(origins) == [RationaleOrigin.DICTIONARY, RationaleOrigin.MODEL]
     assert len(fake_client.chat_calls) == 1
-    attribution = _generation_attribution(
-        provider, generated=bool(suggestions),
-        dictionary_only=all(origin is RationaleOrigin.DICTIONARY for origin in origins),
-    )
+    attribution = _generation_attribution(provider, suggestions)
     assert attribution.effective_model == "qwen3.5:4b"
     # Even if a provider still has attribution from a prior model call, a
     # dictionary-only result cannot inherit that model.
-    assert _generation_attribution(
-        provider, generated=True, dictionary_only=True,
-    ).effective_model is None
-    assert _generation_attribution(provider, generated=False).effective_model == "qwen3.5:4b"
+    from_dictionary = [
+        item for item in suggestions if item.rationale_origin is RationaleOrigin.DICTIONARY
+    ]
+    assert _generation_attribution(provider, from_dictionary).effective_model is None
+    assert _generation_attribution(provider, []).effective_model == "qwen3.5:4b"

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import logging
+from collections.abc import Sequence
 from functools import partial
+import logging
 from threading import BoundedSemaphore, Lock, Thread
 
 from cert_prep_backend.authoring.application.ports import (
@@ -40,6 +41,7 @@ from cert_prep_backend.ai_providers.domain.provider import (
     BackgroundGenerationOptionsProvider,
     provider_capability,
 )
+from cert_prep_backend.authoring.domain.order_questions import has_unread_blanks
 from cert_prep_backend.authoring.domain.ports import (
     FastFirstQuestionWriter,
     ReasoningQuestionWriter,
@@ -291,14 +293,7 @@ class QuestionJobScheduler:
                     ),
                 )
             ]
-            attribution = _generation_attribution(
-                self._provider,
-                generated=bool(suggestions),
-                dictionary_only=bool(suggestions) and all(
-                    suggestion.rationale_origin is RationaleOrigin.DICTIONARY
-                    for suggestion in suggestions
-                ),
-            )
+            attribution = _generation_attribution(self._provider, suggestions)
             question_generation_jobs.begin_commit(db, job_id)
             questions_repository.append_generated_questions_and_complete_job(
                 db,
@@ -431,14 +426,7 @@ class QuestionJobScheduler:
                 ),
             )
             suggestions = generation.suggestions
-            attribution = _generation_attribution(
-                self._provider,
-                generated=bool(suggestions),
-                dictionary_only=bool(suggestions) and all(
-                    suggestion.rationale_origin is RationaleOrigin.DICTIONARY
-                    for suggestion in suggestions
-                ),
-            )
+            attribution = _generation_attribution(self._provider, suggestions)
             manual_operations.begin_commit(db, operation_id)
             questions_repository.append_generated_questions_and_complete_manual_operation(
                 db,
@@ -510,16 +498,20 @@ def _generate_fast_first_questions(
     if first_limit <= 0:
         return []
     if strategy == QuestionGenerationStrategy.HYBRID_REASONING:
-        deterministic = extract_jlpt_question_blocks([source_chunk], 1)
+        read = extract_jlpt_question_blocks([source_chunk])
+        to_answer = next((question for question in read if not has_unread_blanks(question)), None)
+        if read and to_answer is None:
+            # The page has only questions that no model is asked about.
+            return read[:first_limit]
         writer = writing.writer_for(provider)
         fast_first_provider = provider_capability(writer, FastFirstQuestionWriter)
-        if deterministic and fast_first_provider is not None:
+        if to_answer is not None and fast_first_provider is not None:
             try:
                 suggestion = _call_background_provider_method(
                     provider,
                     fast_first_provider.write_fast_first_question,
                     source_chunk,
-                    deterministic[0],
+                    to_answer,
                 )
             except LanguageModelUnavailable as exc:
                 if not is_non_fatal_generation_error(exc):
@@ -532,7 +524,7 @@ def _generate_fast_first_questions(
         # gets that question alone as a page, and its item passes domain/question_admission.py.
         reasoning_provider = provider_capability(writer, ReasoningQuestionWriter)
         if reasoning_provider is not None:
-            prompt_chunk = _compact_reasoning_chunk(source_chunk)
+            prompt_chunk = _compact_reasoning_chunk(source_chunk, to_answer)
             try:
                 found = _call_background_provider_method(
                     provider,
@@ -580,19 +572,21 @@ def _reset_generation_attribution(provider: LLMProvider) -> None:
 
 
 def _generation_attribution(
-    provider: LLMProvider,
-    *,
-    generated: bool,
-    dictionary_only: bool = False,
+    provider: LLMProvider, suggestions: Sequence[QuestionSuggestion]
 ) -> GenerationAttribution:
-    if dictionary_only:
+    """Who gave the answers. A question without one is only read from the page."""
+
+    answered = [suggestion for suggestion in suggestions if suggestion.answer]
+    if answered and all(
+        suggestion.rationale_origin is RationaleOrigin.DICTIONARY for suggestion in answered
+    ):
         return GenerationAttribution(None, None)
     attribution_provider = provider_capability(provider, GenerationAttributionProvider)
     if attribution_provider is not None:
         attribution = attribution_provider.generation_attribution()
         if attribution.effective_provider and attribution.effective_model:
             return attribution
-    if not generated:
+    if not answered:
         return GenerationAttribution(None, None)
     return GenerationAttribution(
         effective_provider=str(getattr(provider, "provider", "")) or None,
@@ -609,12 +603,12 @@ def _should_enqueue_chunk(
     return is_exam_source_chunk(source_chunk)
 
 
-def _compact_reasoning_chunk(source_chunk: SourceChunk) -> SourceChunk:
-    deterministic = extract_jlpt_question_blocks([source_chunk], 1)
-    if not deterministic:
+def _compact_reasoning_chunk(
+    source_chunk: SourceChunk, first: QuestionSuggestion | None
+) -> SourceChunk:
+    if first is None:
         return source_chunk
 
-    first = deterministic[0]
     choices = "\n".join(f"- {choice}" for choice in first.choices)
     text = (
         "JLPT question candidate for qwen answer/rationale completion.\n"

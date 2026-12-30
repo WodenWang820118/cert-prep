@@ -69,6 +69,7 @@ export const editableAppQuestion: QuestionRead = {
   group_key: null,
   group_prompt: null,
   passage: null,
+  blanks_not_read: false,
   created_at: '2026-06-17T00:00:00Z',
   updated_at: '2026-06-17T00:00:00Z',
 };

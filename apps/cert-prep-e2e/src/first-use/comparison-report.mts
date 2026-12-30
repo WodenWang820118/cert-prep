@@ -25,6 +25,8 @@ export interface Findings {
   readonly passageWrong: readonly string[];
   readonly answerWrong: readonly string[];
   readonly answerAbsent: readonly string[];
+  /** Without an answer, and it says why: its blanks were not read. */
+  readonly answerLeftToTheLearner: readonly string[];
   readonly oneOfSeveralAnswers: readonly string[];
   readonly givenThoughInferred: readonly string[];
   readonly inferredThoughPrinted: readonly string[];
@@ -61,10 +63,11 @@ export function findingsOf(comparison: Comparison, practised: boolean): Findings
     passageWrong: found((question) => question.passage === 'wrong'),
     answerWrong: found((question) => question.answer === 'wrong'),
     answerAbsent: found((question) => question.answer === 'absent'),
+    answerLeftToTheLearner: found((question) => question.answer === 'left-to-the-learner'),
     oneOfSeveralAnswers: found((question) => question.answer === 'one-of-several'),
     givenThoughInferred: found((question) => question.givenThoughInferred === true),
     inferredThoughPrinted: found((question) => question.inferredThoughPrinted === true),
-    notShown: practised ? [...found((question) => question.shown === null), ...comparison.unmatched.filter((question) => !question.shown).map(place)] : [],
+    notShown: practised ? [...found((question) => question.shown === null && question.answer !== 'left-to-the-learner'), ...comparison.unmatched.filter((question) => !question.shown).map(place)] : [],
     shownUnlikeStored: shown((question) => !question.likeStored),
     shownWithoutPassage: shown((question) => question.passage !== null && question.passage !== 'whole'),
     saysPassageNotRead: shown((question) => question.saysPassageNotRead),

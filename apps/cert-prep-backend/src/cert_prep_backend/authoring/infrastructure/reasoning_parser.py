@@ -11,6 +11,11 @@ from cert_prep_backend.source_library.domain.exam_content import (
 )
 from cert_prep_backend.authoring.domain.exam_chunks import is_of_an_exam
 from cert_prep_backend.authoring.domain.models import QuestionSuggestion, SourceChunk
+from cert_prep_backend.authoring.domain.order_questions import (
+    as_order_question,
+    shows_no_place,
+    without_invented_blanks,
+)
 from cert_prep_backend.authoring.domain.question_admission import (
     AdmissionRejection,
     ExtractedQuestion,
@@ -86,8 +91,10 @@ def admit_reasoning_item(
 
     Order: the model's JSON shape, the source page it cites, the content rules of
     ``admit_extracted_question`` (which may clean the stem), then answer and excerpt
-    grounding, and last whether the question parser has the question already. Models differ in key names, so ``question_stem``/``stem`` are read as the
-    stem when ``question`` is absent (qwen3.5:9b answers with ``question_stem``).
+    grounding (a question whose blanks were not read needs no answer), and last whether the
+    question parser has the question already. Models differ in key names, so
+    ``question_stem``/``stem`` are read as the stem when ``question`` is absent (qwen3.5:9b
+    answers with ``question_stem``).
     """
 
     if not isinstance(raw_item, dict):
@@ -98,7 +105,7 @@ def admit_reasoning_item(
     answer = _text(raw_item.get("answer"))
     rationale = user_facing_rationale(raw_item.get("rationale"))
     confidence = _confidence(raw_item.get("confidence"))
-    if not question or len(choices) < 2 or not answer:
+    if not question or len(choices) < 2:
         return AdmissionRejection.INCOMPLETE_ITEM
     if confidence is None:
         return AdmissionRejection.INVALID_CONFIDENCE
@@ -106,6 +113,7 @@ def admit_reasoning_item(
     chunk = _chunk_for_item(raw_item, chunks_by_page, chunks_by_id)
     if chunk is None:
         return AdmissionRejection.UNRESOLVED_SOURCE
+    question = without_invented_blanks(question, choices, chunk)
 
     admission = admit_extracted_question(
         ExtractedQuestion(
@@ -118,15 +126,16 @@ def admit_reasoning_item(
     )
     if admission.rejection is not None or admission.question is None:
         return admission.rejection or AdmissionRejection.INCOMPLETE_ITEM
-    question = admission.question
-    answer = normalize_answer(answer, choices)
-    if answer in choices:
-        answer = admission.choices[choices.index(answer)]
+    # The choices that a model wrote into the sentence have left a blank there.
+    question = without_invented_blanks(admission.question, choices, chunk)
+    chosen = _chosen(answer, choices, admission.choices)
     choices = list(admission.choices)
-    # The model can have written the answer in full and the choice not.
-    answer = normalize_answer(answer, choices)
-    if answer not in choices:
-        return AdmissionRejection.ANSWER_NOT_IN_CHOICES
+    if chosen is None and not shows_no_place(question, choices, chunk):
+        return (
+            AdmissionRejection.ANSWER_NOT_IN_CHOICES
+            if answer
+            else AdmissionRejection.INCOMPLETE_ITEM
+        )
 
     source_excerpt = (
         _source_excerpt(raw_item.get("source_excerpt"), chunk) or admission.printed_stem
@@ -141,7 +150,7 @@ def admit_reasoning_item(
         answer_key_source = "ai_inferred"
     source_question_number = _text(raw_item.get("source_question_number")) or None
     item_kind = question_item_kind_from_value(_text(raw_item.get("item_kind")))
-    if item_kind is QuestionItemKind.ABOUT_A_TEXT:
+    if item_kind in (QuestionItemKind.ABOUT_A_TEXT, QuestionItemKind.WORD_ORDER):
         # The learner is sent to the source for it, so the page has to show it.
         item_kind = QuestionItemKind.UNKNOWN
     group_key = _text(raw_item.get("group_key")) or None
@@ -151,7 +160,7 @@ def admit_reasoning_item(
         chunk_id=chunk.id,
         question=question,
         choices=choices,
-        answer=answer,
+        answer=chosen or "",
         answer_key_source=answer_key_source,
         rationale=rationale,
         citation_page=chunk.page_number,
@@ -166,7 +175,18 @@ def admit_reasoning_item(
     if is_already_read(suggestion, chunk):
         return AdmissionRejection.ALREADY_READ
     # The passage is what the source prints, whatever the model saw or wrote.
-    return with_passage(suggestion, chunk, can_hold_page_print=True)
+    return as_order_question(with_passage(suggestion, chunk, can_hold_page_print=True), chunk)
+
+
+def _chosen(answer: str, choices: list[str], printed_choices: Sequence[str]) -> str | None:
+    """The printed choice that is the answer. The model can have written the answer in full and
+    the choice not."""
+
+    answer = normalize_answer(answer, choices)
+    if answer in choices:
+        answer = printed_choices[choices.index(answer)]
+    answer = normalize_answer(answer, printed_choices)
+    return answer if answer in printed_choices else None
 
 
 def refused_question(

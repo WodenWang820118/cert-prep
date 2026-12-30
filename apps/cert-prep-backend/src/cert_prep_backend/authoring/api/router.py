@@ -27,7 +27,7 @@ from cert_prep_backend.authoring.application.ports import (
     QuestionWriting,
     QuestionRepository,
 )
-from cert_prep_backend.authoring.domain.question import QuestionEdit, NewQuestion, Question
+from cert_prep_backend.authoring.domain.question import QuestionEdit, NewQuestion
 from cert_prep_backend.authoring.domain.generation import (
     QuestionGenerationJob,
     QuestionJobNotCancellableError,
@@ -239,9 +239,11 @@ def create_question(
     project_id: str,
     payload: QuestionCreate,
     questions: QuestionRepository = Depends(get_question_repository),
-) -> Question:
+) -> QuestionRead:
     try:
-        return authoring.write_question(questions, project_id, NewQuestion(**payload.model_dump()))
+        return QuestionRead.from_question(
+            authoring.write_question(questions, project_id, NewQuestion(**payload.model_dump()))
+        )
     except NotFoundError as exc:
         raise not_found_error(str(exc)) from exc
     except ValidationError as exc:
@@ -254,7 +256,8 @@ def list_questions(
     questions: QuestionRepository = Depends(get_question_repository),
 ) -> dict:
     try:
-        return {"items": authoring.list_questions(questions, project_id)}
+        found = authoring.list_questions(questions, project_id)
+        return {"items": [QuestionRead.from_question(question) for question in found]}
     except NotFoundError as exc:
         raise not_found_error(str(exc)) from exc
 
@@ -265,9 +268,11 @@ def update_question(
     question_id: str,
     payload: QuestionUpdate,
     questions: QuestionRepository = Depends(get_question_repository),
-) -> Question:
+) -> QuestionRead:
     try:
         edit = QuestionEdit(**payload.model_dump(exclude_unset=True))
-        return authoring.edit_question(questions, project_id, question_id, edit)
+        return QuestionRead.from_question(
+            authoring.edit_question(questions, project_id, question_id, edit)
+        )
     except NotFoundError as exc:
         raise not_found_error(str(exc)) from exc

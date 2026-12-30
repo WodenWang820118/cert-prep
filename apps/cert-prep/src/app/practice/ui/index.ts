@@ -1,6 +1,7 @@
 export { AnswerComparisonComponent } from './answer-comparison/answer-comparison.component';
 export { AnswerExplanationComponent } from './answer-explanation/answer-explanation.component';
 export { AnswerSheetComponent } from './answer-sheet/answer-sheet.component';
+export { BlanksNotReadComponent } from './blanks-not-read/blanks-not-read.component';
 export { ChoiceListComponent } from './choice-list/choice-list.component';
 export { MistakeListComponent } from './mistake-list/mistake-list.component';
 export { PassageComponent } from './passage/passage.component';

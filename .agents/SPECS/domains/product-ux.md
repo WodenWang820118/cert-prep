@@ -334,6 +334,11 @@ Page requirements:
   `about_a_text` without a passage, or a `grouped_question` without one whose group
   instruction speaks of a text. The kind of the latter alone is not enough, because the single sentences of a grammar section
   are grouped, too, and have no passage.
+- A question whose blanks were not read (`blanks_not_read`) says so between its words
+  and its choices, with its source and page; the heading refers to that sentence.
+  No practice asks it before the learner has put in the answer. On the page of the
+  questions those without an answer come first, below a line with their number, and
+  each says what to do.
 - A cloze question is stored with its number alone. It is called "Blank 41"
   wherever its question would stand, and on the answer sheet.
 - The answer sheet along the lower edge has a column for each question and a

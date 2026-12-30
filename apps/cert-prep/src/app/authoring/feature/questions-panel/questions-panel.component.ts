@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { QuestionsStore } from '../../data';
+import { QuestionsStore, ShownQuestionsStore } from '../../data';
 import { OperationStore } from '../../../core/data';
 import { SourceLibraryStore } from '../../../source-library/data';
 import { QuestionGenerationStatusComponent } from '../../ui';
@@ -59,6 +59,7 @@ function isAbout(
 export class QuestionsPanelComponent {
   protected readonly texts = injectTexts(AUTHORING_TEXTS);
   protected readonly questionsStore = inject(QuestionsStore);
+  protected readonly shown = inject(ShownQuestionsStore);
   protected readonly operations = inject(OperationStore);
   protected readonly sourceLibrary = inject(SourceLibraryStore);
 
@@ -81,15 +82,14 @@ export class QuestionsPanelComponent {
     questionGenerationProblem(
       this.request(),
       this.questionsStore.questionJobs(),
-      this.questionsStore.activeSourcePlayableQuestions().length,
+      this.shown.questions().length,
     ),
   );
 
   protected readonly generationStatus =
     computed<QuestionGenerationStatusViewModel>(() => {
       const operation = this.request();
-      const questionCount =
-        this.questionsStore.activeSourcePlayableQuestions().length;
+      const questionCount = this.shown.questions().length;
       const isPreparing =
         this.questionsStore.isManualQuestionGenerationActive() || this.questionsStore.questionJobSummary().active > 0;
       const progressLost =
@@ -141,7 +141,7 @@ export class QuestionsPanelComponent {
   protected readonly questionCards = computed<
     readonly QuestionEditorViewModel[]
   >(() =>
-    this.questionsStore.activeSourcePlayableQuestions().map((question) => {
+    this.shown.questions().map((question) => {
         const isEditing = this.questionsStore.isEditing(question);
         return {
           id: question.id,
@@ -157,6 +157,7 @@ export class QuestionsPanelComponent {
           edit: isEditing ? cloneQuestionEdit(this.questionsStore.questionEdit(question)) : null,
           saveBusy: this.operations.isBusyFor('saveQuestion'),
           answerKeySource: question.answer_key_source,
+          blanksNotRead: question.blanks_not_read,
         };
       }),
   );

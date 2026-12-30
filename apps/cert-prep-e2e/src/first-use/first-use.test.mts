@@ -53,6 +53,7 @@ function stored(id: string, of: TruthQuestion, change: Partial<StoredQuestion> =
     answer: of.choices?.[(of.answers[0] ?? 1) - 1] ?? null,
     answerSource: 'ai_inferred',
     passage: '',
+    blanksNotRead: false,
     ...change,
   };
 }
@@ -188,6 +189,7 @@ test('answers: right, wrong, absent, one of two', () => {
   assert.equal(answer({}), 'right');
   assert.equal(answer({ answer: question.choices?.[0] ?? '' }), 'wrong');
   assert.equal(answer({ answer: null }), 'absent');
+  assert.equal(answer({ answer: null, blanksNotRead: true }), 'left-to-the-learner');
   assert.equal(answer({}, printed(50, { answers: [2, 3] })), 'one-of-several');
 });
 

@@ -54,6 +54,14 @@ export const AUTHORING_TEXTS = defineTexts(
       sourceReady: 'Source is ready. Generate questions when you are ready.',
     },
     itemsNeedReview: 'Some source items need review',
+    withoutAnswer: (count: number) =>
+      count === 1
+        ? '1 question has no answer yet, because its blanks could not be read. It is the first one below.'
+        : `${count} questions have no answer yet, because their blanks could not be read. They are the first ones below.`,
+    blanksNotRead:
+      'The blanks of this question could not be read, so it does not show which of them is asked for; please look at the original file.',
+    chooseTheAnswer:
+      'Then choose the answer under “Edit”, and you can practice the question.',
     page: (page: number) => `Page ${page}`,
     question: 'Question',
     choices: 'Choices',
@@ -125,6 +133,10 @@ export const AUTHORING_TEXTS = defineTexts(
       sourceReady: '教材已就緒，可以產生題目。',
     },
     itemsNeedReview: '教材中有些題目需要檢查',
+    withoutAnswer: (count: number) =>
+      `有 ${count} 題的空格沒有讀到，所以還沒有答案，排在下方的最前面。`,
+    blanksNotRead: '這一題的空格沒有讀到，看不出問的是第幾格，請對照原始檔。',
+    chooseTheAnswer: '找到答案後，按「編輯」選擇答案，就能用來練習。',
     page: (page: number) => `第 ${page} 頁`,
     question: '題目',
     choices: '選項',
