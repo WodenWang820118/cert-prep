@@ -219,7 +219,7 @@ describe('QuestionsPanelComponent', () => {
     );
   });
 
-  it('does not render a source-grounded question without a source item number', () => {
+  it('shows a question of the source that has no number', () => {
     const projects = TestBed.inject(ProjectStore);
     const sourceLibrary = TestBed.inject(SourceLibraryStore);
     const questionsStore = TestBed.inject(QuestionsStore);
@@ -228,7 +228,7 @@ describe('QuestionsPanelComponent', () => {
     activateSource(sourceLibrary, sourceRead());
     questionsStore.questions.set([
       questionFixture({
-        question: 'Placeholder inferred from a source chunk',
+        question: 'Which control limits access?',
         source_question_number: null,
       }),
     ]);
@@ -236,10 +236,10 @@ describe('QuestionsPanelComponent', () => {
     const fixture = TestBed.createComponent(QuestionsPanelComponent);
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).not.toContain(
-      'Placeholder inferred from a source chunk',
-    );
     expect(fixture.nativeElement.textContent).toContain(
+      'Which control limits access?',
+    );
+    expect(fixture.nativeElement.textContent).not.toContain(
       'No questions are ready yet.',
     );
   });
