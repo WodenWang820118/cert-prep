@@ -151,6 +151,18 @@ def test_the_answer_is_another_when_it_is_not_the_same_choice(choices: list[str]
     assert edited.answer_key_source == "manual"
 
 
+def test_an_answer_that_is_given_or_taken_away_is_another_one() -> None:
+    question = replace(_question(), answer_key_source="ai_inferred")
+    open_question = replace(question, choices=("Least privilege", ""), answer=None)
+
+    given = open_question.edited(
+        QuestionEdit(choices=["Least privilege", "Open shares"], answer="Open shares"), now=EDITED
+    )
+    taken = question.edited(QuestionEdit(choices=["", "Open shares"], answer=None), now=EDITED)
+
+    assert (given.answer_key_source, taken.answer_key_source) == ("manual", "manual")
+
+
 def test_a_source_of_the_answer_that_is_named_is_taken() -> None:
     question = replace(_question(), answer_key_source="ai_inferred")
 

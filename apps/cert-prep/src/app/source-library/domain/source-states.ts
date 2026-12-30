@@ -17,6 +17,9 @@ export function withCurrentSource(
     return item;
   }
   const source = sources.find(({ id }) => id === item.source?.id) ?? item.source;
+  if (item.status === 'status_unavailable' && !isBeingProcessed(source)) {
+    return { ...item, source, status: statusOfAccepted(source), error: null };
+  }
   const isSettled = ['uploaded', 'canceled'].includes(item.status);
   return {
     ...item,

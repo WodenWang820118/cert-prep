@@ -173,9 +173,11 @@ export class SourceLibraryStore {
     this.activate(source.id);
   }
 
-  /** Takes the state of a source after work on it. */
+  /** Takes the state of a source after work on it, unless another project is open. */
   updateSource(source: SourceRead): void {
-    this.putIntoList(source);
+    if (this.projects.selectedProjectId() === source.project_id) {
+      this.putIntoList(source);
+    }
   }
 
   setChunks(chunks: ChunkRead[]): void {

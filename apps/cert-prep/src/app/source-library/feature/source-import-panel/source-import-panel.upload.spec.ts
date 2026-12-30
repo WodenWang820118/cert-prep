@@ -1,5 +1,7 @@
 import type { TestRequest } from '@angular/common/http/testing';
-import { secondAppProject } from '../../../core/testing';
+import { TestBed } from '@angular/core/testing';
+import { appProject, secondAppProject } from '../../../core/testing';
+import { SourceProcessingStore } from '../../data';
 import {
   endedOperation,
   operation,
@@ -526,6 +528,18 @@ describe('The import panel uploads files', () => {
         expect(page.files()[0]).toBe('one.pdf | Canceled');
       });
 
+      it('no longer asks to try again once the end is known', async () => {
+        await cancel('one.pdf', 'work-one');
+        page.streams[page.streams.length - 1].events.error(new Error('lost'));
+        await page.refuse(page.request('GET', `${SOURCES}/one`));
+        expect(page.files()[0]).toContain('Needs retry');
+
+        await page.selectSource('one');
+        await page.answerSource(canceled('one'));
+
+        expect(page.files()[0]).toBe('one.pdf | Canceled');
+      });
+
       it('sends other files while a cancellation goes on', async () => {
         await cancel('one.pdf', 'work-one');
 
@@ -557,6 +571,22 @@ describe('The import panel uploads files', () => {
         expect(page.button('Cancel', page.row('one.pdf'))).toBeUndefined();
       });
     });
+  });
+
+  it('keeps a source out of the project that is chosen before it was read', async () => {
+    await page.open(source('one'));
+    TestBed.inject(SourceProcessingStore).refreshSource(appProject.id, 'one');
+    const [read] = page.waiting('GET', `${SOURCES}/one`).slice(-1);
+    const [chunks] = page.waiting('GET', `${SOURCES}/one/chunks`).slice(-1);
+    await page.selectProject(secondAppProject.id);
+    await page.answer('GET', `/projects/${secondAppProject.id}/sources`, {
+      items: [],
+    });
+
+    await page.reply(read, source('one'));
+    await page.reply(chunks, { items: [] });
+
+    expect(page.sources()).toEqual([]);
   });
 
   describe('when the project changes during an upload', () => {

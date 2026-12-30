@@ -185,7 +185,8 @@ class Question:
         after = [choice.strip() for choice in choices]
         old, new = (self.answer or "").strip(), (answer or "").strip()
         is_corrected_spelling = (
-            len(before) == len(after)
+            bool(old and new)
+            and len(before) == len(after)
             and before.count(old) == after.count(new) == 1
             and before.index(old) == after.index(new)
             and new not in before

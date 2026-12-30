@@ -21,7 +21,7 @@ export class QuestionEditService {
       question: question.question,
       choices: question.choices.length > 0 ? [...question.choices] : ['', ''],
       answer,
-      answerIndex: question.choices.indexOf(answer),
+      answerIndex: answer === '' ? -1 : question.choices.indexOf(answer),
       rationale: question.rationale ?? '',
     };
   }

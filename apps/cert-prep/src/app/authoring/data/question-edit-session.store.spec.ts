@@ -53,6 +53,16 @@ describe('QuestionEditSessionStore', () => {
     expect(editor.saved()).toEqual({ choices: ['12', '4'], answer: '4' });
   });
 
+  it('makes no choice the answer when there was none', () => {
+    const editor = start(
+      questionFixture({ choices: ['A', ''], answer: null }),
+    );
+
+    editor.type(1, 'B');
+
+    expect(editor.saved()).toEqual({ choices: ['A', 'B'], answer: null });
+  });
+
   it('has no answer when the right choice was removed', () => {
     const editor = start();
 

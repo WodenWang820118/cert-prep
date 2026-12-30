@@ -63,12 +63,12 @@ export class SourceCancellationService {
     return this.events.ofOperation(source.project_id, operationId).pipe(
       takeWhile(
         (event) =>
-          this.isInSelectedProject(source) &&
+          this.projects.selectedProjectId() === source.project_id &&
           !isSourceOperationEventTerminal(event),
         true,
       ),
       tap((event) => {
-        if (event.source !== null) this.updateListed(event.source);
+        if (event.source !== null) this.library.updateSource(event.source);
       }),
       ignoreElements(),
       // What broke the stream is worded for developers, not for the learner.
@@ -81,17 +81,9 @@ export class SourceCancellationService {
     return from(this.api.getSource(source.project_id, source.id)).pipe(
       catchError(() => throwError(() => error)),
       switchMap((current) => {
-        this.updateListed(current);
+        this.library.updateSource(current);
         return isBeingProcessed(current) ? throwError(() => error) : EMPTY;
       }),
     );
-  }
-
-  private updateListed(source: SourceRead): void {
-    if (this.isInSelectedProject(source)) this.library.updateSource(source);
-  }
-
-  private isInSelectedProject({ project_id }: SourceRead): boolean {
-    return this.projects.selectedProjectId() === project_id;
   }
 }
