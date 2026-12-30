@@ -43,14 +43,14 @@ def _candidate(
 @pytest.mark.parametrize(
     ("choices", "expected"),
     [
-        (["1 せっきょう", "2 ぜっきょう", "３ ぜっきゅう", "4　せっきゅう"], True),
-        (["せっきょう", "ぜっきょう", "ぜっきゅう", "せっきゅう"], True),
+        (["1 しゅこう", "2 しゅっこう", "３ しゅっこん", "4　すいこう"], True),
+        (["しゅこう", "しゅっこう", "しゅっこん", "すいこう"], True),
         (["1　コーヒー", "2 ケーキ", "3 ラーメン", "4 スープ"], True),
         (["1 適応", "2 合致"], False),
         (["A", "B"], False),
         ([], False),
         ([""], False),
-        (["1 せっきょう", ""], False),
+        (["1 しゅこう", ""], False),
         (["1", "2"], False),
         (["1 "], False),
         (["1 食べる", "2 飲む"], False),
@@ -62,9 +62,9 @@ def test_is_reading_question(choices: list[str], expected: bool) -> None:
 
 def test_fast_first_prompt_reading_candidate_shape_and_ending() -> None:
     candidate = _candidate(
-        question="余暇の楽しみ方はいろいろある。",
-        choices=["1 ようか", "2 よか", "3 よが", "4 ようが"],
-        source_excerpt="1 余暇の楽しみ方はいろいろある。",
+        question="窓辺の鉢植えに水をやる。",
+        choices=["1 そうへん", "2 まどべ", "3 まどへん", "4 そうべ"],
+        source_excerpt="1 窓辺の鉢植えに水をやる。",
     )
     prompt = fast_first_prompt(candidate)
 
@@ -80,9 +80,9 @@ def test_fast_first_prompt_reading_candidate_shape_and_ending() -> None:
         "Rationale must be concise and user-facing."
         in prompt
     )
-    assert "Question: 余暇の楽しみ方はいろいろある。" in prompt
-    assert "Choices:\n1 ようか\n2 よか\n3 よが\n4 ようが" in prompt
-    assert "Source excerpt:\n1 余暇の楽しみ方はいろいろある。" in prompt
+    assert "Question: 窓辺の鉢植えに水をやる。" in prompt
+    assert "Choices:\n1 そうへん\n2 まどべ\n3 まどへん\n4 そうべ" in prompt
+    assert "Source excerpt:\n1 窓辺の鉢植えに水をやる。" in prompt
     assert "Pick the best answer from the choices." not in prompt
     assert prompt.endswith(RATIONALE_LANGUAGE_INSTRUCTION)
     assert prompt.splitlines()[-1] == RATIONALE_LANGUAGE_INSTRUCTION
@@ -143,7 +143,7 @@ def test_fast_first_retry_prompt_reading_candidate_shape_and_ending() -> None:
     long_question = "問 " + ("長い問題文" * 200)
     candidate = _candidate(
         question=long_question,
-        choices=["1 せっきょう", "2 ぜっきょう", "３ ぜっきゅう", "4　せっきゅう"],
+        choices=["1 しゅこう", "2 しゅっこう", "３ しゅっこん", "4　すいこう"],
         source_excerpt="Unique source excerpt that must not appear in retry prompt",
     )
     prompt = fast_first_retry_prompt(candidate)
@@ -229,16 +229,16 @@ def test_reasoning_prompts_end_with_rationale_language_instruction() -> None:
 
 def test_parsing_ignores_extra_target_and_reading_keys() -> None:
     raw_json = (
-        '{"target": "余暇", "reading": "よか", "answer": "2", '
+        '{"target": "窓辺", "reading": "まどべ", "answer": "2", '
         '"rationale": "解說內容", "confidence": "high", "extra_field": 123}'
     )
     payload = json_object(raw_json)
-    assert payload["target"] == "余暇"
-    assert payload["reading"] == "よか"
+    assert payload["target"] == "窓辺"
+    assert payload["reading"] == "まどべ"
 
-    choices = ["1 ようか", "2 よか", "3 よが", "4 ようが"]
+    choices = ["1 そうへん", "2 まどべ", "3 まどへん", "4 そうべ"]
     answer = answer_from_payload(payload["answer"], choices)
-    assert answer == "2 よか"
+    assert answer == "2 まどべ"
 
     confidence = confidence_from_payload(payload["confidence"])
     assert confidence == 0.8

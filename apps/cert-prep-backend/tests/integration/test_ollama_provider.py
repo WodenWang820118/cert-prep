@@ -966,7 +966,7 @@ def test_ollama_fast_first_question_maps_compact_json_to_candidate_choice(
     fake_client = RecordingOllamaClient(
         models=["qwen3.5:4b"],
         chat_content=(
-            '{"target":"余暇","reading":"よか","answer":"2",'
+            '{"target":"窓辺","reading":"まどべ","answer":"2",'
             '"rationale":"Qwen picked the closest reading.","confidence":"high"}'
         ),
     )
@@ -980,24 +980,24 @@ def test_ollama_fast_first_question_maps_compact_json_to_candidate_choice(
     chunk = SourceChunk(
         id="chunk-2",
         page_number=2,
-        text="1 余暇の楽しみ方はいろいろある。 1 ようか 2よか 3よが 4 ようが",
-        source_excerpt="1 余暇の楽しみ方はいろいろある。",
+        text="1 窓辺の鉢植えに水をやる。 1 そうへん 2まどべ 3まどへん 4 そうべ",
+        source_excerpt="1 窓辺の鉢植えに水をやる。",
     )
     candidate = QuestionSuggestion(
         chunk_id=chunk.id,
-        question="余暇の楽しみ方はいろいろある。",
-        choices=["1 ようか", "2 よか", "3 よが", "4 ようが"],
+        question="窓辺の鉢植えに水をやる。",
+        choices=["1 そうへん", "2 まどべ", "3 まどへん", "4 そうべ"],
         answer="",
         answer_key_source="manual",
         rationale="",
         citation_page=2,
-        source_excerpt="1 余暇の楽しみ方はいろいろある。",
+        source_excerpt="1 窓辺の鉢植えに水をやる。",
     )
 
     suggestion = OllamaQuestionWriter(provider).write_fast_first_question(chunk, candidate)
 
     assert suggestion is not None
-    assert suggestion.answer == "2 よか"
+    assert suggestion.answer == "2 まどべ"
     assert suggestion.answer_key_source.value == "ai_inferred"
     assert suggestion.rationale == "Qwen picked the closest reading."
     assert suggestion.confidence == 0.8

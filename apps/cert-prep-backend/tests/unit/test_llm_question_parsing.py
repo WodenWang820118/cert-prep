@@ -168,11 +168,11 @@ def test_question_parser_rejects_answer_with_a_conflicting_visible_marker() -> N
 
 
 def test_question_parser_aligns_whitespace_only_excerpt_to_original_source() -> None:
-    grounded_excerpt = "1余暇の楽しみ方はいろいろある。\n1 ようか\n2 よか"
+    grounded_excerpt = "1窓辺の鉢植えに水をやる。\n1 そうへん\n2 まどべ"
     chunk = SourceChunk(
         id="chunk-2",
         page_number=3,
-        text="問題1 余暇の楽しみ方はいろいろある。 1 ようか 2 よか 問題2",
+        text="問題1 窓辺の鉢植えに水をやる。 1 そうへん 2 まどべ 問題2",
         raw_text=f"問題1\n{grounded_excerpt}\n問題2",
         source_excerpt=grounded_excerpt,
     )
@@ -181,12 +181,12 @@ def test_question_parser_aligns_whitespace_only_excerpt_to_original_source() -> 
         {
             "chunk_id": "chunk-2",
             "citation_page": 3,
-            "question": "余暇の楽しみ方はいろいろある。",
-            "choices": ["1 ようか", "2 よか"],
+            "question": "窓辺の鉢植えに水をやる。",
+            "choices": ["1 そうへん", "2 まどべ"],
             "answer": "1",
             "answer_key_source": "ai_inferred",
             "rationale": "Choice 1 is the correct reading.",
-            "source_excerpt": "1\u00a0余暇の楽しみ方はいろいろある。\u30001 ようか\t2 よか",
+            "source_excerpt": "1\u00a0窓辺の鉢植えに水をやる。\u30001 そうへん\t2 まどべ",
             "confidence": 0.82,
         },
         {3: chunk},
@@ -201,15 +201,15 @@ def test_question_parser_aligns_whitespace_only_excerpt_to_original_source() -> 
     "source_excerpt",
     [
         pytest.param(
-            "1 余暇の楽しみ方はいろいろある。 1 ようか 2 よが",
+            "1 窓辺の鉢植えに水をやる。 1 そうへん 2 まどへん",
             id="character-drift",
         ),
         pytest.param(
-            "1 余暇の楽しみ方はいろいろある！ 1 ようか 2 よか",
+            "1 窓辺の鉢植えに水をやる！ 1 そうへん 2 まどべ",
             id="punctuation-drift",
         ),
         pytest.param(
-            "1\u200b余暇の楽しみ方はいろいろある。 1 ようか 2 よか",
+            "1\u200b窓辺の鉢植えに水をやる。 1 そうへん 2 まどべ",
             id="zero-width-space-is-not-whitespace",
         ),
         pytest.param("\u00a0\t\u3000", id="whitespace-only"),
@@ -218,7 +218,7 @@ def test_question_parser_aligns_whitespace_only_excerpt_to_original_source() -> 
 def test_question_parser_rejects_non_whitespace_or_unsafe_excerpt_drift(
     source_excerpt: str,
 ) -> None:
-    grounded_excerpt = "1余暇の楽しみ方はいろいろある。\n1 ようか\n2 よか"
+    grounded_excerpt = "1窓辺の鉢植えに水をやる。\n1 そうへん\n2 まどべ"
     chunk = SourceChunk(
         id="chunk-2",
         page_number=3,
@@ -230,8 +230,8 @@ def test_question_parser_rejects_non_whitespace_or_unsafe_excerpt_drift(
         {
             "chunk_id": "chunk-2",
             "citation_page": 3,
-            "question": "余暇の楽しみ方はいろいろある。",
-            "choices": ["1 ようか", "2 よか"],
+            "question": "窓辺の鉢植えに水をやる。",
+            "choices": ["1 そうへん", "2 まどべ"],
             "answer": "1",
             "answer_key_source": "ai_inferred",
             "rationale": "Choice 1 is the correct reading.",
@@ -360,10 +360,10 @@ def test_hybrid_generation_completes_visible_jlpt_items_with_fast_first_provider
         page_number=2,
         text=(
             "問題1 の言葉の読み方として最もよいものを、1・2・3・4から一つ選びなさい。\n"
-            "1\n余暇の楽しみ方は いろいろある。\n"
-            "1 ようか\n2 よか\n3 よが\n4 ようが"
+            "1\n窓辺の鉢植えに 水をやる。\n"
+            "1 そうへん\n2 まどべ\n3 まどへん\n4 そうべ"
         ),
-        source_excerpt="余暇の楽しみ方は いろいろある。",
+        source_excerpt="窓辺の鉢植えに 水をやる。",
     )
 
     suggestions = ProviderQuestionWriting().suggestions(
@@ -374,8 +374,8 @@ def test_hybrid_generation_completes_visible_jlpt_items_with_fast_first_provider
     )
 
     assert len(suggestions) == 1
-    assert suggestions[0].question == "余暇の楽しみ方は いろいろある。"
-    assert suggestions[0].answer == "1 ようか"
+    assert suggestions[0].question == "窓辺の鉢植えに 水をやる。"
+    assert suggestions[0].answer == "1 そうへん"
     assert suggestions[0].rationale
 
 
@@ -431,8 +431,8 @@ def test_ollama_prompt_source_skips_notice_pages_and_stays_bounded() -> None:
         page_number=2,
         text=(
             "問題1 の言葉の読み方として最もよいのを、1・2・3・4から"
-            "一つ選びなさい。 1 余暇の楽しみ方はいろいろある。"
-            " 1 ようか 2 よか 3 よが 4 ようが"
+            "一つ選びなさい。 1 窓辺の鉢植えに水をやる。"
+            " 1 そうへん 2 まどべ 3 まどへん 4 そうべ"
         ),
         source_excerpt="問題1 の言葉の読み方として最もよいのを選びなさい。",
     )
@@ -449,7 +449,7 @@ def test_ollama_prompt_source_skips_notice_pages_and_stays_bounded() -> None:
 
     assert "chunk_id:cover" not in source
     assert "chunk_id:page-2" in source
-    assert "余暇" in source
+    assert "窓辺" in source
     assert len(source) <= MAX_PROMPT_SOURCE_CHARS
 
 def test_jlpt_question_blocks_extract_as_unanswered_candidates_without_ai() -> None:
@@ -458,9 +458,9 @@ def test_jlpt_question_blocks_extract_as_unanswered_candidates_without_ai() -> N
         page_number=2,
         text=(
             "問題1 の言葉の読み方として最もよいのを、1・2・3・4から"
-            "一つ選びなさい。 1 余暇の楽しみ方はいろいろある。 "
-            "1 ようか 2 よか 3 よが 4 ようが "
-            "2 その動物は動きが鈍い。 1 するどい 2 にぶい 3 あらい 4 あやうい"
+            "一つ選びなさい。 1 窓辺の鉢植えに水をやる。 "
+            "1 そうへん 2 まどべ 3 まどへん 4 そうべ "
+            "2 この坂道は傾きが緩い。 1 きつい 2 ゆるい 3 ふかい 4 せまい"
         ),
         source_excerpt="問題1 の言葉の読み方として最もよいのを選びなさい。",
     )
@@ -468,8 +468,8 @@ def test_jlpt_question_blocks_extract_as_unanswered_candidates_without_ai() -> N
     suggestions = extract_jlpt_question_blocks([chunk], limit=2)
 
     assert len(suggestions) == 2
-    assert suggestions[0].question == "余暇の楽しみ方はいろいろある。"
-    assert suggestions[0].choices == ("1 ようか", "2 よか", "3 よが", "4 ようが")
+    assert suggestions[0].question == "窓辺の鉢植えに水をやる。"
+    assert suggestions[0].choices == ("1 そうへん", "2 まどべ", "3 まどへん", "4 そうべ")
     assert suggestions[0].answer == ""
     assert suggestions[0].answer_key_source.value == "manual"
     assert suggestions[0].citation_page == 2

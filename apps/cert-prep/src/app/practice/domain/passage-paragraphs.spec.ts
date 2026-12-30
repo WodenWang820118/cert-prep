@@ -23,16 +23,16 @@ describe('passageParagraphs', () => {
     expect(
       passageParagraphs(
         [
-          '山の上には仙人のような人が住んでいて、ふもとの',
+          '山の上には庭師と呼ばれる人が住んでいて、ふもとの',
           '（注1）',
           '村まで下りてくることは、めったにないという。',
-          '（注1）仙人：山に住み、世の中と離れて生きる人',
+          '（注1）庭師：木の枝を切り、庭の形を整える人',
           '（注2）ふもと：山の下のほう',
         ].join('\n'),
       ),
     ).toEqual([
-      '山の上には仙人のような人が住んでいて、ふもとの（注1）村まで下りてくることは、めったにないという。',
-      '（注1）仙人：山に住み、世の中と離れて生きる人',
+      '山の上には庭師と呼ばれる人が住んでいて、ふもとの（注1）村まで下りてくることは、めったにないという。',
+      '（注1）庭師：木の枝を切り、庭の形を整える人',
       '（注2）ふもと：山の下のほう',
     ]);
   });
@@ -192,39 +192,39 @@ describe('passageParagraphs', () => {
 
   it('does not take the numbers of underlined parts for a list', () => {
     const lines = [
-      '庭を楽しむには知識がいると思う人は多い。わたしは',
-      '①それは誤解だと思っている。庭の前に五分だけ立って',
-      '②みるだけでよい。',
+      '木を育てるときは、毎日水をやる人が多い。ところが',
+      '①この庭では三日に一度しかやらない。土の色を見て、',
+      '②白く乾いた朝だけにする。',
     ];
     expect(passageParagraphs(lines.join('\n'))).toEqual([lines.join('')]);
   });
 
   it('gives a mark after an ended paragraph to the next one', () => {
     const text = '朝の庭には、だれもいない時間がある。水をまくと、葉';
-    const next = '仙人のような人が、その庭のいちばん奥に住んでいた。';
+    const next = '庭師と呼ばれる人が、その庭のいちばん奥に住んでいた。';
     expect(
       passageParagraphs([text, 'が光る。', '（注1）', next].join('\n')),
     ).toEqual([`${text}が光る。`, `（注1）${next}`]);
   });
 
   it.each([
-    ['a note', ['（注2）仙人：山に住む人']],
+    ['a note', ['（注2）庭師：庭の木を世話する人']],
     ['nothing', []],
   ])('leaves a mark with the text before it when %s follows', (_, rest) => {
-    const text = '朝の庭には、仙人のような人がいる。水をまくと、葉';
+    const text = '朝の庭には、庭師と呼ばれる人がいる。水をまくと、葉';
     expect(
       passageParagraphs([text, 'が光る。', '(注1)', '(注2)', ...rest].join('\n')),
     ).toEqual([`${text}が光る。(注1)(注2)`, ...rest]);
   });
 
   it.each([
-    ['（注1）', '（注2）', '（注1）仙人 山に住み、世の中と離れて生きる人の', '（注2）ふもと 山の下のほう'],
+    ['（注1）', '（注2）', '（注1）庭師 木の枝を切り、庭の形を整える仕事の', '（注2）ふもと 山の下のほう'],
     // Recognition reads the small number in more than one way.
-    ['(注Ⅰ)', '(注2)', '（注1）仙人 山に住み、世の中と離れて生きる人の', '注2 ふもと 山の下のほう'],
-    ['※1', '※2', '※1 仙人 山に住み、世の中と離れて生きる人のこと', '※2 ふもと 山の下のほう'],
+    ['(注Ⅰ)', '(注2)', '（注1）庭師 木の枝を切り、庭の形を整える仕事の', '注2 ふもと 山の下のほう'],
+    ['※1', '※2', '※1 庭師 木の枝を切り、庭の形を整える仕事のこと', '※2 ふもと 山の下のほう'],
   ])('begins a line with a note that has no colon: %s, %s', (first, second, ...notes) => {
     const text = [
-      `山の上には仙人${first}のような人が住んでいて、ふもと`,
+      `山の上には庭師${first}と呼ばれる人が住んでいて、ふもと`,
       `${second}の村まで下りてくることは、めったにないという。`,
     ];
     expect(passageParagraphs([...text, ...notes].join('\n')).slice(-2)).toEqual(notes);
