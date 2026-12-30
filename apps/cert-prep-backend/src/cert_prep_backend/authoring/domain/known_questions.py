@@ -67,7 +67,8 @@ class _KnownQuestion:
             )
         if self.stem == other.stem:
             return self._shares_choices(other) or self.excerpt == other.excerpt
-        return self._shares_choices(other) and (
+        # No stem is a part of every other one.
+        return bool(self.stem and other.stem) and self._shares_choices(other) and (
             self.stem in other.stem
             or other.stem in self.stem
             or self._has_the_printed_stem_of(other)
@@ -113,12 +114,15 @@ class KnownQuestions:
         for suggestion in suggestions:
             if limit is not None and len(new) >= limit:
                 break
-            question = _KnownQuestion.of(suggestion)
-            of_the_chunk = self._by_chunk[suggestion.chunk_id]
-            if not any(question.is_the_same(known) for known in of_the_chunk):
-                of_the_chunk.append(question)
+            if not self.knows(suggestion):
+                self._by_chunk[suggestion.chunk_id].append(_KnownQuestion.of(suggestion))
                 new.append(suggestion)
         return new
+
+    def knows(self, suggestion: QuestionSuggestion) -> bool:
+        question = _KnownQuestion.of(suggestion)
+        of_the_chunk = self._by_chunk.get(suggestion.chunk_id, ())
+        return any(question.is_the_same(known) for known in of_the_chunk)
 
     def count_in(self, chunk_ids: Collection[str]) -> int:
         return sum(len(self._by_chunk.get(chunk_id, ())) for chunk_id in chunk_ids)

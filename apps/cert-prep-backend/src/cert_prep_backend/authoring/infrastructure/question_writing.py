@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import replace
 
 from cert_prep_backend.authoring.application.ports import ReadingLexicon
@@ -24,6 +24,7 @@ from cert_prep_backend.authoring.domain.models import (
     QuestionGenerationResult,
     QuestionGenerationStrategy,
     QuestionSuggestion,
+    SearchedPage,
     SourceChunk,
     UnavailableQuestionBlock,
 )
@@ -36,7 +37,11 @@ from cert_prep_backend.authoring.domain.ports import (
 from cert_prep_backend.authoring.domain.question import Question
 from cert_prep_backend.authoring.domain.question_admission import is_printed_listening_page
 from cert_prep_backend.authoring.infrastructure.cancelable_model import CancelableModel
-from cert_prep_backend.authoring.infrastructure.ollama_question_writer import OllamaQuestionWriter
+from cert_prep_backend.authoring.infrastructure.ollama_question_writer import (
+    EXAM_PAGE_SEARCH_VERSION,
+    OllamaQuestionWriter,
+)
+from cert_prep_backend.authoring.infrastructure.page_progress import PageProgress
 from cert_prep_backend.authoring.infrastructure.placeholder_question_writer import PlaceholderQuestionWriter
 from cert_prep_backend.platform.errors import LanguageModelUnavailable
 from cert_prep_backend.source_library.domain.exam_content import chunk_order_base
@@ -84,6 +89,7 @@ def _completed_questions(
     completer: FastFirstQuestionWriter,
     candidates: Sequence[QuestionSuggestion],
     chunks: Sequence[SourceChunk],
+    progress: PageProgress,
 ) -> QuestionGenerationResult:
     """The questions read from the source with an answer, and those that got none."""
 
@@ -102,6 +108,7 @@ def _completed_questions(
             failure_reason = str(exc)
         else:
             failure_reason = "Capture Runtime question completion returned no playable answer."
+        progress.finish([candidate.citation_page])
         if completed is not None:
             editable = as_editable_question(completed)
             if editable.answer and editable.answer in editable.choices:
@@ -112,41 +119,50 @@ def _completed_questions(
     return QuestionGenerationResult(suggestions=generated, unavailable_blocks=unavailable_blocks)
 
 
-def _extracted_questions(
-    extractor: ReasoningQuestionWriter,
-    chunks: Sequence[SourceChunk],
-    limit: int,
-    known: KnownQuestions,
-    *,
-    can_all_fail: bool,
-) -> list[QuestionSuggestion]:
-    """The questions a model finds in these chunks, asked for one prompt after the other. The
-    model does not know which questions of the chunks are known, so it is asked for as many more. A
-    call that fails is left out. When not one was answered, that is no source without questions,
-    but a failure."""
+class _PageSearch:
+    """Asks a model for the questions of chunks, one prompt after the other."""
 
-    generated: list[QuestionSuggestion] = []
-    failure: LanguageModelUnavailable | None = None
-    was_answered = False
-    for together in _asked_together(chunks):
-        remaining = limit - len(generated)
-        if remaining <= 0:
-            break
-        try:
-            suggestions = extractor.write_reasoning_questions(
-                together, remaining + known.count_in(_ids(together))
-            )
-        except LanguageModelUnavailable as exc:
-            if not is_non_fatal_generation_error(exc):
-                raise
-            failure = exc
-            continue
-        was_answered = True
-        suggestions = _with_source_order(suggestions, together)
-        generated += known.take_new(map(as_editable_question, suggestions), remaining)
-    if failure is not None and not was_answered and not can_all_fail:
-        raise failure
-    return generated
+    def __init__(
+        self, extractor: ReasoningQuestionWriter, known: KnownQuestions, progress: PageProgress
+    ) -> None:
+        self._extractor = extractor
+        self._known = known
+        self._progress = progress
+        self.suggestions: list[QuestionSuggestion] = []
+        # The prompts whose questions are all among the suggestions or known.
+        self.answered_in_full: list[Sequence[SourceChunk]] = []
+        # When not one prompt was answered, that is no source without questions, but a failure.
+        self.failure: LanguageModelUnavailable | None = None
+
+    def ask(self, prompts: Sequence[Sequence[SourceChunk]], limit: int) -> None:
+        """Ask until there are as many questions as the limit. The model does not know which
+        questions of the chunks are known, so it is asked for as many more. A call that fails is
+        left out."""
+
+        was_answered = False
+        for chunks in prompts:
+            remaining = limit - len(self.suggestions)
+            if remaining <= 0:
+                break
+            try:
+                found = self._extractor.write_reasoning_questions(
+                    chunks, remaining + self._known.count_in(_ids(chunks))
+                )
+            except LanguageModelUnavailable as exc:
+                if not is_non_fatal_generation_error(exc):
+                    raise
+                self.failure = exc
+                continue
+            was_answered = True
+            self._progress.finish(chunk.page_number for chunk in chunks)
+            suggestions = _with_source_order(found.suggestions, chunks)
+            new = self._known.take_new(map(as_editable_question, suggestions))
+            self.suggestions += new[:remaining]
+            missed = any(not self._known.knows(question) for question in found.refused)
+            if found.is_complete and len(new) <= remaining and not missed:
+                self.answered_in_full.append(chunks)
+        if was_answered:
+            self.failure = None
 
 
 def _ids(chunks: Sequence[SourceChunk]) -> set[str]:
@@ -205,16 +221,24 @@ def _unavailable_block(candidate: QuestionSuggestion, reason: str) -> Unavailabl
 
 
 class ProviderQuestionWriting:
-    """Writes questions with the configured language model, through its question writer."""
+    """Writes questions with the configured language model, through its question writer.
+
+    ``searched_pages`` are not asked for again. ``report_progress`` gets the number of pages that
+    are done and of all that the request works on (see ``PageProgress``).
+    """
 
     def __init__(
         self,
         *,
         reading_lexicon: ReadingLexicon | None = None,
         ensure_not_canceled: Callable[[], None] | None = None,
+        report_progress: Callable[[int, int], None] | None = None,
+        searched_pages: Collection[SearchedPage] = (),
     ) -> None:
         self._reading_lexicon = reading_lexicon
         self._ensure_not_canceled = ensure_not_canceled
+        self._report_progress = report_progress
+        self._searched_pages = frozenset(searched_pages)
 
     def writer_for(self, model: object) -> QuestionWritingCapability:
         return question_writer_for(
@@ -252,8 +276,9 @@ class ProviderQuestionWriting:
         pages with complete deterministic blocks only get answers (Sudachi for gated
         reading items, otherwise the fast-first model call); pages without one are sent
         to model extraction (see ``_asked_together``), whose items pass the admission rules in
-        ``domain/question_admission.py``. The background path in ``question_jobs.py`` only
-        takes pages with a deterministic block, and writes the first question of each.
+        ``domain/question_admission.py``. An exam page that this model answered in full before
+        is left out. The background path in ``question_jobs.py`` only takes pages with a
+        deterministic block, and writes the first question of each.
 
         A non-fatal completion failure is scoped to the parsed block that caused it.
         Runtime/provider failures that are not safe to continue still propagate so
@@ -275,23 +300,58 @@ class ProviderQuestionWriting:
         completer = provider_capability(writer, FastFirstQuestionWriter)
         extractor = provider_capability(writer, ReasoningQuestionWriter)
         read = [] if completer is None else read
+        to_answer = known.take_new(read, limit)
+        pages_read = {candidate.chunk_id for candidate in read}
+        to_search = [] if extractor is None else self._to_search(
+            model, [chunk for chunk in chunks if chunk.id not in pages_read]
+        )
+        progress = PageProgress(self._report_progress)
+        pages_to_search = [chunk.page_number for prompt in to_search for chunk in prompt]
+        answers_are_enough = len(to_answer) >= limit
+        progress.plan(
+            [candidate.citation_page for candidate in to_answer]
+            + ([] if answers_are_enough else pages_to_search)
+        )
+
         result = QuestionGenerationResult(suggestions=[], unavailable_blocks=[])
         if completer is not None:
-            result = _completed_questions(completer, known.take_new(read, limit), chunks)
+            result = _completed_questions(completer, to_answer, chunks, progress)
         if extractor is not None:
-            pages_read = {candidate.chunk_id for candidate in read}
-            extracted = _extracted_questions(
-                extractor,
-                [chunk for chunk in chunks if chunk.id not in pages_read],
-                limit - len(result.suggestions),
-                known,
-                can_all_fail=bool(result.suggestions or result.unavailable_blocks),
+            remaining = limit - len(result.suggestions)
+            if answers_are_enough and remaining > 0:
+                progress.plan(pages_to_search)
+            search = _PageSearch(extractor, known, progress)
+            search.ask(to_search, remaining)
+            if search.failure is not None and not (result.suggestions or result.unavailable_blocks):
+                raise search.failure
+            result.suggestions.extend(search.suggestions)
+            result.searched_pages.extend(
+                self._searched_page(model, chunks[0])
+                for chunks in search.answered_in_full
+                if is_of_an_exam(chunks[0])
             )
-            result.suggestions.extend(extracted)
         elif not read:
             written = writer.write_questions(chunks, limit + known.count_in(_ids(chunks)))
             result.suggestions.extend(known.take_new(map(as_editable_question, written), limit))
         return result
+
+    def _to_search(
+        self, model: object, chunks: Sequence[SourceChunk]
+    ) -> list[list[SourceChunk]]:
+        """The prompts for these chunks without the exam pages that were searched. Those are taken
+        out of the prompts, so that the pages around them are asked for as before. Of other
+        material the model writes questions of its own, new ones each time."""
+
+        return [
+            prompt
+            for prompt in _asked_together(chunks)
+            if not is_of_an_exam(prompt[0])
+            or self._searched_page(model, prompt[0]) not in self._searched_pages
+        ]
+
+    @staticmethod
+    def _searched_page(model: object, chunk: SourceChunk) -> SearchedPage:
+        return SearchedPage.of(chunk, str(getattr(model, "model", "")), EXAM_PAGE_SEARCH_VERSION)
 
     def import_suggestions(
         self, model: object, chunks: Sequence[SourceChunk], limit: int

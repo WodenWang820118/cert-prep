@@ -28,6 +28,7 @@ __all__ = [
     "generate_source_questions",
     "list_questions",
     "list_generation_jobs",
+    "list_unfinished_manual_generations",
     "questions_for",
     "retry_generation_jobs",
     "start_manual_generation",
@@ -146,6 +147,14 @@ def view_manual_generation(
     work: QuestionGenerationWork, project_id: str, source_id: str, operation_id: str
 ) -> ManualQuestionGeneration:
     return work.manual_operation(project_id, source_id, operation_id)
+
+
+def list_unfinished_manual_generations(
+    work: QuestionGenerationWork, project_id: str, source_id: str
+) -> list[ManualQuestionGeneration]:
+    """What a page that was loaded anew has to show of the source's generation."""
+
+    return work.unfinished_manual_operations(project_id, source_id)
 
 
 def cancel_manual_generation(

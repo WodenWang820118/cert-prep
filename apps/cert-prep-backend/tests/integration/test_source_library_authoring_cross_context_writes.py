@@ -17,7 +17,7 @@ from sqlite3 import Connection
 
 import pytest
 
-from cert_prep_backend.authoring.domain.models import QuestionSuggestion
+from cert_prep_backend.authoring.domain.models import QuestionGenerationResult, QuestionSuggestion
 from cert_prep_backend.authoring.domain.question import NewQuestion
 from cert_prep_backend.authoring.infrastructure import question_generation_jobs
 from cert_prep_backend.authoring.infrastructure import manual_operations
@@ -366,7 +366,7 @@ def test_a_committed_manual_operation_records_the_source_question_count(
         operation_id=operation.id,
         project_id="proj",
         source_id="doc",
-        suggestions=[_suggestion("doc-chunk", "First?")],
+        generation=QuestionGenerationResult([_suggestion("doc-chunk", "First?")], []),
         effective_provider="future-provider",
         effective_model="qwen3.5:4b",
         fallback_reason=None,
@@ -435,7 +435,7 @@ def test_the_source_question_count_rolls_back_with_the_question_commit(
                 operation_id=operation.id,
                 project_id="proj",
                 source_id="doc",
-                suggestions=[_suggestion("doc-chunk", "First?")],
+                generation=QuestionGenerationResult([_suggestion("doc-chunk", "First?")], []),
                 effective_provider=None,
                 effective_model=None,
                 fallback_reason=None,

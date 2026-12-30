@@ -6,6 +6,7 @@ from cert_prep_backend.authoring.domain.deterministic_parser import extract_jlpt
 from cert_prep_backend.authoring.domain.exam_chunks import chunks_with_exam_content
 from cert_prep_backend.authoring.domain.generation import QuestionJobCanceledError
 from cert_prep_backend.authoring.domain.models import (
+    FoundQuestions,
     QuestionGenerationStrategy,
     QuestionSuggestion,
     SourceChunk,
@@ -83,7 +84,7 @@ class RecordingHybridProvider:
             suggestions = [suggestions[0], suggestions[0], replace(
                 suggestions[0], question="A second distinct widget?"
             )]
-        return suggestions
+        return FoundQuestions(suggestions, is_complete=True)
 
 
 def _generate(provider, chunks, limit=10, stored=()):
@@ -109,9 +110,9 @@ def test_a_further_request_brings_the_next_questions_of_a_model():
         def write_reasoning_questions(self, chunks, limit):
             super().write_reasoning_questions(chunks, limit)
             names = ("door", "lamp", "shelf")
-            return [
+            return FoundQuestions([
                 replace(_reasoned(chunks[0]), question=f"Where is the {name}?") for name in names
-            ][:limit]
+            ][:limit], is_complete=len(names) < limit)
 
     stored = []
     calls = []
@@ -348,7 +349,7 @@ def test_without_fast_first_capability_every_page_goes_to_the_model():
 
         def write_reasoning_questions(self, chunks, limit):
             self.calls.append(([chunk.id for chunk in chunks], limit))
-            return [_reasoned(chunks[-1])]
+            return FoundQuestions([_reasoned(chunks[-1])], is_complete=True)
 
     provider = ReasoningOnly()
     result = _generate(provider, [_page(1, parsed=True), _page(2)], 2)
@@ -395,7 +396,8 @@ def test_several_reasoning_questions_keep_their_order_within_the_chunk():
 def test_reasoning_source_order_is_defaulted_only_when_absent(background, source_order):
     class OrderedReasoningProvider(RecordingHybridProvider):
         def write_reasoning_questions(self, chunks, limit, **kwargs):
-            return [replace(_reasoned(chunks[0]), source_order=source_order)]
+            suggestion = replace(_reasoned(chunks[0]), source_order=source_order)
+            return FoundQuestions([suggestion], is_complete=True)
 
     chunk = replace(_page(2), chunk_index=2)
     provider = OrderedReasoningProvider()

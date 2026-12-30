@@ -97,6 +97,15 @@ def get_operation(
     return operation_from_row(row)
 
 
+def unfinished_operations(
+    db: Database, *, project_id: str, source_id: str, sources: ProjectSources
+) -> list[ManualQuestionGeneration]:
+    sources.require(project_id, source_id)
+    with db.connect() as connection:
+        row = _active_operation(connection, project_id, source_id)
+    return [] if row is None else [operation_from_row(row)]
+
+
 def recover_operations(db: Database) -> list[ManualQuestionGeneration]:
     now = utc_now()
     with db.connect() as connection:
@@ -139,6 +148,16 @@ def ensure_not_canceled(db: Database, operation_id: str) -> None:
     if row is None:
         raise NotFoundError("Manual question generation operation not found.")
     operation_from_row(row).ensure_not_canceled()
+
+
+def record_progress(
+    db: Database, operation_id: str, pages_done: int, pages_total: int
+) -> ManualQuestionGeneration:
+    return _transition(
+        db,
+        operation_id,
+        lambda operation, now: operation.with_progress(pages_done, pages_total, now),
+    )
 
 
 def begin_commit(db: Database, operation_id: str) -> ManualQuestionGeneration:
@@ -188,6 +207,8 @@ def operation_from_row(row: Row) -> ManualQuestionGeneration:
         effective_model=row["effective_model"],
         fallback_reason=row["fallback_reason"],
         generated_count=row["generated_count"],
+        pages_done=row["pages_done"],
+        pages_total=row["pages_total"],
         unavailable_blocks=tuple(_unavailable_blocks_from_row(row)),
         error=row["error"],
         created_at=row["created_at"],
@@ -259,7 +280,7 @@ def _apply(
         """
         UPDATE manual_question_generations
         SET status = ?, phase = ?, cancellable = ?, error = ?, commit_started_at = ?,
-            updated_at = ?
+            pages_done = ?, pages_total = ?, updated_at = ?
         WHERE id = ? AND status = ?
         """,
         (
@@ -268,6 +289,8 @@ def _apply(
             int(after.cancellable),
             after.error,
             after.commit_started_at,
+            after.pages_done,
+            after.pages_total,
             after.updated_at,
             before.id,
             before.status.value,
@@ -298,6 +321,8 @@ __all__ = [
     "mark_canceled",
     "mark_failed",
     "operation_from_row",
+    "record_progress",
     "recover_operations",
     "request_cancel",
+    "unfinished_operations",
 ]

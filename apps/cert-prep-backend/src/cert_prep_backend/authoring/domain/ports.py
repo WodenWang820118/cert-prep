@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any, Protocol, runtime_checkable
 
-from cert_prep_backend.authoring.domain.models import QuestionSuggestion, SourceChunk
+from cert_prep_backend.authoring.domain.models import FoundQuestions, QuestionSuggestion, SourceChunk
 
 __all__ = [
     "QuestionWriter",
@@ -37,8 +37,8 @@ class ReasoningQuestionWriter(Protocol):
         chunks: Sequence[SourceChunk],
         limit: int,
         **kwargs: Any,
-    ) -> list[QuestionSuggestion]:
-        """Generate questions through the provider's reasoning path."""
+    ) -> FoundQuestions:
+        """Generate questions through the provider's reasoning path, and say whether they are all."""
         pass
 
 

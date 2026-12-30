@@ -4,6 +4,7 @@
 // and project switching. Real OCR on a packaged app is
 // apps/cert-prep-desktop/scripts/acceptance-real.spec.mts.
 import { expect, test, type Page } from '@playwright/test';
+import type { ManualQuestionGenerationRead } from '@cert-prep/api';
 import {
   apiBaseUrl,
   devToken,
@@ -47,6 +48,62 @@ test('opens the Capture Workbench from the sources', async ({ page }) => {
   await expect(
     page.getByRole('heading', { name: 'Capture Workbench', exact: true }),
   ).toBeVisible();
+});
+
+test('shows a request that runs, and its cancellation, also after the page is loaded again', async ({ page }) => {
+  const api = await installMockCertPrepApi(page);
+  await seedMockApiConfig(page, apiBaseUrl, devToken);
+  await createWorkspaceWithUploadedSource(page, api);
+  const generations = `/projects/${api.project.id}/sources/${api.source.id}/question-generations`;
+  const running = {
+    id: 'generation-of-before',
+    project_id: api.project.id,
+    source_id: api.source.id,
+    limit: 50,
+    strategy: 'hybrid_reasoning',
+    status: 'running',
+    phase: 'generating',
+    cancellable: true,
+    provider: 'mock',
+    model: 'mock-model',
+    generated_count: 0,
+    pages_done: 3,
+    pages_total: 12,
+    created_at: api.source.created_at,
+    updated_at: api.source.updated_at,
+  } satisfies ManualQuestionGenerationRead;
+  let current: ManualQuestionGenerationRead = running;
+  const answer = (body: unknown) => ({
+    status: 200,
+    contentType: 'application/json',
+    headers: { 'Access-Control-Allow-Origin': '*' },
+    body: JSON.stringify(body),
+  });
+  await page.route((url) => url.pathname.startsWith(generations), async (route) => {
+    const { pathname } = new URL(route.request().url());
+    // No event comes: the language model is in the middle of an answer.
+    if (pathname.endsWith('/events')) return;
+    if (route.request().method() === 'OPTIONS') return route.fallback();
+    if (route.request().method() === 'DELETE') {
+      current = { ...running, status: 'cancel_requested', phase: 'canceling', cancellable: false };
+      return route.fulfill(answer(current));
+    }
+    return route.fulfill(answer({ items: [current] }));
+  });
+
+  const status = page.getByTestId('question-generation-status');
+  await page.reload();
+  await openSources(page);
+  await expect(status).toContainText('Preparing questions: 3 of 12 pages done');
+  await expect(page.getByTestId('question-generate')).toBeHidden();
+
+  await page.getByTestId('question-cancel').click();
+  await expect(status).toContainText('Canceling...');
+  await expect(page.getByTestId('question-cancel')).toBeHidden();
+
+  await page.reload();
+  await openSources(page);
+  await expect(status).toContainText('Canceling...');
 });
 
 test('observes manual question generation on the page of the sources', async ({ page }) => {

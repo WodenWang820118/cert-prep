@@ -128,6 +128,12 @@ def test_a_digit_inside_a_choice_is_no_label() -> None:
     assert known.take_new([other]) == [other]
 
 
+def test_a_question_without_a_stem_is_not_taken_for_one_with_the_same_choices() -> None:
+    known = KnownQuestions([_question("The door is shut.", source_excerpt="The door is shut.")])
+    for stem in ("", " ... "):
+        assert not known.knows(_question(stem, source_excerpt="The lamp is on."))
+
+
 def test_a_choice_of_a_label_alone_is_no_shared_text() -> None:
     known = KnownQuestions([_question("", choices=("A ", "B ", "1 "))])
     other = _question("Which one?", choices=("C ", "D ", "2 "), source_excerpt="Which one?")

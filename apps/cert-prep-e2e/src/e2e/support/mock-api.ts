@@ -6,6 +6,7 @@ import type {
   HealthResponse,
   LLMHealthRead,
   LLMProviderSelectionRead,
+  ManualQuestionGenerationList,
   ManualQuestionGenerationRead,
   OllamaDeviceRead,
   PracticeAttemptCreate,
@@ -695,6 +696,8 @@ export async function installMockCertPrepApi(
           provider: 'mock',
           model: 'mock-model',
           generated_count: Math.min(limit, storedQuestions.length),
+          pages_done: 1,
+          pages_total: 1,
           created_at: questionWorkSource.created_at,
           updated_at: questionWorkSource.updated_at,
         } satisfies ManualQuestionGenerationRead;
@@ -702,6 +705,11 @@ export async function installMockCertPrepApi(
         await fulfillJson(route, 202, {
           ...operation, status: 'queued', phase: 'queued', generated_count: 0,
         } satisfies ManualQuestionGenerationRead);
+        return;
+      }
+      if (method === 'GET' && path === generationsPath) {
+        // Every generation of this mock ends at once.
+        await fulfillJson(route, 200, { items: [] } satisfies ManualQuestionGenerationList);
         return;
       }
       if (method === 'GET') {
@@ -1351,6 +1359,7 @@ export function expectedSeenPaths(api: MockCertPrepApi): Set<string> {
     `POST /projects/${api.project.id}/sources`,
     `GET /projects/${api.project.id}/sources/${api.source.id}`,
     `GET /projects/${api.project.id}/sources/${api.source.id}/chunks`,
+    `GET /projects/${api.project.id}/sources/${api.source.id}/question-generations`,
     `GET /projects/${api.project.id}/questions`,
     `GET /projects/${api.project.id}/practice-sessions`,
     `POST /projects/${api.project.id}/practice-sessions`,

@@ -25,9 +25,14 @@ export const AUTHORING_TEXTS = defineTexts(
         'Questions are ready to edit. Retry to prepare any missing questions.',
       failed: 'Could not prepare questions. Retry.',
       preparing: 'Preparing questions...',
+      preparingPages: (done: number, total: number) =>
+        `Preparing questions: ${done} of ${total} ${total === 1 ? 'page' : 'pages'} done`,
+      canceling:
+        'Canceling... The language model finishes its current answer first.',
       canceled: 'Canceled. No questions were added.',
       noneFound:
         'No questions were generated from this source. It has no recognizable multiple-choice questions, for example a listening transcript whose choices are spoken.',
+      noMoreFound: 'No more questions were found in this source.',
       readyWithEvidence:
         'Questions are ready to edit. Check the source evidence below.',
       ready: 'Questions are ready to edit.',
@@ -84,9 +89,13 @@ export const AUTHORING_TEXTS = defineTexts(
       partlyFailed: '題目可以編輯了。按「重試」補上缺少的題目。',
       failed: '題目沒有產生成功，請重試。',
       preparing: '正在產生題目…',
+      preparingPages: (done: number, total: number) =>
+        `正在產生題目：已完成 ${done} 頁，共 ${total} 頁`,
+      canceling: '正在取消…要等語言模型完成目前的回答。',
       canceled: '已取消，沒有加入題目。',
       noneFound:
         '這份教材沒有產生題目，因為裡面找不到選擇題。例如聽力錄音的選項是用唸的，就不會成為題目。',
+      noMoreFound: '這份教材沒有找到更多題目。',
       readyWithEvidence: '題目可以編輯了。請對照下方的教材原文。',
       ready: '題目可以編輯了。',
       preparingSource: '正在處理教材…',

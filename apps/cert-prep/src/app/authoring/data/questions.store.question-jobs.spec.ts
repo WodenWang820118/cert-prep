@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { of, Subject, throwError } from 'rxjs';
+import { NEVER, of, Subject, throwError } from 'rxjs';
 import { CERT_PREP_API } from '../../core/data';
 import { CertPrepSseClient } from '../../core/data';
 import { QuestionsStore } from './questions.store';
@@ -197,6 +197,32 @@ describe('QuestionsStore question jobs', () => {
     expect(store.questionJobs()).toEqual([]);
   });
 
+  it.each(['are on their way', 'cannot be read'])(
+    'shows no jobs of the source before while those of a source in work %s',
+    (outcome) => {
+      const store = TestBed.inject(QuestionsStore);
+      const sourceLibrary = TestBed.inject(SourceLibraryStore);
+      const sources = ['source-1', 'source-2'].map((id) =>
+        sourceRead({ id, status: 'processing', chunks_count: 1 }),
+      );
+      const canceling = questionJob({ status: 'cancel_requested', cancellable: false });
+      apiClient.listQuestions.mockReturnValue(of({ items: [] }));
+      apiClient.listSourceQuestionJobs.mockReturnValueOnce(of({ items: [canceling] }));
+      activateSource(sourceLibrary, sources[0], sources);
+      TestBed.tick();
+      expect(store.isCanceling()).toBe(true);
+
+      apiClient.listSourceQuestionJobs.mockReturnValueOnce(
+        outcome === 'cannot be read' ? throwError(() => new Error('jobs offline')) : NEVER,
+      );
+      activateSource(sourceLibrary, sources[1], sources);
+      TestBed.tick();
+
+      expect(store.questionJobs()).toEqual([]);
+      expect(store.isCanceling()).toBe(false);
+    },
+  );
+
   it('retries skipped question jobs for the current source', () => {
     const store = TestBed.inject(QuestionsStore);
     const sourceLibrary = TestBed.inject(SourceLibraryStore);
@@ -250,6 +276,37 @@ describe('QuestionsStore question jobs', () => {
     );
     expect(store.questionJobs()).toEqual([canceledJob]);
   });
+
+  it.each(['answers', 'fails'])(
+    'is canceling only for the source whose jobs were canceled when the service %s late',
+    (outcome) => {
+      const store = TestBed.inject(QuestionsStore);
+      const sourceLibrary = TestBed.inject(SourceLibraryStore);
+      const sources = [sourceRead(), sourceRead({ id: 'source-2' })];
+      activateSource(sourceLibrary, sources[0], sources);
+      TestBed.tick();
+      store.questionJobs.set([questionJob({ status: 'running' })]);
+      const answer = new Subject<ReturnType<typeof questionJob>>();
+      apiClient.cancelSourceQuestionJob.mockReturnValue(answer);
+      store.cancelActiveQuestionJobs();
+      expect(store.isCanceling()).toBe(true);
+
+      activateSource(sourceLibrary, sources[1], sources);
+      TestBed.tick();
+      expect(store.isCanceling()).toBe(false);
+      expect(store.cancelingQuestionJobs()).toBe(false);
+
+      if (outcome === 'answers') {
+        answer.next(questionJob({ status: 'cancel_requested', cancellable: false }));
+        answer.complete();
+      } else {
+        answer.error(new Error('offline'));
+      }
+      activateSource(sourceLibrary, sources[0], sources);
+      TestBed.tick();
+      expect(store.cancelingQuestionJobs()).toBe(false);
+    },
+  );
 });
 
 function activateSource(
