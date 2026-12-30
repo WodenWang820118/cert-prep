@@ -2165,6 +2165,24 @@ MIGRATIONS: Final[tuple[tuple[int, str], ...]] = (
         ALTER TABLE practice_session_questions ADD COLUMN passage TEXT;
         """,
     ),
+    (
+        41,
+        # How many pages of a request are done, and the exam pages that a model has answered in
+        # full. What older requests asked for was not recorded, so every page is open.
+        """
+        ALTER TABLE manual_question_generations
+            ADD COLUMN pages_done INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE manual_question_generations
+            ADD COLUMN pages_total INTEGER NOT NULL DEFAULT 0;
+        CREATE TABLE searched_pages (
+            chunk_id TEXT NOT NULL REFERENCES source_chunks(id) ON DELETE CASCADE,
+            model TEXT NOT NULL,
+            text_digest TEXT NOT NULL,
+            search_version INTEGER NOT NULL,
+            PRIMARY KEY (chunk_id, model)
+        );
+        """,
+    ),
 )
 
 

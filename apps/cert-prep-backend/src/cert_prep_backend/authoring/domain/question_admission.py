@@ -111,7 +111,9 @@ def admit_extracted_question(candidate: ExtractedQuestion) -> QuestionAdmission:
     # Only exam pages are held to quoting: other study material has no printed stems.
     if candidate.exam_page and grounded_share(stem, candidate.source_text) < MIN_STEM_GROUNDING:
         return QuestionAdmission(rejection=AdmissionRejection.STEM_NOT_IN_SOURCE)
-    if candidate.exam_page and not _has_printed_choices(candidate):
+    if candidate.exam_page and not has_printed_choices(
+        candidate.choices, candidate.source_text
+    ):
         return QuestionAdmission(rejection=AdmissionRejection.CHOICES_NOT_IN_SOURCE)
     if not candidate.is_printed:
         return QuestionAdmission(question=stem, choices=candidate.choices)
@@ -155,14 +157,14 @@ def _stem_is_a_choice(stem: str, choices: Sequence[str]) -> bool:
     return bool(core) and any(core in _CHOICE_LABEL.sub("", choice) for choice in choices)
 
 
-def _has_printed_choices(candidate: ExtractedQuestion) -> bool:
+def has_printed_choices(choices: Sequence[str], source_text: str) -> bool:
     """Whether more than half of the choices stand on the page, with or without their labels."""
 
     printed = sum(
-        any(is_written_in(text, candidate.source_text) for text in choice_texts(choice))
-        for choice in candidate.choices
+        any(is_written_in(text, source_text) for text in choice_texts(choice))
+        for choice in choices
     )
-    return printed * 2 > len(candidate.choices)
+    return printed * 2 > len(choices)
 
 
 def is_printed_listening_page(source: str) -> bool:

@@ -143,6 +143,20 @@ def test_a_new_manual_operation_is_queued_and_cancellable() -> None:
     assert (operation.generated_count, operation.unavailable_blocks, operation.commit_started_at) == (0, (), None)
 
 
+def test_only_a_running_manual_operation_moves_on_and_each_run_counts_anew() -> None:
+    queued = _operation()
+    assert queued.with_progress(1, 2, LATER) is queued
+    running = queued.start(NOW).with_progress(1, 2, LATER)
+    assert (running.pages_done, running.pages_total, running.updated_at) == (1, 2, LATER)
+
+    canceling = running.cancel(LATER)
+    assert canceling.with_progress(2, 2, LATER) is canceling
+    assert (canceling.pages_done, canceling.pages_total) == (1, 2)
+    # A run that the app was closed on starts again from the queue.
+    again = replace(running, status=Operation.QUEUED).start(LATER)
+    assert (again.pages_done, again.pages_total) == (0, 0)
+
+
 def test_a_manual_operation_commits_once_and_keeps_its_first_commit_time() -> None:
     committing = _operation().start(NOW).begin_commit(LATER)
 

@@ -19,10 +19,12 @@ from cert_prep_backend.ai_providers.domain.provider import (
 from cert_prep_backend.authoring.domain.exam_chunks import is_exam_source_chunk
 from cert_prep_backend.authoring.domain.deterministic_parser import (
     extract_jlpt_question_blocks,
+    fit_one_prompt,
     source_text_and_chunks_for_prompt,
 )
 from cert_prep_backend.authoring.domain.models import (
     AnswerKeySource,
+    FoundQuestions,
     QuestionSuggestion,
     SourceChunk,
 )
@@ -36,6 +38,7 @@ from cert_prep_backend.authoring.domain.reading_solver import (
 from cert_prep_backend.authoring.infrastructure.reasoning_parser import (
     admit_reasoning_item,
     json_payload,
+    refused_question,
     user_facing_rationale,
 )
 from cert_prep_backend.authoring.infrastructure.response_parsing import (
@@ -48,6 +51,11 @@ from cert_prep_backend.authoring.infrastructure.response_parsing import (
 )
 from cert_prep_backend.platform.errors import LanguageModelUnavailable
 from cert_prep_contracts.questions import RationaleOrigin
+
+# The way an exam page is searched for questions: the prompts below, the reading of the reply and
+# the admission rules. Raise it when a change of them can bring other questions, so that the pages
+# searched before are asked for again. tests/unit/authoring/test_exam_page_search.py reminds of it.
+EXAM_PAGE_SEARCH_VERSION = 1
 
 _LOGGER = logging.getLogger(__name__)
 _REASONING_JSON_ATTEMPTS = 4
@@ -87,7 +95,7 @@ class OllamaQuestionWriter:
             return extracted
 
         generated = self.write_reasoning_questions(chunks, limit - len(extracted))
-        return dedupe_suggestions([*extracted, *generated], limit)
+        return dedupe_suggestions([*extracted, *generated.suggestions], limit)
 
     def write_reasoning_questions(
         self,
@@ -97,11 +105,11 @@ class OllamaQuestionWriter:
         num_ctx: int = 8192,
         num_predict: int = 4096,
         keep_alive: str | float | int | None = DEFAULT_KEEP_ALIVE,
-    ) -> list[QuestionSuggestion]:
+    ) -> FoundQuestions:
         """Ask Ollama for structured JSON questions and validate grounded results."""
 
         if not chunks or limit <= 0:
-            return []
+            return FoundQuestions([], is_complete=False)
 
         source, prompt_chunks = source_text_and_chunks_for_prompt(chunks)
         return self._model.json_chat_session(
@@ -128,7 +136,7 @@ class OllamaQuestionWriter:
         num_ctx: int,
         num_predict: int,
         keep_alive: str | float | int | None,
-    ) -> list[QuestionSuggestion]:
+    ) -> FoundQuestions:
         payload = _request_reasoning_payload(
             chat,
             _reasoning_user_prompt(source, limit=limit),
@@ -137,20 +145,15 @@ class OllamaQuestionWriter:
             keep_alive=keep_alive,
         )
 
-        chunks_by_page = _page_chunks_by_page(prompt_chunks)
-        chunks_by_id = {chunk.id: chunk for chunk in prompt_chunks}
-        suggestions = _suggestions_from_reasoning_payload(
-            payload,
-            chunks_by_page=chunks_by_page,
-            chunks_by_id=chunks_by_id,
-            limit=limit,
-        )
+        suggestions, refused = _questions_from_reasoning_payload(payload, prompt_chunks, limit)
         if (
             limit <= 1
             or len(suggestions) >= limit
             or (not suggestions and not any(is_exam_source_chunk(chunk) for chunk in chunks))
         ):
-            return suggestions
+            return FoundQuestions(
+                suggestions, fit_one_prompt(chunks) and _gave_fewer_than(limit, payload), refused
+            )
 
         missing = limit - len(suggestions)
         supplemental_chunks = _prioritize_supplemental_chunks(
@@ -172,13 +175,14 @@ class OllamaQuestionWriter:
             num_predict=num_predict,
             keep_alive=keep_alive,
         )
-        supplemental = _suggestions_from_reasoning_payload(
-            supplemental_payload,
-            chunks_by_page=_page_chunks_by_page(supplemental_prompt_chunks),
-            chunks_by_id={chunk.id: chunk for chunk in supplemental_prompt_chunks},
-            limit=limit,
+        supplemental, refused_then = _questions_from_reasoning_payload(
+            supplemental_payload, supplemental_prompt_chunks, limit
         )
-        return dedupe_suggestions([*suggestions, *supplemental], limit)
+        return FoundQuestions(
+            dedupe_suggestions([*suggestions, *supplemental], limit),
+            fit_one_prompt(chunks) and _gave_fewer_than(missing, supplemental_payload),
+            [*refused, *refused_then],
+        )
 
     def write_fast_first_question(
         self,
@@ -313,24 +317,33 @@ def _request_reasoning_payload(
     raise AssertionError("unreachable")
 
 
+def _gave_fewer_than(limit: int, payload: dict[str, Any]) -> bool:
+    """Whether the model stopped because it found no more. All it gave counts, admitted or not: a
+    model that gave as many as it was asked for may have more."""
+
+    items = payload.get("items")
+    return isinstance(items, list) and len(items) < limit
+
+
 def _page_chunks_by_page(chunks: Sequence[SourceChunk]) -> dict[int, SourceChunk]:
     """The prompted chunks that have a page, by page; a time chunk is found by its id only."""
 
     return {chunk.page_number: chunk for chunk in chunks if chunk.page_number is not None}
 
 
-def _suggestions_from_reasoning_payload(
-    payload: dict[str, Any],
-    *,
-    chunks_by_page: dict[int, SourceChunk],
-    chunks_by_id: dict[str, SourceChunk],
-    limit: int,
-) -> list[QuestionSuggestion]:
+def _questions_from_reasoning_payload(
+    payload: dict[str, Any], chunks: Sequence[SourceChunk], limit: int
+) -> tuple[list[QuestionSuggestion], list[QuestionSuggestion]]:
+    """The admitted questions, and those of the chunks that were refused."""
+
     raw_items = payload.get("items", [])
     if not isinstance(raw_items, list):
-        return []
+        return [], []
 
+    chunks_by_page = _page_chunks_by_page(chunks)
+    chunks_by_id = {chunk.id: chunk for chunk in chunks}
     suggestions: list[QuestionSuggestion] = []
+    refused: list[QuestionSuggestion] = []
     rejections: Counter[str] = Counter()
     for raw_item in raw_items:
         admission = admit_reasoning_item(raw_item, chunks_by_page, chunks_by_id)
@@ -338,6 +351,9 @@ def _suggestions_from_reasoning_payload(
             suggestions.append(admission)
         else:
             rejections[admission.value] += 1
+            question = refused_question(raw_item, admission, chunks)
+            if question is not None:
+                refused.append(question)
     if rejections:
         # Counts only, never source or question text: exam papers can be private.
         _LOGGER.info(
@@ -346,7 +362,7 @@ def _suggestions_from_reasoning_payload(
             len(raw_items),
             dict(sorted(rejections.items())),
         )
-    return dedupe_suggestions(suggestions, limit)
+    return dedupe_suggestions(suggestions, limit), refused
 
 
 def _prioritize_supplemental_chunks(

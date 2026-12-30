@@ -212,7 +212,7 @@ async function askOnce(page: Page, service: ServiceAccess, path: string, { quest
   const answered = page.waitForResponse((response) => isAnswer(response, 'POST', /\/question-generations$/u));
   await page.getByTestId('question-generate').click();
   const result = await generationResult(service, path, recordOf(await (await answered).json()), deadline);
-  if (result.status !== 'time limit') await page.getByText('Preparing questions...', { exact: true }).waitFor({ state: 'hidden' });
+  if (result.status !== 'time limit') await page.getByText(/^(Preparing questions|Canceling)/u).waitFor({ state: 'hidden' });
   return { ...result, tookMs: Date.now() - started };
 }
 

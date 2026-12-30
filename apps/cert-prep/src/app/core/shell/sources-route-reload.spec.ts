@@ -186,6 +186,10 @@ describe('Sources route reloads', () => {
         () => ({ items: [] }),
       ],
       [
+        /^GET \/projects\/[^/]+\/sources\/[^/]+\/question-generations$/,
+        () => ({ items: [] }),
+      ],
+      [
         /^GET \/projects\/[^/]+\/questions$/,
         () => ({ items: server.questions[project] ?? [] }),
       ],
@@ -269,6 +273,7 @@ describe('Sources route reloads', () => {
       'GET /projects/project-1/sources/source-1',
       'GET /projects/project-1/sources/source-1/chunks',
       'GET /projects/project-1/questions',
+      'GET /projects/project-1/sources/source-1/question-generations',
     ]);
     expect(questionRequests()).toHaveLength(2);
     expect(questionsPanelText()).toContain(editableAppQuestion.question);
@@ -308,6 +313,7 @@ describe('Sources route reloads', () => {
       'GET /projects/project-1/sources/source-uploaded',
       'GET /projects/project-1/sources/source-uploaded/chunks',
       'GET /projects/project-1/questions',
+      'GET /projects/project-1/sources/source-uploaded/question-generations',
       'GET /projects/project-1/sources/source-uploaded',
       'GET /projects/project-1/sources/source-uploaded/chunks',
     ]);
@@ -326,6 +332,7 @@ describe('Sources route reloads', () => {
       'GET /projects/project-1/sources/source-3',
       'GET /projects/project-1/sources/source-3/chunks',
       'GET /projects/project-1/questions',
+      'GET /projects/project-1/sources/source-3/question-generations',
     ]);
     expect(questionRequests()).toHaveLength(1);
   });
@@ -358,6 +365,7 @@ describe('Sources route reloads', () => {
       'GET /projects/project-2/sources/source-2',
       'GET /projects/project-2/sources/source-2/chunks',
       'GET /projects/project-2/questions',
+      'GET /projects/project-2/sources/source-2/question-generations',
     ]);
     expect(questionRequests()).toHaveLength(2);
   });

@@ -4,6 +4,7 @@ import pytest
 
 from cert_prep_backend.platform.errors import LanguageModelUnavailable
 from cert_prep_backend.authoring.domain.models import (
+    FoundQuestions,
     QuestionGenerationStrategy,
     QuestionSuggestion,
     SourceChunk,
@@ -301,18 +302,17 @@ def test_hybrid_generation_uses_the_reasoning_provider_protocol() -> None:
 
         def write_reasoning_questions(self, chunks, limit, **_kwargs):
             chunk = chunks[0]
-            return [
-                QuestionSuggestion(
-                    chunk_id=chunk.id,
-                    question="JLPT question: choose the correct word.",
-                    choices=["A correct", "B wrong"],
-                    answer="A correct",
-                    answer_key_source="ai_inferred",
-                    rationale="The visible source supports A.",
-                    citation_page=chunk.page_number,
-                    source_excerpt="JLPT question: choose the correct word.",
-                )
-            ][:limit]
+            suggestion = QuestionSuggestion(
+                chunk_id=chunk.id,
+                question="JLPT question: choose the correct word.",
+                choices=["A correct", "B wrong"],
+                answer="A correct",
+                answer_key_source="ai_inferred",
+                rationale="The visible source supports A.",
+                citation_page=chunk.page_number,
+                source_excerpt="JLPT question: choose the correct word.",
+            )
+            return FoundQuestions([suggestion][:limit], is_complete=True)
 
     chunk = SourceChunk(
         id="chunk-1",

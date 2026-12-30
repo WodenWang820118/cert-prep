@@ -57,7 +57,12 @@ def source_text_and_chunks_for_prompt(
 
 
 def fit_one_prompt(chunks: Sequence[SourceChunk]) -> bool:
-    return len(source_text_and_chunks_for_prompt(chunks)[1]) == len(chunks)
+    """Whether a prompt shows the whole text of these chunks. That of a long page is cut."""
+
+    source, shown = source_text_and_chunks_for_prompt(chunks)
+    return len(shown) == len(chunks) and all(
+        chunk.raw_or_text().strip() in source for chunk in chunks
+    )
 
 
 def extract_jlpt_question_blocks(

@@ -12,7 +12,11 @@ from cert_prep_backend.authoring.application.ports import (
 )
 from cert_prep_backend.authoring.domain.known_questions import KnownQuestions
 from cert_prep_backend.authoring.domain.question import QuestionEdit, NewQuestion, Question
-from cert_prep_backend.authoring.domain.models import QuestionSuggestion, UnavailableQuestionBlock
+from cert_prep_backend.authoring.domain.models import (
+    QuestionGenerationResult,
+    QuestionSuggestion,
+    SearchedPage,
+)
 from cert_prep_backend.authoring.domain.generation import QuestionJobCanceledError
 from cert_prep_backend.platform.database import Database, utc_now
 from cert_prep_backend.platform.errors import NotFoundError
@@ -173,16 +177,16 @@ def append_generated_questions_and_complete_manual_operation(
     operation_id: str,
     project_id: str,
     source_id: str,
-    suggestions: list[QuestionSuggestion],
+    generation: QuestionGenerationResult,
     effective_provider: str | None,
     effective_model: str | None,
     fallback_reason: str | None,
     question_count: BindSourceQuestionCount,
-    unavailable_blocks: Sequence[UnavailableQuestionBlock] = (),
     projects: StudyProjects,
 ) -> list[Question]:
-    """Atomically publish manual questions, the source's question count and status and the operation's final
-    attribution."""
+    """Atomically publish manual questions, the source's question count and status, the pages that
+    were searched for them and the operation's final attribution. A page recorded without its
+    questions would lose them."""
 
     if not projects.exists(project_id):
         raise NotFoundError("Project not found.")
@@ -193,8 +197,9 @@ def append_generated_questions_and_complete_manual_operation(
             connection,
             project_id=project_id,
             source_id=source_id,
-            suggestions=suggestions,
+            suggestions=generation.suggestions,
         )
+        _store_searched_pages(connection, generation.searched_pages)
         question_count(connection).record_question_count(
             project_id, source_id, _source_question_count(connection, project_id, source_id)
         )
@@ -216,7 +221,7 @@ def append_generated_questions_and_complete_manual_operation(
                 effective_model,
                 fallback_reason,
                 json.dumps(
-                    [block.to_serialized() for block in unavailable_blocks],
+                    [block.to_serialized() for block in generation.unavailable_blocks],
                     ensure_ascii=False,
                 ),
                 now,
@@ -245,6 +250,41 @@ def append_generated_questions_and_complete_manual_operation(
                 "Manual question generation was not in its atomic commit phase."
             )
     return [_question_from_row(row) for row in rows]
+
+
+def _store_searched_pages(connection: Connection, pages: Sequence[SearchedPage]) -> None:
+    """A page that is gone meanwhile has nothing to record."""
+
+    connection.executemany(
+        """
+        INSERT OR REPLACE INTO searched_pages(chunk_id, model, text_digest, search_version)
+        SELECT id, ?, ?, ? FROM source_chunks WHERE id = ?
+        """,
+        [(page.model, page.text_digest, page.search_version, page.chunk_id) for page in pages],
+    )
+
+
+def searched_pages(db: Database, project_id: str, source_id: str) -> list[SearchedPage]:
+    """The exam pages of the source that a model answered in full, whatever changed since."""
+
+    with db.connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT searched_pages.*
+            FROM searched_pages JOIN source_chunks ON source_chunks.id = searched_pages.chunk_id
+            WHERE source_chunks.project_id = ? AND source_chunks.source_id = ?
+            """,
+            (project_id, source_id),
+        ).fetchall()
+    return [
+        SearchedPage(
+            chunk_id=row["chunk_id"],
+            model=row["model"],
+            text_digest=row["text_digest"],
+            search_version=row["search_version"],
+        )
+        for row in rows
+    ]
 
 
 def _source_question_count(connection: Connection, project_id: str, source_id: str) -> int:

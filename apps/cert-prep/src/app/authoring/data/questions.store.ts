@@ -21,8 +21,8 @@ import { AUTHORING_TEXTS, type QuestionEdit, type QuestionGenerationStrategy } f
 import { QuestionEditService } from './question-edit.service';
 import { QuestionEditSessionStore } from './question-edit-session.store';
 import { QuestionPlayabilityService } from './question-playability.service';
+import { MissingLanguageModelService } from './missing-language-model.service';
 import { QuestionJobsStore } from './question-jobs.store';
-import { HealthStore } from '../../runtime/data';
 import { ProjectStore } from '../../projects/data';
 import { SourceLibraryStore, SourceProcessingStore } from '../../source-library/data';
 
@@ -32,7 +32,7 @@ export class QuestionsStore {
   private readonly texts = injectTexts(AUTHORING_TEXTS);
   private readonly edits = inject(QuestionEditService);
   private readonly editSession = inject(QuestionEditSessionStore);
-  private readonly health = inject(HealthStore);
+  private readonly missingLanguageModel = inject(MissingLanguageModelService);
   private readonly operations = inject(OperationStore);
   private readonly playability = inject(QuestionPlayabilityService);
   private readonly projects = inject(ProjectStore);
@@ -56,7 +56,20 @@ export class QuestionsStore {
   readonly manualQuestionGeneration = signal<ManualQuestionGenerationRead | null>(
     null,
   );
-  readonly manualQuestionGenerationCanceling = signal(false);
+  /** The request that is asked to stop; another source can be chosen before the answer. */
+  private readonly cancelingOperationId = signal<string | null>(null);
+  readonly manualQuestionGenerationCanceling = computed(
+    () =>
+      this.cancelingOperationId() !== null &&
+      this.cancelingOperationId() === this.manualQuestionGeneration()?.id,
+  );
+  /** From the click on until the language model has finished its answer. */
+  readonly isCanceling = computed(
+    () =>
+      this.manualQuestionGenerationCanceling() ||
+      this.manualQuestionGeneration()?.status === 'cancel_requested' ||
+      this.questionJobsStore.isCanceling(),
+  );
   readonly manualQuestionGenerationStreamError = messageSignal();
   readonly editingQuestionId = this.editSession.editingQuestionId;
   readonly questionEdits = this.editSession.questionEdits;
@@ -231,13 +244,31 @@ export class QuestionsStore {
       )
       .subscribe((operation) => {
         if (operation === null) {
-          this.openMissingAiRuntimePrompt(strategy);
+          this.missingLanguageModel.offerInstallation(strategy);
           return;
         }
         this.manualQuestionGeneration.set(operation);
          this.resetManualQuestionGenerationStreamError();
-         this.continueManualQuestionGeneration(operation, strategy);
+         this.continueManualQuestionGeneration(operation);
       });
+  }
+
+  /** Shows the request of the active source that was begun before this page was loaded. */
+  resumeManualQuestionGeneration(): Subscription | null {
+    const source = this.sourceLibrary.activeSource();
+    if (source === null) return null;
+    return from(
+      this.api.listUnfinishedManualQuestionGenerations(source.project_id, source.id),
+    ).subscribe({
+      next: ({ items }) => {
+        const [operation] = items;
+        if (operation === undefined || this.manualQuestionGeneration() !== null) return;
+        this.manualQuestionGeneration.set(operation);
+        this.continueManualQuestionGeneration(operation);
+      },
+      // Without it the page works as before; a new request joins the one that runs.
+      error: () => undefined,
+    });
   }
 
   cancelManualQuestionGeneration(): void {
@@ -245,7 +276,9 @@ export class QuestionsStore {
     if (operation === null || !this.canCancelManualQuestionGeneration()) {
       return;
     }
-    this.manualQuestionGenerationCanceling.set(true);
+    const hasAnswer = (): void =>
+      this.cancelingOperationId.update((id) => (id === operation.id ? null : id));
+    this.cancelingOperationId.set(operation.id);
     from(this.api
       .cancelManualQuestionGeneration(
         operation.project_id,
@@ -254,16 +287,16 @@ export class QuestionsStore {
       ))
       .subscribe({
         next: (canceled) => {
+          hasAnswer();
           if (!this.isCurrentManualQuestionGeneration(operation)) return;
           this.manualQuestionGeneration.set(canceled);
-          this.continueManualQuestionGeneration(canceled, operation.strategy as QuestionGenerationStrategy);
-          this.manualQuestionGenerationCanceling.set(false);
+          this.continueManualQuestionGeneration(canceled);
         },
         error: (error: unknown) => {
           this.operations.fail(
             thrownErrorMessage(error, () => this.texts().messages.generationActionFailed),
           );
-          this.manualQuestionGenerationCanceling.set(false);
+          hasAnswer();
         },
       });
   }
@@ -279,31 +312,7 @@ export class QuestionsStore {
     }
     this.clearManualQuestionGenerationStream();
     this.resetManualQuestionGenerationStreamError();
-    this.startManualQuestionGenerationStream(operation, operation.strategy as QuestionGenerationStrategy);
-  }
-
-  private openMissingAiRuntimePrompt(
-    strategy: QuestionGenerationStrategy,
-    providerUnavailable = false,
-  ): void {
-    if (
-      strategy !== 'hybrid_reasoning' ||
-      (!providerUnavailable &&
-        this.operations.errorCode() !== 'provider_unavailable')
-    ) {
-      return;
-    }
-
-    this.health.load();
-
-    if (this.health.canInstallOllama()) {
-      this.health.openOllamaInstallConsent();
-      return;
-    }
-
-    if (this.health.canDownloadModel()) {
-      this.health.openModelDownloadConsent();
-    }
+    this.startManualQuestionGenerationStream(operation);
   }
 
   retryQuestionJobs(): void {
@@ -387,7 +396,6 @@ export class QuestionsStore {
 
   private continueManualQuestionGeneration(
     operation: ManualQuestionGenerationRead,
-    strategy: QuestionGenerationStrategy,
   ): void {
     if (operation.status === 'succeeded') {
       this.completeManualQuestionGeneration(operation);
@@ -397,18 +405,17 @@ export class QuestionsStore {
       this.operations.fail(
         operation.error ?? (() => this.texts().messages.generationIncomplete),
       );
-      void this.openMissingAiRuntimePrompt(strategy, true);
+      this.missingLanguageModel.offerInstallation(operation.strategy as QuestionGenerationStrategy, true);
       return;
     }
     if (operation.status === 'canceled') {
       return;
     }
-    this.startManualQuestionGenerationStream(operation, strategy);
+    this.startManualQuestionGenerationStream(operation);
   }
 
   private startManualQuestionGenerationStream(
     operation: ManualQuestionGenerationRead,
-    strategy: QuestionGenerationStrategy,
   ): void {
     if (!this.isCurrentManualQuestionGeneration(operation)) {
       return;
@@ -426,17 +433,9 @@ export class QuestionsStore {
           this.manualQuestionGeneration.set(event);
           this.manualQuestionGenerationStreamTerminalSeen ||= isQuestionGenerationEventTerminal(event);
           this.resetManualQuestionGenerationStreamError();
-          if (event.status === 'succeeded') {
+          if (isQuestionGenerationEventTerminal(event)) {
             this.clearManualQuestionGenerationStream();
-            this.completeManualQuestionGeneration(event);
-          } else if (event.status === 'failed') {
-            this.clearManualQuestionGenerationStream();
-            this.operations.fail(
-              event.error ?? (() => this.texts().messages.generationIncomplete),
-            );
-            void this.openMissingAiRuntimePrompt(strategy, true);
-          } else if (event.status === 'canceled') {
-            this.clearManualQuestionGenerationStream();
+            this.continueManualQuestionGeneration(event);
           }
         },
         error: () => {

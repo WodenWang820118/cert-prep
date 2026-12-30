@@ -215,6 +215,13 @@ class QuestionJobScheduler:
             operation_id=operation_id,
         )
 
+    def unfinished_manual_operations(
+        self, db: Database, *, project_id: str, source_id: str
+    ) -> list[ManualQuestionGeneration]:
+        return manual_operations.unfinished_operations(
+            db, project_id=project_id, source_id=source_id, sources=self._project_sources
+        )
+
     def cancel_manual_operation(
         self,
         db: Database,
@@ -397,6 +404,10 @@ class QuestionJobScheduler:
                 ensure_not_canceled=partial(
                     manual_operations.ensure_not_canceled, db, operation_id
                 ),
+                report_progress=partial(manual_operations.record_progress, db, operation_id),
+                searched_pages=questions_repository.searched_pages(
+                    db, operation.project_id, operation.source_id
+                ),
             )
             generation = writing.generate(
                 self._provider,
@@ -422,12 +433,11 @@ class QuestionJobScheduler:
                 operation_id=operation_id,
                 project_id=operation.project_id,
                 source_id=operation.source_id,
-                suggestions=suggestions,
+                generation=generation,
                 effective_provider=attribution.effective_provider,
                 effective_model=attribution.effective_model,
                 fallback_reason=attribution.fallback_reason,
                 question_count=self._question_count,
-                unavailable_blocks=generation.unavailable_blocks,
                 projects=self._projects,
             )
         except QuestionJobCanceledError:
@@ -493,7 +503,7 @@ def _generate_fast_first_questions(
         if reasoning_provider is not None:
             prompt_chunk = _compact_reasoning_chunk(source_chunk)
             try:
-                suggestions = _call_background_provider_method(
+                found = _call_background_provider_method(
                     provider,
                     reasoning_provider.write_reasoning_questions,
                     [prompt_chunk],
@@ -505,9 +515,7 @@ def _generate_fast_first_questions(
                 if not is_non_fatal_generation_error(exc):
                     raise
                 return []
-            if suggestions:
-                return _with_source_order(suggestions, [source_chunk])
-            return []
+            return _with_source_order(found.suggestions, [source_chunk])
 
     return writing.suggestions(provider, [source_chunk], first_limit, strategy)
 
@@ -640,6 +648,13 @@ class QuestionJobWork:
     ) -> ManualQuestionGeneration:
         return self._manager.get_manual_operation(
             self._db, project_id=project_id, source_id=source_id, operation_id=operation_id
+        )
+
+    def unfinished_manual_operations(
+        self, project_id: str, source_id: str
+    ) -> list[ManualQuestionGeneration]:
+        return self._manager.unfinished_manual_operations(
+            self._db, project_id=project_id, source_id=source_id
         )
 
     def cancel_manual_operation(

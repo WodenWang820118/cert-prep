@@ -103,6 +103,9 @@
 | 已有的題目       | `KnownQuestions`                 | 一份教材已儲存的題目，產生題目時先排除；模型的寫法不同或學習者編修過的也認得 |
 | 待檢查的解析題   | `UnavailableQuestionBlock`       | 解析到但沒能補完答案的題目，保留下來讓學習者檢查                |
 | 產生結果         | `QuestionGenerationResult`       | 一次產生得到的題目建議與待檢查的解析題                          |
+| 找到的題目       | `FoundQuestions`                 | 模型在一次詢問中找到的題目，以及是否已經是全部 |
+| 已問完的頁面     | `SearchedPage`、`searched_pages` | 模型已完整回答的考試頁面，再次產生題目時不再詢問；頁面文字、模型或詢問方式改變時失效 |
+| 作業的頁數       | `PageProgress`、`pages_done`、`pages_total` | 手動產生作業已完成的頁數，與這次要處理的頁數 |
 | 產生策略         | `QuestionGenerationStrategy`     | 只用確定性解析，或解析加上語言模型                              |
 | 題目編寫器         | `QuestionWriter`     | 把段落寫成題目的介面；`question_writer_for` 依設定的供應者挑選 |
 | 推理寫題目       | `ReasoningQuestionWriter`      | 請模型從段落找出完整的選擇題                                    |

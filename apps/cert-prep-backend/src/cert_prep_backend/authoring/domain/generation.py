@@ -227,6 +227,9 @@ class ManualQuestionGeneration:
     effective_model: str | None
     fallback_reason: str | None
     generated_count: int
+    # Of the pages that this run works on; one that has no page to work on has none.
+    pages_done: int
+    pages_total: int
     unavailable_blocks: tuple[Mapping[str, Any], ...]
     error: str | None
     created_at: str
@@ -263,6 +266,8 @@ class ManualQuestionGeneration:
             effective_model=None,
             fallback_reason=None,
             generated_count=0,
+            pages_done=0,
+            pages_total=0,
             unavailable_blocks=(),
             error=None,
             created_at=now,
@@ -284,10 +289,19 @@ class ManualQuestionGeneration:
             status=_Operation.RUNNING,
             phase="generating",
             cancellable=True,
+            pages_done=0,
+            pages_total=0,
             error=None,
             commit_started_at=None,
             updated_at=now,
         )
+
+    def with_progress(self, pages_done: int, pages_total: int, now: str) -> ManualQuestionGeneration:
+        """How far the running work is; a canceled or ended operation keeps its numbers."""
+
+        if self.status is not _Operation.RUNNING:
+            return self
+        return replace(self, pages_done=pages_done, pages_total=pages_total, updated_at=now)
 
     def begin_commit(self, now: str) -> ManualQuestionGeneration:
         """Win the race against cancellation; committing again keeps its first start time."""

@@ -9,6 +9,11 @@ export interface QuestionGenerationMessageInput {
   readonly sourceReady: boolean;
   readonly sourceProcessing: boolean;
   readonly hasQuestions: boolean;
+  /** The learner canceled, and the language model still works. */
+  readonly isCanceling: boolean;
+  /** The learner's request runs and its state is known. */
+  readonly isRequestRunning: boolean;
+  readonly pages: { readonly done: number; readonly total: number };
   readonly isPreparing: boolean;
   readonly hasGenerationError: boolean;
   readonly hasReviewEvidence: boolean;

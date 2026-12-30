@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
+from hashlib import sha256
 from typing import TypeAlias
 
 from cert_prep_backend.source_library.domain import source
@@ -177,9 +178,40 @@ class UnavailableQuestionBlock:
 
 
 @dataclass(frozen=True, slots=True)
+class FoundQuestions:
+    """The questions that a model found in chunks. The answer is complete when the model saw their
+    whole text and stopped because it found no more, not because it had given as many as it was
+    asked for."""
+
+    suggestions: list[QuestionSuggestion]
+    is_complete: bool
+    # Questions of the chunks that the model wrote so badly that they were not admitted. Asked
+    # again, it can write them better.
+    refused: Sequence[QuestionSuggestion] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class SearchedPage:
+    """An exam page that a model has answered in full. That holds for the text the page had, for
+    this model and for the way it was asked; when one of them is another, the page is open."""
+
+    chunk_id: str
+    model: str
+    text_digest: str
+    search_version: int
+
+    @classmethod
+    def of(cls, chunk: SourceChunk, model: str, search_version: int) -> SearchedPage:
+        text_digest = sha256(chunk.raw_or_text().encode()).hexdigest()
+        return cls(chunk.id, model, text_digest, search_version)
+
+
+@dataclass(frozen=True, slots=True)
 class QuestionGenerationResult:
     suggestions: list[QuestionSuggestion]
     unavailable_blocks: list[UnavailableQuestionBlock]
+    # The pages that need not be asked for again once the suggestions are stored.
+    searched_pages: list[SearchedPage] = field(default_factory=list)
 
 
 def answer_key_source_from_value(
