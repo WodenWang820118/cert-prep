@@ -8,7 +8,7 @@ _SENTENCE_END = re.compile(r"[。．.？?！!」』）)]\s*$")
 _FULL_STOP = re.compile(r"[。？?！!]\s*$")
 _IS_OPEN = re.compile(r"[（(「『、,]\s*$")
 # "It is described in" goes on with the name of a section, "開館して" with another word.
-_GOES_ON_WITH_A_NAME = re.compile(r"\b(?i:in|of|on|to|from|see|and|or|the|by|for|with|at)\s*$")
+_GOES_ON_WITH_A_NAME = re.compile(r"\b(?i:in|of|on|to|from|see|and|or|the|by|for|with|at|under)\s*$")
 _GOES_ON_WITH_A_WORD = re.compile(r"[てでのをにがはともへや是]\s*$")
 
 

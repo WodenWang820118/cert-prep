@@ -300,6 +300,53 @@ def test_the_text_of_a_question_opens_no_group_and_belongs_to_no_instruction() -
     assert blocks[-1].source_question_number == "48"
 
 
+def test_a_section_reference_in_a_choice_leaves_the_next_question_in_its_group() -> None:
+    passage = "問題6 次の文章を読んで、答えを選びなさい。"
+    words = "問題7 適切な言葉を選びなさい。"
+    text = (
+        f"{passage}\n先生は黒板に文章を書いた。\n"
+        "31 先生は何を書いたか。\n1 問題1の本文\n2 日付\n3 天気\n4 名前\n"
+        "32 どこに書いたか。\n1 紙\n2 黒板\n3 机\n4 窓\n"
+        f"{words}\n33 曇り\n1 春\n2 夏\n3 秋\n4 冬"
+    )
+
+    first, second, word = parse_jlpt_question_blocks(text=text, page_number=4)
+
+    assert first.choices[0] == "1 問題1の本文"
+    for block in (first, second):
+        assert (block.group_key, block.group_prompt) == ("page-4:group-6", passage)
+        assert block.section_instruction == passage
+    assert (word.group_key, word.section_instruction) == (None, words)
+    assert classify_exam_text(text).content_profile is ContentProfile.JLPT_GROUPED
+
+
+def test_a_choice_can_quote_a_whole_instruction_without_opening_a_group() -> None:
+    passage = "問題6 次の文章を読んで、答えを選びなさい。"
+    text = (
+        f"{passage}\n先生の話。\n31 何と言ったか。\n"
+        "1 問題1の答えを選びなさい。\n2 座ってください。\n3 書いてください。\n4 読みなさい。\n"
+        "32 どこで話したか。\n1 駅\n2 家\n3 教室\n4 公園"
+    )
+    first, second = parse_jlpt_question_blocks(text=text, page_number=4)
+
+    assert first.choices[0] == "1 問題1の答えを選びなさい。"
+    assert (second.group_key, second.section_instruction) == ("page-4:group-6", passage)
+
+
+def test_a_new_group_can_follow_the_last_choice_on_the_same_line() -> None:
+    first = "Mondai 3 Choose a word for each blank."
+    second = "Mondai 4 Choose a title for the passage."
+    text = (
+        f"{first} 12 Which word fits? 1 問題1の答え 2 far 3 high 4 low "
+        f"{second} 13 Which title fits? 1 Sun 2 Rain 3 Snow 4 Wind"
+    )
+
+    before, after = parse_jlpt_question_blocks(text=text, page_number=4)
+
+    assert (before.group_key, before.group_prompt) == ("page-4:group-3", first)
+    assert (after.group_key, after.group_prompt) == ("page-4:group-4", second)
+
+
 def test_time_chunk_questions_follow_their_chunk_and_group_by_chunk() -> None:
     # A recording's chunk has no page: its questions order by chunk (as page 0) and a
     # question group is keyed by the chunk, never by a page it does not have.

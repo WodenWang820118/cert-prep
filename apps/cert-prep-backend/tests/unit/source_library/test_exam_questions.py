@@ -282,6 +282,77 @@ def test_the_name_of_a_section_can_be_the_text_of_a_choice() -> None:
     assert _found(read) == [(7, "Where?", (*choices[:3], "It is described in Section 4"))]
 
 
+@pytest.mark.parametrize(
+    ("stem", "last", "section"),
+    [
+        ("Where is the diagram?", "The full table is under", "Section 2.1"),
+        ("Where is the diagram?", "It is in", "Section 2.1."),
+        ("Where is the diagram?", "Refer to", "Section 2.1 of the guide."),
+        ("Where can readers find the complete list of terms?", "It is in", "Section 2.1.3"),
+    ],
+)
+def test_a_section_number_can_continue_the_last_choice(stem: str, last: str, section: str) -> None:
+    text = f"7 {stem}\n1 On page 6\n2 On page 7\n3 Near the table\n4 {last}\n{section}"
+    (question,) = _read(text).questions
+
+    assert question.choices[-1] == f"{last} {section}"
+    assert question.excerpt == text
+
+
+def test_a_subsection_below_a_short_choice_can_also_be_a_heading() -> None:
+    read = _read(
+        "7 Where can readers find the complete list of terms?\n"
+        "1 On page 6\n2 On page 7\n3 Near the table\n4 At the end\nSection 2.1"
+    )
+
+    assert not read.questions
+    assert dict(read.unreadable) == {"end_of_choice_not_found": 1}
+
+
+@pytest.mark.parametrize("last", ["check in", "look forward to"])
+@pytest.mark.parametrize("footer", ["page 2 of 5", "continued on the next page"])
+def test_a_footer_never_completes_a_phrase(last: str, footer: str) -> None:
+    text = f"7 Which phrase fits?\n1 walk out\n2 take off\n3 sit down\n4 {last}"
+    (question,) = _read(f"{text}\n{footer}").questions
+
+    assert question.choices[-1] == last
+    assert question.excerpt == text
+
+
+def test_the_other_choices_tell_a_page_reference_from_a_footer() -> None:
+    read = _read(
+        "7 Which direction is printed next to the diagram?\n"
+        "1 Turn to page 1 of 5\n2 Turn to page 3 of 5\n3 Turn to page 4 of 5\n"
+        "4 Turn to\npage 2 of 5"
+    )
+
+    assert read.questions[0].choices[-1] == "Turn to page 2 of 5"
+
+
+def test_the_ending_shared_by_all_choices_precedes_a_heading() -> None:
+    read = _read("7 Which phrase fits?\n1 log in\n2 turn in\n3 go in\n4 plug in\nSection 2.1")
+
+    assert read.questions[0].choices[-1] == "plug in"
+
+
+def test_a_preposition_can_end_a_choice_when_another_ends_with_one_too() -> None:
+    read = _read("7 Which phrase fits?\n1 check out\n2 turn up\n3 go under\n4 go in\nSection 2.1")
+
+    assert not read.questions
+    assert dict(read.unreadable) == {"end_of_choice_not_found": 1}
+
+
+def test_a_footer_alone_is_no_choice() -> None:
+    assert not _read("7 Which word fits?\n1 on\n2 off\n3 up\n4\npage 2 of 5").questions
+
+
+def test_a_footer_after_an_open_bracket_leaves_the_choice_uncertain() -> None:
+    read = _read("7 Which word fits?\n1 on\n2 off\n3 up\n4 down (\npage 2 of 5")
+
+    assert not read.questions
+    assert dict(read.unreadable) == {"end_of_choice_not_found": 1}
+
+
 def test_a_negative_number_is_the_text_of_a_choice() -> None:
     read = _read("48 計算の結果はいくつか。\n1 10\n2 5\n3 0\n4\n-5")
 
@@ -298,7 +369,12 @@ def test_the_same_stem_on_top_of_two_pages_is_read_on_both() -> None:
 
 
 @pytest.mark.parametrize(
-    "stem", ["Select the correct option\nfrom the list below", "Select the correct option\n"]
+    "stem",
+    [
+        "Select the correct option\nfrom the list below",
+        "Select the correct option\n",
+        "A truck leaves B through C for D.\nWhere does it go?",
+    ],
 )
 def test_a_stem_of_several_lines_on_top_of_two_pages_is_read_on_both(stem: str) -> None:
     choices = "1 near\n2 far\n3 high\n4 low"
@@ -405,6 +481,8 @@ def test_questions_with_letters_are_not_read_as_the_choices_of_another(form: str
         "a) near b) far c) high d) low",
         "(A) near (B) far\n(C) high (D) low",
         "A near B far C high D low",
+        "A near B far C high D low?",
+        "A. near B. far C. high D. low?",
         "A near B far\nC high D low",
         "A. near\nB. far\nC. high",
         "A. near B. far C. high",
@@ -441,6 +519,14 @@ def test_lists_of_lettered_choices_are_not_read_as_the_choices_of_the_line_above
                 "A: 3, B: 4, C: 1, D: 2",
                 "A: 4, B: 3, C: 2, D: 1",
             ),
+        ),
+        (
+            "A train runs from station B through junction C to station D. Where does it stop?",
+            ("station B", "junction C", "station D", "station E"),
+        ),
+        (
+            "A train leaves B before C and D open. Which station is open?",
+            ("A", "B", "C", "D"),
         ),
         (
             "Compare Class A networks, Class B networks, Class C networks, and Class D addresses.",
@@ -526,6 +612,34 @@ def test_question_5_below_question_4_is_no_fifth_choice() -> None:
             text = re.sub(r"\n(\d)\n", r"\n\1 ", text)
             expected = [(number, " ".join(stem.split()), choices) for number in (3, 4, 5, 6)]
             assert _found(_read(text)) == expected
+
+
+@pytest.mark.parametrize(
+    ("stem", "separator"),
+    [
+        ("Which 1 of these is nearest?", " "),
+        ("Which\n1 of these is nearest?", "\n"),
+        ("四人のうち、\n1人の学生が休んだ。何人来たか。", "\n"),
+    ],
+)
+@pytest.mark.parametrize("between_choices", [" ", "\n"])
+def test_a_one_in_the_stem_of_question_5_is_not_a_label(
+    stem: str, separator: str, between_choices: str
+) -> None:
+    printed = between_choices.join(("1 one", "2 two", "3 three", "4 four"))
+    read = _read(f"4 どれか。\n{LABELLED}\n5 {stem}{separator}{printed}")
+
+    assert _found(read) == [
+        (4, "どれか。", CHOICES),
+        (5, " ".join(stem.split()), ("one", "two", "three", "four")),
+    ]
+    assert not read.unreadable
+
+
+def test_a_choice_starting_with_of_keeps_the_number_in_its_text() -> None:
+    read = _read("7 Which phrase? 1 of route 1 2 in town 3 to work 4 by car")
+
+    assert _found(read) == [(7, "Which phrase?", ("of route 1", "in town", "to work", "by car"))]
 
 
 def test_numbers_of_four_digits_give_no_question() -> None:

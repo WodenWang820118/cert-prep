@@ -108,3 +108,19 @@ def test_wrapped_numbered_choice_list_stays_in_the_reading_instruction(
     assert blocks[0].stem == "瓶の蓋を開けた。"
     assert blocks[0].section_instruction == " ".join(instruction.split())
     assert section_asks_for_reading(blocks[0].section_instruction)
+
+
+@pytest.mark.parametrize("values", [("0.25", "0.5", "0.75"), ("０．２５", "０．５", "０．７５")])
+def test_a_choice_matching_the_page_number_is_kept_beside_decimals(
+    values: tuple[str, str, str],
+) -> None:
+    first, second, third = values
+    text = f"48 Which value is the largest?\n1 {first}\n2 {second}\n3 {third}\n4\n1"
+    (block,) = parse_jlpt_question_blocks(text=text, page_number=1)
+    assert block.choices == (f"1 {first}", f"2 {second}", f"3 {third}", "4 1")
+
+
+@pytest.mark.parametrize("first", ["0.25 kg", "v0.25", "0.2.5"])
+def test_digits_in_text_do_not_resolve_an_uncertain_page_number(first: str) -> None:
+    text = f"48 Which label is missing?\n1 {first}\n2 blue\n3 red\n4\n1"
+    assert parse_jlpt_question_blocks(text=text, page_number=1) == []
