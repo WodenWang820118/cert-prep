@@ -148,6 +148,9 @@ export class SourceImportPanelComponent {
       case 'retry-upload':
         this.uploads.retryItem(action.itemId);
         return;
+      case 'add-anyway':
+        this.uploads.addAnyway(action.itemId);
+        return;
       case 'select-source':
         this.library.selectSource(action.sourceId);
         return;

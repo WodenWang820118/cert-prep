@@ -13,6 +13,8 @@ import {
   isUploadUnsent,
   PARALLEL_UPLOADS,
   SOURCE_LIBRARY_TEXTS,
+  unsupportedFilesText,
+  uploadForm,
   uploadOutcome,
   withCurrentSource,
   type LanguageHint,
@@ -66,7 +68,7 @@ export class SourceUploadQueueStore {
         this.isCurrentContext(projectId, contextEpoch),
       patch: (itemId, patch) => this.patch(itemId, patch),
       accept: (source, operationId) => this.accept(source, operationId),
-      form: (item) => this.form(item),
+      form: (item) => uploadForm(item, this.languageHint()),
     });
   }
 
@@ -134,6 +136,15 @@ export class SourceUploadQueueStore {
       this.cancelProcessing(item.id, item.source);
     } else {
       this.lifecycle.cancel(item.id);
+    }
+  }
+
+  /** Sends a file although the project has a source of the same content. */
+  addAnyway(itemId: string): void {
+    const item = this.items().find(({ id }) => id === itemId);
+    if (item?.status === 'already_added') {
+      this.patch(itemId, { allowSameFile: true, existing: null });
+      this.request([item]);
     }
   }
 
@@ -238,13 +249,6 @@ export class SourceUploadQueueStore {
     }
   }
 
-  private form(item: SourceUploadItem): FormData {
-    const form = new FormData();
-    form.append('file', item.file, item.file.name);
-    form.append('language_hint', this.languageHint());
-    return form;
-  }
-
   private accept(source: SourceRead, operationId: string): void {
     this.library.addSource(source);
     if (isBeingProcessed(source)) {
@@ -288,12 +292,8 @@ export class SourceUploadQueueStore {
     if (files.length === 0) {
       return;
     }
-    this.operations.fail(() => {
-      const { unnamedFile, unsupported } = this.texts().messages;
-      return unsupported(
-        files.length,
-        files.map(({ name }) => name || unnamedFile).join(', '),
-      );
-    });
+    this.operations.fail(() =>
+      unsupportedFilesText(this.texts().messages, files),
+    );
   }
 }

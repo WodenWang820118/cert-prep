@@ -43,7 +43,7 @@ describe('QuestionsStore reacting to source activity', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: CERT_PREP_API, useValue: apiClient },
-        { provide: CertPrepSseClient, useValue: { streamJson: vi.fn() } },
+        { provide: CertPrepSseClient, useValue: { streamJson: () => NEVER } },
         provideCertPrepHttpResourceClientFake(apiClient),
       ],
     });

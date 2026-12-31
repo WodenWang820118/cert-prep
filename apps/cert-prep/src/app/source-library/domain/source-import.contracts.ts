@@ -15,7 +15,14 @@ export type SourceUploadStatus =
   | 'canceled'
   | 'status_unavailable'
   | 'uploaded'
+  | 'already_added'
   | 'failed';
+
+/** The source of the project that has the content of a chosen file. */
+export interface ExistingSource {
+  readonly id: string;
+  readonly filename: string;
+}
 
 export interface SourceUploadItem {
   readonly id: string;
@@ -23,6 +30,10 @@ export interface SourceUploadItem {
   readonly status: SourceUploadStatus;
   readonly source: SourceRead | null;
   readonly error: Message | null;
+  /** Set as long as the file is `already_added`. */
+  readonly existing?: ExistingSource | null;
+  /** The learner knows of the existing source and wants the file all the same. */
+  readonly allowSameFile?: boolean;
 }
 
 /**
@@ -36,7 +47,10 @@ export interface SourceActivity {
 }
 
 export type UploadPatch = Partial<Omit<SourceUploadItem, 'id' | 'file'>>;
-export type TerminalUploadStatus = 'uploaded' | 'failed' | 'canceled';
+export type TerminalUploadStatus = Extract<
+  SourceUploadStatus,
+  'uploaded' | 'already_added' | 'failed' | 'canceled'
+>;
 /** What has become of an upload, as far as the service says it. */
 export type UploadReport =
   | { readonly kind: 'accepted'; readonly source: SourceRead }
@@ -49,6 +63,7 @@ export type UploadReport =
       readonly source: SourceRead | null;
       readonly error: Message;
     }
+  | { readonly kind: 'already-added'; readonly existing: ExistingSource }
   | { readonly kind: 'unknown' };
 
 export interface UploadTransportRun {

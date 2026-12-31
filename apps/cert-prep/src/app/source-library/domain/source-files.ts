@@ -1,3 +1,5 @@
+import type { SourceLibraryTexts } from './source-library.texts';
+
 export const SOURCE_FILE_ACCEPT =
   '.pdf,.png,.jpg,.jpeg,.webp,.mp3,.wav,.m4a,application/pdf,image/png,image/jpeg,image/webp,audio/mpeg,audio/wav,audio/mp4';
 const SUPPORTED_SOURCE_MIME_TYPES = new Set([
@@ -34,6 +36,14 @@ export function isSupportedSourceFile(file: File): boolean {
     SUPPORTED_SOURCE_MIME_TYPES,
     SUPPORTED_SOURCE_FILE_EXTENSIONS,
   );
+}
+
+export function unsupportedFilesText(
+  { unnamedFile, unsupported }: SourceLibraryTexts['messages'],
+  files: readonly File[],
+): string {
+  const names = files.map(({ name }) => name || unnamedFile);
+  return unsupported(files.length, names.join(', '));
 }
 
 export function isCroppableImageFile(file: File): boolean {

@@ -1,6 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { injectTexts, type Message, type SourceRead } from '../../core/domain';
 import {
+  existingSourceOf,
   SOURCE_LIBRARY_TEXTS,
   type MutableUploadRun,
   type SourceUploadItem,
@@ -173,6 +174,8 @@ export class SourceUploadLifecycle {
 
   /** A refusal is an answer; anything else leaves open what the service has. */
   private reportOfError(attempt: UploadAttempt, error: unknown): Observable<UploadReport> {
+    const existing = existingSourceOf(error);
+    if (existing !== null) return of({ kind: 'already-added', existing });
     return !attempt.cancelRequested && !isAbortError(error) && isAuthoritativeClientFailure(error)
       ? of({
           kind: 'failed',
@@ -186,6 +189,11 @@ export class SourceUploadLifecycle {
     if (!this.owns(attempt)) return;
     if (report.kind === 'unknown') {
       this.pauseForTransportError(attempt);
+      return;
+    }
+    if (report.kind === 'already-added') {
+      this.hooks.patch(attempt.itemId, { existing: report.existing });
+      this.settle(attempt, 'already_added', null, null);
       return;
     }
     const { source } = report;

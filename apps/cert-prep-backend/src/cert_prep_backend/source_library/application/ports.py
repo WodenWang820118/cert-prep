@@ -25,6 +25,10 @@ class SourceRepository(Protocol):
 
     def source(self, project_id: str, source_id: str) -> Source: ...
 
+    def source_with_content(self, project_id: str, sha256: str) -> Source | None:
+        """The project's newest source of this content, unless it failed or was canceled."""
+        ...
+
     def source_file(self, project_id: str, source_id: str) -> SourceFile: ...
 
     def chunks_of(self, project_id: str, source_id: str) -> list[SourceChunk]: ...
@@ -165,7 +169,8 @@ class SourceFileStore(Protocol):
         max_image_pixels: int,
         filename: str | None,
     ) -> PreparedUpload:
-        """Validate an upload's format and limits; InvalidSourceError when it is not accepted."""
+        """Validate an upload's format and limits; InvalidSourceError when it is not accepted,
+        PasswordProtectedSourceError for a PDF that opens only with a password."""
         ...
 
     def store(

@@ -143,6 +143,22 @@ describe('QuestionsStore generation', () => {
     );
   });
 
+  it('keeps the reason of a failure with the request instead of a line for the whole page', () => {
+    const store = TestBed.inject(QuestionsStore);
+    activateSource(TestBed.inject(SourceLibraryStore), sourceRead());
+    apiClient.startManualQuestionGeneration.mockReturnValue(of(manualQuestionGeneration()));
+    store.generateQuestions();
+    TestBed.tick();
+
+    manualStream.next(
+      manualQuestionGeneration({ status: 'failed', cancellable: false, error: 'model_timed_out' }),
+    );
+    TestBed.tick();
+
+    expect(store.manualQuestionGeneration()?.error).toBe('model_timed_out');
+    expect(TestBed.inject(OperationStore).error()).toBeNull();
+  });
+
   it('requests cancellation and applies the terminal manual operation event', () => {
     const store = TestBed.inject(QuestionsStore);
     const sourceLibrary = TestBed.inject(SourceLibraryStore);

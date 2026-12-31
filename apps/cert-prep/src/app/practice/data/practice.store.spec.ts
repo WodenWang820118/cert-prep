@@ -58,6 +58,7 @@ describe('PracticeStore session modes', () => {
   const apiClient = {
     createPracticeSession: vi.fn().mockReturnValue(of(session)),
     getPracticeSession: vi.fn().mockReturnValue(of(session)),
+    listSourceQuestionJobs: () => of({ items: [] }),
     listQuestions: vi.fn().mockReturnValue(of({ items: questions })),
     listActivePracticeSessions: vi.fn().mockReturnValue(of({ items: [] })),
     abandonPracticeSession: vi.fn().mockReturnValue(of(session)),

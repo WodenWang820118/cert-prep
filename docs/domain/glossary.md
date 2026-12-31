@@ -119,6 +119,7 @@
 | 產生工作狀態     | `QuestionGenerationJobStatus`    | 等待、執行中、要求取消、已取消、成功、因模型或供應者跳過、失敗  |
 | 手動產生作業     | `ManualQuestionGeneration`        | 學習者要求為整份教材產生題目；同一份教材同時只有一個進行中      |
 | 手動產生作業狀態 | `ManualQuestionGenerationStatus`  | 排隊、執行中、要求取消、已取消、成功、失敗                      |
+| 手動產生失敗的原因 | `ManualQuestionGenerationFailure` | 模型尚未安裝、模型無法使用、模型沒有在時限內回答、模型的回答無法使用，或其他原因 |
 | 產生已取消       | `QuestionJobCanceledError`       | 取消在開始提交前發生；產生的題目不寫入                          |
 | 產生不能取消     | `QuestionJobNotCancellableError` | 已經開始提交題目，不能再取消                                    |
 

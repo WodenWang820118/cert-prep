@@ -186,7 +186,9 @@ stateDiagram-v2
 - 認領作業 id 前先確認專案存在。id 已被使用時，已取消或要求取消的是「上傳已取消」，其他是衝突；兩者都不改變那個作業。
 - 錄音（上傳前依檔名的副檔名判斷）的大小上限是 `max_recording_upload_bytes`（`CERT_PREP_MAX_RECORDING_UPLOAD_BYTES`）；頁面教材使用 `max_page_source_upload_bytes`（`CERT_PREP_MAX_PAGE_SOURCE_UPLOAD_BYTES`）。語言提示不是已知的值時記為 `auto`（`language_hint_or_auto`）。
 - 驗證與保存之後各確認一次作業仍在等待上傳（`SourceOperation.ensure_awaiting_upload`）；這時被取消的上傳停止，不附上教材。
-- 認領之後，檔案太大、格式不符、擷取無法使用或其他失敗都讓作業失敗；取消、衝突、專案或教材不存在不改變作業。
+- 拒絕檔案時，錯誤代碼讓畫面以自己的語言說明原因與做法。`source_password_protected`：PDF 要輸入密碼才能開啟（`PasswordProtectedSourceError`）。`source_too_large`：`details.limit_mb` 是以 MB 表示的上限。`source_already_added`（409）：專案已有相同內容的教材，`details` 是它的 `source_id` 與 `filename`。擷取檢閱的上傳也回前兩種代碼。
+- 相同的檔案以 SHA-256 判斷，範圍是同一個專案（`SourceRepository.source_with_content`、`Source.has_content`），檔名不同也認得。失敗、已取消或取消中的教材不算，學習者可以重新加入。上傳帶有 `allow_same_file` 時照常加入。比對與附上教材之間沒有等待，所以同時上傳兩份相同的檔案時，後到的一份會被拒絕。經擷取檢閱加入的檔案不比對。
+- 認領之後，檔案太大、格式不符、專案已有相同內容的教材、擷取無法使用或其他失敗都讓作業失敗；取消、衝突、專案或教材不存在不改變作業。
 - 處理在背景（`SourceWork`，即 source worker pool）或在請求內執行。排隊中被取消的工作直接確認取消；開始處理後，作業不再是「處理這份教材、可以取消」（`SourceOperation.is_processing`）或 app 正在關閉時，擷取或翻譯停止並確認取消。
 - 擷取經 port `SourceExtraction`（擷取整合的 `CaptureSourceExtraction`）寫入段落。擷取完成但沒有文字時，作業成功，教材記為 `no_text_detected` 且沒有段落。畫面顯示「沒有辨識到文字。」，不產生題目或提供重試。之後記錄題目數時不寫入失敗訊息。擷取失敗則記下 Cert 的訊息及 Capture 回報的重試資格（`SourceExtractionFailed`）。
 - 三個步驟由 `ProcessingSteps` 帶入：擷取、翻譯（只有錄音）、產生題目。
@@ -233,7 +235,7 @@ sequenceDiagram
 - 資料表：`sources`、`source_chunks`、`source_operations` 屬教材來源；migration 在 `platform/database.py`。`projects` 與 `question_generation_jobs` 由所屬上下文的用例使用，教材來源的 infrastructure 不查那些資料表。
 - 原始檔：`<data_dir>/uploads/<project_id>/<sha256><副檔名>`（`infrastructure/storage.py`）。
 - HTTP：`/projects/{project_id}/sources`、`/projects/{project_id}/source-operations`（`api/router.py`；DTO 在 `source_library/api/schemas.py` 與 `cert_prep_contracts.sources`）。作業的即時狀態經 `api/operation_events.py` 的 server-sent events（`…/source-operations/{operation_id}/events`、`…/sources/{source_id}/source-operation/events`）；串流由 `platform/sse.py` 提供，事件為 `source-operation`，快照含 `operation` 與 `source`，來自 `view_operation_progress`，作業結束時串流結束。
-- Cert API 的教材引用欄位為 `source_id`。重試錯誤代碼為 `source_file_missing`、`source_retry_conflict`、`source_retry_not_allowed`。
+- Cert API 的教材引用欄位為 `source_id`。匯入的錯誤代碼為 `source_password_protected`、`source_too_large`、`source_already_added`，重試錯誤代碼為 `source_file_missing`、`source_retry_conflict`、`source_retry_not_allowed`。
 - API 的 `SourceKind`、`SourceStatus`、`ExtractionMethod`、`ContentProfile`、`QuestionItemKind`、`SourceOperationStatus`、`SourceOperationPhase` 列舉值對應到概念集的 `source-library.*`。
 
 ## 前端

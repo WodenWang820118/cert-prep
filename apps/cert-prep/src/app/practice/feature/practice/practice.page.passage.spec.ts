@@ -29,6 +29,7 @@ describe('PracticePage with a passage', () => {
 
   beforeEach(() => {
     const api = {
+      listSourceQuestionJobs: () => of({ items: [] }),
       listQuestions: () => of({ items: [] }),
       listSources: () => of({ items: [] }),
       listWrongAnswers: () => of({ items: [] }),

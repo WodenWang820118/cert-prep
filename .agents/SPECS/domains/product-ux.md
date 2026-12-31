@@ -85,6 +85,16 @@ practice, or review flows after a source has been captured.
 - Capture Workbench progress uses authenticated replayable SSE with
   `Last-Event-ID`; normal capture progress never polls. Bounded polling remains
   limited to unrelated host-owned readiness and reconciliation workflows.
+- The questions panel says how the last request ended, in this order: that the
+  progress is not known, why it failed and what to do (install the model, look
+  under Settings, retry, ask for fewer questions), that the answers of the model
+  were of no use, that there are no more questions and how many the source has, or
+  that it has none. The reason stands there alone, not in the strip for the whole
+  page, and never with the words of an exception. `Retry` follows from the
+  same state as the sentence: something failed that can be tried again, or the
+  progress is lost.
+- Questions of an import appear without a reload, with `Practice questions` below
+  them.
 - Manual answer/rationale entry is a production fallback, not a debug-only path.
 - A mistake leaves after right answers on three days: 1 day after the last wrong
   answer, then 3 and 7 days after the right answer counted before. A wrong answer
@@ -121,6 +131,13 @@ practice, or review flows after a source has been captured.
   failed, canceled, and Retry states remain per file; successful uploads are
   partial success when another file fails, and the most recent successful
   source becomes active.
+- A file whose content the project already has as a source is not added again
+  without a word: its row names that source and offers `Show that source` and
+  `Add anyway`. The service compares the SHA-256 when the file arrives, so another
+  name does not matter; a source that failed or was canceled does not count. It is
+  no failed upload, and the button for all files leaves it out.
+- A file that is refused says why and what to do: a password, or the size limit
+  in MB.
 - Ambiguous transport failures retain the original operation id for status
   reconciliation, and reconciliation consumes an ordinary queue slot. Files are
   uploaded when the learner asks for it; files added while uploads are running

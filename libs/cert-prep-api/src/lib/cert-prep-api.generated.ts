@@ -9,7 +9,7 @@ export interface Components {
     AnswerKeySource: string;
     ApiErrorRead: { "code": string; "message": string; "details"?: Record<string, unknown> | null };
     Body_create_capture_projects__project_id__capture_reviews_post: { "file": string };
-    Body_upload_source_projects__project_id__sources_post: { "file": string; "language_hint"?: string };
+    Body_upload_source_projects__project_id__sources_post: { "file": string; "language_hint"?: string; "allow_same_file"?: boolean };
     CaptureBlock: { "blockId": string; "order": number; "type": string; "sourceSegmentId": string; "locator": Components['schemas']['PageLocator'] | Components['schemas']['TimeLocator']; "sourceText": string; "targetText": string };
     CaptureDocument: { "schemaVersion"?: "2"; "source": Components['schemas']['CaptureSource']; "rawSegments": Components['schemas']['RawCaptureSegment'][]; "blocks": Components['schemas']['CaptureBlock'][]; "sourceText": string; "targetText": string; "extractionEngine": Components['schemas']['CaptureEngine']; "diarizationEngine"?: Components['schemas']['CaptureEngine'] | null; "speakers"?: Components['schemas']['CaptureSpeaker'][]; "suggestedRequirementIds"?: string[]; "structuringEngine": Components['schemas']['CaptureEngine'] | null; "warnings"?: string[]; "createdAt": string; "completedAt": string };
     CaptureEngine: { "engine": string; "model": string; "digest": string; "device"?: string | null; "deviceName"?: string | null; "elapsedMs"?: number | null; "stageMs"?: Record<string, unknown> | null; "expectedTermCount"?: number | null };
@@ -61,8 +61,9 @@ export interface Components {
     MachineInventoryRead: { "platform": string; "platform_version": string; "architecture": string; "cpu": Components['schemas']['MachineCpuRead']; "ram": Components['schemas']['MachineRamRead']; "storage": Components['schemas']['MachineStorageRead']; "accelerators"?: Components['schemas']['MachineAcceleratorRead'][]; "warnings"?: string[]; "schema_version"?: number };
     MachineRamRead: { "total_bytes"?: number | null; "available_bytes"?: number | null };
     MachineStorageRead: { "path": string; "free_bytes"?: number | null; "total_bytes"?: number | null };
+    ManualQuestionGenerationFailure: string;
     ManualQuestionGenerationList: { "items": Components['schemas']['ManualQuestionGenerationRead'][] };
-    ManualQuestionGenerationRead: { "id": string; "project_id": string; "source_id": string; "limit": number; "strategy": Components['schemas']['QuestionGenerationStrategy']; "status": Components['schemas']['ManualQuestionGenerationStatus']; "phase": string; "cancellable": boolean; "provider": string; "model": string; "effective_provider"?: string | null; "effective_model"?: string | null; "fallback_reason"?: string | null; "generated_count": number; "pages_done": number; "pages_total": number; "unavailable_blocks"?: Components['schemas']['UnavailableQuestionBlockRead'][]; "error"?: string | null; "created_at": string; "updated_at": string; "commit_started_at"?: string | null };
+    ManualQuestionGenerationRead: { "id": string; "project_id": string; "source_id": string; "limit": number; "strategy": Components['schemas']['QuestionGenerationStrategy']; "status": Components['schemas']['ManualQuestionGenerationStatus']; "phase": string; "cancellable": boolean; "provider": string; "model": string; "effective_provider"?: string | null; "effective_model"?: string | null; "fallback_reason"?: string | null; "generated_count": number; "pages_done": number; "pages_total": number; "unavailable_blocks"?: Components['schemas']['UnavailableQuestionBlockRead'][]; "error"?: Components['schemas']['ManualQuestionGenerationFailure'] | null; "created_at": string; "updated_at": string; "commit_started_at"?: string | null };
     ManualQuestionGenerationStatus: "queued" | "running" | "cancel_requested" | "canceled" | "succeeded" | "failed";
     ObservedDeviceRead: { "backend"?: Components['schemas']['DeviceBackend'] | null; "adapter_name"?: string | null; "offloaded_layers"?: number | null; "total_layers"?: number | null };
     OcrAdapterClass: string;
@@ -196,6 +197,7 @@ export type MachineCpuRead = Components['schemas']['MachineCpuRead'];
 export type MachineInventoryRead = Components['schemas']['MachineInventoryRead'];
 export type MachineRamRead = Components['schemas']['MachineRamRead'];
 export type MachineStorageRead = Components['schemas']['MachineStorageRead'];
+export type ManualQuestionGenerationFailure = Components['schemas']['ManualQuestionGenerationFailure'];
 export type ManualQuestionGenerationList = Components['schemas']['ManualQuestionGenerationList'];
 export type ManualQuestionGenerationRead = Components['schemas']['ManualQuestionGenerationRead'];
 export type ManualQuestionGenerationStatus = Components['schemas']['ManualQuestionGenerationStatus'];

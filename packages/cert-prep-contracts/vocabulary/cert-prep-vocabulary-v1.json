@@ -983,6 +983,56 @@
       "retired": false
     },
     {
+      "id": "authoring.manual-question-generation-failure.model-missing",
+      "label": "模型尚未安裝",
+      "codeName": "ManualQuestionGenerationFailure.MODEL_MISSING",
+      "enum": {
+        "enumId": "ManualQuestionGenerationFailure",
+        "value": "model_missing"
+      },
+      "retired": false
+    },
+    {
+      "id": "authoring.manual-question-generation-failure.model-unavailable",
+      "label": "模型無法使用",
+      "codeName": "ManualQuestionGenerationFailure.MODEL_UNAVAILABLE",
+      "enum": {
+        "enumId": "ManualQuestionGenerationFailure",
+        "value": "model_unavailable"
+      },
+      "retired": false
+    },
+    {
+      "id": "authoring.manual-question-generation-failure.model-timed-out",
+      "label": "模型沒有在時限內回答",
+      "codeName": "ManualQuestionGenerationFailure.MODEL_TIMED_OUT",
+      "enum": {
+        "enumId": "ManualQuestionGenerationFailure",
+        "value": "model_timed_out"
+      },
+      "retired": false
+    },
+    {
+      "id": "authoring.manual-question-generation-failure.answer-unreadable",
+      "label": "模型的回答無法使用",
+      "codeName": "ManualQuestionGenerationFailure.ANSWER_UNREADABLE",
+      "enum": {
+        "enumId": "ManualQuestionGenerationFailure",
+        "value": "answer_unreadable"
+      },
+      "retired": false
+    },
+    {
+      "id": "authoring.manual-question-generation-failure.unexpected",
+      "label": "其他原因",
+      "codeName": "ManualQuestionGenerationFailure.UNEXPECTED",
+      "enum": {
+        "enumId": "ManualQuestionGenerationFailure",
+        "value": "unexpected"
+      },
+      "retired": false
+    },
+    {
       "id": "ai-providers.accelerator-classification.integrated",
       "label": "Integrated GPU (native UMA)",
       "codeName": "MachineAcceleratorRead.classification.integrated",

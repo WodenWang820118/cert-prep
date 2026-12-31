@@ -20,9 +20,9 @@ from fastapi import (
 
 from capture_runtime_client import CaptureStatus
 from cert_prep_backend.platform.dependencies import get_settings
-from cert_prep_backend.api.errors import not_found_error, validation_error
+from cert_prep_backend.api.errors import not_found_error, refused_file_error
 from cert_prep_backend.platform.config import Settings
-from cert_prep_backend.platform.errors import NotFoundError
+from cert_prep_backend.platform.errors import InvalidSourceError, NotFoundError
 from cert_prep_backend.capture_integration.api.dependencies import (
     get_capture_background_work,
     get_capture_file_store,
@@ -112,7 +112,7 @@ async def create_capture(
             session_id=None,
         )
         if isinstance(error, SourceTooLarge):
-            raise validation_error(str(error)) from error
+            raise refused_file_error(error) from error
         raise
     try:
         started = await asyncio.to_thread(
@@ -133,6 +133,8 @@ async def create_capture(
         )
     except CaptureAudioRejected as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+    except InvalidSourceError as error:
+        raise refused_file_error(error) from error
     return operation_from_source(
         started.session.id,
         started.source,

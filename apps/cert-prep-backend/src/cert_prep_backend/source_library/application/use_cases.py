@@ -29,6 +29,7 @@ from cert_prep_backend.platform.errors import (
 from cert_prep_backend.projects.application.ports import ProjectRepository
 from cert_prep_backend.projects.application.use_cases import require_project
 from cert_prep_backend.source_library.application.errors import (
+    SourceAlreadyAdded,
     SourceExtractionFailed,
     SourceTooLarge,
 )
@@ -307,7 +308,7 @@ async def receive_upload(upload: SourceUpload, max_bytes: int) -> bytes:
     while chunk := await upload.read(_UPLOAD_READ_BYTES):
         total_size += len(chunk)
         if total_size > max_bytes:
-            raise SourceTooLarge(f"Source file is too large; the limit is {max_bytes} bytes.")
+            raise SourceTooLarge(max_bytes)
         chunks.append(chunk)
     return b"".join(chunks)
 
@@ -347,6 +348,7 @@ async def import_source(
     upload: SourceUpload,
     filename: str | None,
     language_hint: str,
+    allow_same_file: bool,
     limits: SourceLimits,
     in_background: bool,
 ) -> Source:
@@ -356,7 +358,8 @@ async def import_source(
     extraction completed without text has the no_text_detected status.
 
     Once the id is claimed, a rejected or failed upload fails the operation; a cancellation,
-    a conflict, or a missing project or source leaves it as it is.
+    a conflict, or a missing project or source leaves it as it is. SourceAlreadyAdded when the
+    project has a source of the same content, unless `allow_same_file`.
     """
 
     claimed = False
@@ -392,6 +395,11 @@ async def import_source(
             canonical_suffix=prepared.canonical_suffix,
         )
         operations.operation(project_id, operation_id).ensure_awaiting_upload()
+        # Nothing is awaited until the source is attached: of two uploads of the same file at a
+        # time, the second one finds the source of the first.
+        existing = None if allow_same_file else sources.source_with_content(project_id, sha256)
+        if existing is not None:
+            raise SourceAlreadyAdded(existing.id, existing.filename)
         source = sources.attach_source(
             project_id,
             operation_id,
@@ -439,6 +447,9 @@ async def import_source(
                 content=prepared.raw_bytes,
             )
         )
+    except SourceAlreadyAdded as exc:
+        operations.fail(project_id, operation_id, error=str(exc))
+        raise
     except SourceTooLarge:
         if claimed:
             operations.fail(project_id, operation_id, error=_UPLOAD_REJECTED)

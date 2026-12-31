@@ -7,6 +7,7 @@ import { provideCertPrepHttpResourceClientFake } from '../../core/testing';
 import { ProjectStore } from '../../projects/data';
 import { SourceLibraryStore } from '../../source-library/data';
 import {
+  manualQuestionGeneration,
   sourceRead,
   questionJob,
   questionFixture,
@@ -93,6 +94,137 @@ describe('QuestionsStore question jobs', () => {
 
     activateSource(sourceLibrary, sourceRead({ status: 'ready' }));
     TestBed.tick();
+  });
+
+  it('shows the questions of an import whose jobs begin once the source is ready', () => {
+    const store = TestBed.inject(QuestionsStore);
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
+    apiClient.listQuestions.mockReturnValue(of({ items: [] }));
+    activateSource(sourceLibrary, sourceRead({ status: 'processing', chunks_count: 0 }));
+    TestBed.tick();
+    expect(sseClient.streamJson).not.toHaveBeenCalled();
+
+    activateSource(sourceLibrary, sourceRead({ status: 'ready' }));
+    TestBed.tick();
+    expect(store.questions()).toEqual([]);
+
+    apiClient.listQuestions.mockReturnValue(of({ items: [questionFixture()] }));
+    questionJobsStream.next({ items: [questionJob({ status: 'succeeded', generated_count: 1 })] });
+    TestBed.tick();
+
+    expect(store.activeSourcePlayableQuestions()).toEqual([questionFixture()]);
+  });
+
+  it('is quiet when it loses sight of a ready source without question jobs', () => {
+    const store = TestBed.inject(QuestionsStore);
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
+    apiClient.listQuestions.mockReturnValue(of({ items: [] }));
+    activateSource(sourceLibrary, sourceRead({ status: 'processing', chunks_count: 0 }));
+    TestBed.tick();
+    activateSource(sourceLibrary, sourceRead({ status: 'ready' }));
+    TestBed.tick();
+
+    questionJobsStream.error(new Error('offline'));
+    TestBed.tick();
+
+    expect(store.streamError()).toBeNull();
+    expect(sseClient.streamJson).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['whose jobs have ended', 'succeeded', true],
+    ['whose jobs have ended while another one was shown', 'succeeded', false],
+    ['without question jobs', null, true],
+  ] as const)('does not follow an imported source %s again', (_name, status, wasFollowed) => {
+    TestBed.inject(QuestionsStore);
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
+    const other = sourceRead({ id: 'source-2' });
+    const jobs = status === null ? [] : [questionJob({ status })];
+    const show = (source: ReturnType<typeof sourceRead>): void => {
+      activateSource(sourceLibrary, source, [source, other]);
+      TestBed.tick();
+    };
+    apiClient.listQuestions.mockReturnValue(of({ items: [] }));
+    show(sourceRead({ status: 'processing', chunks_count: 0 }));
+    if (wasFollowed) {
+      show(sourceRead({ status: 'ready' }));
+      expect(questionJobsStream.observed).toBe(true);
+      questionJobsStream.next({ items: jobs });
+      if (status !== null) questionJobsStream.complete();
+    }
+    show(other);
+    apiClient.listSourceQuestionJobs.mockReturnValue(of({ items: jobs }));
+    sseClient.streamJson.mockClear();
+
+    show(sourceRead({ status: 'ready' }));
+
+    expect(sseClient.streamJson).not.toHaveBeenCalled();
+  });
+
+  it('follows each of two sources that are imported at a time', () => {
+    TestBed.inject(QuestionsStore);
+    const sourceLibrary = TestBed.inject(SourceLibraryStore);
+    const inWork = ['source-1', 'source-2'].map((id) =>
+      sourceRead({ id, status: 'processing', chunks_count: 0 }),
+    );
+    const ready = inWork.map(({ id }) => sourceRead({ id, status: 'ready' }));
+    apiClient.listQuestions.mockReturnValue(of({ items: [] }));
+
+    for (const sources of [inWork, ready]) {
+      for (const source of sources) {
+        activateSource(sourceLibrary, source, sources);
+        TestBed.tick();
+      }
+    }
+
+    expect(sseClient.streamJson.mock.calls.map(([path]) => path)).toEqual([
+      '/projects/project-1/sources/source-1/question-jobs/events',
+      '/projects/project-1/sources/source-2/question-jobs/events',
+    ]);
+  });
+
+  it('says that the progress is lost when the jobs of a ready source cannot be read', () => {
+    const store = TestBed.inject(QuestionsStore);
+    const answer = new Subject<never>();
+    apiClient.listQuestions.mockReturnValue(of({ items: [] }));
+    apiClient.listSourceQuestionJobs.mockReturnValue(answer);
+    activateSource(TestBed.inject(SourceLibraryStore), sourceRead({ status: 'ready' }));
+    TestBed.tick();
+    answer.error(new Error('offline'));
+    TestBed.tick();
+    expect(store.streamError()).toContain('could not be refreshed');
+
+    store.retryQuestionStream();
+    TestBed.tick();
+    expect(store.streamError()).toBeNull();
+    questionJobsStream.error(new Error('still offline'));
+    TestBed.tick();
+    expect(store.streamError()).toContain('could not be refreshed');
+
+    // The learner's next request reads them again, so that its result is not hidden.
+    apiClient.listSourceQuestionJobs.mockReturnValue(of({ items: [] }));
+    store.manualQuestionGeneration.set(manualQuestionGeneration({ status: 'succeeded' }));
+    TestBed.tick();
+    expect(store.streamError()).toBeNull();
+  });
+
+  it('follows the jobs that are tried again after all had ended', () => {
+    const store = TestBed.inject(QuestionsStore);
+    const skipped = questionJob({ status: 'skipped_missing_model' });
+    const pending = questionJob({ status: 'pending' });
+    apiClient.listQuestions.mockReturnValue(of({ items: [] }));
+    apiClient.listSourceQuestionJobs.mockReturnValue(of({ items: [skipped] }));
+    activateSource(TestBed.inject(SourceLibraryStore), sourceRead({ status: 'ready' }));
+    TestBed.tick();
+    expect(store.questionJobSummary().skipped).toBe(1);
+    expect(questionJobsStream.observed).toBe(false);
+
+    apiClient.listSourceQuestionJobs.mockReturnValue(of({ items: [pending] }));
+    apiClient.retrySourceQuestionJobs.mockReturnValue(of({ items: [pending] }));
+    store.retryQuestionJobs();
+    TestBed.tick();
+
+    expect(questionJobsStream.observed).toBe(true);
   });
 
   it('keeps refreshing questions when job status is temporarily unavailable', () => {

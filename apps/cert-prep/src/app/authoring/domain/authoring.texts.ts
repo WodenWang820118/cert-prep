@@ -24,6 +24,19 @@ export const AUTHORING_TEXTS = defineTexts(
       partlyFailed:
         'Questions are ready to edit. Retry to prepare any missing questions.',
       failed: 'Could not prepare questions. Retry.',
+      /** By the reason of the service; `failed` is for any other. */
+      failures: {
+        model_missing:
+          'The AI model that writes questions is not installed. Install it under Settings, then retry.',
+        model_unavailable:
+          'The AI model could not be used. Check under Settings that it is ready, then retry.',
+        model_timed_out:
+          'The AI model took too long to answer. Retry, or ask for fewer questions.',
+        answer_unreadable:
+          'The answer of the AI model could not be used. Retry, or ask for fewer questions.',
+      } as Readonly<Record<string, string>>,
+      noUsableAnswer:
+        'The AI model gave no usable answer to these questions. Generate questions to try again.',
       preparing: 'Preparing questions...',
       preparingPages: (done: number, total: number) =>
         `Preparing questions: ${done} of ${total} ${total === 1 ? 'page' : 'pages'} done`,
@@ -32,7 +45,8 @@ export const AUTHORING_TEXTS = defineTexts(
       canceled: 'Canceled. No questions were added.',
       noneFound:
         'No questions were generated from this source. It has no recognizable multiple-choice questions, for example a listening transcript whose choices are spoken.',
-      noMoreFound: 'No more questions were found in this source.',
+      noMoreFound: (count: number) =>
+        `No more questions were found in this source. It has ${count} ${count === 1 ? 'question' : 'questions'}.`,
       readyWithEvidence:
         'Questions are ready to edit. Check the source evidence below.',
       ready: 'Questions are ready to edit.',
@@ -61,12 +75,10 @@ export const AUTHORING_TEXTS = defineTexts(
       sourceRequiredForRetry:
         'Select a parsed source before retrying question generation.',
       projectRequiredForSave: 'Select a project before saving questions.',
-      generationIncomplete: 'Question generation did not complete.',
       generationActionFailed: 'Question generation operation failed.',
       generationProgressLost:
-        'Question generation progress could not be refreshed. Retry the event stream or cancel the operation.',
-      jobProgressLost:
-        'Question generation progress could not be refreshed. Retry the event stream.',
+        'The progress is not known at the moment. Retry, or cancel the request.',
+      jobProgressLost: 'The progress could not be refreshed. Retry.',
       cancelFailed: 'Question generation could not be canceled.',
     },
   },
@@ -88,6 +100,16 @@ export const AUTHORING_TEXTS = defineTexts(
       needsSource: '請先加入有文字的教材，再產生題目。',
       partlyFailed: '題目可以編輯了。按「重試」補上缺少的題目。',
       failed: '題目沒有產生成功，請重試。',
+      failures: {
+        model_missing:
+          '出題用的 AI 模型尚未安裝。請到「設定」安裝，再按「重試」。',
+        model_unavailable:
+          '無法使用 AI 模型。請到「設定」確認模型可以使用，再按「重試」。',
+        model_timed_out: 'AI 模型太久沒有回答。請按「重試」，或減少題數。',
+        answer_unreadable: 'AI 模型的回答無法使用。請按「重試」，或減少題數。',
+      },
+      noUsableAnswer:
+        'AI 模型沒有為下列題目給出可用的答案。請再按一次「產生題目」。',
       preparing: '正在產生題目…',
       preparingPages: (done: number, total: number) =>
         `正在產生題目：已完成 ${done} 頁，共 ${total} 頁`,
@@ -95,7 +117,8 @@ export const AUTHORING_TEXTS = defineTexts(
       canceled: '已取消，沒有加入題目。',
       noneFound:
         '這份教材沒有產生題目，因為裡面找不到選擇題。例如聽力錄音的選項是用唸的，就不會成為題目。',
-      noMoreFound: '這份教材沒有找到更多題目。',
+      noMoreFound: (count: number) =>
+        `這份教材沒有找到更多題目，目前有 ${count} 題。`,
       readyWithEvidence: '題目可以編輯了。請對照下方的教材原文。',
       ready: '題目可以編輯了。',
       preparingSource: '正在處理教材…',
@@ -121,7 +144,6 @@ export const AUTHORING_TEXTS = defineTexts(
       sourceRequired: '請先上傳有文字的教材，再產生題目。',
       sourceRequiredForRetry: '請先選擇處理完成的教材，再重試產生題目。',
       projectRequiredForSave: '請先選擇專案，再儲存題目。',
-      generationIncomplete: '題目沒有產生完成。',
       generationActionFailed: '產生題目失敗。',
       generationProgressLost:
         '無法更新產生題目的進度。請重試，或取消這次產生。',

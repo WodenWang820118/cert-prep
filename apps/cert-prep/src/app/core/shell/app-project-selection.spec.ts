@@ -110,6 +110,7 @@ function createApiClient() {
     listSources: vi.fn().mockReturnValue(of({ items: [appSource] })),
     getSource: vi.fn().mockReturnValue(of(appSource)),
     listSourceChunks: vi.fn().mockReturnValue(of({ items: [] })),
+    listSourceQuestionJobs: () => of({ items: [] }),
     listQuestions: vi.fn().mockReturnValue(of({ items: [editableAppQuestion] })),
     listWrongAnswers: vi.fn().mockReturnValue(of({ items: [] })),
   };

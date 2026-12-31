@@ -23,11 +23,13 @@ import {
   AUTHORING_TEXTS,
   cloneQuestionEdit,
   formatQuestionGenerationMessage,
+  hasEndedWithoutQuestions,
+  hasPagesWithoutAnswer,
+  questionGenerationProblem,
 } from '../../domain';
 import {
   contentLanguage,
   injectTexts,
-  type ManualQuestionGenerationRead,
 } from '../../../core/domain';
 import { AppIconComponent, ButtonComponent } from '../../../core/ui';
 import { HlmAlert } from '@spartan-ng/helm/alert';
@@ -45,23 +47,6 @@ function isAbout(
 ): boolean {
   return (
     operation?.source_id === source?.id && operation?.project_id === source?.project_id
-  );
-}
-
-function hasEndedWithoutQuestions(operation: ManualQuestionGenerationRead | null): boolean {
-  if (operation?.status !== 'succeeded') return false;
-  const generated =
-    'generatedCount' in operation ? operation.generatedCount : operation.generated_count;
-  return generated === 0;
-}
-
-/** Asked again, the language model may answer for them. With new questions the numbers tell nothing:
- * the request ends as soon as it has as many as the learner wanted. */
-function hasPagesWithoutAnswer(operation: ManualQuestionGenerationRead | null): boolean {
-  return (
-    operation !== null &&
-    hasEndedWithoutQuestions(operation) &&
-    operation.pages_done < operation.pages_total
   );
 }
 
@@ -92,21 +77,24 @@ export class QuestionsPanelComponent {
     return isAbout(operation, this.sourceLibrary.activeSource()) ? operation : null;
   });
 
+  private readonly problem = computed(() =>
+    questionGenerationProblem(
+      this.request(),
+      this.questionsStore.questionJobs(),
+      this.questionsStore.activeSourcePlayableQuestions().length,
+    ),
+  );
+
   protected readonly generationStatus =
     computed<QuestionGenerationStatusViewModel>(() => {
       const operation = this.request();
-      const jobSummary = this.questionsStore.questionJobSummary();
-      const hasQuestions =
-        this.questionsStore.activeSourcePlayableQuestions().length > 0;
+      const questionCount =
+        this.questionsStore.activeSourcePlayableQuestions().length;
       const isPreparing =
-        this.questionsStore.isManualQuestionGenerationActive() || jobSummary.active > 0;
-      const hasGenerationError =
-        operation?.status === 'failed' ||
-        hasPagesWithoutAnswer(operation) ||
-        jobSummary.failed > 0 ||
-        (jobSummary.skipped > 0 && jobSummary.succeeded === 0) ||
-        this.questionsStore.manualQuestionGenerationStreamError() !== null ||
-        this.questionsStore.streamError() !== null;
+        this.questionsStore.isManualQuestionGenerationActive() || this.questionsStore.questionJobSummary().active > 0;
+      const progressLost =
+        this.questionsStore.manualQuestionGenerationStreamError() ??
+        this.questionsStore.streamError();
       const reviewEvidence = (operation?.unavailable_blocks ?? [])
         .map((block) => ({
           citationPage: block.citation_page ?? null,
@@ -119,7 +107,7 @@ export class QuestionsPanelComponent {
       const message = formatQuestionGenerationMessage(this.texts().generation, {
         sourceReady: this.sourceLibrary.canGenerateQuestions(),
         sourceProcessing: this.sourceLibrary.isParsing(),
-        hasQuestions,
+        questionCount,
         isCanceling: this.questionsStore.isCanceling(),
         isRequestRunning: this.questionsStore.isManualQuestionGenerationProgressActive(),
         pages: {
@@ -127,7 +115,8 @@ export class QuestionsPanelComponent {
           total: operation?.pages_total ?? 0,
         },
         isPreparing,
-        hasGenerationError,
+        progressLost,
+        ...this.problem(),
         hasReviewEvidence: reviewEvidence.length > 0,
         wasCanceled: operation?.status === 'canceled',
         zeroQuestionsGenerated: hasEndedWithoutQuestions(operation),
@@ -137,12 +126,7 @@ export class QuestionsPanelComponent {
         ...message,
         canGenerate: this.sourceLibrary.canGenerateQuestions() && !isPreparing,
         generateBusy: this.operations.isBusyFor('questions') || isPreparing,
-        canRetry:
-          operation?.status === 'failed' ||
-          hasPagesWithoutAnswer(operation) ||
-          this.questionsStore.canRetryQuestionJobs() ||
-          this.questionsStore.manualQuestionGenerationStreamError() !== null ||
-          this.questionsStore.streamError() !== null,
+        canRetry: this.problem().hasGenerationError || progressLost !== null,
         retryBusy: this.operations.isBusyFor('questions'),
         canCancel:
           this.questionsStore.canCancelManualQuestionGeneration() ||
@@ -249,7 +233,7 @@ export class QuestionsPanelComponent {
   }
 
   private retryGeneration(): void {
-    const operation = this.questionsStore.manualQuestionGeneration();
+    const operation = this.request();
     if (operation?.status === 'failed' || hasPagesWithoutAnswer(operation)) {
       this.questionsStore.generateQuestions('hybrid_reasoning');
       return;
@@ -261,7 +245,7 @@ export class QuestionsPanelComponent {
       this.questionsStore.retryManualQuestionGenerationStream();
       return;
     }
-    if (this.questionsStore.canRetryQuestionJobs()) {
+    if (this.problem().hasGenerationError) {
       this.questionsStore.retryQuestionJobs();
       return;
     }

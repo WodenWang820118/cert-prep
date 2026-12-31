@@ -3,6 +3,7 @@ import {
   CORE_TEXTS,
   injectTexts,
   requestErrorCode,
+  requestErrorDetails,
   requestErrorMessage,
 } from '../domain';
 
@@ -20,7 +21,8 @@ export class RequestErrorWording {
       const { requestErrors, noConnection } = this.texts();
       const code = requestErrorCode(error);
       if (code !== null && code in requestErrors) {
-        return requestErrors[code];
+        const text = requestErrors[code];
+        return typeof text === 'string' ? text : text(requestErrorDetails(error));
       }
       return isWithoutAnswer(error)
         ? noConnection

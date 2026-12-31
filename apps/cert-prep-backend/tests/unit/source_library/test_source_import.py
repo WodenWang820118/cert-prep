@@ -123,6 +123,9 @@ class FakeSources:
     def source(self, project_id: str, source_id: str) -> Source:
         return self.stored
 
+    def source_with_content(self, project_id: str, sha256: str) -> Source | None:
+        return None
+
 
 @dataclass(frozen=True)
 class Prepared:
@@ -222,6 +225,7 @@ def _import(
             upload=FakeUpload(content),
             filename=filename,
             language_hint="xx",
+            allow_same_file=False,
             limits=Limits(),
             in_background=False,
         )
@@ -247,8 +251,15 @@ def test_settings_read_the_upload_limits_from_the_environment(
 
 def test_an_upload_is_read_until_it_passes_its_limit() -> None:
     assert asyncio.run(use_cases.receive_upload(FakeUpload(b"12345"), 5)) == b"12345"
-    with pytest.raises(SourceTooLarge, match="the limit is 4 bytes"):
+    with pytest.raises(SourceTooLarge):
         asyncio.run(use_cases.receive_upload(FakeUpload(b"12345"), 4))
+
+
+@pytest.mark.parametrize(
+    ("max_bytes", "limit"), [(20 * 1024 * 1024, "20 MB"), (1536 * 1024, "1.5 MB")]
+)
+def test_the_size_limit_is_named_in_megabytes(max_bytes: int, limit: str) -> None:
+    assert f"The limit is {limit}." in str(SourceTooLarge(max_bytes))
 
 
 def test_a_recording_has_its_own_size_limit_and_unknown_hints_become_auto() -> None:

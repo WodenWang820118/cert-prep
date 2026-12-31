@@ -11,6 +11,7 @@ export type SourceImportAction =
   | { readonly type: 'upload' }
   | { readonly type: 'cancel-upload'; readonly itemId: string }
   | { readonly type: 'retry-upload'; readonly itemId: string }
+  | { readonly type: 'add-anyway'; readonly itemId: string }
   | { readonly type: 'select-source'; readonly sourceId: string }
   | { readonly type: 'cancel-processing' }
   | { readonly type: 'retry-processing' }
