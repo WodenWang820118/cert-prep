@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from typing import Any
+
+
 class BackendError(Exception):
     """Base exception for expected backend failures."""
 
@@ -9,11 +12,18 @@ class NotFoundError(BackendError):
 
 
 class ValidationError(BackendError):
-    pass
+    """Input that is refused. An interface words the refusal from `code` and `details`."""
+
+    code = "validation_error"
+    details: dict[str, Any] | None = None
 
 
 class InvalidSourceError(ValidationError):
     pass
+
+
+class PasswordProtectedSourceError(InvalidSourceError):
+    code = "source_password_protected"
 
 
 class LanguageModelUnavailable(BackendError):

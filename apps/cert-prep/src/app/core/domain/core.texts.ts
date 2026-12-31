@@ -1,3 +1,4 @@
+import type { RequestErrorDetails } from './request-error-message';
 import { defineTexts } from './texts';
 
 /**
@@ -6,7 +7,9 @@ import { defineTexts } from './texts';
  * an entry. A code that covers several causes (`validation_error`, `not_found`)
  * has none: the service's own message says more than one text for all of them.
  */
-type RequestErrorTexts = Readonly<Record<string, string>>;
+type RequestErrorTexts = Readonly<
+  Record<string, string | ((details: RequestErrorDetails) => string)>
+>;
 
 const ENGLISH_REQUEST_ERRORS: RequestErrorTexts = {};
 
@@ -35,8 +38,12 @@ const CHINESE_REQUEST_ERRORS: RequestErrorTexts = {
   rationale_missing: '這一題沒有解說，無法請 AI 說明。',
   rationale_written_by_model: '這一題的解說由 AI 撰寫，不能再請 AI 依它說明。',
   source_file_missing: '找不到這份教材的原始檔，請重新加入檔案。',
+  source_password_protected:
+    '這份 PDF 有密碼保護。請另存一份沒有密碼的檔案，再加入那一份。',
   source_retry_conflict: '這份教材已經有一項進行中的作業。',
   source_retry_not_allowed: '這份教材目前的狀態不能重試。',
+  source_too_large: ({ limit_mb }) =>
+    `這個檔案太大，上限是 ${limit_mb} MB。請分成較小的檔案再加入。`,
   translation_provider_unavailable: '翻譯需要的模型目前無法使用。',
   translation_unusable: '模型沒有翻譯出這一段。',
   unauthorized: '本機服務拒絕了這個要求，請重新開啟 Cert Prep。',

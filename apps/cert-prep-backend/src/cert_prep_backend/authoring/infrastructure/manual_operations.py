@@ -10,6 +10,7 @@ from uuid import uuid4
 from cert_prep_backend.authoring.application.ports import ProjectSources, StudyProjects
 from cert_prep_backend.authoring.domain.generation import (
     ManualQuestionGeneration,
+    ManualQuestionGenerationFailure,
     ManualQuestionGenerationStatus,
 )
 from cert_prep_backend.platform.database import Database, utc_now
@@ -113,8 +114,7 @@ def recover_operations(db: Database) -> list[ManualQuestionGeneration]:
             """
             UPDATE manual_question_generations
             SET status = 'queued', phase = 'queued', cancellable = 1,
-                error = 'Question generation was interrupted before completion.',
-                commit_started_at = NULL, updated_at = ?
+                error = NULL, commit_started_at = NULL, updated_at = ?
             WHERE status = 'running'
             """,
             (now,),
@@ -187,8 +187,10 @@ def mark_canceled(db: Database, operation_id: str) -> ManualQuestionGeneration:
     )
 
 
-def mark_failed(db: Database, operation_id: str, detail: str) -> ManualQuestionGeneration:
-    return _transition(db, operation_id, lambda operation, now: operation.fail(detail, now))
+def mark_failed(
+    db: Database, operation_id: str, failure: ManualQuestionGenerationFailure
+) -> ManualQuestionGeneration:
+    return _transition(db, operation_id, lambda operation, now: operation.fail(failure, now))
 
 
 def operation_from_row(row: Row) -> ManualQuestionGeneration:
@@ -210,11 +212,22 @@ def operation_from_row(row: Row) -> ManualQuestionGeneration:
         pages_done=row["pages_done"],
         pages_total=row["pages_total"],
         unavailable_blocks=tuple(_unavailable_blocks_from_row(row)),
-        error=row["error"],
+        error=_failure_from_row(row),
         created_at=row["created_at"],
         updated_at=row["updated_at"],
         commit_started_at=row["commit_started_at"],
     )
+
+
+def _failure_from_row(row: Row) -> ManualQuestionGenerationFailure | None:
+    """Earlier versions stored the words of the error, which are not shown to the learner."""
+
+    if row["error"] is None:
+        return None
+    try:
+        return ManualQuestionGenerationFailure(row["error"])
+    except ValueError:
+        return ManualQuestionGenerationFailure.UNEXPECTED
 
 
 def _unavailable_blocks_from_row(row: Row) -> list[dict[str, Any]]:

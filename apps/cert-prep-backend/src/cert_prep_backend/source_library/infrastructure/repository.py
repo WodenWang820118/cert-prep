@@ -91,6 +91,12 @@ class SqliteSourceRepository:
             question_count=question_count,
         )
 
+    def source_with_content(self, project_id: str, sha256: str) -> Source | None:
+        return next(
+            (source for source in list_sources(self._db, project_id) if source.has_content(sha256)),
+            None,
+        )
+
     def source_file(self, project_id: str, source_id: str) -> SourceFile:
         return get_source_file(self._db, project_id, source_id)
 

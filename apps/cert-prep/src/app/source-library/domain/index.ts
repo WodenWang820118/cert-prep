@@ -2,6 +2,7 @@ export * from './source-import.contracts';
 export * from './source-import.constants';
 export * from './source-files';
 export * from './source-states';
+export * from './source-upload-form';
 export * from './source-upload-outcome';
 export * from './source-import-panel.contracts';
 export * from './source-audio-preview.constants';

@@ -1118,6 +1118,30 @@ describe('CertPrepCaptureClient streaming v2 seam', () => {
     expect(api.createCapture).not.toHaveBeenCalled();
   });
 
+  it('says why a file was refused in words that the workbench shows', async () => {
+    api.createCapture.mockReturnValueOnce(
+      throwError(() => ({
+        status: 422,
+        error: {
+          code: 'source_password_protected',
+          message: 'This PDF is protected with a password.',
+        },
+      })),
+    );
+
+    const refusal = await seedCapture().catch((error: unknown) => error);
+
+    expect(refusal).toBeInstanceOf(Error);
+    expect((refusal as Error).message).toBe('This PDF is protected with a password.');
+  });
+
+  it('leaves a failure of the service to the workbench, which tries once more', async () => {
+    const failure = { status: 503, error: { code: 'capture_runtime_unavailable' } };
+    api.createCapture.mockReturnValueOnce(throwError(() => failure));
+
+    await expect(seedCapture()).rejects.toBe(failure);
+  });
+
   it('surfaces backend failures without manufacturing a success operation', async () => {
     await seedCapture();
     api.getCapture.mockReturnValueOnce(

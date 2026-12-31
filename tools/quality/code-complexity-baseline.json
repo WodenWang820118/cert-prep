@@ -44,13 +44,6 @@
   {
     "tool": "eslint",
     "rule": "complexity",
-    "file": "apps/cert-prep/src/app/authoring/feature/questions-panel/questions-panel.component.ts",
-    "symbol": "QuestionsPanelComponent.generationStatus.<anonymous>",
-    "value": 27
-  },
-  {
-    "tool": "eslint",
-    "rule": "complexity",
     "file": "apps/cert-prep/src/app/capture/data/cert-prep-capture-event-stream.ts",
     "symbol": "normalizeCaptureEvent",
     "value": 35
@@ -116,14 +109,14 @@
     "rule": "max-lines",
     "file": "apps/cert-prep/src/app/authoring/data/questions.store.ts",
     "symbol": "<file>",
-    "value": 444
+    "value": 438
   },
   {
     "tool": "eslint",
     "rule": "max-lines",
     "file": "apps/cert-prep/src/app/capture/data/cert-prep-capture-client.ts",
     "symbol": "<file>",
-    "value": 443
+    "value": 438
   },
   {
     "tool": "eslint",

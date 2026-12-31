@@ -25,6 +25,7 @@ __all__ = [
     "QuestionJobCanceledError",
     "QuestionJobNotCancellableError",
     "ManualQuestionGeneration",
+    "ManualQuestionGenerationFailure",
     "ManualQuestionGenerationStatus",
     "all_jobs_ended",
 ]
@@ -48,6 +49,16 @@ class ManualQuestionGenerationStatus(StrEnum):
     CANCELED = "canceled"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
+
+
+class ManualQuestionGenerationFailure(StrEnum):
+    """Why a manual generation failed, as far as the learner can do something about it."""
+
+    MODEL_MISSING = "model_missing"
+    MODEL_UNAVAILABLE = "model_unavailable"
+    MODEL_TIMED_OUT = "model_timed_out"
+    ANSWER_UNREADABLE = "answer_unreadable"
+    UNEXPECTED = "unexpected"
 
 
 JOB_TERMINAL_STATUSES = frozenset(
@@ -231,7 +242,7 @@ class ManualQuestionGeneration:
     pages_done: int
     pages_total: int
     unavailable_blocks: tuple[Mapping[str, Any], ...]
-    error: str | None
+    error: ManualQuestionGenerationFailure | None
     created_at: str
     updated_at: str
     commit_started_at: str | None
@@ -361,8 +372,8 @@ class ManualQuestionGeneration:
     def acknowledge_cancellation(self, now: str) -> ManualQuestionGeneration:
         return self._finish(_Operation.CANCELED, "canceled", error=None, now=now)
 
-    def fail(self, detail: str, now: str) -> ManualQuestionGeneration:
-        return self._finish(_Operation.FAILED, "failed", error=detail, now=now)
+    def fail(self, failure: ManualQuestionGenerationFailure, now: str) -> ManualQuestionGeneration:
+        return self._finish(_Operation.FAILED, "failed", error=failure, now=now)
 
     @property
     def _is_committing(self) -> bool:
@@ -374,7 +385,12 @@ class ManualQuestionGeneration:
         )
 
     def _finish(
-        self, status: ManualQuestionGenerationStatus, phase: str, *, error: str | None, now: str
+        self,
+        status: ManualQuestionGenerationStatus,
+        phase: str,
+        *,
+        error: ManualQuestionGenerationFailure | None,
+        now: str,
     ) -> ManualQuestionGeneration:
         """End the operation; a requested cancellation wins."""
 

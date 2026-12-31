@@ -117,6 +117,20 @@
   practice when it starts. A correction of a passage applies to every question of
   its group. Questions stored before have none.
 
+- What the page of the sources says when a file is added is right and names the
+  next step. A request that brings nothing new says that there are no more
+  questions, and how many the source has. The questions of an import appear by
+  themselves, with the button to practise them. A request that fails says whether
+  the AI model is missing, cannot be used, took too long or gave an answer of no
+  use, and what to do; the words of the error are in the log. A PDF with a
+  password says so, and a file that is too large names the limit in MB, also in
+  the Capture Workbench. A file whose content the project already has is not added
+  a second time without a word: the learner can go to that source or add the file
+  anyway. In the API, `POST /projects/{project_id}/sources` answers 409
+  `source_already_added` for such a file unless the form has `allow_same_file`,
+  and 422 with `source_password_protected` or `source_too_large` instead of
+  `validation_error`; `error` of a question generation is a code (#239).
+
 - The model infers more right answers: for a cloze question it is shown the sentence
   with each choice in the blank instead of the number alone, and for a question
   without a passage the instruction above it, for example to choose the word with

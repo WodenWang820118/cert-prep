@@ -30,6 +30,7 @@ describe('PracticePage', () => {
     { project_id: appProject.id },
   );
   const api = {
+    listSourceQuestionJobs: () => of({ items: [] }),
     listQuestions: vi.fn((): Observable<unknown> => of({ items: [] })),
     listSources: vi.fn((): Observable<unknown> => of({ items: [] })),
     listWrongAnswers: vi.fn((): Observable<unknown> => of({ items: [] })),

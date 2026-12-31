@@ -47,6 +47,7 @@ describe('PracticePage in a review', () => {
       ...overrides,
     });
   const api = {
+    listSourceQuestionJobs: () => of({ items: [] }),
     listQuestions: vi.fn((): Observable<unknown> => of({ items: [] })),
     listSources: vi.fn((): Observable<unknown> => of({ items: [appSource] })),
     listWrongAnswers: vi.fn((): Observable<unknown> => of({ items: [] })),

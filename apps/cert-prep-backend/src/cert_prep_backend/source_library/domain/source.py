@@ -14,6 +14,7 @@ from cert_prep_backend.source_library.domain.exam_content import ContentProfileV
 from cert_prep_backend.source_library.domain.exceptions import SourceUnavailable
 from cert_prep_backend.source_library.domain.statuses import (
     ExtractionMethodValue,
+    SourceStatus as Status,
     SourceStatusValue,
 )
 
@@ -23,6 +24,14 @@ SourceStatus = SourceStatusValue
 AUDIO_MEDIA_TYPES: Final = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4"}
 MARKDOWN_UNAVAILABLE: Final = "markdown_unavailable"
 AUDIO_SOURCE_UNAVAILABLE: Final = "audio_source_unavailable"
+_FAILED_OR_CANCELED: Final = frozenset(
+    {
+        Status.CANCEL_REQUESTED,
+        Status.CANCELED,
+        Status.EXTRACTION_FAILED,
+        Status.TRANSCRIPTION_FAILED,
+    }
+)
 LANGUAGE_HINTS: Final = frozenset({"auto", "ja", "zh-Hant", "zh-Hans", "en", "mixed"})
 
 
@@ -149,6 +158,12 @@ class Source:
         if self.status == "processing":
             return "processing"
         return "ready" if self.has_text and self.chunks_count > 0 else "no_text_detected"
+
+    def has_content(self, sha256: str) -> bool:
+        """Whether adding a file of this content would only copy the source. One that failed or
+        was canceled keeps nobody from adding its file again."""
+
+        return self.sha256 == sha256 and self.status not in _FAILED_OR_CANCELED
 
     @property
     def is_transcribed(self) -> bool:

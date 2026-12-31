@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { NEVER, of } from 'rxjs';
-import { CERT_PREP_API } from '../../../core/data';
+import { CERT_PREP_API, CertPrepSseClient } from '../../../core/data';
 import { CURRENT_LANGUAGE } from '../../../core/domain';
 import type {
   SourceRead,
@@ -14,6 +14,7 @@ import { manualQuestionGeneration } from '../../data/questions.store.spec-helper
 import { OperationStore } from '../../../core/data';
 import { ProjectStore } from '../../../projects/data';
 import { SourceLibraryStore } from '../../../source-library/data';
+import { AUTHORING_TEXTS } from '../../domain';
 import { QuestionsPanelComponent } from './questions-panel.component';
 
 describe('QuestionsPanelComponent', () => {
@@ -30,10 +31,12 @@ describe('QuestionsPanelComponent', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     apiClient.listUnfinishedManualQuestionGenerations.mockReturnValue(of({ items: [] }));
+    apiClient.listSourceQuestionJobs.mockReturnValue(of({ items: [] }));
     TestBed.configureTestingModule({
       imports: [QuestionsPanelComponent],
       providers: [
         { provide: CERT_PREP_API, useValue: apiClient },
+        { provide: CertPrepSseClient, useValue: { streamJson: () => NEVER } },
         provideRouter([]),
       ],
     });
@@ -139,7 +142,7 @@ describe('QuestionsPanelComponent', () => {
     const store = TestBed.inject(QuestionsStore);
     store.manualQuestionGeneration.set(manualQuestionGeneration(operation));
     if (others.hasQuestion) store.questions.set([questionFixture()]);
-    store.questionJobs.set(others.jobs ?? []);
+    apiClient.listSourceQuestionJobs.mockReturnValue(of({ items: others.jobs ?? [] }));
     others.before?.();
     const fixture = TestBed.createComponent(QuestionsPanelComponent);
     fixture.detectChanges();
@@ -195,9 +198,112 @@ describe('QuestionsPanelComponent', () => {
   it('says that a source with questions has no more, not that it has none', () => {
     const ended = { status: 'succeeded', generated_count: 0 } as const;
     const status = statusWith(ended, { hasQuestion: true });
-    expect(status).toContain('No more questions were found in this source.');
+    expect(status).toContain(
+      'No more questions were found in this source. It has 1 question.',
+    );
     expect(status).not.toContain('No questions were generated');
     expect(status).not.toContain('Retry');
+  });
+
+  it('says so after the jobs of the import had no model, too, and in Traditional Chinese', () => {
+    TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
+    const status = statusWith(
+      { status: 'succeeded', generated_count: 0 },
+      { hasQuestion: true, jobs: [questionJob({ status: 'skipped_missing_model' })] },
+    );
+    expect(status).toContain('這份教材沒有找到更多題目，目前有 1 題。');
+    expect(status).not.toContain('重試');
+  });
+
+  it.each([
+    [{ status: 'succeeded', generated_count: 1 }, 'Questions are ready to edit.', false],
+    [{ status: 'succeeded', generated_count: 0 }, 'It has 1 question.', false],
+    [{ status: 'running' }, 'Preparing questions...', false],
+    [{ status: 'canceled' }, 'Retry to prepare any missing questions.', true],
+    [{ source_id: 'other-source' }, 'Retry to prepare any missing questions.', true],
+  ] as const)(
+    'offers to retry the jobs of an import only where the message says so: %o',
+    (operation, message, isOffered) => {
+      const status = statusWith(operation, {
+        hasQuestion: true,
+        jobs: [
+          questionJob({ status: 'succeeded', generated_count: 1 }),
+          questionJob({ id: 'job-2', status: 'skipped_missing_model' }),
+        ],
+      });
+      expect(status).toContain(message);
+      expect(status.replace(message, '').includes('Retry')).toBe(isOffered);
+    },
+  );
+
+  it.each([
+    [
+      'model_missing',
+      'The AI model that writes questions is not installed. Install it under Settings, then retry.',
+      '出題用的 AI 模型尚未安裝。請到「設定」安裝，再按「重試」。',
+    ],
+    [
+      'model_unavailable',
+      'The AI model could not be used. Check under Settings that it is ready, then retry.',
+      '無法使用 AI 模型。請到「設定」確認模型可以使用，再按「重試」。',
+    ],
+    [
+      'model_timed_out',
+      'The AI model took too long to answer. Retry, or ask for fewer questions.',
+      'AI 模型太久沒有回答。請按「重試」，或減少題數。',
+    ],
+    [
+      'answer_unreadable',
+      'The answer of the AI model could not be used. Retry, or ask for fewer questions.',
+      'AI 模型的回答無法使用。請按「重試」，或減少題數。',
+    ],
+    [
+      'unexpected',
+      'Could not prepare questions. Retry.',
+      '題目沒有產生成功，請重試。',
+    ],
+    ['a reason of a later version', 'Could not prepare questions. Retry.', '題目沒有產生成功，請重試。'],
+  ])('says what the learner can do when a request fails with %s', (error, english, chinese) => {
+    const failed = { status: 'failed', error } as const;
+    expect(statusWith(failed)).toContain(english);
+    // The questions that are there do not hide it.
+    expect(statusWith(failed, { hasQuestion: true })).toContain(english);
+    TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
+    expect(statusWith(failed)).toContain(chinese);
+  });
+
+  it.each([true, false])(
+    'says that the answers were of no use, not that there are no questions (has questions: %s)',
+    (hasQuestion) => {
+      const status = statusWith(
+        {
+          status: 'succeeded',
+          generated_count: 0,
+          unavailable_blocks: [
+            { chunk_id: 'chunk-1', citation_page: 2, source_excerpt: 'Which lamp?', reason: 'none' },
+          ],
+        },
+        { hasQuestion },
+      );
+      expect(status).toContain(
+        'The AI model gave no usable answer to these questions. Generate questions to try again.',
+      );
+      expect(status).toContain('Which lamp?');
+    },
+  );
+
+  it('says that the progress is lost, not that the request has failed', () => {
+    const status = statusWith(
+      { status: 'running' },
+      {
+        before: () =>
+          TestBed.inject(QuestionsStore).manualQuestionGenerationStreamError.set(
+            () => AUTHORING_TEXTS.en.messages.generationProgressLost,
+          ),
+      },
+    );
+    expect(status).toContain('The progress is not known at the moment. Retry, or cancel the request.');
+    expect(status).not.toContain('Could not prepare questions');
   });
 
   it.each([
@@ -235,11 +341,12 @@ describe('QuestionsPanelComponent', () => {
   it('shows human-only preparation status without generation telemetry', () => {
     const projects = TestBed.inject(ProjectStore);
     const sourceLibrary = TestBed.inject(SourceLibraryStore);
-    const questionsStore = TestBed.inject(QuestionsStore);
     projects.projects.set([projectRead()]);
     projects.select('project-1');
     activateSource(sourceLibrary, sourceRead());
-    questionsStore.questionJobs.set([questionJob({ status: 'running' })]);
+    apiClient.listSourceQuestionJobs.mockReturnValue(
+      of({ items: [questionJob({ status: 'running' })] }),
+    );
 
     const fixture = TestBed.createComponent(QuestionsPanelComponent);
     fixture.detectChanges();
@@ -260,16 +367,19 @@ describe('QuestionsPanelComponent', () => {
   it('shows a human retry state for failed generation without raw details', () => {
     const projects = TestBed.inject(ProjectStore);
     const sourceLibrary = TestBed.inject(SourceLibraryStore);
-    const questionsStore = TestBed.inject(QuestionsStore);
     projects.projects.set([projectRead()]);
     projects.select('project-1');
     activateSource(sourceLibrary, sourceRead());
-    questionsStore.questionJobs.set([
-      questionJob({
-        status: 'skipped_missing_model',
-        last_error: 'internal model detail',
+    apiClient.listSourceQuestionJobs.mockReturnValue(
+      of({
+        items: [
+          questionJob({
+            status: 'skipped_missing_model',
+            last_error: 'internal model detail',
+          }),
+        ],
       }),
-    ]);
+    );
 
     const fixture = TestBed.createComponent(QuestionsPanelComponent);
     fixture.detectChanges();
@@ -277,7 +387,9 @@ describe('QuestionsPanelComponent', () => {
     const status = fixture.nativeElement.querySelector(
       '[data-testid="question-generation-status"]',
     ) as HTMLElement;
-    expect(status.textContent).toContain('Could not prepare questions. Retry.');
+    expect(status.textContent).toContain(
+      'The AI model that writes questions is not installed. Install it under Settings, then retry.',
+    );
     expect(status.querySelector('[data-testid="question-retry"]')).not.toBeNull();
     expect(status.textContent).not.toContain('Model missing');
     expect(status.textContent).not.toContain('internal model detail');

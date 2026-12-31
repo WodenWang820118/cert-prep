@@ -8,10 +8,14 @@ from pathlib import Path
 import av
 from PIL import Image, UnidentifiedImageError
 import pypdfium2 as pdfium
+from pypdfium2.raw import FPDF_ERR_PASSWORD
 
 from cert_prep_contracts.sources import SourceKind
 from cert_prep_contracts.transcription import MAX_AUDIO_DURATION_MS
-from cert_prep_backend.platform.errors import InvalidSourceError
+from cert_prep_backend.platform.errors import (
+    InvalidSourceError,
+    PasswordProtectedSourceError,
+)
 
 
 SUPPORTED_IMAGE_FORMATS = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp"}
@@ -43,6 +47,11 @@ def prepare_source(content: bytes, *, max_pdf_pages: int, max_image_pixels: int,
             document = pdfium.PdfDocument(content)
             page_count = len(document)
         except Exception as exc:
+            if getattr(exc, "err_code", None) == FPDF_ERR_PASSWORD:
+                raise PasswordProtectedSourceError(
+                    "This PDF is protected with a password. "
+                    "Save a copy without the password, then add that copy."
+                ) from exc
             raise InvalidSourceError("Uploaded PDF is not readable.") from exc
         finally:
             if document is not None:

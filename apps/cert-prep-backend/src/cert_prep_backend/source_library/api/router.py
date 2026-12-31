@@ -20,6 +20,7 @@ from cert_prep_backend.api.errors import (
     ApiErrorRead,
     api_error,
     not_found_error,
+    refused_file_error,
     validation_error,
 )
 from cert_prep_backend.platform.errors import (
@@ -36,6 +37,7 @@ from cert_prep_backend.platform.config import Settings
 from cert_prep_backend.projects.application.ports import ProjectRepository
 from cert_prep_backend.source_library.application import use_cases as source_library
 from cert_prep_backend.source_library.application.errors import (
+    SourceAlreadyAdded,
     SourceTooLarge,
     TranslationUnusable,
 )
@@ -190,6 +192,9 @@ async def upload_source(
     project_id: str,
     file: UploadFile = File(..., description="A PDF, PNG, JPEG/JPG, static WebP, MP3, WAV, or M4A source file."),
     language_hint: str = Form(default="auto"),
+    allow_same_file: bool = Form(
+        default=False, description="Add the file although the project has a source of its content."
+    ),
     operation_id_header: OperationIdHeader = None,
     settings: Settings = Depends(get_settings),
     projects: ProjectRepository = Depends(get_project_repository),
@@ -212,11 +217,16 @@ async def upload_source(
             upload=file,
             filename=file.filename,
             language_hint=language_hint,
+            allow_same_file=allow_same_file,
             limits=settings,
             in_background=_processes_in_background(request),
         )
+    except SourceAlreadyAdded as exc:
+        raise api_error(
+            status.HTTP_409_CONFLICT, "source_already_added", str(exc), exc.details
+        ) from exc
     except (SourceTooLarge, InvalidSourceError) as exc:
-        raise validation_error(str(exc)) from exc
+        raise refused_file_error(exc) from exc
     except CaptureRequirementUnavailable as exc:
         raise api_error(
             status.HTTP_503_SERVICE_UNAVAILABLE, "capture_requirement_unavailable", str(exc)

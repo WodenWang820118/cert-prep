@@ -56,6 +56,9 @@
               @if (item.error; as error) {
                 <p class="text-sm text-attention">{{ errorText(error) }}</p>
               }
+              @if (item.existing; as existing) {
+                <p class="text-sm">{{ texts().alreadyAdded(existing.filename) }}</p>
+              }
             </div>
             <span hlmBadge [variant]="uploadStatusVariant(item.status)">{{ texts().uploadStatuses[item.status] }}</span>
             @if (canCancel(item)) {
@@ -78,6 +81,24 @@
                 (click)="retryUpload(item.id)"
               >
                 {{ texts().retry }}
+              </button>
+            }
+            @if (item.existing; as existing) {
+              <button
+                appButton
+                type="button"
+                [attr.aria-label]="texts().aboutFile(texts().showExisting, existing.filename)"
+                (click)="showSource(existing.id)"
+              >
+                {{ texts().showExisting }}
+              </button>
+              <button
+                appButton
+                type="button"
+                [attr.aria-label]="texts().aboutFile(texts().addAnyway, item.file.name)"
+                (click)="addAnyway(item.id)"
+              >
+                {{ texts().addAnyway }}
               </button>
             }
           </div>

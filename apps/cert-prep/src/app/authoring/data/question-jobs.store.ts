@@ -10,7 +10,12 @@ import {
   type QuestionJobsEvent,
   type SourceRead,
 } from '../../core/domain';
-import { AUTHORING_TEXTS, type QuestionJobSummary } from '../domain';
+import {
+  AUTHORING_TEXTS,
+  canHaveQuestionJobs,
+  hasActiveQuestionJobs,
+  summarizeQuestionJobs,
+} from '../domain';
 import { ProjectStore } from '../../projects/data';
 import { SourceLibraryStore } from '../../source-library/data';
 
@@ -27,6 +32,8 @@ export class QuestionJobsStore {
   private streamSubscription: Subscription | null = null;
   private settledKey: string | null = null;
   private streamTerminalSeen = false;
+  /** The sources that were shown while they were in work and whose jobs are not read since. */
+  private readonly inWorkSourceIds = new Set<string>();
 
   readonly questionJobs = signal<QuestionGenerationJobRead[]>([]);
   readonly streamError = messageSignal();
@@ -45,12 +52,8 @@ export class QuestionJobsStore {
       this.questionJobs().some((job) => job.status === 'cancel_requested'),
   );
   readonly questionJobSummary = computed(() =>
-    this.summarizeQuestionJobs(this.questionJobs()),
+    summarizeQuestionJobs(this.questionJobs()),
   );
-  readonly canRetryQuestionJobs = computed(() => {
-    const summary = this.questionJobSummary();
-    return summary.skipped > 0 || summary.failed > 0;
-  });
   readonly canCancelActiveQuestionJobs = computed(() =>
     this.questionJobs().some(
       (job) =>
@@ -77,11 +80,10 @@ export class QuestionJobsStore {
     const hasActiveJobs =
       sourceKey !== null &&
       this.streamSourceKey === sourceKey &&
-      this.hasActiveQuestionJobs(this.questionJobs());
+      hasActiveQuestionJobs(this.questionJobs());
+    if (source?.status === 'processing') this.inWorkSourceIds.add(source.id);
     const shouldStream =
-      sourceKey !== null &&
-      ((source?.status === 'processing' && source.chunks_count > 0) ||
-        hasActiveJobs);
+      sourceKey !== null && (canHaveQuestionJobs(source) || hasActiveJobs);
 
     if (shouldStream && source !== null && projectId !== null) {
       this.ensureJobStream(projectId, source.id, loadQuestions);
@@ -109,7 +111,9 @@ export class QuestionJobsStore {
     const nextKey = `${projectId}:${sourceId}`;
     if (
       this.streamSourceKey === nextKey &&
-      (this.streamSubscription !== null || this.settledKey === nextKey)
+      (this.streamSubscription !== null ||
+        (this.settledKey === nextKey &&
+          !hasActiveQuestionJobs(this.questionJobs())))
     ) {
       return;
     }
@@ -118,9 +122,22 @@ export class QuestionJobsStore {
     this.settledKey = null;
     this.streamTerminalSeen = false;
     this.resetStreamError();
-    loadQuestions(projectId);
+    if (this.inWorkSourceIds.has(sourceId)) loadQuestions(projectId);
     this.loadQuestionJobs(projectId, sourceId).subscribe({
-      next: () => this.startJobStream(projectId, sourceId, loadQuestions),
+      next: () => {
+        if (this.streamSourceKey !== nextKey || this.streamSubscription !== null) {
+          return;
+        }
+        const jobs = this.questionJobs();
+        // The jobs of an import begin a moment after its source is ready.
+        const areJobsExpected =
+          this.inWorkSourceIds.delete(sourceId) && jobs.length === 0;
+        if (areJobsExpected || hasActiveQuestionJobs(jobs)) {
+          this.startJobStream(projectId, sourceId, loadQuestions);
+        } else {
+          this.settledKey = nextKey;
+        }
+      },
       error: () => this.handleStreamError(nextKey),
     });
   }
@@ -193,7 +210,7 @@ export class QuestionJobsStore {
         this.questionJobs.update((current) =>
           current.map((job) => replacements.get(job.id) ?? job),
         );
-        if (this.hasActiveQuestionJobs(this.questionJobs())) {
+        if (hasActiveQuestionJobs(this.questionJobs())) {
           this.retryJobStream(projectId, sourceId, () => undefined);
         }
       },
@@ -204,12 +221,6 @@ export class QuestionJobsStore {
         hasAnswer();
       },
     });
-  }
-
-  hasActiveQuestionJobs(jobs: QuestionGenerationJobRead[]): boolean {
-    return jobs.some((job) =>
-      ['pending', 'running', 'cancel_requested'].includes(job.status),
-    );
   }
 
   private startJobStream(
@@ -250,6 +261,15 @@ export class QuestionJobsStore {
   private handleStreamError(key: string): void {
     if (this.streamSourceKey !== key) return;
     this.streamSubscription = null;
+    if (
+      this.questionJobsSourceKey === key &&
+      this.sourceLibrary.activeSource()?.status !== 'processing' &&
+      !hasActiveQuestionJobs(this.questionJobs())
+    ) {
+      // A ready source known to have no work: nothing that the learner waits for is lost.
+      this.settledKey = key;
+      return;
+    }
     this.streamError.set(() => this.texts().messages.jobProgressLost);
   }
 
@@ -262,25 +282,5 @@ export class QuestionJobsStore {
       this.projects.selectedProjectId() === projectId &&
       this.sourceLibrary.activeSource()?.id === sourceId
     );
-  }
-
-  private summarizeQuestionJobs(jobs: QuestionGenerationJobRead[]): QuestionJobSummary {
-    const total = jobs.length;
-    const active = jobs.filter((job) =>
-      ['pending', 'running', 'cancel_requested'].includes(job.status),
-    ).length;
-    const succeeded = jobs.filter((job) => job.status === 'succeeded').length;
-    const skipped = jobs.filter((job) =>
-      ['skipped_missing_model', 'skipped_provider_unavailable'].includes(
-        job.status,
-      ),
-    ).length;
-    const failed = jobs.filter((job) => job.status === 'failed').length;
-    const generatedCount = jobs.reduce(
-      (count, job) => count + job.generated_count,
-      0,
-    );
-
-    return { total, active, succeeded, skipped, failed, generatedCount };
   }
 }

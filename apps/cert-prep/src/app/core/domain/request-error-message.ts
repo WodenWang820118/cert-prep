@@ -1,14 +1,26 @@
 import type { Message } from './texts';
 
+export type RequestErrorDetails = Readonly<Record<string, unknown>>;
+
 /** The `code` of the API's error body, which stays the same in every language. */
 export function requestErrorCode(error: unknown): string | null {
-  const body = (error as { error?: unknown } | null)?.error;
-  return typeof body === 'object' &&
-    body !== null &&
-    'code' in body &&
-    typeof body.code === 'string'
-    ? body.code
-    : null;
+  const code = errorBody(error)['code'];
+  return typeof code === 'string' ? code : null;
+}
+
+/** What a text needs beside the code, such as a limit. */
+export function requestErrorDetails(error: unknown): RequestErrorDetails {
+  return recordOf(errorBody(error)['details']);
+}
+
+function errorBody(error: unknown): RequestErrorDetails {
+  return recordOf((error as { error?: unknown } | null)?.error);
+}
+
+function recordOf(value: unknown): RequestErrorDetails {
+  return typeof value === 'object' && value !== null
+    ? (value as RequestErrorDetails)
+    : {};
 }
 
 /**

@@ -270,6 +270,7 @@ describe('Sources route reloads', () => {
       'GET /projects/project-1/questions',
       'GET /projects/project-1/wrong-answers',
       'GET /projects/project-1/practice-sessions',
+      'GET /projects/project-1/sources/source-1/question-jobs',
       'GET /projects/project-1/sources/source-1',
       'GET /projects/project-1/sources/source-1/chunks',
       'GET /projects/project-1/questions',
@@ -312,6 +313,7 @@ describe('Sources route reloads', () => {
     expect(log).toEqual([
       'GET /projects/project-1/sources/source-uploaded',
       'GET /projects/project-1/sources/source-uploaded/chunks',
+      'GET /projects/project-1/sources/source-uploaded/question-jobs',
       'GET /projects/project-1/questions',
       'GET /projects/project-1/sources/source-uploaded/question-generations',
       'GET /projects/project-1/sources/source-uploaded',
@@ -331,6 +333,7 @@ describe('Sources route reloads', () => {
     expect(log).toEqual([
       'GET /projects/project-1/sources/source-3',
       'GET /projects/project-1/sources/source-3/chunks',
+      'GET /projects/project-1/sources/source-3/question-jobs',
       'GET /projects/project-1/questions',
       'GET /projects/project-1/sources/source-3/question-generations',
     ]);
@@ -362,6 +365,7 @@ describe('Sources route reloads', () => {
       'GET /projects/project-2/questions',
       'GET /projects/project-2/wrong-answers',
       'GET /projects/project-2/practice-sessions',
+      'GET /projects/project-2/sources/source-2/question-jobs',
       'GET /projects/project-2/sources/source-2',
       'GET /projects/project-2/sources/source-2/chunks',
       'GET /projects/project-2/questions',

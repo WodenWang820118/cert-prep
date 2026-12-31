@@ -451,7 +451,7 @@ def test_capture_reviews_are_isolated_between_apps(tmp_path: Path) -> None:
         is not app_b.state.capture_runtime_event_registry
     )
     assert too_large_for_a.status_code == 422
-    assert too_large_for_a.json()["code"] == "validation_error"
+    assert too_large_for_a.json()["code"] == "source_too_large"
     assert a_with_b_token.status_code == b_with_a_token.status_code == 401
     assert b_capture_in_a.status_code == a_capture_in_b.status_code == 404
     assert b_capture_in_a.json() == a_capture_in_b.json() == _SESSION_NOT_FOUND
