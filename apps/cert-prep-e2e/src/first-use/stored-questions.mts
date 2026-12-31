@@ -21,6 +21,7 @@ export function storedQuestion(row: Row, fileOf: ReadonlyMap<string, string>): S
     answerSource: textOf(row['answer_key_source']),
     passage: textOf(row['passage']),
     blanksNotRead: row['blanks_not_read'] === true,
+    itemKind: textOf(row['item_kind']),
   };
 }
 

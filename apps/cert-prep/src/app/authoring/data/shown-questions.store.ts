@@ -7,8 +7,8 @@ export class ShownQuestionsStore {
   private readonly store = inject(QuestionsStore);
 
   /**
-   * Their blanks were not read: no practice asks them before the learner puts in the answer. They
-   * wait for it also when the learner has written the blanks.
+   * Order questions with no playable answer. No practice asks them before the learner chooses one.
+   * They wait for it also when the learner has written the blanks.
    */
   readonly withoutAnswer = computed(() =>
     this.store

@@ -30,7 +30,7 @@ from cert_prep_backend.authoring.domain.models import (
     UnavailableQuestionBlock,
 )
 from cert_prep_backend.authoring.domain.normalization import as_editable_question
-from cert_prep_backend.authoring.domain.order_questions import has_unread_blanks
+from cert_prep_backend.authoring.domain.order_questions import is_left_to_the_learner
 from cert_prep_backend.authoring.domain.page_parts import page_parts
 from cert_prep_backend.authoring.domain.ports import (
     QuestionWriter,
@@ -300,8 +300,8 @@ class ProviderQuestionWriting:
 
         Hybrid order per page (see docs/domain/authoring.md, "PDF 匯入的出題順序"):
         pages with complete deterministic blocks only get answers (Sudachi for gated
-        reading items, otherwise the fast-first model call), and none for a question whose
-        blanks were not read; pages without one are sent
+        reading items, otherwise the fast-first model call), and none for an order question
+        left to the learner; pages without one are sent
         to model extraction (see ``_asked_together``), whose items pass the admission rules in
         ``domain/question_admission.py``. An exam page that this model answered in full before
         is left out. The background path in ``question_jobs.py`` only takes pages with a
@@ -328,8 +328,8 @@ class ProviderQuestionWriting:
         extractor = provider_capability(writer, ReasoningQuestionWriter)
         read = [] if completer is None else read
         new = known.take_new(read, limit)
-        # Nothing on the page tells which place such a question asks for, so no model is asked.
-        without_answer = [candidate for candidate in new if has_unread_blanks(candidate)]
+        # An order question is left to the learner, unless the source prints its answer.
+        without_answer = [candidate for candidate in new if is_left_to_the_learner(candidate)]
         to_answer = [candidate for candidate in new if candidate not in without_answer]
         pages_read = {candidate.chunk_id for candidate in read}
         to_search = [] if extractor is None else self._to_search(

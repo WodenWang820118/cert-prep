@@ -1,8 +1,8 @@
 """Questions that ask which choice stands at the star in a row of blanks.
 
-"猫は ＿＿ ＿＿ ★ ＿＿ 寝る。" needs its blanks: without them neither a learner nor a model can know
-which of the places is asked for. Text recognition loses the lines of the blanks, and often the
-star, too. Then no model is asked for the answer, and none that a model gives is taken.
+No answer that a model infers for one is taken, whether or not the row of blanks was read: a whole
+row is right about as often as chance. An answer printed in the source stays. ``has_unread_blanks``
+says only whether that row was read.
 """
 
 from __future__ import annotations
@@ -33,7 +33,9 @@ _STAR = "[★☆]"
 _STAR_PLACE = rf"(?:_*{_STAR}_*|[(\[]\s*{_STAR}\s*[)\]])"
 _BLANK = r"(?:_+|[ー—―─-]{2,}|…+|[□■]|\(\s*\)|\[\s*\])"
 _PLACE = re.compile(rf"{_STAR_PLACE}|{_BLANK}")
-_ROW = rf"(?:{_STAR_PLACE}|{_BLANK})(?:\s*(?:{_STAR_PLACE}|{_BLANK}))*"
+# A row is also printed with a comma between its places ("____、____、★、____").
+_BETWEEN_PLACES = r"\s*(?:[、,]\s*)?"
+_ROW = rf"(?:{_STAR_PLACE}|{_BLANK})(?:{_BETWEEN_PLACES}(?:{_STAR_PLACE}|{_BLANK}))*"
 # A dash or dots.
 _IS_TEXT = re.compile(r"[ー—―─\-…\s]+")
 # A reading above a word or a letter that was read wrongly can stand farther from the blanks.
@@ -51,6 +53,13 @@ class _AskedQuestion(Protocol):
     def item_kind(self) -> QuestionItemKindValue: ...
 
 
+class _WithAnswer(_AskedQuestion, Protocol):
+    @property
+    def answer(self) -> str | None: ...
+    @property
+    def answer_key_source(self) -> AnswerKeySource | str: ...
+
+
 def has_unread_blanks(question: _AskedQuestion) -> bool:
     """Whether a question asks for the choice at the star and does not show which place that is."""
 
@@ -59,18 +68,24 @@ def has_unread_blanks(question: _AskedQuestion) -> bool:
     )
 
 
+def is_left_to_the_learner(question: _WithAnswer) -> bool:
+    """Whether this order question has no answer printed in the source."""
+
+    printed = (
+        question.answer_key_source == AnswerKeySource.SOURCE
+        and question.answer in question.choices
+    )
+    return question.item_kind == QuestionItemKind.WORD_ORDER and not printed
+
+
 def as_order_question(suggestion: QuestionSuggestion, chunk: SourceChunk) -> QuestionSuggestion:
-    """The question with its kind, if it asks for the choice at the star. When its blanks were not
-    read, only an answer that is printed in the source stays."""
+    """The question with its kind, if it asks for the choice at the star. An answer a model inferred
+    is taken off; one that the source prints stays."""
 
     if not _stands_among_order_questions(suggestion.question, suggestion.choices, chunk):
         return suggestion
     order_question = replace(suggestion, item_kind=QuestionItemKind.WORD_ORDER)
-    is_printed = (
-        suggestion.answer_key_source == AnswerKeySource.SOURCE
-        and suggestion.answer in suggestion.choices
-    )
-    if is_printed or not has_unread_blanks(order_question):
+    if not is_left_to_the_learner(order_question):
         return order_question
     return replace(
         order_question,
@@ -81,11 +96,10 @@ def as_order_question(suggestion: QuestionSuggestion, chunk: SourceChunk) -> Que
     )
 
 
-def shows_no_place(stem: str, choices: Sequence[str], chunk: SourceChunk) -> bool:
-    """Whether a question with this stem and these choices asks for the choice at the star on this
-    page, and its blanks were not read."""
+def needs_no_answer(stem: str, choices: Sequence[str], chunk: SourceChunk) -> bool:
+    """Whether an extracted item asks for the choice at the star, so it needs no answer."""
 
-    return _stands_among_order_questions(stem, choices, chunk) and not _is_whole(stem, len(choices))
+    return _stands_among_order_questions(stem, choices, chunk)
 
 
 def without_invented_blanks(stem: str, choices: Sequence[str], chunk: SourceChunk) -> str:

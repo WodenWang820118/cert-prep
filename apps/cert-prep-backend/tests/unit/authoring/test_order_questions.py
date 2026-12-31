@@ -191,8 +191,11 @@ def test_the_blanks_that_the_page_prints_stay_as_the_model_wrote_them(printed: s
     )
 
     assert isinstance(question, QuestionSuggestion)
-    assert (question.question, question.answer) == (stem, "白い")
+    assert question.question == stem
     assert question.item_kind is QuestionItemKind.WORD_ORDER
+    assert (question.answer, question.answer_key_source) == ("", AnswerKeySource.MANUAL)
+    assert (question.rationale, question.confidence) == ("", None)
+    assert not has_unread_blanks(question)
 
 
 def test_the_blanks_of_another_question_are_not_its_own() -> None:
@@ -243,6 +246,24 @@ def test_its_place_in_a_long_page_is_found_without_the_blanks_of_the_model() -> 
         is_of_another_part(question, part)
         for question, part in zip(questions, (first, second), strict=True)
     ] == [True, False]
+
+
+def test_a_printed_answer_of_a_whole_row_stays() -> None:
+    stem = "夜の公園では ＿＿ ＿＿ ★ ＿＿ もう何も聞こえない。"
+
+    question = _admitted(
+        f"{STAR}\n36 {stem}\n{ALPHABET}",
+        question=stem,
+        answer_key_source="source",
+        source_excerpt="もう何も",
+    )
+
+    assert isinstance(question, QuestionSuggestion)
+    assert question.question == stem
+    assert (question.answer, question.answer_key_source) == ("白い", AnswerKeySource.SOURCE)
+    assert question.rationale == "因為白色。"
+    assert question.confidence == 0.9
+    assert not has_unread_blanks(question)
 
 
 def test_an_answer_that_the_source_prints_stays() -> None:
@@ -296,10 +317,25 @@ def test_no_model_is_asked_for_an_answer_that_the_page_does_not_tell() -> None:
     assert pages[-1] == (1, 1)
 
 
+def test_no_model_is_asked_for_a_whole_row() -> None:
+    writer = Writer()
+    chunks = _chunks(f"{GRAMMAR}\n{FILL_IN}\n{STAR}\n{WITH_BLANKS}")
+
+    result = ProviderQuestionWriting().generate(
+        writer, chunks, 3, QuestionGenerationStrategy.HYBRID_REASONING
+    )
+
+    answers = {question.source_question_number: question.answer for question in result.suggestions}
+    assert answers == {"35": "1 池の", "38": ""}
+    assert writer.asked == ["35"]
+
+
 @pytest.mark.parametrize(
     ("page", "first", "asked"),
     [
-        (f"{STAR}\n{WITHOUT_STAR}\n{WITH_BLANKS}", "38", ["38"]),
+        (f"{STAR}\n{WITH_BLANKS}", "38", []),
+        (f"{STAR}\n{WITHOUT_STAR}\n{WITH_BLANKS}", "37", []),
+        (f"{GRAMMAR}\n{FILL_IN}\n{STAR}\n{WITH_BLANKS}", "35", ["35"]),
         (f"{STAR}\n{WITH_STAR}\n{WITHOUT_STAR}", "36", []),
     ],
 )
