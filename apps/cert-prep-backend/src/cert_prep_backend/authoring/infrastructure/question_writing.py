@@ -30,6 +30,7 @@ from cert_prep_backend.authoring.domain.models import (
     UnavailableQuestionBlock,
 )
 from cert_prep_backend.authoring.domain.normalization import as_editable_question
+from cert_prep_backend.authoring.domain.order_questions import has_unread_blanks
 from cert_prep_backend.authoring.domain.page_parts import page_parts
 from cert_prep_backend.authoring.domain.ports import (
     QuestionWriter,
@@ -299,7 +300,8 @@ class ProviderQuestionWriting:
 
         Hybrid order per page (see docs/domain/authoring.md, "PDF 匯入的出題順序"):
         pages with complete deterministic blocks only get answers (Sudachi for gated
-        reading items, otherwise the fast-first model call); pages without one are sent
+        reading items, otherwise the fast-first model call), and none for a question whose
+        blanks were not read; pages without one are sent
         to model extraction (see ``_asked_together``), whose items pass the admission rules in
         ``domain/question_admission.py``. An exam page that this model answered in full before
         is left out. The background path in ``question_jobs.py`` only takes pages with a
@@ -325,14 +327,17 @@ class ProviderQuestionWriting:
         completer = provider_capability(writer, FastFirstQuestionWriter)
         extractor = provider_capability(writer, ReasoningQuestionWriter)
         read = [] if completer is None else read
-        to_answer = known.take_new(read, limit)
+        new = known.take_new(read, limit)
+        # Nothing on the page tells which place such a question asks for, so no model is asked.
+        without_answer = [candidate for candidate in new if has_unread_blanks(candidate)]
+        to_answer = [candidate for candidate in new if candidate not in without_answer]
         pages_read = {candidate.chunk_id for candidate in read}
         to_search = [] if extractor is None else self._to_search(
             model, [chunk for chunk in chunks if chunk.id not in pages_read]
         )
         progress = PageProgress(self._report_progress)
         pages_to_search = [chunk.page_number for prompt in to_search for chunk in prompt]
-        answers_are_enough = len(to_answer) >= limit
+        answers_are_enough = len(new) >= limit
         progress.plan(
             [candidate.citation_page for candidate in to_answer]
             + ([] if answers_are_enough else pages_to_search)
@@ -341,6 +346,7 @@ class ProviderQuestionWriting:
         result = QuestionGenerationResult(suggestions=[], unavailable_blocks=[])
         if completer is not None:
             result = _completed_questions(completer, to_answer, chunks, progress)
+            result.suggestions.extend(without_answer)
         if extractor is not None:
             remaining = limit - len(result.suggestions)
             if answers_are_enough and remaining > 0:

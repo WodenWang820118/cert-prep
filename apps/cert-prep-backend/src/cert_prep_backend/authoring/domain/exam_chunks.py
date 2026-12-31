@@ -14,6 +14,7 @@ import unicodedata
 from cert_prep_backend.authoring.domain.models import SourceChunk
 from cert_prep_backend.source_library.domain.exam_content import parse_jlpt_question_blocks
 from cert_prep_backend.source_library.domain.exam_lettered_choices import has_lettered_choices
+from cert_prep_backend.source_library.domain.exam_order_questions import order_question_texts
 from cert_prep_backend.source_library.domain.exam_pages import ExamPage
 from cert_prep_backend.source_library.domain.exam_passages import read_exam_passages
 from cert_prep_backend.source_library.domain.exam_questions import (
@@ -37,6 +38,7 @@ def chunks_with_exam_content(chunks: Sequence[SourceChunk]) -> list[SourceChunk]
     pages = [exam_page(chunk) for chunk in chunks if chunk.page_number is not None]
     passages = read_exam_passages(pages)
     without_instruction = questions_without_instruction(pages)
+    order_texts = order_question_texts(pages)
     chunks = chunks_with_questions(chunks)
     exam_pages = {chunk.page_number for chunk in chunks if is_exam_source_chunk(chunk)}
     return [
@@ -44,6 +46,7 @@ def chunks_with_exam_content(chunks: Sequence[SourceChunk]) -> list[SourceChunk]
             chunk,
             passages=passages,
             without_instruction=without_instruction,
+            order_question_texts=order_texts,
             is_beside_an_exam_page=chunk.page_number is not None
             and not exam_pages.isdisjoint((chunk.page_number - 1, chunk.page_number + 1)),
         )

@@ -16,6 +16,7 @@ from cert_prep_backend.authoring.domain.models import (
     QuestionSuggestion,
     SourceChunk,
 )
+from cert_prep_backend.authoring.domain.order_questions import as_order_question
 from cert_prep_backend.authoring.domain.page_parts import start_for_one_prompt
 from cert_prep_backend.authoring.domain.question_passages import with_passage
 
@@ -70,7 +71,7 @@ def extract_jlpt_question_blocks(
     if any(chunk.questions is None for chunk in chunks):
         chunks = chunks_with_questions(chunks)
     suggestions = [
-        with_passage(_suggestion(block, chunk), chunk)
+        as_order_question(with_passage(_suggestion(block, chunk), chunk), chunk)
         for chunk in chunks
         if chunk.questions is not None
         for block in question_blocks(exam_page(chunk), chunk.questions.questions)

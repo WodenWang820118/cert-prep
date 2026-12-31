@@ -20,6 +20,7 @@ export function storedQuestion(row: Row, fileOf: ReadonlyMap<string, string>): S
     answer: typeof row['answer'] === 'string' ? row['answer'] : null,
     answerSource: textOf(row['answer_key_source']),
     passage: textOf(row['passage']),
+    blanksNotRead: row['blanks_not_read'] === true,
   };
 }
 

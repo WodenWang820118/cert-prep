@@ -70,6 +70,7 @@ flowchart LR
   n_apps_cert_prep_src_app_authoring_ui --> n_apps_cert_prep_src_app_authoring_domain
   n_apps_cert_prep_src_app_authoring_ui --> n_apps_cert_prep_src_app_core_domain
   n_apps_cert_prep_src_app_authoring_ui --> n_apps_cert_prep_src_app_core_ui
+  n_apps_cert_prep_src_app_authoring_ui --> n_libs_ui_alert_src
   n_apps_cert_prep_src_app_authoring_ui --> n_libs_ui_input_src
   n_apps_cert_prep_src_app_authoring_ui --> n_libs_ui_native_select_src
   n_apps_cert_prep_src_app_authoring_ui --> n_libs_ui_textarea_src

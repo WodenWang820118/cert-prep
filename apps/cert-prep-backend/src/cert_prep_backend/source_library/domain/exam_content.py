@@ -31,6 +31,8 @@ class QuestionItemKind(StrEnum):
     GROUPED_QUESTION = "grouped_question"
     # No numbered instruction puts it in a group; only the page tells that it is about a text.
     ABOUT_A_TEXT = "about_a_text"
+    # Its choices fill a row of blanks, and it asks for the one at the star.
+    WORD_ORDER = "word_order"
 
 
 ContentProfileValue: TypeAlias = ContentProfile | str

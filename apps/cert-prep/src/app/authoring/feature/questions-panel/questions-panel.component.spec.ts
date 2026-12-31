@@ -127,6 +127,62 @@ describe('QuestionsPanelComponent', () => {
     expect((status.textContent ?? '').includes('Canceled. No questions were added.')).toBe(isShown);
   });
 
+  it('shows the questions whose blanks were not read first, until they have an answer', () => {
+    const projects = TestBed.inject(ProjectStore);
+    projects.projects.set([projectRead()]);
+    projects.select('project-1');
+    activateSource(TestBed.inject(SourceLibraryStore), sourceRead());
+    const store = TestBed.inject(QuestionsStore);
+    const waiting = questionFixture({
+      id: 'waiting', question: '猫は ★ 寝る。', answer: null, item_kind: 'word_order',
+      blanks_not_read: true,
+    });
+    store.questions.set([
+      questionFixture({ question: 'Complete?' }),
+      // Without an answer for no reason that could be told.
+      questionFixture({ id: 'incomplete', question: 'Incomplete?', answer: null }),
+      waiting,
+    ]);
+    store.manualQuestionGeneration.set(
+      manualQuestionGeneration({ status: 'succeeded', generated_count: 2 }),
+    );
+    const fixture = TestBed.createComponent(QuestionsPanelComponent);
+    fixture.detectChanges();
+    const shown = () =>
+      [...fixture.nativeElement.querySelectorAll('[data-testid="question-card"] h3')].map(
+        (heading) => (heading as HTMLElement).textContent,
+      );
+    const note = () =>
+      fixture.nativeElement.querySelector('[data-testid="questions-without-answer"]')
+        ?.textContent ?? '';
+
+    expect(shown()).toEqual(['猫は ★ 寝る。', 'Complete?']);
+    expect(note()).toContain('1 question has no answer yet');
+
+    store.questions.set([waiting]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Questions are ready to edit.');
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="question-practice-link"]'),
+    ).toBeNull();
+
+    // The learner wrote the blanks and has not chosen the answer yet.
+    store.questions.set([
+      { ...waiting, question: '猫は ＿ ★ ＿ 寝る。', blanks_not_read: false },
+    ]);
+    fixture.detectChanges();
+    expect(shown()).toEqual(['猫は ＿ ★ ＿ 寝る。']);
+    expect(note()).toContain('1 question has no answer yet');
+
+    store.questions.set([{ ...waiting, answer: 'A', answer_key_source: 'manual' }]);
+    fixture.detectChanges();
+    expect(shown()).toEqual(['猫は ★ 寝る。']);
+    expect(note()).toBe('');
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="question-practice-link"]'),
+    ).not.toBeNull();
+  });
+
   function statusWith(
     operation: Parameters<typeof manualQuestionGeneration>[0],
     others: {
@@ -652,6 +708,7 @@ function questionFixture(
     group_key: null,
     group_prompt: null,
     passage: null,
+    blanks_not_read: false,
     created_at: '2026-06-09T00:00:00Z',
     updated_at: '2026-06-09T00:00:00Z',
     ...overrides,

@@ -6,6 +6,19 @@
     }
   </div>
 
+  @if (model().blanksNotRead) {
+    <div
+      hlmAlert
+      class="flex-col gap-0"
+      data-testid="question-blanks-not-read"
+    >
+      <p>{{ texts().blanksNotRead }}</p>
+      @if (model().answer === '' && !model().isEditing) {
+        <p>{{ texts().chooseTheAnswer }}</p>
+      }
+    </div>
+  }
+
   @if (model().isEditing) {
     @if (model().edit; as edit) {
       <div class="workbench-edit-form">

@@ -149,6 +149,23 @@ describe('PracticePage with a passage', () => {
     expect(inReadingOrder(message)).toBe(1);
   });
 
+  it('says that the blanks were not read, with the source and page', () => {
+    TestBed.inject(QuestionsStore).questions.set([
+      { ...editableAppQuestion, id: 'one', blanks_not_read: true },
+    ]);
+    open([practiceQuestion('one', { citation_page: 4 }), practiceQuestion('two')]);
+    const message =
+      'The blanks of this question could not be read, so it does not show which of them is asked for; please look at the original file.';
+
+    expect(page.querySelector('app-blanks-not-read')?.textContent).toContain('N1.pdf, Page 4');
+    expect(described()).toEqual(['Question 1 of 2', message]);
+    expect(inReadingOrder(message)).toBe(1);
+
+    answerAndGoOn('one');
+    expect(page.querySelector('app-blanks-not-read')).toBeNull();
+    expect(described()).toEqual(['Question 2 of 2']);
+  });
+
   it('names the blank of a question that has only a number, in the language of the interface', () => {
     TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
     open(

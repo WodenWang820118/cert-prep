@@ -19,9 +19,9 @@ _HEADING = re.compile(
     r"|[問間]題\s*+[^\w\s。、]{0,3}\s*+(?=(?:次|つぎ|右|左|下)の|$)|(?i:mondai)\s*(?P<romaji>\d{1,3}))"
 )
 _OTHER_PART = re.compile(r"\s*+(?:第.{1,4})?\s*+(?:聴解|聽解|問題用紙|解答用紙|(?i:listening))\s*")
-_INSTRUCTION_END = re.compile(
-    r"(?:(?:選|え\s*ら)\s*[びひ]\s*な\s*さ\s*い|選\s*ん\s*で\s*く\s*だ\s*さ\s*い"
-    r"|答\s*え\s*(?:な\s*さ\s*い|て\s*く\s*だ\s*さ\s*い))\s*[。．.]?"
+INSTRUCTION_END = re.compile(
+    r"(?:(?:選|え\s*ら)\s*(?:[びひ]\s*な\s*さ\s*い|[んむ]\s*で\s*く\s*だ\s*さ\s*い)"
+    r"|(?:答|こ\s*た)\s*え\s*(?:な\s*さ\s*い|て\s*く\s*だ\s*さ\s*い))\s*[。．.]?"
     # What the questions of the group count, as in "(2*5)".
     r"(?:\s*[（(]\s*\d+\s*[*＊×]\s*\d+\s*[）)])?"
     r"|(?i:choose)[^.。]{0,200}[.。]"
@@ -53,11 +53,7 @@ def exam_groups(lines: Sequence[ExamLine]) -> Iterator[ExamGroup]:
     """The groups in order. What follows the name of another part of the exam is in none, up to
     the next instruction."""
 
-    headings = [
-        index
-        for index, line in enumerate(lines)
-        if _HEADING.match(line.matching_text()) or _opens_another_part(line)
-    ]
+    headings = [index for index, line in enumerate(lines) if opens_a_group(line)]
     before = lines[: headings[0]] if headings else lines
     if before:
         yield ExamGroup(None, "", "", list(before))
@@ -75,10 +71,16 @@ def exam_groups(lines: Sequence[ExamLine]) -> Iterator[ExamGroup]:
             instruction,
             body,
             _ABOUT_LISTENING.search(
-                instruction if _INSTRUCTION_END.search(instruction) else opening
+                instruction if INSTRUCTION_END.search(instruction) else opening
             )
             is not None,
         )
+
+
+def opens_a_group(line: ExamLine) -> bool:
+    """Whether a new instruction starts here, or another part of the exam."""
+
+    return _HEADING.match(line.matching_text()) is not None or _opens_another_part(line)
 
 
 def _opens_another_part(line: ExamLine) -> bool:
@@ -97,7 +99,7 @@ def with_ones(number: str) -> str:
 def _instruction_and_body(lines: Sequence[ExamLine]) -> tuple[str, list[ExamLine]]:
     lines_of_the_head = _first_question(lines[:_INSTRUCTION_LINES])
     head = "\n".join(line.text for line in lines[:lines_of_the_head])
-    end = _INSTRUCTION_END.search(head)
+    end = INSTRUCTION_END.search(head)
     if end is None:
         return " ".join(lines[0].text.split()), list(lines[1:])
     last = head.count("\n", 0, end.end())

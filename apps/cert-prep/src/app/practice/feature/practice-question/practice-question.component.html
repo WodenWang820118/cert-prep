@@ -15,6 +15,10 @@
     <p id="practice-passage" hidden>{{ texts().passage.about }}</p>
   }
 
+  @if (hasUnreadBlanks()) {
+    <app-blanks-not-read class="mb-4 block" [citation]="citation()" />
+  }
+
   @if (shown().question; as question) {
     <app-choice-list
       [choices]="question.choices"

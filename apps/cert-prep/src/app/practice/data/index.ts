@@ -8,5 +8,6 @@ export { ReviewStore } from './review.store';
 export { ReviewRetryNavigationService } from './review-retry-navigation.service';
 export { RunningPracticeStore } from './running-practice.store';
 export { UnfinishedPracticeStore } from './unfinished-practice.store';
+export { UnreadBlanksService } from './unread-blanks.service';
 export { WrongAnswerExplanationStore } from './wrong-answer-explanation.store';
 export { WrongAnswersStore } from './wrong-answers.store';

@@ -29,9 +29,10 @@ import {
   AnswerLookStore,
   QuestionPassageService,
   ReviewDisplayService,
+  UnreadBlanksService,
 } from '../../data';
 import { calendarDayLabel, PRACTICE_TEXTS, reviewDays } from '../../domain';
-import { PassageComponent, ReviewDaysComponent } from '../../ui';
+import { BlanksNotReadComponent, PassageComponent, ReviewDaysComponent } from '../../ui';
 import { MistakeAnswerComponent } from '../mistake-answer/mistake-answer.component';
 
 /**
@@ -40,7 +41,7 @@ import { MistakeAnswerComponent } from '../mistake-answer/mistake-answer.compone
  */
 @Component({
   selector: 'app-mistake-detail',
-  imports: [ButtonComponent, HlmAlert, HlmCollapsibleImports, MistakeAnswerComponent, PassageComponent, ReviewDaysComponent],
+  imports: [BlanksNotReadComponent, ButtonComponent, HlmAlert, HlmCollapsibleImports, MistakeAnswerComponent, PassageComponent, ReviewDaysComponent],
   templateUrl: './mistake-detail.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'grid content-start gap-5' },
@@ -60,6 +61,7 @@ export class MistakeDetailComponent {
   private readonly looks = inject(AnswerLookStore);
   private readonly display = inject(ReviewDisplayService);
   private readonly passages = inject(QuestionPassageService);
+  private readonly unreadBlanks = inject(UnreadBlanksService);
   private readonly sources = inject(SourceImportStore).sources;
   private readonly injector = inject(Injector);
   private readonly toggle = viewChild.required('toggle', {
@@ -83,6 +85,9 @@ export class MistakeDetailComponent {
   );
   protected readonly passage = computed(() =>
     this.passages.passageOf(this.wrongAnswer().question_id, this.wrongAnswer()),
+  );
+  protected readonly hasUnreadBlanks = computed(() =>
+    this.unreadBlanks.has(this.wrongAnswer().question_id),
   );
   /** Folded for each question that is chosen. Reading it is no look at the answer. */
   protected readonly passageShown = linkedSignal({

@@ -54,6 +54,7 @@ def test_status_like_fields_are_documented_as_openapi_enums(tmp_path) -> None:
         "vocabulary_single",
         "grouped_question",
         "about_a_text",
+        "word_order",
     ]
     assert _enum_values(openapi, "QuestionGenerateRequest", "strategy") == [
         "deterministic_only",

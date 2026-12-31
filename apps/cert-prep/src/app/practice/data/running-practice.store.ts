@@ -12,6 +12,7 @@ import {
 } from '../domain';
 import { QuestionPassageService } from './question-passage.service';
 import { RemovedChoicesService } from './removed-choices.service';
+import { UnreadBlanksService } from './unread-blanks.service';
 
 /** The practice on screen: one question at a time, their grades, the result. */
 @Injectable({ providedIn: 'root' })
@@ -19,6 +20,7 @@ export class RunningPracticeStore {
   private readonly passages = inject(QuestionPassageService);
   private readonly questionsStore = inject(QuestionsStore);
   private readonly removedChoices = inject(RemovedChoicesService);
+  private readonly unreadBlanks = inject(UnreadBlanksService);
 
   private readonly openedSession = signal<PracticeSessionRead | null>(null);
   readonly session = this.openedSession.asReadonly();
@@ -72,6 +74,11 @@ export class RunningPracticeStore {
   readonly shownPassage = computed(() => {
     const question = this.shownQuestion()?.question;
     return question ? this.passages.passageOf(question.id, question) : null;
+  });
+  /** Whether only the source shows which blank the question on screen asks for. */
+  readonly hasUnreadBlanks = computed(() => {
+    const question = this.shownQuestion()?.question;
+    return question ? this.unreadBlanks.has(question.id) : false;
   });
   /** The choice taken away from the open question on screen. */
   readonly removedChoice = computed(() => {

@@ -18,6 +18,8 @@ export interface StoredQuestion {
   readonly answerSource: string;
   /** Empty when none is stored. */
   readonly passage: string;
+  /** It says that its blanks were not read, so its answer is the learner's to find. */
+  readonly blanksNotRead: boolean;
 }
 
 export interface ShownQuestion {
@@ -37,7 +39,7 @@ export interface ShownQuestion {
 }
 
 export type PassageState = 'whole' | 'cut' | 'wrong' | 'missing';
-export type AnswerState = 'right' | 'one-of-several' | 'wrong' | 'absent' | 'unknown';
+export type AnswerState = 'right' | 'one-of-several' | 'wrong' | 'absent' | 'left-to-the-learner' | 'unknown';
 
 interface ChoiceResult {
   readonly equal: boolean;
@@ -248,7 +250,7 @@ export function printedChoiceOf(truth: TruthQuestion, answer: string): number | 
 }
 
 function answerState(truth: TruthQuestion, stored: StoredQuestion): AnswerState {
-  if (!stored.answer?.trim()) return 'absent';
+  if (!stored.answer?.trim()) return stored.blanksNotRead ? 'left-to-the-learner' : 'absent';
   if (truth.answers.length === 0 || truth.choices === null) return 'unknown';
   const choice = printedChoiceOf(truth, stored.answer);
   if (choice === null || !truth.answers.includes(choice)) return 'wrong';
@@ -283,6 +285,7 @@ function compareOne(truth: Truth, question: TruthQuestion, stored: StoredQuestio
   const found = passage ? passageState(passage, truth.passages, `${stored.passage}\n${stored.stem}`) : null;
   const answer = answerState(question, stored);
   const inferred = stored.answerSource === 'ai_inferred';
+  const isGiven = answer !== 'absent' && answer !== 'left-to-the-learner';
   return {
     numberRight: sameNumber(question, stored),
     pageRight: samePage(question, stored),
@@ -292,8 +295,8 @@ function compareOne(truth: Truth, question: TruthQuestion, stored: StoredQuestio
     passage: found?.state ?? null,
     ...(found ? { passageShare: found.share } : {}),
     answer,
-    givenThoughInferred: !question.answerPrinted && answer !== 'absent' && (!inferred || (shown !== undefined && !shown.inferredMark)),
-    inferredThoughPrinted: question.answerPrinted && answer !== 'absent' && (inferred || shown?.inferredMark === true),
+    givenThoughInferred: !question.answerPrinted && isGiven && (!inferred || (shown !== undefined && !shown.inferredMark)),
+    inferredThoughPrinted: question.answerPrinted && isGiven && (inferred || shown?.inferredMark === true),
     shown: shown ? shownResult(truth, question, stored, shown) : null,
   };
 }

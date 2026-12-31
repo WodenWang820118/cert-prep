@@ -56,7 +56,7 @@ from cert_prep_contracts.questions import RationaleOrigin
 # The way an exam page is searched for questions: the prompts below, the reading of the reply and
 # the admission rules. Raise it when a change of them can bring other questions, so that the pages
 # searched before are asked for again. tests/unit/authoring/test_exam_page_search.py reminds of it.
-EXAM_PAGE_SEARCH_VERSION = 3
+EXAM_PAGE_SEARCH_VERSION = 4
 
 _LOGGER = logging.getLogger(__name__)
 _REASONING_JSON_ATTEMPTS = 4

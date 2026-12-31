@@ -16,6 +16,8 @@ export const PRACTICE_TEXTS = defineTexts(
     page: (page: number) => `Page ${page}`,
     /** In place of a question that has only a number. */
     blank: (number: string) => `Blank ${number}`,
+    blanksNotRead:
+      'The blanks of this question could not be read, so it does not show which of them is asked for; please look at the original file.',
     passage: {
       title: 'Passage',
       about: 'This question is about a passage.',
@@ -190,6 +192,7 @@ export const PRACTICE_TEXTS = defineTexts(
     noPage: '沒有頁碼',
     page: (page: number) => `第 ${page} 頁`,
     blank: (number: string) => `空格 ${number}`,
+    blanksNotRead: '這一題的空格沒有讀到，看不出問的是第幾格，請對照原始檔。',
     passage: {
       title: '文章',
       about: '這一題要看文章作答。',

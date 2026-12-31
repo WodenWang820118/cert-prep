@@ -328,7 +328,7 @@ def _insert_generated_question(
             suggestion.chunk_id,
             suggestion.question,
             json.dumps(suggestion.choices),
-            suggestion.answer,
+            suggestion.answer or None,
             suggestion.answer_key_source,
             suggestion.rationale or None,
             suggestion.rationale_origin,
