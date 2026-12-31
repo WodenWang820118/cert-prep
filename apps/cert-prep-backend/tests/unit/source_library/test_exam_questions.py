@@ -342,6 +342,24 @@ def test_a_preposition_can_end_a_choice_when_another_ends_with_one_too() -> None
     assert dict(read.unreadable) == {"end_of_choice_not_found": 1}
 
 
+@pytest.mark.parametrize("separator", [" ", "\n"])
+def test_the_four_choices_can_all_be_page_references(separator: str) -> None:
+    text = (
+        "7 Where is the chart?\n1 page 1 of 5\n2 page 2 of 5\n3 page 3 of 5\n"
+        f"4{separator}page 4 of 5"
+    )
+    (question,) = _read(text).questions
+
+    assert question.choices == tuple(f"page {number} of 5" for number in range(1, 5))
+    assert question.excerpt == text
+
+
+def test_a_page_reference_next_to_its_label_is_a_choice() -> None:
+    text = "7 Where is the chart?\n1 inside the cover\n2 in the index\n3 on the back\n4 page 2 of 5"
+
+    assert _read(text).questions[0].choices[-1] == "page 2 of 5"
+
+
 def test_a_footer_alone_is_no_choice() -> None:
     assert not _read("7 Which word fits?\n1 on\n2 off\n3 up\n4\npage 2 of 5").questions
 

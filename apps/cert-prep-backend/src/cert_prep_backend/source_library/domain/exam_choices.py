@@ -285,9 +285,12 @@ def _last_choice(rows: Sequence[QuestionLine], choices: Mapping[int, _Piece]) ->
     to it, but need not: one with a wrong end would mislead the learner."""
 
     piece = choices[CHOICE_LABELS[-1]]
-    if piece.texts and _FOOTER.fullmatch(piece.texts[0]):
-        return None
     ending = _common_ending(choices, CHOICE_LABELS[-1])
+    # Only a whole printed line can be a footer. A label beside it or a shared ending
+    # identifies a page reference as the answer.
+    if piece.rows and _FOOTER.fullmatch(rows[piece.rows[0]].text):
+        if not _has_the_ending(piece.texts[0], ending):
+            return None
     for index in range(len(piece.rows) - 1):
         text, below = piece.texts[index], piece.texts[index + 1 :]
         if _FOOTER.fullmatch(below[0]):
