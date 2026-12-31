@@ -28,6 +28,8 @@ import {
 import type { CaptureExtractionProvenanceRead } from '@cert-prep/api';
 import { CERT_PREP_API, CertPrepRuntimeConfig } from '../../core/data';
 import { ProjectStore } from '../../projects/data';
+import { captureEventsUrl } from './capture-events-url';
+import { injectRefusalWording } from './capture-refusal';
 import { certPrepCaptureEventStream } from './cert-prep-capture-event-stream';
 import {
   assertCaptureRuntimeMinorCompatible,
@@ -68,6 +70,7 @@ export class CertPrepCaptureClient
   private readonly api = inject(CERT_PREP_API);
   private readonly texts = injectTexts(CAPTURE_TEXTS);
   private readonly projects = inject(ProjectStore);
+  private readonly refusalWording = injectRefusalWording();
   private readonly runtimeConfig = inject(CertPrepRuntimeConfig);
   private readonly captures = new Map<string, CaptureRecord>();
   private readonly extractionProvenance =
@@ -183,7 +186,7 @@ export class CertPrepCaptureClient
         return this.api.createCapture(projectId, formData, {
           headers: { 'X-Cert-Prep-Operation-Id': request.clientRequestId },
           signal: request.signal,
-        });
+        }).pipe(this.refusalWording());
       }),
       map((response) => {
         const operation = this.rememberOperation(response, projectId);
@@ -446,15 +449,6 @@ export class CertPrepCaptureClient
     }
     return { captureId: capture[0], record: capture[1] };
   }
-}
-
-function captureEventsUrl(
-  baseUrl: string,
-  projectId: string,
-  captureId: string,
-): string {
-  const base = baseUrl.replace(/\/+$/u, '');
-  return `${base}/projects/${encodeURIComponent(projectId)}/capture-reviews/${encodeURIComponent(captureId)}/events`;
 }
 
 function structuringRequestId(captureId: string): string {

@@ -5,10 +5,13 @@ from typing import Any
 from fastapi import HTTPException, status
 from pydantic import BaseModel
 
+from cert_prep_backend.platform.errors import ValidationError
+
 __all__ = [
     "ApiErrorRead",
     "api_error",
     "not_found_error",
+    "refused_file_error",
     "validation_error",
 ]
 
@@ -33,6 +36,12 @@ def api_error(
 
 def not_found_error(message: str) -> HTTPException:
     return api_error(status.HTTP_404_NOT_FOUND, "not_found", message)
+
+
+def refused_file_error(error: ValidationError) -> HTTPException:
+    return api_error(
+        status.HTTP_422_UNPROCESSABLE_CONTENT, error.code, str(error), error.details
+    )
 
 
 def validation_error(message: str, details: dict[str, Any] | None = None) -> HTTPException:

@@ -1359,6 +1359,7 @@ export function expectedSeenPaths(api: MockCertPrepApi): Set<string> {
     `POST /projects/${api.project.id}/sources`,
     `GET /projects/${api.project.id}/sources/${api.source.id}`,
     `GET /projects/${api.project.id}/sources/${api.source.id}/chunks`,
+    `GET /projects/${api.project.id}/sources/${api.source.id}/question-jobs`,
     `GET /projects/${api.project.id}/sources/${api.source.id}/question-generations`,
     `GET /projects/${api.project.id}/questions`,
     `GET /projects/${api.project.id}/practice-sessions`,

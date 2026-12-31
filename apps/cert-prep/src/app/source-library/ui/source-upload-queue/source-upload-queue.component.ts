@@ -77,6 +77,14 @@ export class SourceUploadQueueComponent {
     this.action.emit({ type: 'retry-upload', itemId });
   }
 
+  protected addAnyway(itemId: string): void {
+    this.action.emit({ type: 'add-anyway', itemId });
+  }
+
+  protected showSource(sourceId: string): void {
+    this.action.emit({ type: 'select-source', sourceId });
+  }
+
   protected uploadStatusVariant(status: string): BadgeVariants['variant'] {
     switch (status) {
       case 'uploading':

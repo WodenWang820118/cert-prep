@@ -8,13 +8,18 @@ export type QuestionGenerationTone =
 export interface QuestionGenerationMessageInput {
   readonly sourceReady: boolean;
   readonly sourceProcessing: boolean;
-  readonly hasQuestions: boolean;
+  /** Those of the source that the learner can practise. */
+  readonly questionCount: number;
   /** The learner canceled, and the language model still works. */
   readonly isCanceling: boolean;
   /** The learner's request runs and its state is known. */
   readonly isRequestRunning: boolean;
   readonly pages: { readonly done: number; readonly total: number };
   readonly isPreparing: boolean;
+  /** What to say while it is not known how far the work is. */
+  readonly progressLost: string | null;
+  /** Why the learner's request failed. */
+  readonly failure: string | null;
   readonly hasGenerationError: boolean;
   readonly hasReviewEvidence: boolean;
   readonly wasCanceled: boolean;

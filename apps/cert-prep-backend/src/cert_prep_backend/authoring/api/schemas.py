@@ -10,6 +10,7 @@ from cert_prep_backend.authoring.domain.models import (
 )
 from cert_prep_backend.authoring.domain.generation import (
     QuestionGenerationJobStatus,
+    ManualQuestionGenerationFailure,
     ManualQuestionGenerationStatus,
 )
 from cert_prep_contracts.questions import RationaleOrigin
@@ -150,7 +151,7 @@ class ManualQuestionGenerationRead(BaseModel):
     pages_done: int
     pages_total: int
     unavailable_blocks: list[UnavailableQuestionBlockRead] = Field(default_factory=list)
-    error: str | None = None
+    error: ManualQuestionGenerationFailure | None = None
     created_at: str
     updated_at: str
     commit_started_at: str | None = None

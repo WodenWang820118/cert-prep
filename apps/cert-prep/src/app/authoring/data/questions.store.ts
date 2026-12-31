@@ -17,7 +17,7 @@ import {
   type QuestionGenerationEvent,
   type QuestionRead,
 } from '../../core/domain';
-import { AUTHORING_TEXTS, type QuestionEdit, type QuestionGenerationStrategy } from '../domain';
+import { AUTHORING_TEXTS, hasActiveQuestionJobs, type QuestionEdit, type QuestionGenerationStrategy } from '../domain';
 import { QuestionEditService } from './question-edit.service';
 import { QuestionEditSessionStore } from './question-edit-session.store';
 import { QuestionPlayabilityService } from './question-playability.service';
@@ -86,7 +86,6 @@ export class QuestionsStore {
     this.activeSourceQuestions().filter((question) => this.isPlayableQuestion(question)),
   );
   readonly questionJobSummary = this.questionJobsStore.questionJobSummary;
-  readonly canRetryQuestionJobs = this.questionJobsStore.canRetryQuestionJobs;
   readonly canCancelActiveQuestionJobs =
     this.questionJobsStore.canCancelActiveQuestionJobs;
   readonly cancelingQuestionJobs = this.questionJobsStore.cancelingQuestionJobs;
@@ -332,7 +331,7 @@ export class QuestionsStore {
         this.questionJobsStore.setQuestionJobs(jobs.items);
         this.load(project.id);
         this.sourceProcessing.refreshSource(project.id, source.id);
-        if (this.questionJobsStore.hasActiveQuestionJobs(jobs.items)) {
+        if (hasActiveQuestionJobs(jobs.items)) {
           this.questionJobsStore.ensureJobStream(project.id, source.id, (id) => this.load(id));
         }
       });
@@ -402,9 +401,6 @@ export class QuestionsStore {
       return;
     }
     if (operation.status === 'failed') {
-      this.operations.fail(
-        operation.error ?? (() => this.texts().messages.generationIncomplete),
-      );
       this.missingLanguageModel.offerInstallation(operation.strategy as QuestionGenerationStrategy, true);
       return;
     }

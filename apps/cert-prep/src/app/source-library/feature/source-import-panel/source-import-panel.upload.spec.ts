@@ -47,6 +47,7 @@ describe('The import panel uploads files', () => {
     const [one, two] = page.uploads();
     expect([one, two].map(filename)).toEqual(['one.pdf', 'two.pdf']);
     expect((one.request.body as FormData).get('language_hint')).toBe('zh-Hant');
+    expect((one.request.body as FormData).get('allow_same_file')).toBeNull();
     expect(operationId(one)).not.toBe('');
     expect(operationId(two)).not.toBe(operationId(one));
   });
@@ -165,6 +166,78 @@ describe('The import panel uploads files', () => {
     await accept(again, 'one');
     expect(page.files()[0]).toBe('one.pdf | Uploaded');
     expect(page.commandError()).toBeNull();
+  });
+
+  it.each([
+    [
+      { code: 'source_password_protected', message: 'This PDF is protected with a password.' },
+      'This PDF is protected with a password.',
+      '這份 PDF 有密碼保護。請另存一份沒有密碼的檔案，再加入那一份。',
+    ],
+    [
+      {
+        code: 'source_too_large',
+        message: 'This file is too large. The limit is 20 MB.',
+        details: { limit_mb: 20 },
+      },
+      'This file is too large. The limit is 20 MB.',
+      '這個檔案太大，上限是 20 MB。請分成較小的檔案再加入。',
+    ],
+  ])('says why a file was refused and what to do: $code', async (refusal, english, chinese) => {
+    await page.open();
+    await page.chooseAndUpload('one.pdf');
+    await page.refuse(page.uploads()[0], 422, refusal);
+    expect(page.files()).toEqual([`one.pdf | ${english} | Upload failed`]);
+
+    await page.speak('zh-Hant');
+    expect(page.files()).toEqual([`one.pdf | ${chinese} | 上傳失敗`]);
+  });
+
+  describe('that the project has already', () => {
+    const refusal = {
+      code: 'source_already_added',
+      message: 'This file is already in the project as "lamps.pdf".',
+      details: { source_id: 'lamps', filename: 'lamps.pdf' },
+    };
+
+    beforeEach(async () => {
+      await page.open(source('latest'), source('lamps'));
+      await page.chooseAndUpload('copy.pdf');
+      await page.refuse(page.uploads()[0], 409, refusal);
+    });
+
+    it('names the source that has the same content, and adds nothing', async () => {
+      expect(page.files()).toEqual([
+        'copy.pdf | This file is already in the project as “lamps.pdf”. | Not added',
+      ]);
+      expect(page.commandError()).toBeNull();
+      expect(page.sources()).toEqual(['latest.pdf', 'lamps.pdf']);
+      expect(page.button('Upload files')?.disabled).toBe(true);
+      expect(page.button('Retry', page.row('copy.pdf'))).toBeUndefined();
+
+      await page.speak('zh-Hant');
+      expect(page.files()).toEqual([
+        'copy.pdf | 專案裡已經有這個檔案：lamps.pdf。 | 沒有加入',
+      ]);
+      expect(page.button('查看這份教材')).toBeDefined();
+      expect(page.button('仍要加入')).toBeDefined();
+    });
+
+    it('goes to that source', async () => {
+      await page.press('Show that source');
+      expect(page.activeSource()).toBe('lamps');
+    });
+
+    it('adds the file all the same', async () => {
+      await page.press('Add anyway');
+
+      const [again] = page.uploads();
+      expect((again.request.body as FormData).get('allow_same_file')).toBe('true');
+      expect(page.files()).toEqual(['copy.pdf | Uploading']);
+      await accept(again, 'copy');
+      expect(page.files()).toEqual(['copy.pdf | Uploaded']);
+      expect(page.activeSource()).toBe('copy');
+    });
   });
 
   it('sends a file that is asked for while the uploads before it are closed', async () => {

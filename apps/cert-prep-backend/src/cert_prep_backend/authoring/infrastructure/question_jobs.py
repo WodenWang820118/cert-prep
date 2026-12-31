@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from functools import partial
 from threading import BoundedSemaphore, Lock, Thread
 
@@ -26,7 +27,10 @@ from cert_prep_backend.authoring.domain.models import (
 )
 from cert_prep_backend.authoring.domain.normalization import as_editable_question
 from cert_prep_backend.ai_providers.domain.generation_errors import (
+    is_missing_model_error,
     is_non_fatal_generation_error,
+    is_time_out_error,
+    short_error,
 )
 from cert_prep_backend.ai_providers.domain.provider import (
     GenerationAttributionProvider,
@@ -47,6 +51,7 @@ from cert_prep_backend.authoring.domain.generation import (
     QuestionGenerationJobStatus,
     QuestionJobCanceledError,
     ManualQuestionGeneration,
+    ManualQuestionGenerationFailure,
     ManualQuestionGenerationStatus,
 )
 from cert_prep_backend.authoring.infrastructure.question_writing import (
@@ -59,6 +64,8 @@ from cert_prep_backend.platform.database import Database
 FAST_FIRST_NUM_CTX = 2048
 FAST_FIRST_NUM_PREDICT = 512
 QUESTIONS_PER_JOB_LIMIT = 1
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class QuestionJobScheduler:
@@ -308,7 +315,12 @@ class QuestionJobScheduler:
         except QuestionJobCanceledError:
             question_generation_jobs.mark_canceled(db, job_id)
         except LanguageModelUnavailable as exc:
-            question_generation_jobs.mark_skipped_provider_unavailable(db, job_id, detail=str(exc))
+            mark_skipped = (
+                question_generation_jobs.mark_skipped_missing_model
+                if is_missing_model_error(exc)
+                else question_generation_jobs.mark_skipped_provider_unavailable
+            )
+            mark_skipped(db, job_id, detail=str(exc))
         except Exception as exc:
             question_generation_jobs.mark_failed(db, job_id, detail=f"request_failed: {exc}")
         finally:
@@ -442,8 +454,17 @@ class QuestionJobScheduler:
             )
         except QuestionJobCanceledError:
             manual_operations.mark_canceled(db, operation_id)
-        except Exception as exc:
-            manual_operations.mark_failed(db, operation_id, str(exc))
+        except LanguageModelUnavailable as exc:
+            failure = _failure_of(exc)
+            _LOGGER.warning(
+                "Question generation %s failed (%s): %s", operation_id, failure, short_error(exc)
+            )
+            manual_operations.mark_failed(db, operation_id, failure)
+        except Exception:
+            _LOGGER.exception("Question generation %s failed", operation_id)
+            manual_operations.mark_failed(
+                db, operation_id, ManualQuestionGenerationFailure.UNEXPECTED
+            )
         finally:
             self._release_provider_resources()
 
@@ -451,6 +472,16 @@ class QuestionJobScheduler:
         provider = provider_capability(self._provider, ResourceReleasingProvider)
         if provider is not None:
             provider.release_resources()
+
+
+def _failure_of(exc: LanguageModelUnavailable) -> ManualQuestionGenerationFailure:
+    if is_missing_model_error(exc):
+        return ManualQuestionGenerationFailure.MODEL_MISSING
+    if is_time_out_error(exc):
+        return ManualQuestionGenerationFailure.MODEL_TIMED_OUT
+    if is_non_fatal_generation_error(exc):
+        return ManualQuestionGenerationFailure.ANSWER_UNREADABLE
+    return ManualQuestionGenerationFailure.MODEL_UNAVAILABLE
 
 
 def _mark_provider_unavailable_job(

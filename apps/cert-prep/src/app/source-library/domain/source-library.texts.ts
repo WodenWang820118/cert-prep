@@ -19,12 +19,18 @@ export const SOURCE_LIBRARY_TEXTS = defineTexts(
       cancel_requested: 'Canceling',
       canceled: 'Canceled',
       status_unavailable: 'Needs retry',
+      already_added: 'Not added',
       failed: 'Upload failed',
     },
     cancel: 'Cancel',
     canceling: 'Canceling',
     retry: 'Retry',
     retryUploadOf: (filename: string) => `Retry upload of ${filename}`,
+    alreadyAdded: (filename: string) =>
+      `This file is already in the project as “${filename}”.`,
+    showExisting: 'Show that source',
+    addAnyway: 'Add anyway',
+    aboutFile: (action: string, filename: string) => `${action}: ${filename}`,
     language: 'Source language',
     languageHelp: 'Choose the language used to parse this source.',
     languages: {
@@ -160,12 +166,17 @@ export const SOURCE_LIBRARY_TEXTS = defineTexts(
       cancel_requested: '取消中',
       canceled: '已取消',
       status_unavailable: '需要重試',
+      already_added: '沒有加入',
       failed: '上傳失敗',
     },
     cancel: '取消',
     canceling: '取消中',
     retry: '重試',
     retryUploadOf: (filename: string) => `重新上傳 ${filename}`,
+    alreadyAdded: (filename: string) => `專案裡已經有這個檔案：${filename}。`,
+    showExisting: '查看這份教材',
+    addAnyway: '仍要加入',
+    aboutFile: (action: string, filename: string) => `${action}：${filename}`,
     language: '教材語言',
     languageHelp: '選擇這份教材使用的語言。',
     languages: {
@@ -271,6 +282,8 @@ export const SOURCE_LIBRARY_TEXTS = defineTexts(
     },
   },
 );
+
+export type SourceLibraryTexts = (typeof SOURCE_LIBRARY_TEXTS)['en'];
 
 interface CropBounds {
   readonly x: number;

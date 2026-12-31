@@ -13,6 +13,7 @@ from cert_prep_backend.authoring.domain.generation import (
     QuestionJobCanceledError,
     QuestionJobNotCancellableError,
     ManualQuestionGeneration,
+    ManualQuestionGenerationFailure as Failure,
     ManualQuestionGenerationStatus as Operation,
 )
 
@@ -177,7 +178,7 @@ def test_a_committed_manual_operation_can_no_longer_be_canceled() -> None:
 
     with pytest.raises(QuestionJobNotCancellableError, match="committed"):
         committed.cancel(LATER)
-    assert committed.fail("late", LATER) is committed
+    assert committed.fail(Failure.UNEXPECTED, LATER) is committed
 
 
 def test_a_queued_manual_operation_cannot_commit_or_restart_once_running() -> None:
@@ -197,7 +198,7 @@ def test_a_manual_operation_cancellation_wins_and_is_raised_at_commit() -> None:
     )
     with pytest.raises(QuestionJobCanceledError):
         requested.begin_commit(LATER)
-    ended = requested.fail("boom", LATER)
+    ended = requested.fail(Failure.UNEXPECTED, LATER)
     assert (ended.status, ended.phase, ended.error) == (Operation.CANCELED, "canceled", None)
 
 

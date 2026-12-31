@@ -1,5 +1,10 @@
-import type { SourceRead } from '../../core/domain';
+import {
+  requestErrorCode,
+  requestErrorDetails,
+  type SourceRead,
+} from '../../core/domain';
 import type {
+  ExistingSource,
   SourceUploadItem,
   SourceUploadStatus,
 } from './source-import.contracts';
@@ -53,6 +58,16 @@ export function isBeingUploaded(item: SourceUploadItem): boolean {
 /** It waits, or the service did not take it: the button for all sends it. */
 export function isUploadUnsent(item: SourceUploadItem): boolean {
   return ['queued', 'failed'].includes(item.status);
+}
+
+/** The source that the service names when it refuses a file the project has already. */
+export function existingSourceOf(error: unknown): ExistingSource | null {
+  const { source_id: id, filename } = requestErrorDetails(error);
+  return requestErrorCode(error) === 'source_already_added' &&
+    typeof id === 'string' &&
+    typeof filename === 'string'
+    ? { id, filename }
+    : null;
 }
 
 export function hasUploadFailed(item: SourceUploadItem): boolean {
