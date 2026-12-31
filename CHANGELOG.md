@@ -78,6 +78,15 @@
   answer follows when the text of the right choice is corrected; before, such a
   question could no longer be practised.
 
+- The whole text of a page is given to the language model. Of a page with more
+  than 3,000 characters the rest was left out without a word, and with it the
+  questions at the foot of the page (#247).
+
+- A sentence with a blank is no longer lost when text recognition dropped the
+  blank and the model wrote the choices in its place. A stem that names its own
+  choices is no longer cut off there. The questions found differ less from
+  one import of the same paper to the next (#248).
+
 - Questions without a number are shown and can be practised. Papers whose
   questions the model found, such as certification and English ones, had none
   that could (#235).

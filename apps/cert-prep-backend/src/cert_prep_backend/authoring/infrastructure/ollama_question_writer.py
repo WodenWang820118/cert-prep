@@ -29,6 +29,7 @@ from cert_prep_backend.authoring.domain.models import (
     SourceChunk,
 )
 from cert_prep_backend.authoring.domain.normalization import dedupe_suggestions
+from cert_prep_backend.authoring.domain.page_parts import is_of_another_part
 from cert_prep_backend.authoring.application.ports import ReadingLexicon
 from cert_prep_backend.authoring.domain.reading_solver import (
     ReadingSolution,
@@ -55,7 +56,7 @@ from cert_prep_contracts.questions import RationaleOrigin
 # The way an exam page is searched for questions: the prompts below, the reading of the reply and
 # the admission rules. Raise it when a change of them can bring other questions, so that the pages
 # searched before are asked for again. tests/unit/authoring/test_exam_page_search.py reminds of it.
-EXAM_PAGE_SEARCH_VERSION = 1
+EXAM_PAGE_SEARCH_VERSION = 3
 
 _LOGGER = logging.getLogger(__name__)
 _REASONING_JSON_ATTEMPTS = 4
@@ -111,11 +112,15 @@ class OllamaQuestionWriter:
         if not chunks or limit <= 0:
             return FoundQuestions([], is_complete=False)
 
-        source, prompt_chunks = source_text_and_chunks_for_prompt(chunks)
-        return self._model.json_chat_session(
+        # An id is another one with every import, and a model answers another prompt with other
+        # questions. So it gets names that stay the same.
+        ids = {f"chunk-{number}": chunk.id for number, chunk in enumerate(chunks, start=1)}
+        named = [replace(chunk, id=name) for name, chunk in zip(ids, chunks, strict=True)]
+        source, prompt_chunks = source_text_and_chunks_for_prompt(named)
+        found = self._model.json_chat_session(
             lambda chat: self._reasoning_questions(
                 chat,
-                chunks,
+                named,
                 source,
                 prompt_chunks,
                 limit=limit,
@@ -124,6 +129,11 @@ class OllamaQuestionWriter:
                 keep_alive=keep_alive,
             )
         )
+        suggestions, refused = (
+            [replace(question, chunk_id=ids[question.chunk_id]) for question in questions]
+            for questions in (found.suggestions, found.refused)
+        )
+        return FoundQuestions(suggestions, found.is_complete, refused)
 
     def _reasoning_questions(
         self,
@@ -334,7 +344,8 @@ def _page_chunks_by_page(chunks: Sequence[SourceChunk]) -> dict[int, SourceChunk
 def _questions_from_reasoning_payload(
     payload: dict[str, Any], chunks: Sequence[SourceChunk], limit: int
 ) -> tuple[list[QuestionSuggestion], list[QuestionSuggestion]]:
-    """The admitted questions, and those of the chunks that were refused."""
+    """The admitted questions, and those of the chunks that were refused or are left to
+    another part of their page."""
 
     raw_items = payload.get("items", [])
     if not isinstance(raw_items, list):
@@ -348,7 +359,8 @@ def _questions_from_reasoning_payload(
     for raw_item in raw_items:
         admission = admit_reasoning_item(raw_item, chunks_by_page, chunks_by_id)
         if isinstance(admission, QuestionSuggestion):
-            suggestions.append(admission)
+            is_left_out = is_of_another_part(admission, chunks_by_id[admission.chunk_id])
+            (refused if is_left_out else suggestions).append(admission)
         else:
             rejections[admission.value] += 1
             question = refused_question(raw_item, admission, chunks)

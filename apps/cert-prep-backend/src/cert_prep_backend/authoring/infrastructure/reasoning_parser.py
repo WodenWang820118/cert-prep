@@ -128,7 +128,9 @@ def admit_reasoning_item(
     if answer not in choices:
         return AdmissionRejection.ANSWER_NOT_IN_CHOICES
 
-    source_excerpt = _source_excerpt(raw_item.get("source_excerpt"), chunk)
+    source_excerpt = (
+        _source_excerpt(raw_item.get("source_excerpt"), chunk) or admission.printed_stem
+    )
     if not source_excerpt:
         return AdmissionRejection.EXCERPT_NOT_IN_SOURCE
     if not _looks_like_question_item(question, choices, source_excerpt):
