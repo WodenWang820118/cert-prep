@@ -29,7 +29,7 @@ from cert_prep_backend.authoring.infrastructure.ollama_question_writer import (
 from cert_prep_backend.platform.errors import LanguageModelUnavailable
 
 # The way of asking that each version stands for.
-_WAY_OF_ASKING = {1: "4ecadaafafe9607c", 2: "d0e63bcda836e1d0", 3: "c156550f674aa11b"}
+_WAY_OF_ASKING = {1: "4ecadaafafe9607c", 2: "d0e63bcda836e1d0", 3: "cdd2f772239465f5"}
 
 
 def _code(module: object) -> str:

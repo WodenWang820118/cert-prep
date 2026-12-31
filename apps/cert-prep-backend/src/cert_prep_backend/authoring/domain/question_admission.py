@@ -7,7 +7,7 @@ docs/domain/authoring.md, "題目收錄規則"):
 
 * the model copies the choices onto the end of the stem, or into its blank;
 * it uses a section instruction ("次の文章を読んで…選びなさい") as the stem;
-* it repeats a choice as the stem when a page has only fragments;
+* it repeats a choice as the stem, or makes a stem of one, when a page has only fragments;
 * it rewrites, translates or shortens the stem, so the question is no longer the exam's;
 * it builds items from printed listening pages, which only work with the audio;
 * it asks about a passage whose questions are on the next page, with choices of its own;
@@ -99,6 +99,9 @@ class QuestionAdmission:
 # above 0.9), while rewritten or translated stems fall far below this.
 MIN_STEM_GROUNDING = 0.6
 
+# A stem can have a shorter choice in it: "「競争して」に最も近い…".
+_MIN_CHOICE_THAT_IS_NO_WORD = 6
+
 # A leading choice label: "1", "１", "A", "Ａ", optionally followed by "." "．" "、" ")" ":".
 _CHOICE_LABEL = re.compile(r"^\s*(?:[0-9０-９]|[A-DＡ-Ｄa-d])\s*[.．、)）:：]?\s*")
 # As many characters tell whether the words beside such a sign follow each other on the page.
@@ -130,7 +133,7 @@ def admit_extracted_question(candidate: ExtractedQuestion) -> QuestionAdmission:
     if candidate.exam_page and (
         _is_shortened(stem, candidate.source_text)
         or _is_mixed_with_choices(stem, candidate)
-        or grounded_share(stem, candidate.source_text) < MIN_STEM_GROUNDING
+        or grounded_share(stem, _page_for_the_stem(stem, candidate)) < MIN_STEM_GROUNDING
     ):
         return QuestionAdmission(rejection=AdmissionRejection.STEM_NOT_IN_SOURCE)
     if candidate.exam_page and not has_printed_choices(
@@ -212,6 +215,20 @@ def is_printed_listening_page(source: str) -> bool:
         or ("問題用紙" in source and "聞いて" in source)
         or _LISTENING_NUMBER.search(source) is not None
     )
+
+
+def _page_for_the_stem(stem: str, candidate: ExtractedQuestion) -> str:
+    """The page without the choices of the item, unless it prints the whole stem. A model makes a
+    stem of a choice when the question itself stands on the page before."""
+
+    if places_of(stem, candidate.source_text):
+        return candidate.source_text
+    page = "".join(candidate.source_text.split())
+    for choice in candidate.choices:
+        text = "".join(choice_texts(choice)[1].split())
+        if len(text) >= _MIN_CHOICE_THAT_IS_NO_WORD:
+            page = page.replace(text, "\n")
+    return page
 
 
 def grounded_share(stem: str, source: str) -> float:

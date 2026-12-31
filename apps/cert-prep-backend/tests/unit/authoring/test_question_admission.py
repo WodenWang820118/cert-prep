@@ -85,6 +85,16 @@ def test_a_stem_that_the_model_shortened_is_refused() -> None:
         )
 
 
+def test_a_stem_made_of_a_choice_is_refused() -> None:
+    # The question and its first choice stand on the page before.
+    choices = ("2 庭の池に白い鳥が集まってくる点", "3 朝の光で花の色が変わって見える点", "4 風が吹くと木の葉が歌い出す点")
+    page = "\n".join(choices) + "\n問題9 次の文章を読んで、後の問いに答えなさい。\n庭には古い池がある。"
+    stem = "庭の池に白い鳥が集まってくる点について、正しいものはどれか。"
+    assert _admit(stem, source=page, choices=choices).rejection is AdmissionRejection.STEM_NOT_IN_SOURCE
+    # The same words are a question where the page prints them as one.
+    assert _admit(stem, source=f"{stem}\n{page}", choices=choices).question == stem
+
+
 @pytest.mark.parametrize("printed", ("...", "…", "・・・", "。。", ". . ."))
 def test_a_stem_with_the_dots_of_the_page_is_whole(printed) -> None:
     page = f"3. The keeper said{printed} nothing at all. Why?\n1 競争して 2 応援して 3 無視して 4 尊重して"
