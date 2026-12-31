@@ -84,8 +84,8 @@
 
 - A sentence with a blank is no longer lost when text recognition dropped the
   blank and the model wrote the choices in its place. A stem that names its own
-  choices is no longer cut off there. The same paper brings the same questions
-  with every import (#248).
+  choices is no longer cut off there. The questions found differ less from
+  one import of the same paper to the next (#248).
 
 - Questions without a number are shown and can be practised. Papers whose
   questions the model found, such as certification and English ones, had none
