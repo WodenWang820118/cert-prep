@@ -82,7 +82,7 @@ describe('QuestionEditorCardComponent', () => {
     show({ blanksNotRead: true, answer: '' });
     expect(note()).toEqual([
       sentence,
-      'Then choose the answer under “Edit”, and you can practice the question.',
+      'When you know the answer, choose it under “Edit”, and you can practice the question.',
     ]);
     expect(fixture.nativeElement.textContent).toContain('No answer selected.');
     expect(fixture.nativeElement.textContent).toContain('Page 3');
@@ -106,7 +106,7 @@ describe('QuestionEditorCardComponent', () => {
     ].map((line) => (line as HTMLElement).textContent);
     expect(note).toEqual([
       'The AI model does not answer this kind of question reliably, so it has no answer yet.',
-      'Then choose the answer under “Edit”, and you can practice the question.',
+      'When you know the answer, choose it under “Edit”, and you can practice the question.',
     ]);
     expect(fixture.nativeElement.textContent).not.toContain('could not be read');
   });

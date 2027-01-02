@@ -63,7 +63,7 @@ export const AUTHORING_TEXTS = defineTexts(
     noReliableAnswer:
       'The AI model does not answer this kind of question reliably, so it has no answer yet.',
     chooseTheAnswer:
-      'Then choose the answer under “Edit”, and you can practice the question.',
+      'When you know the answer, choose it under “Edit”, and you can practice the question.',
     page: (page: number) => `Page ${page}`,
     question: 'Question',
     choices: 'Choices',
