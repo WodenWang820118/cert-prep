@@ -32,6 +32,7 @@ from cert_prep_backend.platform.errors import LanguageModelUnavailable
 # The way of asking that each version stands for.
 _WAY_OF_ASKING = {
     1: "4ecadaafafe9607c", 2: "d0e63bcda836e1d0", 3: "cdd2f772239465f5", 4: "dc3d1f8c526c24ca",
+    5: "37a06cc467508a8f",
 }
 
 

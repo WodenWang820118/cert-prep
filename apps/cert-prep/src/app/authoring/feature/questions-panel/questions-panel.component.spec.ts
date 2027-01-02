@@ -127,7 +127,7 @@ describe('QuestionsPanelComponent', () => {
     expect((status.textContent ?? '').includes('Canceled. No questions were added.')).toBe(isShown);
   });
 
-  it('shows the questions whose blanks were not read first, until they have an answer', () => {
+  it('shows order questions without an answer first, until they have one', () => {
     const projects = TestBed.inject(ProjectStore);
     projects.projects.set([projectRead()]);
     projects.select('project-1');
@@ -157,7 +157,11 @@ describe('QuestionsPanelComponent', () => {
         ?.textContent ?? '';
 
     expect(shown()).toEqual(['猫は ★ 寝る。', 'Complete?']);
-    expect(note()).toContain('1 question has no answer yet');
+    expect(note()).toContain('1 question has no answer yet. It is the first one below.');
+    expect(note()).not.toContain('blanks could not be read');
+    expect(fixture.nativeElement.textContent).toContain(
+      'The blanks of this question could not be read',
+    );
 
     store.questions.set([waiting]);
     fixture.detectChanges();
@@ -172,7 +176,20 @@ describe('QuestionsPanelComponent', () => {
     ]);
     fixture.detectChanges();
     expect(shown()).toEqual(['猫は ＿ ★ ＿ 寝る。']);
-    expect(note()).toContain('1 question has no answer yet');
+    expect(note()).toContain('1 question has no answer yet. It is the first one below.');
+    expect(fixture.nativeElement.textContent).toContain(
+      'The AI model does not answer this kind of question reliably, so it has no answer yet.',
+    );
+    expect(fixture.nativeElement.textContent).not.toContain('could not be read');
+
+    TestBed.inject(CURRENT_LANGUAGE).set('zh-Hant');
+    fixture.detectChanges();
+    expect(note()).toContain('有 1 題還沒有答案，排在下方的最前面。');
+    expect(fixture.nativeElement.textContent).toContain(
+      'AI 模型對這種題型的推論不可靠，所以還沒有答案。',
+    );
+    TestBed.inject(CURRENT_LANGUAGE).set('en');
+    fixture.detectChanges();
 
     store.questions.set([{ ...waiting, answer: 'A', answer_key_source: 'manual' }]);
     fixture.detectChanges();
@@ -181,6 +198,21 @@ describe('QuestionsPanelComponent', () => {
     expect(
       fixture.nativeElement.querySelector('[data-testid="question-practice-link"]'),
     ).not.toBeNull();
+  });
+
+  it('counts questions that have no answer yet, in both languages', () => {
+    expect(AUTHORING_TEXTS.en.withoutAnswer(1)).toBe(
+      '1 question has no answer yet. It is the first one below.',
+    );
+    expect(AUTHORING_TEXTS.en.withoutAnswer(2)).toBe(
+      '2 questions have no answer yet. They are the first ones below.',
+    );
+    expect(AUTHORING_TEXTS['zh-Hant'].withoutAnswer(1)).toBe(
+      '有 1 題還沒有答案，排在下方的最前面。',
+    );
+    expect(AUTHORING_TEXTS['zh-Hant'].withoutAnswer(4)).toBe(
+      '有 4 題還沒有答案，排在下方的最前面。',
+    );
   });
 
   function statusWith(

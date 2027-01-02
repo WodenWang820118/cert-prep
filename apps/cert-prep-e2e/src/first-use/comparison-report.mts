@@ -25,7 +25,7 @@ export interface Findings {
   readonly passageWrong: readonly string[];
   readonly answerWrong: readonly string[];
   readonly answerAbsent: readonly string[];
-  /** Without an answer, and it says why: its blanks were not read. */
+  /** Without an answer, because it is an order question. */
   readonly answerLeftToTheLearner: readonly string[];
   readonly oneOfSeveralAnswers: readonly string[];
   readonly givenThoughInferred: readonly string[];

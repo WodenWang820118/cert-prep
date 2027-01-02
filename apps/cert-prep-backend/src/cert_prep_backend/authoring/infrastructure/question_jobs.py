@@ -41,7 +41,7 @@ from cert_prep_backend.ai_providers.domain.provider import (
     BackgroundGenerationOptionsProvider,
     provider_capability,
 )
-from cert_prep_backend.authoring.domain.order_questions import has_unread_blanks
+from cert_prep_backend.authoring.domain.order_questions import is_left_to_the_learner
 from cert_prep_backend.authoring.domain.ports import (
     FastFirstQuestionWriter,
     ReasoningQuestionWriter,
@@ -499,7 +499,9 @@ def _generate_fast_first_questions(
         return []
     if strategy == QuestionGenerationStrategy.HYBRID_REASONING:
         read = extract_jlpt_question_blocks([source_chunk])
-        to_answer = next((question for question in read if not has_unread_blanks(question)), None)
+        to_answer = next(
+            (question for question in read if not is_left_to_the_learner(question)), None
+        )
         if read and to_answer is None:
             # The page has only questions that no model is asked about.
             return read[:first_limit]

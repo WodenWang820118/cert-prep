@@ -6,13 +6,13 @@
     }
   </div>
 
-  @if (model().blanksNotRead) {
+  @if (model().blanksNotRead || model().answer === '') {
     <div
       hlmAlert
       class="flex-col gap-0"
       data-testid="question-blanks-not-read"
     >
-      <p>{{ texts().blanksNotRead }}</p>
+      <p>{{ model().blanksNotRead ? texts().blanksNotRead : texts().noReliableAnswer }}</p>
       @if (model().answer === '' && !model().isEditing) {
         <p>{{ texts().chooseTheAnswer }}</p>
       }

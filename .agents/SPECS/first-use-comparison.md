@@ -94,9 +94,9 @@ found by number and page. `script` holds what is spoken in a recording.
   Japanese and Chinese have none: a choice of one or two characters stands whole
   only when the answer, once its label is taken off, begins with it, or when
   white space sets it apart.
-- A question without an answer is a defect, unless it says that its blanks were
-  not read (`blanks_not_read`): its answer is left to the learner, and the practice
-  is right not to ask it. The closing line names their number apart.
+- A question without an answer is a defect, unless its kind is `word_order`: its
+  answer is left to the learner, and the practice is right not to ask it. The closing
+  line names their number apart.
 - An answer the file does not give must be stored as inferred and carry its mark
   on the screen. A printed answer must not, neither stored nor shown.
 - A transcript is compared by the share of the script found in order. What is

@@ -34,6 +34,18 @@ def order_question_texts(pages: Sequence[ExamPage]) -> dict[int, str]:
     return {page_number: "\n".join(parts) for page_number, parts in texts.items()}
 
 
+def lines_below_the_star_instruction(pages: Sequence[ExamPage]) -> tuple[ExamLine, ...]:
+    """The lines below an instruction that asks for the choice at the star, up to the next
+    instruction. A question can go on over a page. The same lines as `order_question_texts`."""
+
+    lines_by_page = printed_lines(pages, keeps_rare_readings=True)
+    found: list[ExamLine] = []
+    for run in page_runs(pages):
+        lines = [line for page in run for line in lines_by_page[page]]
+        found.extend(line for line, _text in _below_the_instruction(lines))
+    return tuple(found)
+
+
 def _below_the_instruction(lines: Sequence[ExamLine]) -> list[tuple[ExamLine, str]]:
     """The lines, or the end of one, that stand below such an instruction."""
 

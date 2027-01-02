@@ -88,10 +88,11 @@ readiness after a validated CaptureDocument has been persisted.
 - A `word_order` question asks for the choice at the star in a row of blanks
   (`authoring/domain/order_questions.py`). Only the instruction above it tells the kind
   (`source_library/domain/exam_order_questions.py`): a star alone can be a mark or a
-  rating, and a model's reply cannot claim it. Without a row that has the star and
-  a place for each choice, no model is asked for the answer and an inferred one is
-  not taken: the question is stored without an answer, and `blanks_not_read` says so.
-  That is worked out from the stored question, never stored.
+  rating, and a model's reply cannot claim it. No answer a model infers is taken, whether
+  or not the row was read; an answer printed in the source stays. On 53 questions, three
+  runs, a whole row was right 11 times each; asked to order the choices first, 18, 13 and
+  13; chance is 13. The question is stored without that inferred answer. `blanks_not_read`
+  says only whether the row was read, and is worked out from the stored question, never stored.
 - The prompt that infers one answer has the passage above the question, up to
   2,400 characters; a longer one is left out, never cut.
 

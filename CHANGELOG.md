@@ -2,6 +2,19 @@
 
 ## 0.1.0-alpha.1 - Unreleased
 
+- Blank lines a paper prints in an order question, and in a fill-in question
+  with choices A to D, are written into the imported text. Where recognition
+  missed the star and the gap is as wide as a blank, the star is written there
+  too. A line in an instruction, a passage, a table or any other part of the
+  page is left as recognition wrote it, and text a learner has corrected is not
+  changed. A row of blanks printed with commas between the places is read as
+  one row. An order question never keeps an answer a model inferred, whether or
+  not that row was read: on 53 questions, three runs, 11 were right each time;
+  asked to order the choices first, 18, 13 and 13; chance is 13. An answer
+  printed in the source stays. Questions without an answer are still listed
+  first; the count no longer says the blanks could not be read, and a card whose
+  row was read says this kind is not answered reliably (#257).
+
 - The interface is available in Traditional Chinese and English. It starts in
   the system's language, a select in Settings switches it while the app runs,
   and the choice is kept on this computer. The controls share one look, with

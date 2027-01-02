@@ -82,13 +82,33 @@ describe('QuestionEditorCardComponent', () => {
     show({ blanksNotRead: true, answer: '' });
     expect(note()).toEqual([
       sentence,
-      'Then choose the answer under “Edit”, and you can practice the question.',
+      'When you know the answer, choose it under “Edit”, and you can practice the question.',
     ]);
     expect(fixture.nativeElement.textContent).toContain('No answer selected.');
     expect(fixture.nativeElement.textContent).toContain('Page 3');
 
     show({ blanksNotRead: true });
     expect(note()).toEqual([sentence]);
+  });
+
+  it('says this kind has no reliable answer when the row was read', () => {
+    const fixture = TestBed.createComponent(QuestionEditorCardComponent);
+    fixture.componentRef.setInput('model', {
+      ...questionModel(),
+      question: '猫は ＿＿ ★ ＿＿ 寝る。',
+      answer: '',
+      blanksNotRead: false,
+    });
+    fixture.detectChanges();
+
+    const note = [
+      ...fixture.nativeElement.querySelectorAll('[data-testid="question-blanks-not-read"] p'),
+    ].map((line) => (line as HTMLElement).textContent);
+    expect(note).toEqual([
+      'The AI model does not answer this kind of question reliably, so it has no answer yet.',
+      'When you know the answer, choose it under “Edit”, and you can practice the question.',
+    ]);
+    expect(fixture.nativeElement.textContent).not.toContain('could not be read');
   });
 
   it('strips source ordinals in the choice list and answer while retaining letter labels', () => {

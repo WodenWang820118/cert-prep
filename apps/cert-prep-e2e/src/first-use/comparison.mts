@@ -18,8 +18,10 @@ export interface StoredQuestion {
   readonly answerSource: string;
   /** Empty when none is stored. */
   readonly passage: string;
-  /** It says that its blanks were not read, so its answer is the learner's to find. */
+  /** The service says the row of blanks was not read. */
   readonly blanksNotRead: boolean;
+  /** The stored kind, such as `word_order`. */
+  readonly itemKind: string;
 }
 
 export interface ShownQuestion {
@@ -250,7 +252,9 @@ export function printedChoiceOf(truth: TruthQuestion, answer: string): number | 
 }
 
 function answerState(truth: TruthQuestion, stored: StoredQuestion): AnswerState {
-  if (!stored.answer?.trim()) return stored.blanksNotRead ? 'left-to-the-learner' : 'absent';
+  if (!stored.answer?.trim()) {
+    return stored.itemKind === 'word_order' ? 'left-to-the-learner' : 'absent';
+  }
   if (truth.answers.length === 0 || truth.choices === null) return 'unknown';
   const choice = printedChoiceOf(truth, stored.answer);
   if (choice === null || !truth.answers.includes(choice)) return 'wrong';

@@ -13,7 +13,7 @@ from cert_prep_backend.authoring.domain.exam_chunks import is_of_an_exam
 from cert_prep_backend.authoring.domain.models import QuestionSuggestion, SourceChunk
 from cert_prep_backend.authoring.domain.order_questions import (
     as_order_question,
-    shows_no_place,
+    needs_no_answer,
     without_invented_blanks,
 )
 from cert_prep_backend.authoring.domain.question_admission import (
@@ -91,7 +91,7 @@ def admit_reasoning_item(
 
     Order: the model's JSON shape, the source page it cites, the content rules of
     ``admit_extracted_question`` (which may clean the stem), then answer and excerpt
-    grounding (a question whose blanks were not read needs no answer), and last whether the
+    grounding (an order question needs no answer), and last whether the
     question parser has the question already. Models differ in key names, so
     ``question_stem``/``stem`` are read as the stem when ``question`` is absent (qwen3.5:9b
     answers with ``question_stem``).
@@ -130,7 +130,7 @@ def admit_reasoning_item(
     question = without_invented_blanks(admission.question, choices, chunk)
     chosen = _chosen(answer, choices, admission.choices)
     choices = list(admission.choices)
-    if chosen is None and not shows_no_place(question, choices, chunk):
+    if chosen is None and not needs_no_answer(question, choices, chunk):
         return (
             AdmissionRejection.ANSWER_NOT_IN_CHOICES
             if answer

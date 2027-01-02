@@ -336,9 +336,12 @@ Page requirements:
   are grouped, too, and have no passage.
 - A question whose blanks were not read (`blanks_not_read`) says so between its words
   and its choices, with its source and page; the heading refers to that sentence.
-  No practice asks it before the learner has put in the answer. On the page of the
-  questions those without an answer come first, below a line with their number, and
-  each says what to do.
+  An order question whose row was read, and which still has no answer, says in that
+  same place that the model does not answer this kind reliably, and then how to put
+  the answer in. No practice asks either before the learner has put in the answer.
+  On the page of the questions those without an answer come first, below a line that
+  only counts them. Practice and mistakes show the unread-blanks sentence only when
+  `blanks_not_read` is true.
 - A cloze question is stored with its number alone. It is called "Blank 41"
   wherever its question would stand, and on the answer sheet.
 - The answer sheet along the lower edge has a column for each question and a
