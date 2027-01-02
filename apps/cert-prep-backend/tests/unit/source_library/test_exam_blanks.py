@@ -52,9 +52,7 @@ def test_a_row_keeps_the_star_recognition_read() -> None:
         ),
     )
 
-    assert line_texts_with_blanks((page,)) == _written(
-        page, {1: "8 猫は ____ ____ ★ ____ 寝る。"}
-    )
+    assert line_texts_with_blanks((page,)) == _written(page, {1: "8 猫は ____ ____ ★ ____ 寝る。"})
 
 
 def test_a_missing_star_is_written_between_two_blanks() -> None:
@@ -91,6 +89,45 @@ def test_a_missing_star_is_written_at_the_end_of_a_line() -> None:
     assert line_texts_with_blanks((page,)) == _written(page, {1: "8 猫は ____ ____ ____ ★"})
 
 
+def test_a_missing_star_stays_between_the_blanks_of_one_place() -> None:
+    question = RecognizedLine("8 私は昨日図書館で借りました。", 0, 500, 40, 60)
+    page = _order(
+        question,
+        printed=(
+            PrintedLine(70, 110, 60, 1, 4),
+            PrintedLine(170, 210, 60, 1, 4),
+            PrintedLine(220, 260, 60, 1, 4),
+        ),
+    )
+
+    assert line_texts_with_blanks((page,)) == _written(
+        page, {1: "8 私は ____ ★ ____ ____ 昨日図書館で借りました。"}
+    )
+
+
+def test_blanks_on_both_sides_of_wide_spaces_stay_whole() -> None:
+    question = RecognizedLine("8 猫は   ★寝る。", 0, 400, 40, 60)
+    page = _order(
+        question,
+        printed=(
+            PrintedLine(60, 100, 60, 1, 6),
+            PrintedLine(110, 150, 60, 1, 7),
+            PrintedLine(200, 240, 60, 1, 8),
+        ),
+    )
+
+    assert line_texts_with_blanks((page,)) == _written(page, {1: "8 猫は ____ ____ ★ ____ 寝る。"})
+
+
+def test_a_separator_below_the_choices_is_not_a_blank() -> None:
+    question = RecognizedLine("8 猫は ★ 寝る。", 0, 400, 40, 60)
+
+    assert (
+        line_texts_with_blanks((_order(question, printed=(PrintedLine(0, 400, 330, None, None),)),))
+        == {}
+    )
+
+
 def test_a_row_on_two_lines_keeps_its_star() -> None:
     """Two lines stand on the first row and the third on the next. The wide gap is the room at
     the end of the first row."""
@@ -122,9 +159,7 @@ def test_no_star_is_written_when_no_gap_is_as_wide_as_a_blank() -> None:
         ),
     )
 
-    assert line_texts_with_blanks((page,)) == _written(
-        page, {1: "8 猫は昼に寝る。 ____ ____ ____"}
-    )
+    assert line_texts_with_blanks((page,)) == _written(page, {1: "8 猫は昼に寝る。 ____ ____ ____"})
 
 
 def test_a_line_of_the_instruction_is_not_a_blank() -> None:
@@ -194,6 +229,27 @@ def test_a_blank_recognition_already_wrote_is_not_written_again(stem: str) -> No
     page = _fill_in(stem, (PrintedLine(40, 80, 55, 1, at),))
 
     assert line_texts_with_blanks((page,)) == {}
+
+
+def test_a_row_alone_below_the_first_fill_in_question_is_its_blank() -> None:
+    texts = ("1. 彼女は毎朝この新聞を", *LETTERS)
+    lines = tuple(
+        RecognizedLine(text, 0, 300, row * 60, row * 60 + 20) for row, text in enumerate(texts)
+    )
+    page = LinedPage(1, lines, (PrintedLine(0, 60, 45, None, None),))
+
+    assert line_texts_with_blanks((page,)) == _written(page, {0: "1. 彼女は毎朝この新聞を ____"})
+
+
+def test_a_table_between_a_number_and_the_letters_gets_no_blank() -> None:
+    rows = tuple(f"行{row}" for row in range(1, 10))
+    texts = ("1. 次の表を見て答えなさい。", *rows, *LETTERS)
+    lines = tuple(
+        RecognizedLine(text, 0, 300, row * 30, row * 30 + 20) for row, text in enumerate(texts)
+    )
+    printed = (PrintedLine(0, 300, 52, None, None), PrintedLine(0, 300, 110, 3, 2))
+
+    assert line_texts_with_blanks((LinedPage(1, lines, printed),)) == {}
 
 
 def test_a_question_goes_on_over_the_next_page() -> None:

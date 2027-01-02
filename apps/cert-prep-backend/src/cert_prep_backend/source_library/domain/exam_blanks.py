@@ -41,10 +41,13 @@ _STAR_BELOW = 2.3
 _CUTS_THE_GAP = 0.5
 # B, C and D must stand within this many lines of the line that opens with A.
 _LETTERS_WITHIN = 8
+# The words of a fill-in question are at most this many lines. More is a passage or a table.
+_QUESTION_WITHIN = 8
 
 _QUESTION_NUMBER = re.compile(r"\d{1,3}\s*[.)、]")
 _CHOICE_A = re.compile(r"\(?A[).]")
 _OTHER_LETTERS = tuple(re.compile(rf"\(?{letter}[).]") for letter in "BCD")
+_NUMBERED_CHOICE = re.compile(r"[1-4](?!\d)")
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,7 +168,7 @@ def _fill_in_zone(page: LinedPage) -> frozenset[int]:
             start = index
         if start is None or not _CHOICE_A.match(text):
             continue
-        if _letters_follow(texts, index):
+        if index - start <= _QUESTION_WITHIN and _letters_follow(texts, index):
             indexes.extend(range(start, index))
         start = None
     return frozenset(indexes)
@@ -179,14 +182,13 @@ def _letters_follow(texts: Sequence[str], index: int) -> bool:
 def _write(page: LinedPage, zone: frozenset[int], order: frozenset[int]) -> tuple[str, ...]:
     grouped: dict[int, dict[int, list[tuple[float, str]]]] = defaultdict(lambda: defaultdict(list))
     for mark in _marks(page, zone, order):
-        placed = _place(mark, page, zone if mark.text == _BLANK else order)
+        placed = _place(mark, page, zone, order)
         if placed is None:
             continue
         index, offset = placed
         grouped[index][offset].append((mark.left, mark.text))
     return tuple(
-        _with_marks(line.text, grouped.get(index, {}))
-        for index, line in enumerate(page.lines)
+        _with_marks(line.text, grouped.get(index, {})) for index, line in enumerate(page.lines)
     )
 
 
@@ -199,13 +201,19 @@ def _marks(page: LinedPage, zone: frozenset[int], order: frozenset[int]) -> list
     return blanks + _missing_stars(page, order)
 
 
-def _place(mark: _Mark, page: LinedPage, zone: frozenset[int]) -> tuple[int, int] | None:
+def _place(
+    mark: _Mark, page: LinedPage, zone: frozenset[int], order: frozenset[int]
+) -> tuple[int, int] | None:
     if mark.text == _STAR:
         # The star has no reported place: it stands in the gap, on that row or on the line above.
-        return _place_star(mark, page, zone)
+        return _place_star(mark, page, order)
     if mark.box_index is not None:
         return _at_the_offset(mark, page, zone)
-    return _row_alone(mark.y, page, zone, skip_a_blank_already_read=True)
+    placed = _row_alone(mark.y, page, zone, skip_a_blank_already_read=True)
+    if placed is not None and placed[0] in order and _is_a_choice(page.lines[placed[0]].text):
+        # An order question prints its places before its choices: this is a separator.
+        return None
+    return placed
 
 
 def _at_the_offset(mark: _Mark, page: LinedPage, zone: frozenset[int]) -> tuple[int, int] | None:
@@ -236,6 +244,10 @@ def _row_alone(
     return index, offset
 
 
+def _is_a_choice(text: str) -> bool:
+    return _NUMBERED_CHOICE.match(unicodedata.normalize("NFKC", text).lstrip()) is not None
+
+
 def _stands_above(line: RecognizedLine, y: float) -> bool:
     height = line.bottom - line.top
     return height > 0 and 0 < y - line.bottom <= _HEIGHTS_ABOVE * height
@@ -249,11 +261,15 @@ def _blank_was_read(text: str, offset: int) -> bool:
 
 
 def _with_marks(text: str, marks: dict[int, list[tuple[float, str]]]) -> str:
-    for offset, group in sorted(marks.items(), reverse=True):
-        written = " ".join(mark for _left, mark in sorted(group))
-        before, after = text[:offset].rstrip(), text[offset:].lstrip()
-        text = " ".join(part for part in (before, written, after) if part)
-    return text
+    if not marks:
+        return text
+    parts: list[str] = []
+    rest, cut = text, 0
+    for offset, group in sorted(marks.items()):
+        before, rest = rest[: offset - cut], rest[offset - cut :].lstrip()
+        cut = len(text) - len(rest)
+        parts += [before.rstrip(), " ".join(mark for _left, mark in sorted(group))]
+    return " ".join(part for part in (*parts, rest) if part)
 
 
 def _missing_stars(page: LinedPage, order: frozenset[int]) -> list[_Mark]:
@@ -354,9 +370,7 @@ def _gap_for_the_star(
     """The gap at least as wide as one of the three lines. A gap between them wins over one at
     an end. When none is that wide, the place of the star is not certain."""
 
-    between = [
-        gap for gap in _gaps_between(three, boxes, measure) if gap.width >= measure.length
-    ]
+    between = [gap for gap in _gaps_between(three, boxes, measure) if gap.width >= measure.length]
     wide = between or [
         gap for gap in _gaps_at_the_ends(three, boxes, measure) if gap.width >= measure.length
     ]
@@ -450,7 +464,7 @@ def _place_star(mark: _Mark, page: LinedPage, zone: frozenset[int]) -> tuple[int
     inside = [index for index in row if page.lines[index].left <= mid <= page.lines[index].right]
     if inside:
         index = min(inside, key=lambda item: page.lines[item].left)
-        return index, _character_at(page.lines[index], mid)
+        return index, _between_the_places(page, index, mid)
     before = [index for index in row if page.lines[index].right <= mid]
     if before:
         index = max(before, key=lambda item: page.lines[item].right)
@@ -459,6 +473,24 @@ def _place_star(mark: _Mark, page: LinedPage, zone: frozenset[int]) -> tuple[int
         index = min(row, key=lambda item: page.lines[item].left)
         return index, 0
     return _row_alone(mark.y, page, zone, skip_a_blank_already_read=False)
+
+
+def _between_the_places(page: LinedPage, index: int, x: float) -> int:
+    """The place of x in a line, never outside the places of the printed lines beside it.
+
+    The room of the blanks is not in the text, so the width of the characters alone can put
+    x inside a word that stands behind the last blank.
+    """
+
+    line = page.lines[index]
+    places = [
+        (printed.left, min(max(printed.offset, 0), len(line.text)))
+        for printed in page.printed_lines
+        if printed.box_index == index and printed.offset is not None
+    ]
+    first = max((offset for left, offset in places if left < x), default=0)
+    last = min((offset for left, offset in places if left >= x), default=len(line.text))
+    return max(first, min(last, _character_at(line, x)))
 
 
 def _on_the_line(line: RecognizedLine, y: float) -> bool:
