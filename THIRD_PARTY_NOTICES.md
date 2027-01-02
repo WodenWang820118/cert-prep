@@ -45,13 +45,14 @@ Qwen3-ForcedAligner; both are provided under the Apache License 2.0:
 ## Capture Runtime text-recognition payload
 
 The downloadable OCR runtime contains PP-OCRv6 medium detection and recognition
-model payloads derived from the official PaddleOCR/PaddleX release sources.
+model payloads and a page orientation classifier, all derived from the official
+PaddleOCR/PaddleX release sources.
 The release inventory records each ONNX model, config, dictionary, and pipeline
-file with its own SHA-256. PaddleOCR v3.7.0 and PaddleX v3.7.1 are provided
+file with its own SHA-256. PaddleOCR v3.8.0 and PaddleX v3.8.0 are provided
 under the Apache License 2.0:
 
-- https://github.com/PaddlePaddle/PaddleOCR/blob/v3.7.0/LICENSE
-- https://github.com/PaddlePaddle/PaddleX/blob/v3.7.1/LICENSE
+- https://github.com/PaddlePaddle/PaddleOCR/blob/v3.8.0/LICENSE
+- https://github.com/PaddlePaddle/PaddleX/blob/v3.8.0/LICENSE
 
 ## PyInstaller bootloader
 

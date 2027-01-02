@@ -2,6 +2,12 @@
 
 ## 0.1.0-alpha.1 - Unreleased
 
+- Capture Runtime 0.16.0. It reports the blank lines a paper prints, so order
+  questions and fill-in questions now show them. Pages scanned on their side or
+  upside down are read upright; on such a page only blanks whose place in the
+  text is reported are written. An update downloads the text recognition and
+  speech recognition engines again (#260).
+
 - Blank lines a paper prints in an order question, and in a fill-in question
   with choices A to D, are written into the imported text. Where recognition
   missed the star and the gap is as wide as a blank, the star is written there

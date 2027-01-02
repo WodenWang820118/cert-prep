@@ -1569,7 +1569,14 @@ class EmptyOcrCaptureRuntime(DurableTerminalReplayCaptureRuntime):
         initial = super().start_capture(*args, **kwargs)
         self.ocr = super().get_ocr(initial.capture_id)
         self.ocr.pages = [
-            SimpleNamespace(page=page, status="empty", text="", provenance=self.ocr.provenance)
+            SimpleNamespace(
+                page=page,
+                status="empty",
+                text="",
+                boxes=[],
+                unwritten_lines=[],
+                provenance=self.ocr.provenance,
+            )
             for page in (1, 2)
         ]
         self.ocr.processed_page_count = len(self.ocr.pages)

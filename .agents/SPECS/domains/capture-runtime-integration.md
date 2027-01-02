@@ -53,6 +53,11 @@ mixed-result arbitration or provider fallback.
   mismatch is rejected before commit. Durable provenance keeps allowlisted
   runtime/model/device/profile fields, never tokens, local paths or raw
   diagnostics. Host structuring state never becomes OCR provenance.
+- A projection page lists in `unwrittenLines` the printed lines with nothing
+  written on them. Cert alone decides which of them are blanks
+  (`source_library/domain/exam_blanks.py`) and writes those into the text. A
+  page on its side or upside down has its positions in the coordinates of the
+  page as given: there only the places that `textPosition` names are used.
 - A recording requires the `speech-recognition` requirement and persists
   time-located transcript segments, which Cert translates afterwards (see
   `audio-transcription-translation.md`). The speech pack runs `tea-asr-1.1-mini`.
@@ -166,8 +171,8 @@ every wait reloads the session from the database.
 ## Persistence boundary
 
 After confirmation the host maps the validated `CaptureDocument` into the
-source/chunk model. `source_chunks.raw_text` keeps the original OCR text or
-source-language transcript; `source_chunks.text` keeps the reviewed or Traditional
+source/chunk model. `source_chunks.raw_text` keeps the original OCR text, with
+the printed blanks of exam questions written in, or the source-language transcript; `source_chunks.text` keeps the reviewed or Traditional
 Chinese text. Review overrides are validated against immutable runtime raw
 segments and applied in the local mapping layer. Capture Runtime never writes
 Cert SQLite.
