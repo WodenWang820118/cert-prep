@@ -48,6 +48,9 @@ class ExamQuestion:
     number: int
     # Where it starts in the text of its page.
     offset: int
+    # Where the last line stops, even when the question continues on a later page.
+    end_page: ExamPage
+    end_offset: int
     stem: str
     choices: tuple[str, ...]
     # Its text in the source, over a page too.
@@ -151,6 +154,8 @@ class _GroupReader:
                     page_numbers=frozenset(row.page.page_number for row in lines),
                     number=question.number,
                     offset=line.offset,
+                    end_page=lines[-1].page,
+                    end_offset=lines[-1].offset + len(lines[-1].text),
                     stem=str(question.number),
                     choices=tuple(question.choices[label] for label in CHOICE_LABELS),
                     excerpt=_excerpt([row for row in lines if row.page is line.page]),
@@ -186,6 +191,8 @@ class _GroupReader:
                 page_numbers=frozenset(line.page.page_number for line in lines),
                 number=number,
                 offset=opening.line.offset,
+                end_page=lines[-1].page,
+                end_offset=lines[-1].offset + len(lines[-1].text),
                 stem=stem or str(number),
                 choices=read.choices,
                 excerpt=_excerpt(lines),
@@ -222,13 +229,18 @@ def _has_choices(rows: Sequence[QuestionLine], index: int, start: int) -> bool:
         numbers = _BOUNDARY_IN_LINE.finditer(text, start, labels[first].start)
         # In a text with line breaks such a number is one in the stem.
         is_unfolded = line.page.text[max(line.offset - 1, 0) : line.offset] not in ("", "\r", "\n")
-        is_below_the_next = is_unfolded and any(match["number"] in ("5", "6") for match in numbers)
-        return not is_below_the_next and values[first : first + 2] != [1, 1]
-    below = (leading_number(matching_text(row.line.text)) for row in rows[index + 1 :])
-    # A larger number than that of the next question is one in the stem.
-    small = (number.value for number in below if number is not None and number.value <= 6)
-    values = list(islice(small, 2))
-    return values[:1] != [] and values[0] in CHOICE_LABELS and values != [1, 1]
+        if is_unfolded and any(match["number"] in ("5", "6") for match in numbers):
+            return False
+        first_two = labels[first : first + 2]
+    else:
+        below = (leading_number(matching_text(row.line.text)) for row in rows[index + 1 :])
+        # A larger number than that of the next question is one in the stem.
+        small = (number for number in below if number is not None and number.value <= 6)
+        first_two = list(islice(small, 2))
+    if not first_two or first_two[0].value not in CHOICE_LABELS:
+        return False
+    # A repeated 1 starts a new list, unless the first one counts something in the stem.
+    return first_two[0].can_be_text or [number.value for number in first_two] != [1, 1]
 
 
 def _row(line: ExamLine, full_widths: dict[ExamPage, float | None]) -> QuestionLine:

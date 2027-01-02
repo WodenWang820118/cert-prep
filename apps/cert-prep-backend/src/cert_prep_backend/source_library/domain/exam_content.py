@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from bisect import bisect_right
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from itertools import pairwise
@@ -85,16 +84,17 @@ _NUMBERED_SENTENCE = re.compile(
 
 
 def classify_exam_text(text: str) -> TextClassification:
-    question_blocks = parse_jlpt_question_blocks(text=text, page_number=None)
-    group_prompts = _group_prompts(text)
+    page = ExamPage(None, 0, text or "")
+    questions = read_exam_questions([page]).questions
+    _, prompts = _section_instructions(page.text, questions)
     grouped_prompts = [
-        prompt for _, prompt in group_prompts if _prompt_is_grouped_question_set(prompt)
+        prompt for _, prompt in prompts.values() if _prompt_is_grouped_question_set(prompt)
     ]
-    if question_blocks and len(grouped_prompts) > 1:
+    if questions and len(grouped_prompts) > 1:
         profile = ContentProfile.MIXED
     elif grouped_prompts:
         profile = ContentProfile.JLPT_GROUPED
-    elif question_blocks:
+    elif questions:
         profile = ContentProfile.JLPT_VOCABULARY
     else:
         profile = ContentProfile.UNKNOWN
@@ -102,8 +102,8 @@ def classify_exam_text(text: str) -> TextClassification:
     detail = json.dumps(
         {
             "profile": profile.value,
-            "question_block_count": len(question_blocks),
-            "group_prompt_count": len(group_prompts),
+            "question_block_count": len(questions),
+            "group_prompt_count": len(prompts),
             "grouped_prompt_count": len(grouped_prompts),
         },
         sort_keys=True,
@@ -178,13 +178,21 @@ def question_blocks(page: ExamPage, questions: Sequence[ExamQuestion]) -> list[P
     """The questions that start on this page, with its instructions and their place in it."""
 
     on_page = [question for question in questions if question.page == page]
-    offsets = [question.offset for question in on_page]
-    instructions = _section_instructions(page.text, offsets)
-    groups = _groups(page.text, offsets)
+    continuation = max(
+        (q.end_offset for q in questions if q.end_page == page and q.page != page), default=0
+    )
+    instructions, prompts = _section_instructions(page.text, on_page, continuation)
+    groups = {
+        start: prompt
+        for start, prompt in prompts.items()
+        if _prompt_is_grouped_question_set(prompt[1])
+    }
     blocks: list[ParsedQuestionBlock] = []
     for index, question in enumerate(on_page, start=1):
-        above = [text for offset, text in instructions if offset < question.offset]
-        group = next((group for start, group in reversed(groups) if start < question.offset), None)
+        start, instruction = next(
+            ((at, text) for at, text in reversed(instructions) if at < question.offset), (-1, None)
+        )
+        group = groups.get(start)
         blocks.append(
             ParsedQuestionBlock(
                 source_order=chunk_order_base(page.page_number, page.chunk_index) + index,
@@ -206,57 +214,53 @@ def question_blocks(page: ExamPage, questions: Sequence[ExamQuestion]) -> list[P
                     for label, choice in enumerate(question.choices, start=1)
                 ),
                 source_excerpt=question.excerpt[:_EXCERPT_CHARS],
-                section_instruction=above[-1] if above else None,
+                section_instruction=instruction,
             )
         )
     return blocks
 
 
-def _groups(text: str, questions: Sequence[int]) -> list[tuple[int, tuple[str, str] | None]]:
-    """Where the instructions of a page start, each with the number and the text of a question
-    group; None below one that is about no text. Each ends before the first question below it."""
+def _between_questions(
+    questions: Sequence[ExamQuestion], start: int, end: int
+) -> Iterator[tuple[int, int]]:
+    """The gaps on this page. Questions printed in columns can share their last line."""
 
-    if not questions:
-        return []
+    for question in questions:
+        if start < question.offset:
+            yield start, question.offset
+        if question.end_page != question.page:
+            return
+        start = max(start, question.end_offset)
+    if start < end:
+        yield start, end
+
+
+def _section_instructions(
+    text: str, questions: Sequence[ExamQuestion], start: int = 0
+) -> tuple[list[tuple[int, str]], dict[int, tuple[str, str]]]:
+    """Only the text between questions can introduce a section. A choice can quote a whole
+    instruction, or its reference can reach as far as "choose" in the next instruction."""
+
     matching = _matching_text(text)
-    starts = {match.start("heading") for match in _SECTION_HEADING.finditer(matching)}
-    starts |= {match.start() for match in _GROUP_PROMPT.finditer(matching)}
-    groups: list[tuple[int, tuple[str, str] | None]] = []
-    for start, end in pairwise([*sorted(starts), len(text)]):
-        behind = bisect_right(questions, start)
-        match = _GROUP_PROMPT.match(matching, start, min([end, *questions[behind : behind + 1]]))
-        prompt = "" if match is None else _clean_exam_text(text[start : match.end()])
-        is_group = match is not None and _prompt_is_grouped_question_set(prompt)
-        groups.append((start, (match["number"], prompt) if match and is_group else None))
-    return groups
-
-
-def _section_instructions(text: str, questions: Sequence[int]) -> list[tuple[int, str]]:
-    """The instructions of a page, each with the place where it starts. Each ends before the next
-    instruction or question at the latest."""
-
-    if not questions:
-        return []
-    matching = _matching_text(text)
-    headings = [match.start("heading") for match in _SECTION_HEADING.finditer(matching)]
-    boundaries = sorted([*headings, *questions, len(text)])
-
-    def end_after(start: int) -> int:
-        return boundaries[bisect_right(boundaries, start)]
-
-    instructions = {
-        match.start(): _clean_exam_text(
-            text[match.start() : min(match.end(), end_after(match.start()))]
-        )
-        for match in _GROUP_PROMPT.finditer(matching)
-    }
-    # The instruction of a section need not ask to choose.
-    for start in headings:
-        instructions[start] = _instruction_at(text[start : end_after(start)])
-    first = min(questions)
-    if not any(start < first for start in instructions) and _asks_to_choose(text[:first]):
-        instructions[0] = _clean_exam_text(text[:first])
-    return sorted(instructions.items())
+    prompts: dict[int, tuple[str, str]] = {}
+    instructions: dict[int, str] = {}
+    for left, right in _between_questions(questions, start, len(text)):
+        headings = [
+            match.start("heading") for match in _SECTION_HEADING.finditer(matching, left, right)
+        ]
+        for begin, end in pairwise([left, *headings, right]):
+            for match in _GROUP_PROMPT.finditer(matching, begin, end):
+                prompt = _clean_exam_text(text[match.start() : match.end()])
+                prompts[match.start()] = (match["number"], prompt)
+                instructions[match.start()] = prompt
+        # The instruction of a section need not ask to choose.
+        for begin, end in pairwise([*headings, right]):
+            instructions[begin] = _instruction_at(text[begin:end])
+    if questions:
+        first = questions[0].offset
+        if not any(at < first for at in instructions) and _asks_to_choose(text[start:first]):
+            instructions[start] = _clean_exam_text(text[start:first])
+    return sorted(instructions.items()), prompts
 
 
 def _instruction_at(text: str) -> str:
@@ -298,13 +302,6 @@ def question_item_kind_from_value(value: QuestionItemKindValue | None) -> Questi
         except ValueError:
             return QuestionItemKind.UNKNOWN
     return QuestionItemKind.UNKNOWN
-
-
-def _group_prompts(text: str) -> list[tuple[str, str]]:
-    return [
-        (match["number"], _clean_exam_text(text[match.start() : match.end()]))
-        for match in _GROUP_PROMPT.finditer(_matching_text(text or ""))
-    ]
 
 
 def group_instruction(prompt: str) -> str:

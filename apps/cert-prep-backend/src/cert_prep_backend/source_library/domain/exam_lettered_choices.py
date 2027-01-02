@@ -69,6 +69,16 @@ def _are_labels(text: str, letters: Sequence[_Letter], names: str, in_a_choice: 
     # Labels at the start of lines. In a choice the text of another question stands above them.
     if len(_in_order(names, [x for x in letters if x.opens_a_line])) == len(names):
         return True
+    # An opening A can be the article in a sentence that names B, C and D and
+    # is followed by the question. Keep marked labels and lists behind the question.
+    if not in_a_choice and text.startswith("A ") and text.endswith(("?", "？")):
+        row = _in_order(names, letters)
+        if (
+            len(row) == len(names)
+            and not any(x.is_marked for x in row[:-1])
+            and re.search(r"\.\s", text[row[-1].start :])
+        ):
+            letters = [x for x in letters if x.start]
     if in_a_choice and not opens_with_one:
         if len(_in_order(names, [x for x in plain if x.opens_a_line])) >= 2:
             return True

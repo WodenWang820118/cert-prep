@@ -41,10 +41,15 @@ _GOES_ON_IN_SMALL_LETTERS = re.compile(r"\s*[a-z](?![.．)）:：\]])")
 # The number of the next passage of a group.
 _MARKER = re.compile(r"\s*[（(]\s*\d{1,2}\s*[）)]\s*")
 _PART_OF_THE_EXAM = re.compile(r"\s*第\s*[\d一二三四五六]{1,2}\s*部(?:分)?(?:\s|$)")
-# A heading or a footer on a line of its own.
-_SECTION_OR_FOOTER = re.compile(
-    r"\s*(?i:(?:part|section)\s+(?:\d{1,2}|[ivx]{1,4})\s*(?:$|[:：.-]\s*\S)"
-    r"|continued\s+on\s+(?:the\s+)?next\s+page\s*$|page\s+\d{1,3}\s+of\s+\d{1,3}\s*$)"
+# A section can be named in a choice. A footer stands apart even below "check in".
+_SECTION = re.compile(
+    r"\s*(?:part|section)\s+(?:\d{1,2}|[ivx]{1,4})"
+    r"(?:(?P<subsection>[.．]\d)|\s*(?:$|[:：.-]\s*\S))",
+    re.IGNORECASE,
+)
+_FOOTER = re.compile(
+    r"\s*(?:continued\s+on\s+(?:the\s+)?next\s+page|page\s+\d{1,3}\s+of\s+\d{1,3})\s*",
+    re.IGNORECASE,
 )
 # What typesetting moves to the next line to keep a word or a bracket whole.
 _ROOM_LEFT_IN_A_FULL_LINE = 4
@@ -143,7 +148,7 @@ def _can_hold_a_page_number(rows: Sequence[QuestionLine], choices: Mapping[int, 
     numbers = {
         choice.rows[0]
         for choice in choices.values()
-        if len(choice.rows) == 1 and choice.text.isdecimal()
+        if len(choice.rows) == 1 and re.fullmatch(r"\d+(?:[.．]\d+)?", choice.text)
     }
     return any(
         row.line.can_be_page_number and (index not in numbers or len(numbers) < 2)
@@ -281,13 +286,31 @@ def _last_choice(rows: Sequence[QuestionLine], choices: Mapping[int, _Piece]) ->
 
     piece = choices[CHOICE_LABELS[-1]]
     ending = _common_ending(choices, CHOICE_LABELS[-1])
+    # Only a whole printed line can be a footer. A label beside it or a shared ending
+    # identifies a page reference as the answer.
+    if piece.rows and _FOOTER.fullmatch(rows[piece.rows[0]].text):
+        if not _has_the_ending(piece.texts[0], ending):
+            return None
     for index in range(len(piece.rows) - 1):
         text, below = piece.texts[index], piece.texts[index + 1 :]
+        if _FOOTER.fullmatch(below[0]):
+            # The choices can themselves refer to pages: "Turn to page 1 of 5", ...
+            if _has_the_ending(below[0], ending) and goes_on_with_a_name(text):
+                continue
+            return None if is_open(text) else _cut(piece, index + 1)[0]
         if is_open(text) or _CONTINUES.match(below[0]):
             continue
         if _has_the_ending(text, ending) or _MARKER.fullmatch(matching_text(below[0])):
             return _cut(piece, index + 1)[0]
-        if _SECTION_OR_FOOTER.match(below[0]) and not goes_on_with_a_name(text):
+        if section := _SECTION.match(below[0]):
+            # Another phrase ending in a preposition makes the break uncertain.
+            names_section = goes_on_with_a_name(text)
+            others = (choices[n].text for n in CHOICE_LABELS[:-1])
+            if names_section and not any(map(goes_on_with_a_name, others)):
+                continue
+            # A dotted number can be a reference or a heading, even on a short line.
+            if names_section or (section["subsection"] and not ends_a_sentence(text)):
+                return None
             return _cut(piece, index + 1)[0]
         if not rows[piece.rows[index]].is_short:
             continue

@@ -31,7 +31,8 @@ _NUMBER_AT_START = re.compile(
     rf"\s*+(?:(?P<open>[（(])\s*+)?(?P<number>\d{{1,3}})(?!\d|{_JOINED})"
     r"(?P<close>\s*+(?:[.．]\s*+)?[）)])?(?P<dot>[.．、])?\s*+"
 )
-_COUNTS_AT = re.compile(_COUNTS)
+# "1 of the four?" counts too, if the question ends before the next number.
+_COUNTS_AT = re.compile(rf"{_COUNTS}|\s+of(?=\s[^\d?？]*[?？])")
 _LABEL_IN_LINE = re.compile(
     rf"(?<![\d.．,，A-Za-zＡ-Ｚ注第題（(・･、-])(?P<label>[1-4])(?!\d|{_JOINED})"
     r"(?:[.．])?\s*+(?=\S)"
@@ -79,11 +80,10 @@ def leading_number(text: str) -> LeadingNumber | None:
     if match is None or (match["open"] and not match["close"]):
         return None
     marked = bool(match["close"] or match["dot"])
-    glued = match.end() == match.end("number")
     return LeadingNumber(
         value=int(match["number"]),
         end=match.end(),
-        can_be_text=not marked and glued and _COUNTS_AT.match(text, match.end()) is not None,
+        can_be_text=not marked and _COUNTS_AT.match(text, match.end("number")) is not None,
         in_parenthesis=bool(match["close"]),
         is_enclosed=bool(match["open"]),
     )
