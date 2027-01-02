@@ -8,6 +8,10 @@ from cert_prep_contracts.transcription import TranscriptSegment
 
 from capture_runtime_client import (
     CaptureDocument,
+    OcrBox,
+    OcrPageProjection,
+    OcrPoint,
+    OcrUnwrittenLine,
     RawCapture,
 )
 from cert_prep_backend.capture_integration.infrastructure.host_models import CaptureReview
@@ -157,7 +161,7 @@ def capture_document_to_transcript(
 
 
 def _texts_with_reported_lines(
-    projection_pages: Mapping[int, object],
+    projection_pages: Mapping[int, OcrPageProjection],
 ) -> tuple[dict[int, tuple[str, ...]], dict[int, tuple[str, ...]]]:
     """The lines after blanks are written, and the lines the boxes had.
 
@@ -165,12 +169,12 @@ def _texts_with_reported_lines(
     before any page is stored. Without reported lines there is nothing to write.
     """
 
-    if not any(_has_reported_lines(page) for page in projection_pages.values()):
+    if not any(page.unwritten_lines for page in projection_pages.values()):
         return {}, {}
     lined = [
         _lined_page(number, page)
         for number, page in sorted(projection_pages.items())
-        if getattr(page, "boxes", ())
+        if page.boxes
     ]
     if not lined:
         return {}, {}
@@ -178,55 +182,43 @@ def _texts_with_reported_lines(
     return line_texts_with_blanks(lined), originals
 
 
-def _has_reported_lines(page: object) -> bool:
-    return bool(getattr(page, "unwritten_lines", ()) or ())
-
-
-def _lined_page(number: int, page: object) -> LinedPage:
-    boxes = tuple(getattr(page, "boxes", ()) or ())
-    printed = getattr(page, "unwritten_lines", ()) or ()
+def _lined_page(number: int, page: OcrPageProjection) -> LinedPage:
     return LinedPage(
         number,
-        tuple(_recognized_line(box) for box in boxes),
-        tuple(_printed_line(line) for line in printed),
+        tuple(_recognized_line(box) for box in page.boxes),
+        tuple(_printed_line(line) for line in page.unwritten_lines),
     )
 
 
-def _recognized_line(box: object) -> RecognizedLine:
-    left, right, top, bottom = _frame(tuple(getattr(box, "polygon", ()) or ()))
-    return RecognizedLine(str(getattr(box, "text", "")), left, right, top, bottom)
+def _recognized_line(box: OcrBox) -> RecognizedLine:
+    left, right, top, bottom = _frame(box.polygon)
+    return RecognizedLine(box.text, left, right, top, bottom)
 
 
-def _frame(polygon: Sequence[object]) -> tuple[float, float, float, float]:
-    """The box around a line: its left, right, top and bottom."""
+def _frame(polygon: Sequence[OcrPoint]) -> tuple[float, float, float, float]:
+    """The left, right, top and bottom of a line, from its corners in reading direction.
 
-    if len(polygon) < 4:
-        return 0.0, 0.0, 0.0, 0.0
-    return (
-        min(_coord(polygon[0], "x"), _coord(polygon[3], "x")),
-        max(_coord(polygon[1], "x"), _coord(polygon[2], "x")),
-        (_coord(polygon[0], "y") + _coord(polygon[1], "y")) / 2,
-        (_coord(polygon[2], "y") + _coord(polygon[3], "y")) / 2,
-    )
+    A line of a page on its side or upside down gets no height. The places the runtime names in
+    its text hold as on an upright page; a place that only the position could tell stays out.
+    """
+
+    top_left, top_right, bottom_right, bottom_left = polygon[:4]
+    left = min(top_left.x, bottom_left.x)
+    right = max(top_right.x, bottom_right.x)
+    top = (top_left.y + top_right.y) / 2
+    if top_right.x - top_left.x <= abs(top_right.y - top_left.y):
+        return left, right, top, top
+    return left, right, top, (bottom_right.y + bottom_left.y) / 2
 
 
-def _coord(point: object, axis: str) -> float:
-    return float(getattr(point, axis))
-
-
-def _printed_line(line: object) -> PrintedLine:
-    start, end = getattr(line, "start"), getattr(line, "end")
-    place = getattr(line, "text_position", None)
-    box_index = offset = None
-    if place is not None:
-        box_index = int(place.box_index)
-        offset = int(place.offset)
+def _printed_line(line: OcrUnwrittenLine) -> PrintedLine:
+    place = line.text_position
     return PrintedLine(
-        float(start.x),
-        float(end.x),
-        (float(start.y) + float(end.y)) / 2,
-        box_index,
-        offset,
+        line.start.x,
+        line.end.x,
+        (line.start.y + line.end.y) / 2,
+        None if place is None else place.box_index,
+        None if place is None else place.offset,
     )
 
 

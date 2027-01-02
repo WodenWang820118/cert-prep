@@ -2,23 +2,41 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
-from types import SimpleNamespace
+import json
+from typing import Any
 
-from capture_runtime_client import CaptureDocument, RawCapture
+import pytest
+from capture_runtime_client import (
+    CAPTURE_RUNTIME_VERSION,
+    CaptureDocument,
+    CaptureOcrProjection,
+    RawCapture,
+)
 
 from cert_prep_backend.capture_integration.infrastructure.mapping import (
     capture_document_to_page_extraction,
 )
 from cert_prep_backend.source_library.domain.exam_content import classify_exam_text, line_metadata
 from cert_prep_backend.source_library.domain.source import ExtractedPage
-from conftest import _test_ocr_projection
 
 NOW = datetime(2026, 7, 20, 4, 0, tzinfo=UTC)
 INSTRUCTION = "問題2 ★に入る最もよいものを一つ選びなさい。"
 CHOICES = ("1 朝", "2 昼", "3 夜", "4 朝方")
 FILL = "問題4 空欄に入るものを一つ選びなさい。"
 LETTERS = ("(A) 新聞", "(B) 牛乳", "(C) 音楽", "(D) 映画")
+SIDE = 1000
+
+type Box = dict[str, Any]
+type Line = dict[str, Any]
+type Turn = Callable[[float, float], tuple[float, float]]
+
+TURNS: dict[str, Turn] = {
+    "right": lambda x, y: (SIDE - y, x),
+    "upside-down": lambda x, y: (SIDE - x, SIDE - y),
+    "left": lambda x, y: (y, SIDE - x),
+}
 
 
 def test_a_row_keeps_the_star_recognition_read() -> None:
@@ -123,8 +141,8 @@ def test_an_empty_line_in_an_unchanged_text_stays() -> None:
         _reported(70, 110, 60, 1, star),
         _reported(180, 220, 60, 1, star + 1),
     )
-    recognised = "\n".join(box.text for box in boxes)
-    target = boxes[0].text + "\n\n" + "\n".join(box.text for box in boxes[1:])
+    recognised = "\n".join(box["text"] for box in boxes)
+    target = boxes[0]["text"] + "\n\n" + "\n".join(box["text"] for box in boxes[1:])
 
     page = _page(boxes, reported, target=target)
 
@@ -137,39 +155,67 @@ def test_an_empty_line_in_an_unchanged_text_stays() -> None:
 
 
 def test_a_line_on_other_material_changes_nothing() -> None:
-    lines = ("四月のノート", "天気と予定")
     boxes = (
-        _box(lines[0], 0, 200, 0, 20),
-        _box(lines[1], 0, 200, 40, 60),
+        _box("四月のノート", 0, 200, 0, 20),
+        _box("天気と予定", 0, 200, 40, 60),
     )
-    document, raw = _capture(tuple(box.text for box in boxes))
-    projection = _test_ocr_projection(raw, "capture-1")
-    projection.pages[0].boxes = boxes
-    before = capture_document_to_page_extraction(document, ocr_projection=projection)
-    projection.pages[0].unwritten_lines = (_reported(10, 180, 30),)
 
-    after = capture_document_to_page_extraction(document, ocr_projection=projection)
-
-    assert after == before
+    assert _page(boxes, (_reported(10, 180, 30),)) == _page(boxes, ())
 
 
-def test_missing_or_empty_reported_lines_leave_every_field() -> None:
-    document, raw = _capture(("四月のノート",), "四月のノート")
-    projection = _test_ocr_projection(raw, "capture-1")
-    projection.pages[0].text = "ページの文字"
-    bare = capture_document_to_page_extraction(document, ocr_projection=projection)
-    projection.pages[0].boxes = (_box("別の行", 0, 80, 0, 20),)
+def test_a_page_without_reported_lines_keeps_the_text_of_the_projection() -> None:
+    document, raw = _capture(("四月のノート",))
+    projection = _projection(raw, (_box("別の行", 0, 80, 0, 20),), (), text="ページの文字")
 
-    assert capture_document_to_page_extraction(document, ocr_projection=projection) == bare
+    page = capture_document_to_page_extraction(document, ocr_projection=projection).pages[0]
 
-    projection.pages[0].unwritten_lines = ()
-    assert capture_document_to_page_extraction(document, ocr_projection=projection) == bare
+    assert page.raw_text == "ページの文字"
+    assert page.text == "四月のノート"
 
-    projection.pages[0].unwritten_lines = None
-    assert capture_document_to_page_extraction(document, ocr_projection=projection) == bare
 
-    del projection.pages[0].unwritten_lines
-    assert capture_document_to_page_extraction(document, ocr_projection=projection) == bare
+@pytest.mark.parametrize("turn", TURNS.values(), ids=TURNS)
+def test_a_turned_page_keeps_the_places_named_in_its_text(turn: Turn) -> None:
+    question = "8 猫は★寝る。"
+    star = question.index("★")
+    boxes = (
+        _box(INSTRUCTION, 0, 420, 0, 20),
+        _box(question, 0, 400, 40, 60),
+        *_choice_boxes(),
+    )
+    reported = (
+        _reported(20, 60, 60, 1, star),
+        _reported(70, 110, 60, 1, star),
+        _reported(180, 220, 60, 1, star + 1),
+    )
+
+    page = _page(_turned_boxes(boxes, turn), _turned_lines(reported, turn))
+
+    assert page == _page(boxes, reported)
+    assert page.text.splitlines()[1] == "8 猫は ____ ____ ★ ____ 寝る。"
+
+
+@pytest.mark.parametrize("turn", TURNS.values(), ids=TURNS)
+def test_a_turned_page_gets_no_blank_or_star_from_its_geometry(turn: Turn) -> None:
+    questions = ("8 猫は昼に寝る。", "9 犬は庭で遊ぶ。", "10 鳥は空を飛ぶ。")
+    # A scan is never quite straight: the corners of a line lie a little apart.
+    boxes = (
+        _box(INSTRUCTION, 0, 420, 0, 20, slant=2),
+        *(
+            _box(text, 0, 400, 40 + index * 60, 60 + index * 60, slant=2)
+            for index, text in enumerate(questions)
+        ),
+        _box(CHOICES[0], 0, 200, 250, 270, slant=2),
+    )
+    reported = (
+        *(_reported(179, 219, 60 + index * 60, index + 1, 4) for index in range(3)),
+        _reported(40, 80, 285),
+    )
+
+    page = _page(_turned_boxes(boxes, turn), _turned_lines(reported, turn))
+
+    assert page.text == "\n".join(
+        (INSTRUCTION, *(_with_blank(text, 4) for text in questions), CHOICES[0])
+    )
 
 
 def test_a_document_without_a_projection_keeps_the_block_text() -> None:
@@ -185,16 +231,52 @@ def test_a_document_without_a_projection_keeps_the_block_text() -> None:
 
 
 def _page(
-    boxes: tuple[SimpleNamespace, ...],
-    reported: tuple[SimpleNamespace, ...],
-    target: str | None = None,
+    boxes: tuple[Box, ...], reported: tuple[Line, ...], target: str | None = None
 ) -> ExtractedPage:
-    lines = tuple(box.text for box in boxes)
-    document, raw = _capture(lines, "\n".join(lines) if target is None else target)
-    projection = _test_ocr_projection(raw, "capture-1")
-    projection.pages[0].boxes = boxes
-    projection.pages[0].unwritten_lines = reported
+    lines = tuple(box["text"] for box in boxes)
+    document, raw = _capture(lines, target)
+    projection = _projection(raw, boxes, reported, text="\n".join(lines))
     return capture_document_to_page_extraction(document, ocr_projection=projection).pages[0]
+
+
+def _projection(
+    raw: RawCapture, boxes: tuple[Box, ...], reported: tuple[Line, ...], *, text: str
+) -> CaptureOcrProjection:
+    """The projection as the client reads it from the answer of the runtime."""
+
+    provenance = {
+        "status": "resolved",
+        "engine": "text-recognition",
+        "model": "ocr-v1",
+        "modelDigest": f"sha256:{'b' * 64}",
+        "device": "igpu",
+        "profileId": "profile-1",
+        "profileSpecSha256": "c" * 64,
+    }
+    page = {
+        "page": 1,
+        "status": "recognized",
+        "raster": {"width": SIDE, "height": SIDE, "scale": 1, "coordinateSystem": "pixel"},
+        "text": text,
+        "boxes": boxes,
+        "confidence": 0.9,
+        "unwrittenLines": reported,
+        "provenance": provenance,
+    }
+    answer = {
+        "apiVersion": "2.0",
+        "schemaVersion": "3",
+        "captureId": "capture-1",
+        "status": "completed",
+        "source": raw.source.model_dump(mode="json", by_alias=True),
+        "pages": [page],
+        "processedPageCount": 1,
+        "runtimeVersion": CAPTURE_RUNTIME_VERSION,
+        "contractSetSha256": "d" * 64,
+        "provenance": provenance,
+        "createdAt": NOW.isoformat(),
+    }
+    return CaptureOcrProjection.model_validate_json(json.dumps(answer))
 
 
 def _capture(
@@ -262,23 +344,23 @@ def _capture(
     )
 
 
-def _choice_boxes(top: float = 220) -> tuple[SimpleNamespace, ...]:
+def _choice_boxes(top: float = 220) -> tuple[Box, ...]:
     return tuple(
         _box(text, 0, 200, top + index * 24, top + index * 24 + 20)
         for index, text in enumerate(CHOICES)
     )
 
 
-def _box(text: str, left: float, right: float, top: float, bottom: float) -> SimpleNamespace:
-    return SimpleNamespace(
-        text=text,
-        polygon=(
-            SimpleNamespace(x=left, y=top),
-            SimpleNamespace(x=right, y=top),
-            SimpleNamespace(x=right, y=bottom),
-            SimpleNamespace(x=left, y=bottom),
-        ),
+def _box(
+    text: str, left: float, right: float, top: float, bottom: float, *, slant: float = 0
+) -> Box:
+    corners = (
+        (left + slant, top),
+        (right, top + slant),
+        (right - slant, bottom),
+        (left, bottom - slant),
     )
+    return {"text": text, "confidence": 0.9, "polygon": [_point(x, y) for x, y in corners]}
 
 
 def _reported(
@@ -287,12 +369,31 @@ def _reported(
     y: float,
     box_index: int | None = None,
     offset: int | None = None,
-) -> SimpleNamespace:
-    position = None
-    if box_index is not None:
-        position = SimpleNamespace(box_index=box_index, offset=offset)
-    return SimpleNamespace(
-        start=SimpleNamespace(x=left, y=y),
-        end=SimpleNamespace(x=right, y=y),
-        text_position=position,
+) -> Line:
+    position = None if box_index is None else {"boxIndex": box_index, "offset": offset}
+    return {"start": _point(left, y), "end": _point(right, y), "textPosition": position}
+
+
+def _point(x: float, y: float) -> dict[str, float]:
+    return {"x": x, "y": y}
+
+
+def _turned_boxes(boxes: tuple[Box, ...], turn: Turn) -> tuple[Box, ...]:
+    return tuple(
+        {**box, "polygon": [_turned(point, turn) for point in box["polygon"]]} for box in boxes
     )
+
+
+def _turned_lines(lines: tuple[Line, ...], turn: Turn) -> tuple[Line, ...]:
+    return tuple(
+        {**line, "start": _turned(line["start"], turn), "end": _turned(line["end"], turn)}
+        for line in lines
+    )
+
+
+def _turned(point: dict[str, float], turn: Turn) -> dict[str, float]:
+    return _point(*turn(point["x"], point["y"]))
+
+
+def _with_blank(text: str, offset: int) -> str:
+    return f"{text[:offset]} ____ {text[offset:]}"

@@ -409,6 +409,8 @@ def _test_ocr_projection(raw: RawCapture, capture_id: str) -> object:
                 if segment.locator.kind == "page"
                 and segment.locator.page == page_number
             ),
+            boxes=[],
+            unwritten_lines=[],
             provenance=SimpleNamespace(
                 status=SimpleNamespace(value="resolved"),
                 engine="text-recognition",
