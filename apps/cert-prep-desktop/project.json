@@ -143,6 +143,8 @@
       "inputs": [
         "default",
         "{workspaceRoot}/tsconfig.scripts.json",
+        "{workspaceRoot}/eslint.config.mts",
+        "{workspaceRoot}/apps/**/*.mts",
         "{projectRoot}/tsconfig.json",
         "{projectRoot}/scripts/tsconfig.json"
       ],

@@ -305,7 +305,7 @@ test('a good file whose import failed is serious, and so is one the app refused'
 
 test('a file the app has to refuse is serious only when it was accepted, or refused without a word', () => {
   const refused = {
-    files: [{ name: 'locked.pdf', pages: [], mustBeRefused: true }],
+    files: [{ name: 'locked.pdf', pages: [], mustBeRefused: true as const }],
     sources: [],
     asked: [],
     errors: ['HTTP 422 POST /projects/:id/sources'],
@@ -585,7 +585,7 @@ test('without a browser a source that is not ready is not asked, and its state i
     assert.equal(calls.some((call) => call.includes('question-generations')), false);
     assert.deepEqual([result?.asked, result?.last], [[], ['no_text_detected']]);
     const refused = {
-      files: [{ name: 'blank.pdf', pages: [], mustBeRefused: true }],
+      files: [{ name: 'blank.pdf', pages: [], mustBeRefused: true as const }],
       sources: [{ file: 'blank.pdf', status: 'no_text_detected', jobs: [] }],
       asked: [],
       last: result?.last ?? [],
